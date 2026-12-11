@@ -146,7 +146,7 @@ CREATE TABLE credit_limit_overrides (
  FOREIGN KEY(account_id,branch_id) REFERENCES customer_accounts(id,branch_id),
  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
  FOREIGN KEY(invoice_id,branch_id) REFERENCES invoices(id,branch_id),
- UNIQUE(sale_id), UNIQUE(invoice_id),
+ UNIQUE(invoice_id),
  CHECK((used_at IS NULL AND invoice_id IS NULL) OR (used_at IS NOT NULL AND invoice_id IS NOT NULL))
 ) STRICT;
 
@@ -289,8 +289,20 @@ BEGIN SELECT RAISE(ABORT,'posted payments cannot be deleted'); END;
 
 CREATE TRIGGER customer_ledger_no_update BEFORE UPDATE ON customer_ledger_entries BEGIN SELECT RAISE(ABORT,'customer ledger entries are immutable'); END;
 CREATE TRIGGER customer_ledger_no_delete BEFORE DELETE ON customer_ledger_entries BEGIN SELECT RAISE(ABORT,'customer ledger entries are immutable'); END;
+
+CREATE TRIGGER credit_override_use_once
+BEFORE UPDATE ON credit_limit_overrides
+WHEN OLD.used_at IS NOT NULL OR NEW.id<>OLD.id OR NEW.branch_id<>OLD.branch_id OR NEW.account_id<>OLD.account_id
+ OR NEW.sale_id<>OLD.sale_id OR NEW.approved_amount_minor<>OLD.approved_amount_minor OR NEW.reason<>OLD.reason
+ OR NEW.approved_by<>OLD.approved_by OR NEW.approved_at<>OLD.approved_at OR NEW.expires_at<>OLD.expires_at
+ OR NEW.used_at IS NULL OR NEW.invoice_id IS NULL
+BEGIN SELECT RAISE(ABORT,'credit override may only be consumed once by its approved invoice'); END;
+CREATE TRIGGER credit_overrides_no_delete
+BEFORE DELETE ON credit_limit_overrides BEGIN SELECT RAISE(ABORT,'credit overrides are immutable'); END;
 CREATE TRIGGER cash_movements_no_update BEFORE UPDATE ON cash_movements BEGIN SELECT RAISE(ABORT,'cash movements are immutable'); END;
 CREATE TRIGGER cash_movements_no_delete BEFORE DELETE ON cash_movements BEGIN SELECT RAISE(ABORT,'cash movements are immutable'); END;
+CREATE TRIGGER cash_shifts_open_fields_immutable BEFORE UPDATE OF branch_id,cashbox_id,cashier_user_id,opened_by,opened_at,opening_float_minor ON cash_shifts
+BEGIN SELECT RAISE(ABORT,'cash shift opening snapshot is immutable'); END;
 CREATE TRIGGER cash_shifts_closed_immutable BEFORE UPDATE ON cash_shifts WHEN OLD.status='closed'
 BEGIN SELECT RAISE(ABORT,'closed cash shifts are immutable'); END;
 CREATE TRIGGER cash_shifts_status_transition BEFORE UPDATE OF status ON cash_shifts
