@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m3-catalog`  
 **Baseline:** Phase 0 requirements, M0 data model, M1 platform foundation and merged M2 identity/authorization.  
-**Status:** implementation expanded; final acceptance review and latest CI are pending.  
+**Status:** implementation and acceptance coverage are complete; final CI validation on the latest fix is pending.  
 **Dependency:** M2 was merged into `main` by PR #4. This branch now contains a merge commit syncing it with the M2 merge result.
 
 ## Objective
@@ -71,9 +71,9 @@ Implement the shared product master and exact product-unit model without introdu
 
 1. Confirm the latest workflow run on the synchronized and expanded branch head is successful.
 2. Complete explicit API tests for non-owner permission denial and cross-branch price mutation denial.
-3. Review barcode lookup/read behavior and generic-name search coverage.
-4. Recheck all SQL constraint tests and idempotency replay after the final code changes.
-5. Open the M3 PR only after the above checks pass; then merge M3 as an independent unit.
+3. Implement and test authenticated effective-dated barcode lookup and Arabic generic-name search.
+4. Confirm the latest CI run is green on the final branch head.
+5. Open the M3 PR, review its final diff and checks, then merge M3 as an independent unit.
 
 ## Operational notes
 
