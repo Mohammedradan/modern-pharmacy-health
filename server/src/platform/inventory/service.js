@@ -567,13 +567,16 @@ export function listInventoryBatches(db,{branchId,productId=null,now=new Date().
   const rows=readBigStatement(db.prepare(`SELECT b.id,b.product_id,p.sku,p.name AS product_name,b.batch_number,
     b.expiry_date,b.manufactured_date,b.status,b.original_unit_cost_scaled,b.received_at,
     COALESCE(SUM(ib.on_hand_base),0) AS on_hand_base,
-    COALESCE(SUM(ib.reserved_base),0) AS reserved_base
+    COALESCE((SELECT SUM(srl.quantity_base) FROM stock_reservation_lines srl
+      JOIN stock_reservations sr ON sr.id=srl.reservation_id
+      WHERE srl.branch_id=b.branch_id AND srl.batch_id=b.id
+        AND sr.status='active' AND sr.expires_at>?),0) AS reserved_base
     FROM batches b JOIN products p ON p.id=b.product_id
     LEFT JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
     WHERE b.branch_id=? AND (? IS NULL OR b.product_id=?)
     GROUP BY b.id,p.sku,p.name
     ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.id`))
-    .all(branchId,productId,productId);
+    .all(at,branchId,productId,productId);
   return rows.map(row=>({...row,on_hand_base:String(row.on_hand_base),reserved_base:String(row.reserved_base),
     available_base:String(BigInt(row.on_hand_base)-BigInt(row.reserved_base)),
     original_unit_cost_scaled:String(row.original_unit_cost_scaled)}));
