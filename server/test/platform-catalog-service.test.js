@@ -72,6 +72,30 @@ test('creates and versions exact product-unit conversions without rewriting hist
   assert.throws(() => db.prepare('UPDATE product_units SET to_base_numerator=99 WHERE id=?').run(first.id), /immutable/);
 });
 
+test('barcode remapping creates a new effective version without rewriting history', t => {
+  const { db, userId, branchId } = setup(t);
+  const firstProduct = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'MED-010', name:'منتج أول',
+    baseUnitId:'unit-tablet', now
+  });
+  const secondProduct = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'MED-011', name:'منتج ثان',
+    baseUnitId:'unit-capsule', now
+  });
+  const first = addProductBarcode(db, {
+    actorUserId:userId, branchId, productId:firstProduct.id,
+    productUnitId:firstProduct.baseProductUnitId, code:'0099911122233', now
+  });
+  const second = addProductBarcode(db, {
+    actorUserId:userId, branchId, productId:secondProduct.id,
+    productUnitId:secondProduct.baseProductUnitId, code:'0099911122233',
+    effectiveAt:'2026-07-01T00:00:00.000Z', now:'2026-06-02T00:00:00.000Z'
+  });
+  assert.equal(db.prepare('SELECT valid_to FROM barcodes WHERE id=?').get(first.id).valid_to,
+    '2026-07-01T00:00:00.000Z');
+  assert.equal(db.prepare('SELECT supersedes_id FROM barcodes WHERE id=?').get(second.id).supersedes_id,first.id);
+});
+
 test('barcodes map to one active product unit and price resolution prefers branch override', t => {
   const { db, userId, branchId } = setup(t);
   const product = createCatalogProduct(db, {
