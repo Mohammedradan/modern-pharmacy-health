@@ -292,7 +292,7 @@ export function postInvoicePayment(db,{actorUserId,branchId,invoiceId,paymentMet
   if(baseReceivable<=0n||paymentBase.baseMinor<=0n) throw new FinanceConflictError('FX conversion rounded the payment to zero base value.');
   const realizedFx=paymentBase.baseMinor-baseReceivable,paymentId=randomUUID();
   db.prepare("INSERT INTO payments(id,branch_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,received_by,created_at) VALUES(?,?,?,?,?,?,?,'pending',?,?,?)")
-   .run(paymentId,branchId,method.id,tenderCurrency,tenderInfo.minor_unit_scale,tender,external,'pending',cashShiftId,actorUserId,at);
+   .run(paymentId,branchId,method.id,tenderCurrency,tenderInfo.minor_unit_scale,tender,external,cashShiftId,actorUserId,at);
   db.prepare('INSERT INTO payment_allocations(id,branch_id,payment_id,invoice_id,amount_minor,tender_equivalent_minor,base_cash_minor,base_receivable_minor,realized_fx_base_minor,invoice_fx_rate_id,payment_fx_rate_id,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
    .run(randomUUID(),branchId,paymentId,invoiceId,allocated,tenderEquivalent,paymentBase.baseMinor,baseReceivable,realizedFx,
     invoice.invoice_fx_rate_id,paymentBase.rate.id,actorUserId,at);
