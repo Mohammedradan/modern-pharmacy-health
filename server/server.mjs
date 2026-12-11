@@ -6,6 +6,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSupport } from './support.mjs';
 import { categories, seed } from './public/catalog.js';
+import { createPlatformProxy } from './src/platform/http-proxy.js';
 
 const base = fileURLToPath(new URL('.', import.meta.url));
 const data = process.env.PHARMACY_DATA || join(base, 'data');
@@ -158,12 +159,16 @@ function send(res,status,value) {
 }
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
 const support=createSupport({get,all,run,tx,authorize,body,send,fail});
+const platformProxy=createPlatformProxy({
+  upstreamUrl:process.env.PHARMACY_PLATFORM_PROXY_URL||'http://127.0.0.1:3211'
+});
 const server=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
   try {
     const path=new URL(req.url,'http://localhost').pathname, method=req.method;
+    if (path.startsWith('/api/v1/')) return platformProxy(req,res);
     if (!path.startsWith('/api/')) {
       const filename=path==='/'?'index.html':path.slice(1);
       if (method!=='GET' || !/^[\w.-]+$/.test(filename) || !mime[extname(filename)]) fail(404,'الصفحة غير موجودة.');
