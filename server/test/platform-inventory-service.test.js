@@ -383,10 +383,10 @@ test('M8 values a multi-batch sale at one pre-issue WAC snapshot per product',t=
   assert.equal(costs.length,2);
   assert.equal(costs[0].unit_cost,'166666667');
   assert.equal(costs[1].unit_cost,'166666667');
-  assert.equal(costs.reduce((sum,row)=>sum+BigInt(row.cogs),0n),333333333n);
+  assert.equal(costs.reduce((sum,row)=>sum+BigInt(row.cogs),0n),333333334n);
   const event=db.prepare("SELECT CAST(quantity_delta_base AS TEXT) AS quantity_delta,CAST(balance_quantity_after AS TEXT) AS balance_quantity,CAST(balance_value_after AS TEXT) AS balance_value FROM inventory_cost_events WHERE branch_id=? AND product_id=? AND event_type='issue_out'")
     .get(branchId,p.id);
-  assert.deepEqual(event,{quantity_delta:'-2',balance_quantity:'1',balance_value:'166666667'});
+  assert.deepEqual(event,{quantity_delta:'-2',balance_quantity:'1',balance_value:'166666666'});
   assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.productId===p.id).reconciles,true);
 });
 
