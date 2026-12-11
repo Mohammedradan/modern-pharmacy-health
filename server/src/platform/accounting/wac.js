@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { postJournalInTransaction } from './journal.js';
+import { postJournalInTransaction,reverseJournalInTransaction } from './journal.js';
 
 const MAX=9_223_372_036_854_775_807n;
 function big(value,name) {
@@ -146,6 +146,68 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
     ]});
   return {productId,quantityBase:String(quantity),unitCostScaled:String(unitCost),valueScaled:String(value),wacAfterScaled:String(wac)};
 }
+export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,originalMovementId,reversalMovementId,
+  sourceType,sourceId,reason,now}) {
+  let events=[],journalSource=null;
+  if(sourceType==='goods_receipt') {
+    events=readBig(db.prepare(`SELECT e.product_id,e.quantity_delta_base,e.value_delta_scaled,e.unit_cost_scaled
+      FROM inventory_cost_events e JOIN goods_receipt_lines grl ON grl.id=e.source_id
+      JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
+      WHERE e.branch_id=? AND e.source_type='goods_receipt_line' AND gr.id=? ORDER BY e.event_no`)).all(branchId,sourceId);
+    journalSource={sourceType:'goods_receipt',sourceId,postingKind:'inventory_receipt'};
+  } else if(sourceType==='sale') {
+    const issue=db.prepare('SELECT id FROM sale_issues WHERE stock_movement_id=? AND branch_id=?').get(originalMovementId,branchId);
+    if(issue) {
+      events=readBig(db.prepare(`SELECT product_id,quantity_delta_base,value_delta_scaled,unit_cost_scaled
+        FROM inventory_cost_events WHERE branch_id=? AND source_type='sale_issue' AND source_id LIKE ? ORDER BY event_no`))
+        .all(branchId,issue.id+':%');
+      journalSource={sourceType:'sale_issue',sourceId:issue.id,postingKind:'cogs'};
+      const costs=readBig(db.prepare(`SELECT ic.sale_issue_line_id,ic.quantity_base,ic.cogs_value_scaled
+        FROM inventory_issue_costs ic JOIN sale_issue_lines sil ON sil.id=ic.sale_issue_line_id AND sil.branch_id=ic.branch_id
+        WHERE ic.branch_id=? AND sil.sale_issue_id=? ORDER BY sil.id`)).all(branchId,issue.id);
+      for(const cost of costs) {
+        db.prepare('INSERT INTO inventory_issue_cost_reversals(id,branch_id,reversal_movement_id,sale_issue_line_id,quantity_base,cogs_value_scaled,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(randomUUID(),branchId,reversalMovementId,cost.sale_issue_line_id,BigInt(cost.quantity_base),
+            BigInt(cost.cogs_value_scaled),actorUserId,now);
+      }
+    }
+  } else if(sourceType==='manual_adjustment'||sourceType==='quarantine_release') {
+    events=readBig(db.prepare(`SELECT product_id,quantity_delta_base,value_delta_scaled,unit_cost_scaled
+      FROM inventory_cost_events WHERE branch_id=? AND source_type='stock_movement' AND source_id=? ORDER BY event_no`))
+      .all(branchId,originalMovementId);
+    journalSource={sourceType:'stock_movement',sourceId:originalMovementId,postingKind:'inventory_adjustment'};
+  } else {
+    return {productsReversed:0,journalReversed:false};
+  }
+  const grouped=new Map();
+  for(const event of events) {
+    if(!grouped.has(event.product_id)) grouped.set(event.product_id,{quantity:0n,value:0n});
+    const group=grouped.get(event.product_id);
+    group.quantity+=BigInt(event.quantity_delta_base);
+    group.value+=BigInt(event.value_delta_scaled);
+  }
+  for(const [productId,original] of grouped) {
+    const quantityDelta=-original.quantity,valueDelta=-original.value,old=balance(db,branchId,productId);
+    const nextQuantity=old.quantity+quantityDelta,nextValue=old.value+valueDelta;
+    if(nextQuantity<0n||nextValue<0n) throw new Error('Stock movement reversal would make WAC quantity or value negative.');
+    const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
+    const after={quantity:nextQuantity,value:nextValue,wac,last:old.last};
+    addEvent(db,{actorUserId,branchId,productId,sourceType:'movement_reversal',
+      sourceId:reversalMovementId+':'+productId,eventType:'reversal',quantityDelta,unitCost:old.last,
+      valueDelta,after,now});
+  }
+  let journalReversed=false;
+  if(journalSource) {
+    const originalJournal=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type=? AND source_id=? AND posting_kind=? AND status='posted'")
+      .get(branchId,journalSource.sourceType,journalSource.sourceId,journalSource.postingKind);
+    if(originalJournal) {
+      reverseJournalInTransaction(db,{actorUserId,branchId,journalId:originalJournal.id,
+        postingDate:now.slice(0,10),reason:'Stock movement reversal: '+reason,now});
+      journalReversed=true;
+    }
+  }
+  return {productsReversed:grouped.size,journalReversed};
+}
 export function getInventoryValuation(db,{branchId,productId=null}={}) {
   const sql='SELECT product_id,CAST(quantity_base AS TEXT) AS quantity_base,CAST(inventory_value_scaled AS TEXT) AS inventory_value_scaled,CAST(wac_unit_cost_scaled AS TEXT) AS wac_unit_cost_scaled,CAST(last_unit_cost_scaled AS TEXT) AS last_unit_cost_scaled,updated_at FROM inventory_cost_balances WHERE branch_id=?'+(productId?' AND product_id=?':'')+' ORDER BY product_id';
   return productId?db.prepare(sql).all(branchId,productId):db.prepare(sql).all(branchId);
@@ -161,8 +223,7 @@ function replayCostEvents(db,branchId,productId) {
     quantity+=BigInt(event.quantity_delta_base);
     value+=BigInt(event.value_delta_scaled);
     if(quantity<0n||value<0n) valid=false;
-    const outbound=event.event_type==='issue_out'||event.event_type==='adjustment_out'||
-      (event.event_type==='reversal'&&BigInt(event.quantity_delta_base)<0n);
+    const outbound=event.event_type==='issue_out'||event.event_type==='adjustment_out';
     const expectedWac=quantity===0n?0n:outbound?priorWac:roundHalfEven(value,quantity);
     if(quantity!==BigInt(event.balance_quantity_after)||value!==BigInt(event.balance_value_after)||
       expectedWac!==BigInt(event.wac_after_scaled)) valid=false;
