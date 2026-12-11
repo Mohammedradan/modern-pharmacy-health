@@ -14,6 +14,7 @@
     "test": "node --test",
     "platform:start": "node platform-server.mjs",
     "platform:enroll-owner": "node enroll-owner.mjs",
-    "platform:reset-credential": "node reset-credential.mjs"
+    "platform:reset-credential": "node reset-credential.mjs",
+    "platform:benchmark-scrypt": "node benchmark-scrypt.mjs"
   }
 }
