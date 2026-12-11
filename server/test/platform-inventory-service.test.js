@@ -58,8 +58,8 @@ test('posts a receipt atomically into immutable batch and stock ledger records',
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
   const balance=db.prepare('SELECT on_hand_base FROM inventory_balances').setReadBigInts(true).get();
   assert.equal(balance.on_hand_base,100n);
-  assert.throws(()=>db.prepare("UPDATE stock_movements SET reason='changed'"));
-  assert.throws(()=>db.prepare("DELETE FROM stock_movement_lines"));
+  assert.throws(()=>db.prepare("UPDATE stock_movements SET reason='changed' WHERE id=(SELECT id FROM stock_movements LIMIT 1)").run());
+  assert.throws(()=>db.prepare("DELETE FROM stock_movement_lines WHERE movement_id=(SELECT id FROM stock_movements LIMIT 1)").run());
   assert.deepEqual(postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,
     idempotencyKey:'receipt-post-a001',now}),posted);
   assert.throws(()=>postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,
