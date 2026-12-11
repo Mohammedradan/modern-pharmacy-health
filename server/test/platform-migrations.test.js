@@ -285,6 +285,8 @@ test('M8 creates branch chart, open periods and balanced immutable journals',t=>
   db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m8-user','M8 User',stamp,stamp);
   db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     .run('m8-branch','M8','M8 branch',1,1,stamp,stamp);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run('m8-branch','m8-user',stamp,'m8-user');
   const periodId=db.prepare('SELECT id FROM accounting_periods WHERE branch_id=?').get('m8-branch').id;
   assert.throws(()=>db.prepare('INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     .run('m8-overlap','m8-branch','2026-OVERLAP','2026-06-01','2027-01-01',stamp,stamp),/accounting periods cannot overlap/);
@@ -296,11 +298,15 @@ test('M8 creates branch chart, open periods and balanced immutable journals',t=>
     .run('m8-debit','m8-branch','m8-journal',1,cashId,'YER',1000,1000,0,stamp);
   db.prepare('INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run('m8-credit','m8-branch','m8-journal',2,equityId,'YER',1000,0,1000,stamp);
+  db.prepare('INSERT INTO journal_sources(id,branch_id,journal_entry_id,source_type,source_id,posting_kind,created_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m8-source','m8-branch','m8-journal','test','source-1','test',stamp);
   db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-journal'").run(stamp);
   assert.throws(()=>db.prepare("UPDATE journal_entries SET description='changed' WHERE id='m8-journal'").run(),/posted journals are immutable/);
   db.prepare('INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
     .run('m8-unbalanced','m8-branch',periodId,'JRN-000002','2026-06-01','test','source-2','test','draft','Unbalanced','m8-user',stamp);
   db.prepare('INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run('m8-unbalanced-line','m8-branch','m8-unbalanced',1,cashId,'YER',1000,1000,0,stamp);
+  db.prepare('INSERT INTO journal_sources(id,branch_id,journal_entry_id,source_type,source_id,posting_kind,created_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m8-unbalanced-source','m8-branch','m8-unbalanced','test','source-2','test',stamp);
   assert.throws(()=>db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-unbalanced'").run(stamp),/journal must balance/);
 });
