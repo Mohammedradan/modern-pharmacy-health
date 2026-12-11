@@ -24,6 +24,15 @@
 <p class="muted">قيمة الفاتورة يحسبها الخادم من تكلفة الاستلام المرحّل. يجب أن تطابق قيمة البضاعة المقبولة. تدعم هذه النسخة عملة الأساس فقط.</p>
 <button class="primary" type="submit">ترحيل فاتورة المورد</button></form></section>
 </div>
-<section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="6">تحميل البيانات...</td></tr></tbody></table></div></section>
+<section class="panel"><h2>تسجيل دفعة مورد</h2><form id="supplier-payment-form">
+<label for="payment-invoice">الفاتورة المستحقة</label><select id="payment-invoice" required><option value="">لا توجد فواتير مستحقة</option></select>
+<label for="payment-method">طريقة الدفع</label><select id="payment-method" required><option value="">تحميل طرق الدفع...</option></select>
+<label for="payment-amount">مبلغ الدفعة (بالعملة الأساسية)</label><input id="payment-amount" inputmode="numeric" pattern="[0-9]+" required>
+<div id="cash-shift-field"><label for="cash-shift-id">معرّف الوردية النقدية المفتوحة</label><input id="cash-shift-id" maxlength="80" placeholder="أدخل معرّف ورديتك المفتوحة"></div>
+<div id="external-reference-field"><label for="payment-reference">مرجع التحويل البنكي</label><input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل"></div>
+<p class="muted">يمكن تسجيل دفعات جزئية. الدفع النقدي يتطلب معرّف وردية مفتوحة تخص المستخدم الحالي، والتحويل البنكي يتطلب مرجعاً. لا تدعم هذه المرحلة العملات الأجنبية أو محافظ الدفع.</p>
+<button class="primary" type="submit">ترحيل الدفعة</button></form></section>
+<section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="8">تحميل البيانات...</td></tr></tbody></table></div></section>
+<section class="panel"><h2>سجل دفعات الموردين</h2><div class="table-wrap"><table><thead><tr><th>المورد</th><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th><th>المرجع</th><th>الحالة</th></tr></thead><tbody id="payment-rows"><tr><td colspan="6">تحميل البيانات...</td></tr></tbody></table></div></section>
 </section><div id="message" class="message" role="status" aria-live="polite"></div>
 </main></body></html>
