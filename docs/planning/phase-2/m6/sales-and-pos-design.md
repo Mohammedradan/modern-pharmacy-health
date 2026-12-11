@@ -59,7 +59,6 @@ M6 creates an immutable operational sale document and stock issue with currency,
 
 - `POST /api/v1/sales` — create POS draft.
 - `GET /api/v1/sales/:id` — read sale with branch/resource checks.
-- `POST /api/v1/sales/:id/lines` — add a line to a draft only.
 - `POST /api/v1/sales/:id/post` — direct POS post and FEFO issue.
 - `POST /api/v1/sales/:id/cancel` — cancel draft only.
 - `POST /api/v1/orders/:id/convert-to-sale` — atomically consume M5 reservation and post sale/issue.
