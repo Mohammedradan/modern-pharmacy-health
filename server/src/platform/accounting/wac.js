@@ -121,7 +121,7 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   if(quantity===0n) throw new RangeError('Adjustment quantity must be positive.');
   if(direction==='loss'&&quantity>old.quantity) throw new RangeError('WAC loss adjustment exceeds valued stock quantity.');
   const unitCost=unitCostScaled===undefined?(old.wac||old.last):big(unitCostScaled,'unitCostScaled');
-  if(direction==='gain'&&unitCost===0n) throw new RangeError('A gain adjustment requires a positive approved unit cost.');
+  if(direction==='gain'&&unitCost===0n&&unitCostScaled===undefined) throw new RangeError('A gain adjustment requires an explicit approved unit cost.');
   const value=direction==='loss'&&quantity===old.quantity?old.value:
     direction==='loss'?checked(quantity*old.wac,'adjustment WAC loss value'):checked(quantity*unitCost,'adjustment value');
   const nextQuantity=direction==='gain'?old.quantity+quantity:old.quantity-quantity;
