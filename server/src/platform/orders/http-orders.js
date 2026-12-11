@@ -37,6 +37,7 @@ export function createOrdersHttpHandlers(db,{
   };
   return async function handleOrders({method,path,headers={},body={},query={}}) {
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
+    const customerSelfOrder=/^\/api\/v1\/customer\/orders\/([^/]+)$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
     const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
