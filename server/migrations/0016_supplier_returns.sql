@@ -49,7 +49,7 @@ CREATE TABLE supplier_return_lines (
  location_id TEXT NOT NULL,
  quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
  original_unit_cost_scaled INTEGER NOT NULL CHECK(original_unit_cost_scaled>=0),
- credit_minor INTEGER NOT NULL CHECK(credit_minor>0),
+ credit_minor INTEGER NOT NULL CHECK(credit_minor>=0),
  carrying_value_scaled INTEGER NOT NULL CHECK(carrying_value_scaled>=0),
  created_at TEXT NOT NULL,
  FOREIGN KEY(supplier_return_id,branch_id) REFERENCES supplier_returns(id,branch_id),
