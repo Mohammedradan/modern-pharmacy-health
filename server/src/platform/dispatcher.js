@@ -19,7 +19,7 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
       return typeof salesHandler === 'function' ? salesHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/inventory/')) return inventoryHandler(request);
-    if (request.path.startsWith('/api/v1/storefront/') || /^\\/api\\/v1\\/branches\\/[^/]+\\/storefront/.test(request.path)) {
+    if (request.path.startsWith('/api/v1/storefront/') || (request.path.startsWith('/api/v1/branches/') && request.path.includes('/storefront'))) {
       return typeof storefrontHandler === 'function' ? storefrontHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/orders/') || request.path === '/api/v1/orders' ||
