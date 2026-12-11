@@ -1,5 +1,36 @@
 -- M8 / 0010: double-entry journals, FX snapshots and moving weighted-average inventory costing.
 
+INSERT INTO permissions(id,code,description,scope) VALUES
+ ('accounting.account.read','accounting.account.read','Read chart of accounts','branch'),
+ ('accounting.account.manage','accounting.account.manage','Manage chart of accounts','branch'),
+ ('accounting.period.read','accounting.period.read','Read accounting periods','branch'),
+ ('accounting.period.manage','accounting.period.manage','Manage accounting periods','branch'),
+ ('accounting.period.close','accounting.period.close','Close accounting periods','branch'),
+ ('accounting.period.reopen','accounting.period.reopen','Reopen accounting periods','branch'),
+ ('accounting.journal.read','accounting.journal.read','Read posted journals','branch'),
+ ('accounting.journal.post','accounting.journal.post','Post accounting journals','branch'),
+ ('accounting.journal.reverse','accounting.journal.reverse','Reverse posted journals','branch'),
+ ('accounting.reconcile','accounting.reconcile','Run financial and inventory valuation reconciliation','branch'),
+ ('finance.fx.rate.read','finance.fx.rate.read','Read branch FX rates','branch'),
+ ('finance.fx.rate.manage','finance.fx.rate.manage','Create branch FX rates','branch'),
+ ('finance.fx.rate.approve','finance.fx.rate.approve','Approve branch FX rates','branch'),
+ ('inventory.cost.read','inventory.cost.read','Read inventory WAC valuation','branch'),
+ ('inventory.cost.reconcile','inventory.cost.reconcile','Reconcile inventory cost ledger','branch'),
+ ('inventory.valuation.rebuild','inventory.valuation.rebuild','Rebuild inventory valuation projection','branch')
+ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
+
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN (
+ 'accounting.account.read','accounting.period.read','accounting.journal.read',
+ 'accounting.reconcile','inventory.cost.read','inventory.cost.reconcile','finance.fx.rate.read'
+) WHERE r.code='accountant';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+WHERE r.code='branch_manager';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+WHERE r.code='owner';
+
 CREATE TABLE accounts (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
@@ -214,6 +245,32 @@ FROM branches b CROSS JOIN (
   SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
   SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
 ) a;
+
+CREATE TRIGGER branches_seed_accounting_setup
+AFTER INSERT ON branches
+BEGIN
+  INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,status,created_at,updated_at)
+  VALUES(lower(hex(randomblob(16))),NEW.id,'OPENING-2000-2099','2000-01-01','2099-12-31','open',NEW.created_at,NEW.created_at);
+  INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,is_system,created_at,updated_at)
+  SELECT lower(hex(randomblob(16))),NEW.id,a.code,a.name,a.type,a.normal,a.control,1,NEW.created_at,NEW.created_at
+  FROM (
+    SELECT '1000' code,'الصندوق النقدي' name,'asset' type,'debit' normal,'cash_on_hand' control UNION ALL
+    SELECT '1010','البنك والتحويلات','asset','debit','bank_clearing' UNION ALL
+    SELECT '1100','ذمم العملاء','asset','debit','accounts_receivable' UNION ALL
+    SELECT '1200','المخزون','asset','debit','inventory' UNION ALL
+    SELECT '2000','بضاعة مستلمة غير مفوترة','liability','credit','grni' UNION ALL
+    SELECT '2100','ضرائب مستحقة','liability','credit','tax_payable' UNION ALL
+    SELECT '3000','رأس المال','equity','credit','owner_equity' UNION ALL
+    SELECT '3100','أرباح مبقاة','equity','credit','retained_earnings' UNION ALL
+    SELECT '4000','إيرادات المبيعات','income','credit','sales_revenue' UNION ALL
+    SELECT '4050','خصومات المبيعات','contra_income','debit','sales_discounts' UNION ALL
+    SELECT '5000','تكلفة البضاعة المباعة','expense','debit','cost_of_goods_sold' UNION ALL
+    SELECT '5100','فروقات المخزون','expense','debit','inventory_variance' UNION ALL
+    SELECT '5200','أرباح فروقات العملة','income','credit','fx_gain' UNION ALL
+    SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
+    SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
+  ) a;
+END;
 
 -- Seed WAC opening values from the current saleable batch balances. This is a one-time baseline.
 INSERT INTO inventory_cost_events(id,branch_id,product_id,source_type,source_id,event_type,quantity_delta_base,
