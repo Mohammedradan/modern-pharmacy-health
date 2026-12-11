@@ -1,114 +1,127 @@
 # M8 — General Ledger, FX Settlement and Inventory Valuation
 
 **Branch:** implementation/phase-2-m8-accounting-fx-wac  
-**Baseline:** merged M1–M7 platform, catalog, inventory, orders, sales, invoices, payments, cash shifts and customer credit.  
-**Status:** design and acceptance baseline in progress.  
-**Scope:** balanced double-entry accounting, accounting periods, exchange-rate snapshots and realized FX, moving weighted-average inventory costing, and source-event reconciliation.
+**Baseline:** M1–M7 are merged into `main`; M8's initial implementation was merged in PR #13.  
+**Status:** implementation and hardening complete; final branch validation and follow-up merge are pending.  
+**Migration:** `0010_accounting_fx_wac.sql`  
+**Scope:** balanced double-entry accounting, accounting periods, approved FX snapshots, moving weighted-average inventory costing, linked reversals and source-event reconciliation.
 
 ## Objective
 
-Make every posted financial and inventory value traceable to immutable business source events. M8 adds the accounting and valuation layer without turning operational balances into writable truth. It must preserve original transaction currency and historical FX, value stock at moving weighted average, and create balanced base-currency journals exactly once.
+Make posted financial and inventory values traceable to immutable business source events. M8 adds the accounting and valuation layer without turning operational balances into writable truth. It preserves original transaction currency and historical FX, values stock at moving weighted average, and creates balanced base-currency journals exactly once.
 
-## Included
+## Implemented
 
-1. Configurable chart of accounts with account type, normal balance, control-account mapping and posting eligibility.
-2. Open/closed accounting periods with controlled close/reopen permissions and posting-date validation.
-3. Journal headers and lines with immutable posted entries, exact debit/credit equality in base accounting currency, and unique source-event posting.
-4. Effective-dated directional FX rates with source, approval, timestamp, scale and immutable transaction snapshots.
+1. Branch-scoped chart of accounts with account type, normal balance, control mapping, sequential immutable configuration versions and system-account protections.
+2. Branch-scoped accounting periods with overlap prevention, controlled close/reopen, reason capture and posting-date validation.
+3. Journal headers, lines and source links; exact debit/credit equality; source/posting-kind uniqueness; immutable posted journals; linked reversal journals.
+4. Effective-dated directional FX rates with maker/checker approval, immutable approved rates and transaction snapshots.
 5. Invoice base-currency valuation at issue and payment-time FX snapshots.
-6. Cross-currency payment allocation against invoice currency, using exact integer arithmetic and explicit conversion snapshots.
-7. Realized FX gain/loss at settlement; original invoice valuation remains immutable.
-8. Moving weighted-average cost per branch/product in base currency, with immutable cost events for receipt, issue, adjustment and return disposition.
-9. Cost-of-goods-sold snapshots for M6 sale issues, using the WAC in force at issue time.
-10. Journal posting rules for sales/invoices, payments, cash movements, inventory receipts/issues/adjustments, FX and credit movements.
-11. Read-only reconciliation for journals, source events, customer ledgers, cash movements and inventory valuation.
-12. Backup/restore regression for journal and cost-ledger integrity.
+6. Cross-currency payment allocation against invoice currency, using exact integer arithmetic and stored conversion snapshots.
+7. Realized FX gain/loss postings; original invoice valuation remains immutable.
+8. Moving weighted-average cost per branch/product in base currency, with ordered immutable cost events for receipt, issue, adjustment, quarantine release and stock-movement reversal.
+9. COGS snapshots for M6 sale issues, using the WAC in force at issue time; immutable reversal snapshots offset reversed sale issues.
+10. Journal posting for invoice issue, payment settlement, cash-shift variance, inventory receipt, sale issue, adjustments and linked reversals.
+11. Read-only APIs for chart, account versions, periods, journals, trial balance, reconciliation and inventory valuation.
+12. Owner-only WAC projection rebuild with mandatory reason, idempotency and audited dry-run/apply modes.
+13. Reconciliation checks for journal balance, inventory events/GL, COGS/GL, receivables, realized FX, customer ledgers, and missing source journals/cash movements.
+14. Verified backup/restore regression covering journal and WAC ledger integrity.
 
 ## Non-negotiable invariants
 
 - YER remains the initial base accounting currency unless a controlled migration changes it before production.
-- Every posted journal balances exactly in base-currency minor units; never use floating point.
-- Journal lines preserve transaction currency, original amount, rate snapshot and base debit/credit values.
+- Every posted journal balances exactly in base-currency minor units; floating point is never used.
+- Journal lines preserve transaction currency, original amount, approved rate snapshot and base debit/credit values.
 - Posted journal headers/lines are immutable. Corrections use linked reversal journals, never edits/deletes.
 - A source event can produce at most one journal for each posting kind.
 - A source event cannot post to a closed accounting period.
 - FX rates are directional and effective-dated; reverse rates are not inferred.
-- Invoice base value is fixed at issue using the invoice FX snapshot. Settlement uses payment-time FX; the difference is explicit realized FX gain/loss.
-- Cross-currency allocation must reconcile exactly: payment tender amount equals sum of tender-equivalent allocations; invoice allocation cannot exceed outstanding amount.
+- Invoice base value is fixed at issue using its FX snapshot. Settlement uses payment-time FX; the difference is explicit realized FX gain/loss.
+- Cross-currency allocation uses exact integer arithmetic; tender allocation and invoice allocation are bounded and reconciled.
 - Historical invoice, payment and journal snapshots never reprice when a rate changes.
-- WAC uses exact integer/scaled arithmetic. Quantity is integer base units; unit cost is scaled integer; value calculations use BigInt and deterministic rounding.
-- Receipt cost increases WAC only for accepted saleable quantity. Quarantine/rejected stock does not enter saleable valuation until explicitly released.
-- Sale issue consumes the current WAC value, not the original batch receipt unit cost. Batch/expiry FEFO allocation remains unchanged.
-- Internal location transfers within a branch do not create a new branch-level inventory value or artificial profit/loss.
-- Stock returns remain quarantined until inspection. Their cost is restored using the original issue cost snapshot when approved.
-- Inventory value, COGS, receivables, cash and FX balances are projections derived from immutable source events and journals.
+- WAC uses integer base quantities, scaled integer costs and deterministic half-even rounding.
+- Receipt cost increases WAC only for accepted saleable quantity. Rejected/quarantined stock is excluded until explicitly released.
+- Sale issue consumes the current WAC value; batch/expiry FEFO allocation remains independent.
+- Partial issue uses the pre-issue WAC; a final issue clears the remaining value exactly.
+- Internal location transfers do not create branch-level inventory value or artificial profit/loss.
+- Stock-movement reversals reverse the original immutable cost and journal snapshots. An invoiced sale cannot be reversed through a stock-only endpoint.
+- Customer returns remain quarantined until inspection; their invoice credit and original issue-cost restoration require the dedicated return workflow deferred to M9.
+- Inventory value, COGS, receivables and realized FX are projections derived from immutable source events and journals.
+- WAC projection can be reconstructed from ordered immutable cost events; unsafe or incomplete event histories cannot be rebuilt.
 - No journal is created from a draft, failed, cancelled or idempotently replayed source event.
 
-## Accounting model
+## Accounting and FX model
 
 - Base currency: YER, with currency minor-unit scale from M1.
-- Journal balance is evaluated in base minor units, while each line retains transaction currency and amount.
-- Account classes: asset, liability, equity, income, expense, contra-asset and clearing.
-- Control accounts: cash by cashbox/currency, bank clearing, accounts receivable, inventory, GRNI, sales revenue, sales discounts, tax payable, COGS, inventory variance, realized FX gain/loss and retained earnings.
-- Posting rules are versioned/configurable and never silently change historical journals.
-- Accounting periods are branch-scoped; no backdated posting into a closed period.
+- Account classes: asset, liability, equity, income, expense, contra-asset, contra-income and clearing.
+- System control accounts include cash on hand, receivables, inventory, GRNI, revenue, discounts, tax payable, COGS, inventory variance, cash over/short, FX gain/loss and opening-balance clearing.
+- User chart changes use optimistic version checks and immutable version snapshots. System account identity and control mappings cannot be altered.
+- Accounting periods are branch-scoped. Close is blocked while drafts or reconciliation discrepancies remain; reopen requires a reason and permission.
+- Each journal line is validated against its approved directional FX snapshot. Base-currency lines must match their base amount exactly.
 
-## FX model
+## WAC and reversal model
 
-- Store explicit from-currency/to-currency rates, scaled integer numerator, decimal scale, effective timestamp, source and approver.
-- Invoice issue snapshots invoice currency to base rate.
-- Each payment snapshots tender currency to base rate at receipt time.
-- For each payment allocation, store invoice-currency allocated amount, tender-currency equivalent, base-currency tender value, base-currency receivable value, both rate snapshots and realized FX difference.
-- Multi-currency payments are allowed only when the exact allocation totals reconcile and an effective approved rate exists for each conversion.
-- No external rate scraping or implicit market-rate assumptions.
-
-## WAC model
-
-- One valuation balance per branch/product in base currency, independent of FEFO batch selection.
-- Receipt event: add accepted quantity and accepted extended cost; recompute weighted average.
-- Issue event: subtract issued quantity at current WAC; record COGS and remaining value.
-- Loss adjustment: remove quantity at current WAC. Gain adjustment: add quantity at approved current WAC unless an explicit cost is supplied and approved.
-- Internal transfer: no branch-level WAC change.
-- Return approval: restore quantity at original sale issue cost snapshot; until approval, quarantine is excluded.
-- Reversals use original cost snapshots, not current WAC.
-- WAC projection can be rebuilt from immutable cost events; discrepancies are reported before any rebuild.
+- One valuation balance per branch/product, independent of FEFO batch selection.
+- Receipt: add accepted quantity and extended cost, then recompute WAC.
+- Issue: subtract quantity at current WAC and persist COGS snapshots.
+- Loss adjustment: remove quantity at current WAC. Gain adjustment: add quantity at an explicit approved cost or the current WAC.
+- Quarantine release: add the released quantity at the original batch cost and post the corresponding inventory/clearing entry.
+- Stock-movement reversal: reverse the original event deltas and the linked source journal. Sale-issue reversals also preserve a separate immutable COGS reversal snapshot.
+- WAC event sequence numbers make replay deterministic, including multiple same-timestamp receipt lines.
+- Rebuild first reports the proposed projection; applying it requires owner permission, a reason and an idempotency key.
 
 ## Explicitly deferred
 
-- Full tax/fiscal invoice compliance until authoritative Yemen requirements are confirmed.
+- Customer sales returns, inspection disposition, credit notes/refunds and restoring original sale-issue cost after return approval. Stock-only reversal of an invoiced sale is blocked; implement the complete workflow in M9.
+- Full cashbox/bank subledger-to-GL reconciliation by individual cashbox and currency. M8 verifies posted cash-payment movements and journals every non-zero cash-shift variance; opening float remains an internal shift movement.
 - Supplier invoice matching, accounts payable ageing and supplier settlement.
 - Bank statement import, automated payment gateway settlement and external FX feeds.
+- Full tax/fiscal invoice compliance until authoritative Yemen requirements are confirmed.
 - Consolidated multi-branch financial statements; M8 journals remain branch-scoped.
 - Budgeting, payroll, fixed assets and advanced financial reporting.
 
-## Acceptance gates
+## Acceptance evidence
 
 - Fresh migration and idempotent rerun pass.
-- Chart-of-accounts seed is balanced, branch-safe and editable only through authorized versioned configuration.
-- Journal creation rejects unequal debit/credit totals, invalid account types, closed periods and duplicate sources.
-- Posted journals and lines reject UPDATE/DELETE; reversal journal links to original and balances.
-- Every M7 invoice, payment and cash source posts exactly once; failed source posting rolls back all journal writes.
+- Chart seed is branch-safe; account versions are sequential and immutable.
+- Journal creation rejects imbalance, invalid account mapping, unapproved/mismatched FX snapshots, closed periods and duplicate sources.
+- Posted journals and lines reject UPDATE/DELETE; reversal journals link to originals and balance.
 - Cross-currency payment uses approved effective rates, exact integer conversion and immutable snapshots.
-- Realized FX gain/loss reconciles to base-currency cash value less base-currency receivable value.
+- Realized FX gain/loss reconciles to tender base value less invoice receivable base value.
 - Changing a later FX rate does not alter existing invoice/payment/journal snapshots.
-- Receipt WAC test: initial 10 units at 100, receive 10 at 200 => WAC 150; issue 5 => COGS 750, remaining value 2250.
+- WAC test: 10 units at 100 plus 10 at 200 => WAC 150; issue 5 => COGS 750 and remaining value 2250.
 - FEFO remains independent from WAC; issue lines record selected batch and WAC cost.
-- Quarantine/rejected quantities do not enter valuation; approved returns restore original issue cost.
-- Reversal/adjustment cost events are unique and cannot be replayed.
-- Inventory valuation projection reconciles to cost-event ledger and GL inventory control account.
-- COGS subledger reconciles to GL COGS account.
-- Customer ledger, invoice balances, payment allocations, cash movements and journals reconcile.
-- Concurrent payment and inventory posting cannot create negative balances or duplicate source journals.
-- Backup/restore verifies SQLite integrity, foreign keys, journal balance, source uniqueness and WAC rebuild equality.
-- CI, migration and all regression suites pass before PR merge.
+- Rejected stock is excluded until release; release uses original batch cost.
+- Pre-invoice sale, receipt, adjustment and quarantine-release reversals use original snapshots and linked journal reversals.
+- An invoiced sale cannot be reversed by a stock-only endpoint.
+- WAC projection reconciles to ordered immutable cost events and the GL inventory account.
+- COGS net of immutable reversal snapshots reconciles to the GL COGS account.
+- Customer ledger, receivables, realized FX, cash-payment movement existence and cash-shift variance journals reconcile.
+- Backup/restore verifies SQLite integrity, foreign keys, posted journal preservation and WAC replay equality.
+- Latest completed validation before the final schema assertion: 152 tests passed, 0 failed; migration 0010 applied and rerun idempotently. Re-run against the final branch head before merge.
 
-## Implementation sequence
+## API surface
 
-1. Freeze M8 account mapping, posting rules, base-currency and FX rounding policy.
-2. Add migration 0010 for accounts, periods, FX rates/snapshots, journal headers/lines/source links, WAC balances/events and valuation issue snapshots.
-3. Implement exact BigInt money/FX/WAC primitives with overflow and rounding boundary tests.
-4. Implement journal engine and source-event posting registry.
-5. Add invoice/payment FX settlement support and realized FX postings.
-6. Integrate WAC receipt/issue/adjustment/return events and inventory/COGS journals.
-7. Add reconciliation read models and operational reports.
-8. Add migration/service/API/concurrency/recovery tests, run CI, open PR and merge only after full acceptance.
+- `GET/POST /api/v1/accounting/accounts`
+- `PATCH /api/v1/accounting/accounts/:id`
+- `GET /api/v1/accounting/accounts/:id/versions`
+- `GET/POST /api/v1/accounting/periods`
+- `POST /api/v1/accounting/periods/:id/close`
+- `POST /api/v1/accounting/periods/:id/reopen`
+- `GET /api/v1/accounting/journals`
+- `GET /api/v1/accounting/journals/:id`
+- `POST /api/v1/accounting/journals/:id/reverse`
+- `GET /api/v1/accounting/trial-balance`
+- `GET /api/v1/accounting/reconciliation`
+- `GET /api/v1/inventory/valuation`
+- `GET /api/v1/inventory/valuation/reconciliation`
+- `POST /api/v1/inventory/valuation/rebuild`
+- `GET/POST /api/v1/finance/fx-rates`
+- `POST /api/v1/finance/fx-rates/:id/approve`
+
+## Finalization sequence
+
+1. Run the full suite and fresh/idempotent migration checks on the exact final branch head.
+2. Compare with current `main`; review any M9 integration conflicts.
+3. Open a focused follow-up PR for the post-merge M8 hardening.
+4. Merge only after PR checks pass and the merge result preserves the current M9 work.
