@@ -7,8 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
-import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
-import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations } from '../src/platform/orders/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
+import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup } from '../src/platform/orders/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -119,6 +119,9 @@ test('expired reservation moves order to revalidation and a new acceptance creat
   reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-review',now});
   const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-accept-1',
     reservationTtlMs:60_000,now});
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:first.reservation.id,
+    idempotencyKey:'m5-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:'2026-06-01T00:01:00.000Z'});
   assert.equal(expired.length,1);
   assert.equal(expired[0].status,'needs_revalidation');
@@ -132,4 +135,24 @@ test('expired reservation moves order to revalidation and a new acceptance creat
     reservationTtlMs:60_000,now:'2026-06-01T00:01:00.000Z'});
   assert.notEqual(second.fulfillmentId,first.fulfillmentId);
   assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
+});
+
+test('pickup fulfillment completes without a courier or physical stock issue',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-PICKUP-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'counter',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل الاستلام',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m5-pickup-order-01',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-review-01',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-accept-01',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-prepare-01',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-ready-01',now});
+  const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m5-pickup-collect-01',now});
+  assert.equal(collected.status,'delivered');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
 });
