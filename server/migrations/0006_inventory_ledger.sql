@@ -222,3 +222,30 @@ CREATE TRIGGER stock_reservation_lines_no_delete
 BEFORE DELETE ON stock_reservation_lines BEGIN
   SELECT RAISE(ABORT,'reservation allocations cannot be deleted');
 END;
+
+
+CREATE TRIGGER goods_receipt_lines_no_insert_after_post
+BEFORE INSERT ON goods_receipt_lines
+WHEN (SELECT status FROM goods_receipts WHERE id=NEW.receipt_id) <> 'draft'
+BEGIN
+  SELECT RAISE(ABORT,'posted goods receipt lines cannot be added');
+END;
+CREATE TRIGGER batches_identity_immutable
+BEFORE UPDATE OF branch_id,product_id,receipt_line_id,batch_number,expiry_date,manufactured_date,
+  original_unit_cost_scaled,received_at,created_at
+ON batches
+BEGIN
+  SELECT RAISE(ABORT,'batch identity and acquisition data are immutable');
+END;
+CREATE TRIGGER stock_reservations_identity_immutable
+BEFORE UPDATE OF branch_id,source_type,source_id,expires_at,created_by,created_at
+ON stock_reservations
+BEGIN
+  SELECT RAISE(ABORT,'reservation identity and expiry are immutable');
+END;
+CREATE TRIGGER stock_reservation_lines_no_insert_after_release
+BEFORE INSERT ON stock_reservation_lines
+WHEN (SELECT status FROM stock_reservations WHERE id=NEW.reservation_id) <> 'active'
+BEGIN
+  SELECT RAISE(ABORT,'allocations can only be added to an active reservation');
+END;
