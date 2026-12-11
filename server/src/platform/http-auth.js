@@ -143,7 +143,7 @@ export function createAuthHttpHandlers(db, {
       const identifierHash = digest(throttleSecret, identifier);
       const sourceHash = digest(throttleSecret, String(remoteAddress).slice(0, 128));
       if (throttleState(identifierHash, sourceHash, now).blocked) {
-        recordAttempt(identifierHash, sourceHash, false, now);
+        // Do not append blocked requests: otherwise each retry extends the rolling lockout window.
         return response(429, { error: 'LOGIN_THROTTLED', message: 'تعذر تسجيل الدخول مؤقتاً. حاول لاحقاً.' }, { 'retry-after': String(Math.ceil(policy.windowMs / 1000)) });
       }
       try {
