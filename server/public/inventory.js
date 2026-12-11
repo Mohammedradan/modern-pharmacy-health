@@ -15,10 +15,8 @@ function statusPill(row){
 function filtered(rows){const q=$('#search').value.trim().toLocaleLowerCase();if(!q)return rows;return rows.filter(r=>[r.sku,r.product_name,r.batch_number,r.location_name,r.location_code].some(v=>String(v??'').toLocaleLowerCase().includes(q)));}
 function render(){
  const balances=state.balances,batches=state.batches;
- const available=balances.reduce((sum,r)=>sum+BigInt(r.available_base||0),0n);
- const reserved=balances.reduce((sum,r)=>sum+BigInt(r.reserved_base||0),0n);
  const expired=batches.filter(r=>r.is_expired).length;
- $('#summary').innerHTML=`<div class="summary-card"><small>إجمالي المتاح (وحدات أساسية)</small><strong>${fmt(available)}</strong></div><div class="summary-card"><small>إجمالي المحجوز</small><strong>${fmt(reserved)}</strong></div><div class="summary-card"><small>دفعات منتهية</small><strong>${fmt(expired)}</strong></div>`;
+ $('#summary').innerHTML=`<div class="summary-card"><small>سجلات أرصدة المخزون</small><strong>${fmt(balances.length)}</strong></div><div class="summary-card"><small>عدد الدفعات</small><strong>${fmt(batches.length)}</strong></div><div class="summary-card"><small>دفعات منتهية</small><strong>${fmt(expired)}</strong></div>`;
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===state.tab)));
  const isBalance=state.tab==='balances',rows=filtered(isBalance?balances:batches);
  $('#table-title').textContent=isBalance?'الأرصدة حسب الموقع والدفعة':'سجل الدفعات';
