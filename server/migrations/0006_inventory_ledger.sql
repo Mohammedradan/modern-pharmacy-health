@@ -268,3 +268,34 @@ WHEN (SELECT status FROM stock_reservations WHERE id=NEW.reservation_id) <> 'act
 BEGIN
   SELECT RAISE(ABORT,'allocations can only be added to an active reservation');
 END;
+
+
+CREATE TRIGGER stock_movement_line_direction_guard
+BEFORE INSERT ON stock_movement_lines
+WHEN
+  ((SELECT movement_type FROM stock_movements WHERE id=NEW.movement_id) IN ('receipt','adjustment_gain','return_in')
+    AND (NEW.from_location_id IS NOT NULL OR NEW.to_location_id IS NULL))
+  OR
+  ((SELECT movement_type FROM stock_movements WHERE id=NEW.movement_id) IN ('adjustment_loss','issue','return_out')
+    AND (NEW.from_location_id IS NULL OR NEW.to_location_id IS NOT NULL))
+  OR
+  ((SELECT movement_type FROM stock_movements WHERE id=NEW.movement_id)='transfer'
+    AND (NEW.from_location_id IS NULL OR NEW.to_location_id IS NULL))
+BEGIN
+  SELECT RAISE(ABORT,'stock movement line direction does not match movement type');
+END;
+CREATE TRIGGER stock_movement_receipt_line_guard
+BEFORE INSERT ON stock_movement_lines
+WHEN
+  ((SELECT movement_type FROM stock_movements WHERE id=NEW.movement_id)='receipt'
+    AND (NEW.receipt_line_id IS NULL
+      OR (SELECT source_id FROM stock_movements WHERE id=NEW.movement_id) <>
+         (SELECT receipt_id FROM goods_receipt_lines WHERE id=NEW.receipt_line_id)
+      OR (SELECT product_id FROM goods_receipt_lines WHERE id=NEW.receipt_line_id)<>NEW.product_id
+      OR (SELECT receipt_line_id FROM batches WHERE id=NEW.batch_id)<>NEW.receipt_line_id))
+  OR
+  ((SELECT movement_type FROM stock_movements WHERE id=NEW.movement_id)<>'receipt'
+    AND NEW.receipt_line_id IS NOT NULL)
+BEGIN
+  SELECT RAISE(ABORT,'stock movement receipt line reference is inconsistent');
+END;
