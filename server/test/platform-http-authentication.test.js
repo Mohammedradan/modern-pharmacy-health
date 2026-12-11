@@ -196,3 +196,26 @@ test('logout requires Origin and matching CSRF token, then revokes session', asy
   assert.equal(db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, '2026-06-01T00:00:00.000Z');
 });
 
+
+
+test('refresh rejects an invalid CSRF token without rotating the active session', async t => {
+  const { db, password, handler } = await fixture(t);
+  const login = await call(handler, 'POST', '/api/v1/auth/login', {
+    body: { identifier: 'owner@example.test', password }
+  });
+  const token = cookieToken(login.headers['set-cookie']);
+  const rejected = await handler({
+    method: 'POST', path: '/api/v1/auth/refresh',
+    headers: {
+      origin, cookie: `__Host-pharmacy_session=${token}`,
+      'x-csrf-token': 'invalid-csrf-token'
+    }
+  });
+  assert.equal(rejected.status, 403);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM audit_logs WHERE action=\'auth.session.rotate\'').get().n, 0);
+  const session = await handler({
+    method: 'GET', path: '/api/v1/auth/session',
+    headers: { cookie: `__Host-pharmacy_session=${token}` }
+  });
+  assert.equal(session.body.authenticated, true);
+});
