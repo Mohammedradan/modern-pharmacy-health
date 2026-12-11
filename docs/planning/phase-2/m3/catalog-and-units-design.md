@@ -150,7 +150,7 @@ Never accept actor IDs, branch IDs, permission grants, normalized ownership, or 
 - No product stock balance column.
 - Deactivation, conversion replacement, barcode changes and price changes are audited.
 - Mutations use short BEGIN IMMEDIATE transactions and return success only after commit.
-- Catalog mutations must use the shared idempotency-key mechanism before automatic client retries are enabled. The current first slice relies on unique business identifiers and stable conflict responses; idempotent replay remains an acceptance item.
+- Every catalog mutation endpoint requires an Idempotency-Key header (8–128 characters). Keys are scoped to the authenticated actor and branch plus operation, request bodies are hashed using canonical JSON, successful responses are replayed for the same key/body, and reuse with a different body returns 409. Keys expire after 30 days; failed transactions roll back the key so a safe retry can proceed.
 - Query pagination has a bounded page size and deterministic sort.
 - Search is parameterized; no arbitrary SQL filters or unbounded wildcard scans.
 
