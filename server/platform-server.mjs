@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createAuthHttpHandlers } from './src/platform/http-auth.js';
 import { createPlatformHttpServer } from './src/platform/http-server.js';
 import { createIdentityHttpHandlers } from './src/platform/http-identity.js';
+import { createPlatformApiHandler } from './src/platform/dispatcher.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -30,8 +31,10 @@ assertDatabaseReady(db);
 const authHandler = createAuthHttpHandlers(db, {
   allowedOrigins, throttleSecret, secureCookies
 });
+const identityHandler = createIdentityHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, identityHandler });
 const server = createPlatformHttpServer({
-  handler: authHandler,
+  handler: apiHandler,
   logger: error => console.error('Platform HTTP request failed:', error.message)
 });
 
