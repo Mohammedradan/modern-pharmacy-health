@@ -248,12 +248,6 @@ WHEN EXISTS (
 BEGIN
   SELECT RAISE(ABORT,'overlapping barcode validity interval');
 END;
-CREATE TRIGGER barcodes_valid_to_once
-BEFORE UPDATE OF valid_to ON barcodes
-WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
-BEGIN
-  SELECT RAISE(ABORT,'barcode validity can only be closed once');
-END;
 CREATE TRIGGER barcodes_no_delete
 BEFORE DELETE ON barcodes BEGIN
   SELECT RAISE(ABORT,'barcode mapping versions cannot be deleted');
