@@ -56,7 +56,7 @@ function linkCustomerAccountInTransaction(db, {
     throw new CustomerAccountLinkError('CUSTOMER_OR_USER_UNAVAILABLE');
   }
   if (!customer.phone_normalized || user.phone !== customer.phone_normalized ||
-      !/^\\+[1-9]\\d{7,14}$/.test(String(user.phone || ''))) {
+      !/^\+[1-9]\d{7,14}$/.test(String(user.phone || ''))) {
     throw new CustomerAccountLinkError('VERIFIED_PHONE_MISMATCH',
       'Customer and account must have the same normalized verified phone number.');
   }
