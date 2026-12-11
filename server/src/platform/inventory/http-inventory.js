@@ -7,6 +7,7 @@ import {
   releaseQuarantinedStock, reverseStockMovement, setBatchBlocked
 } from './service.js';
 
+function readBigStatement(statement) { statement.setReadBigInts(true); return statement; }
 function response(status,body) {
   return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body};
 }
@@ -145,8 +146,9 @@ export function createInventoryHttpHandlers(db,{
         const movement=db.prepare('SELECT * FROM stock_movements WHERE id=? AND branch_id=?')
           .get(decodeURIComponent(movementMatch[1]),branch.id);
         if(!movement) return response(404,{error:'MOVEMENT_NOT_FOUND'});
-        const lines=db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id')
-          .all(movement.id,branch.id);
+        const lines=readBigStatement(db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id'))
+          .all(movement.id,branch.id).map(line=>({...line,quantity_base:String(line.quantity_base),
+            unit_cost_scaled:String(line.unit_cost_scaled),line_value_scaled:String(line.line_value_scaled)}));
         return response(200,{movement,lines});
       }
       return response(404,{error:'NOT_FOUND'});
