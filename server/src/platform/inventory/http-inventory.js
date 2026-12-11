@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import {
+  createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
+  transferStock, reserveStockFefo, releaseStockReservation,
+  listInventoryBalances, reconcileInventoryBalances, adjustStock
+} from './service.js';
+
+function response(status,body) {
+  return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body};
+}
+function idempotency(headers) {
+  const key=headers['idempotency-key'];
+  if(typeof key!=='string'||key.length<8||key.length>128) throw new TypeError('Idempotency-Key between 8 and 128 characters is required.');
+  return key;
+}
+function mapError(error,onError) {
+  onError(error);
+  if(error?.code==='IDEMPOTENCY_CONFLICT') return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+  if(/Insufficient|unavailable|already exists|Expired|expiry|quarantine location|negative|cannot be posted/i.test(String(error?.message||''))) {
+    return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع حالة المخزون الحالية.'});
+  }
+  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_INVENTORY_REQUEST',message:'بيانات المخزون غير صالحة.'});
+  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) {
+    return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع بيانات مخزنية موجودة.'});
+  }
+  return response(500,{error:'INTERNAL_ERROR'});
+}
+
+export function createInventoryHttpHandlers(db,{
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),requestId=()=>randomUUID(),onError=()=>{}
+}) {
+  if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
+  const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
+  return async function handleInventory({method,path,headers={},body={},query={}}) {
+    try {
+      if(path==='/api/v1/inventory/locations'&&method==='GET') {
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.read',now:clock().toISOString()});
+        const locations=db.prepare(`SELECT id,code,name,location_type AS locationType,is_active AS isActive
+          FROM stock_locations WHERE branch_id=? ORDER BY code,id`).all(branch.id);
+        return response(200,{locations});
+      }
+      if(path==='/api/v1/inventory/locations'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(201,{location:createStockLocation(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/inventory/receipts'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        return response(201,{receipt:createGoodsReceipt(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      const receiptLine=/^\/api\/v1\/inventory\/receipts\/([^/]+)\/lines$/.exec(path);
+      if(receiptLine&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        return response(201,{line:addGoodsReceiptLine(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          receiptId:decodeURIComponent(receiptLine[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      const receiptPost=/^\/api\/v1\/inventory\/receipts\/([^/]+)\/post$/.exec(path);
+      if(receiptPost&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        return response(200,{result:postGoodsReceipt(db,{actorUserId:identity.userId,branchId:branch.id,
+          receiptId:decodeURIComponent(receiptPost[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/inventory/balances'&&method==='GET') {
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.read',now:clock().toISOString()});
+        return response(200,{branchId:branch.id,balances:listInventoryBalances(db,{
+          branchId:branch.id,productId:typeof query.productId==='string'?query.productId:null,now:clock().toISOString()
+        })});
+      }
+      if(path==='/api/v1/inventory/reservations'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'orders.reservation.manage',now:clock().toISOString()});
+        return response(201,{reservation:reserveStockFefo(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      const release=/^\/api\/v1\/inventory\/reservations\/([^/]+)\/release$/.exec(path);
+      if(release&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'orders.reservation.manage',now:clock().toISOString()});
+        return response(200,{result:releaseStockReservation(db,{actorUserId:identity.userId,branchId:branch.id,
+          reservationId:decodeURIComponent(release[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/inventory/transfers'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(201,{movement:transferStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/inventory/adjustments'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(201,{movement:adjustStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/inventory/reconcile'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(200,{result:reconcileInventoryBalances(db,{actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      const movementMatch=/^\/api\/v1\/inventory\/movements\/([^/]+)$/.exec(path);
+      if(movementMatch&&method==='GET') {
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.read',now:clock().toISOString()});
+        const movement=db.prepare('SELECT * FROM stock_movements WHERE id=? AND branch_id=?')
+          .get(decodeURIComponent(movementMatch[1]),branch.id);
+        if(!movement) return response(404,{error:'MOVEMENT_NOT_FOUND'});
+        const lines=db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id')
+          .all(movement.id,branch.id);
+        return response(200,{movement,lines});
+      }
+      return response(404,{error:'NOT_FOUND'});
+    } catch(error) {
+      return mapError(error,onError);
+    }
+  };
+}
