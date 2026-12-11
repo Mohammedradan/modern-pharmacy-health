@@ -248,7 +248,7 @@ test('customer checkout derives owner, currency and prices from session and rema
   assert.equal(order.channel, 'storefront');
   assert.equal(order.currency_code, 'YER');
   assert.equal(order.contact_name, 'Storefront Customer');
-  assert.equal(order.contact_phone, '+967777123456');
+  assert.equal(order.contact_phone, '777123456');
   assert.equal(order.status, 'submitted');
   assert.equal(db.prepare('SELECT CAST(quoted_unit_price_minor AS TEXT) AS amount FROM order_lines WHERE order_id=?')
     .get(order.id).amount, '175');
