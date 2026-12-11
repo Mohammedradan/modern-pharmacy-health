@@ -64,19 +64,19 @@ export function linkCustomerAccount(db, {
       throw new CustomerAccountLinkError('STAFF_ACCOUNT_CANNOT_BE_CUSTOMER');
     }
 
-    const byCustomer = db.prepare('SELECT id,user_id FROM customer_user_links WHERE customer_id=? AND revoked_at IS NULL')
+    const byCustomer = db.prepare('SELECT id,user_id,linked_at FROM customer_user_links WHERE customer_id=? AND revoked_at IS NULL')
       .get(customerId);
     if (byCustomer) {
       if (byCustomer.user_id === userId) {
-        return { id: byCustomer.id, customerId, userId, linkedAt: now, changed: false };
+        return { id: byCustomer.id, customerId, userId, linkedAt: byCustomer.linked_at, changed: false };
       }
       throw new CustomerAccountLinkError('CUSTOMER_ALREADY_LINKED');
     }
-    const byUser = db.prepare('SELECT id,customer_id FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL')
+    const byUser = db.prepare('SELECT id,customer_id,linked_at FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL')
       .get(userId);
     if (byUser) {
       if (byUser.customer_id === customerId) {
-        return { id: byUser.id, customerId, userId, linkedAt: now, changed: false };
+        return { id: byUser.id, customerId, userId, linkedAt: byUser.linked_at, changed: false };
       }
       throw new CustomerAccountLinkError('USER_ALREADY_LINKED');
     }
