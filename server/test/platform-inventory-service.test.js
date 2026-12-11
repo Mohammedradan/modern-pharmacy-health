@@ -353,3 +353,38 @@ test('M8 WAC values receipts and sale issues independently of FEFO batch cost',t
   assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries WHERE source_type='sale_issue' AND posting_kind='cogs' AND status='posted'").get().n,1);
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
 });
+
+test('M8 values a multi-batch sale at one pre-issue WAC snapshot per product',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'WAC-MULTI','saleable','m8-wac-multi-location');
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M8-WAC-MULTI-001',
+    name:'دواء متوسط التكلفة',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  const receiveAtCost=(number,batch,quantity,cost,expiry,key)=>{
+    const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:number,sourceType:'opening',
+      receivedAt:now,idempotencyKey:key+'-create',now});
+    addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,
+      productUnitId:p.baseProductUnitId,quantityNumerator:quantity,batchNumber:batch,expiryDate:expiry,
+      locationId:saleable.id,unitCostScaled:String(cost),idempotencyKey:key+'-line',now});
+    postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:key+'-post',now});
+  };
+  receiveAtCost('M8-WAC-MULTI-GR-1','M8-WAC-MULTI-LOT-1',1,'100000000','2027-01-01','m8-wac-multi-1');
+  receiveAtCost('M8-WAC-MULTI-GR-2','M8-WAC-MULTI-LOT-2',2,'200000000','2027-02-01','m8-wac-multi-2');
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'1000',effectiveAt:now,idempotencyKey:'m8-wac-multi-price',now});
+  const sale=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m8-wac-multi-sale-create',now});
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:sale.id,idempotencyKey:'m8-wac-multi-sale-post',now});
+  const issueLines=db.prepare('SELECT id,batch_id FROM sale_issue_lines WHERE sale_issue_id=? ORDER BY id').all(posted.issueId);
+  assert.equal(issueLines.length,2);
+  const costs=db.prepare('SELECT CAST(wac_unit_cost_scaled AS TEXT) AS unit_cost,CAST(cogs_value_scaled AS TEXT) AS cogs FROM inventory_issue_costs WHERE branch_id=? AND sale_issue_line_id IN (?,?) ORDER BY sale_issue_line_id')
+    .all(branchId,...issueLines.map(x=>x.id));
+  assert.equal(costs.length,2);
+  assert.equal(costs[0].unit_cost,'166666667');
+  assert.equal(costs[1].unit_cost,'166666667');
+  assert.equal(costs.reduce((sum,row)=>sum+BigInt(row.cogs),0n),333333333n);
+  const event=db.prepare("SELECT CAST(quantity_delta_base AS TEXT) AS quantity_delta,CAST(balance_quantity_after AS TEXT) AS balance_quantity,CAST(balance_value_after AS TEXT) AS balance_value FROM inventory_cost_events WHERE branch_id=? AND product_id=? AND event_type='issue_out'")
+    .get(branchId,p.id);
+  assert.deepEqual(event,{quantity_delta:'-2',balance_quantity:'1',balance_value:'166666667'});
+  assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.productId===p.id).reconciles,true);
+});
