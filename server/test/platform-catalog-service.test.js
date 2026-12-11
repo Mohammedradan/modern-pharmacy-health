@@ -39,9 +39,11 @@ test('creates product with exactly one immutable 1:1 base unit', t => {
   const rows = db.prepare('SELECT unit_id,to_base_numerator,to_base_denominator,is_base,valid_to FROM product_units WHERE product_id=?')
     .all(product.id);
   assert.equal(rows.length,1);
-  assert.deepEqual(rows[0], {
-    unit_id:'unit-tablet',to_base_numerator:1,to_base_denominator:1,is_base:1,valid_to:null
-  });
+  assert.equal(rows[0].unit_id, 'unit-tablet');
+  assert.equal(rows[0].to_base_numerator, 1);
+  assert.equal(rows[0].to_base_denominator, 1);
+  assert.equal(rows[0].is_base, 1);
+  assert.equal(rows[0].valid_to, null);
   assert.throws(() => createCatalogProduct(db, {
     actorUserId:userId, branchId, sku:'MED-002', name:'منتج مخالف',
     categoryId:category.id, baseUnitId:'unit-tablet', trackingPolicy:'not_tracked', now
