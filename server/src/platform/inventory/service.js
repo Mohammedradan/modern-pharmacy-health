@@ -154,6 +154,7 @@ export function createStockLocation(db,{actorUserId,branchId,code,name,locationT
 export function createGoodsReceipt(db,{actorUserId,branchId,receiptNumber,sourceType='other',sourceReference=null,
   receivedAt=new Date().toISOString(),idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now), received=iso(receivedAt,'receivedAt');
+  if(received>at) throw new TypeError('Receipt time cannot be in the future.');
   const number=text(receiptNumber,'receiptNumber',64);
   if(!['opening','supplier','transfer_in','return','other'].includes(sourceType)) throw new TypeError('Invalid receipt source type.');
   return tx(db,{actorUserId,branchId,operation:'inventory.receipt.create',key:idempotencyKey,
@@ -184,9 +185,9 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     if(!receipt || receipt.status!=='draft') throw new Error('Draft goods receipt is unavailable.');
     const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(productId);
     const unit=readBigStatement(db.prepare(`SELECT pu.id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_purchase,
-      pu.valid_to,u.precision_policy FROM product_units pu JOIN units u ON u.id=pu.unit_id
+      pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_is_active FROM product_units pu JOIN units u ON u.id=pu.unit_id
       WHERE pu.id=? AND pu.product_id=?`)).get(productUnitId,productId);
-    if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1n) {
+    if(!product || product.is_active!==1 || !unit || unit.valid_from>receipt.received_at || (unit.valid_to!==null && unit.valid_to<=receipt.received_at) || unit.can_purchase!==1n || unit.unit_is_active!==1n) {
       throw new Error('Active purchasable product unit is required.');
     }
     if(product.tracking_policy!=='not_tracked' && !batch) throw new Error('A batch number is required by product tracking policy.');
@@ -227,7 +228,9 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
     const quarantine=db.prepare("SELECT id FROM stock_locations WHERE branch_id=? AND location_type='quarantine' AND is_active=1 ORDER BY code LIMIT 1").get(branchId);
     for(const line of lines) {
       const product=db.prepare('SELECT tracking_policy FROM products WHERE id=? AND is_active=1').get(line.product_id);
+      const receivingLocation=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(line.location_id,branchId);
       if(!product) throw new Error('Receipt product is no longer active.');
+      if(!receivingLocation || receivingLocation.is_active!==1 || receivingLocation.location_type!=='saleable') throw new Error('Receiving location is no longer saleable and active.');
       if(product.tracking_policy==='batch_expiry_required' && !line.expiry_date) throw new Error('Expiry date is required for this product.');
       if(line.expiry_date && (line.expiry_date<=receipt.received_at.slice(0,10) || line.expiry_date<=at.slice(0,10))) throw new Error('Expired batches cannot be posted.');
       if(line.manufactured_date && (line.manufactured_date>receipt.received_at.slice(0,10) || (line.expiry_date && line.manufactured_date>=line.expiry_date))) throw new Error('Manufactured date must precede receipt and expiry dates.');
@@ -298,10 +301,11 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
     request:{batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=readBigStatement(db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')).get(batchId,branchId,productId);
+    const batch=readBigStatement(db.prepare('SELECT status,expiry_date,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')).get(batchId,branchId,productId);
     const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!batch || !location || location.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(direction==='gain' && batch.status!=='active' && location.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot be added to saleable stock.');
+    if(direction==='gain' && location.location_type==='saleable' && batch.expiry_date && batch.expiry_date<=at.slice(0,10)) throw new Error('Expired batches cannot be added to saleable stock.');
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:direction==='gain'?'adjustment_gain':'adjustment_loss',
       sourceType:'manual_adjustment',sourceId:movementId,actorUserId,occurredAt:at,reason:why});
@@ -517,6 +521,15 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
         const toType=db.prepare('SELECT location_type FROM stock_locations WHERE id=? AND branch_id=?').get(reverseTo,branchId)?.location_type;
         if(fromType==='quarantine' && toType==='saleable') {
           throw new Error('Movement reversal cannot bypass quarantine inspection release.');
+        }
+      }
+      if(reverseTo) {
+        const targetType=db.prepare('SELECT location_type FROM stock_locations WHERE id=? AND branch_id=?').get(reverseTo,branchId)?.location_type;
+        if(targetType==='saleable') {
+          const targetBatch=db.prepare('SELECT status,expiry_date FROM batches WHERE id=? AND branch_id=?').get(line.batch_id,branchId);
+          if(!targetBatch || targetBatch.status!=='active' || (targetBatch.expiry_date && targetBatch.expiry_date<=at.slice(0,10))) {
+            throw new Error('Blocked or expired stock cannot be restored to a saleable location.');
+          }
         }
       }
       if(reverseFrom) {
