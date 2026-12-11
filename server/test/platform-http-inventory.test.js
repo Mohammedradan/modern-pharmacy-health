@@ -100,3 +100,41 @@ test('inventory HTTP reservation endpoints use FEFO and do not change on-hand qu
   assert.equal(afterRelease.body.balances[0].on_hand_base,'20');
   assert.equal(afterRelease.body.balances[0].reserved_base,'0');
 });
+
+
+test('inventory API requires explicit quarantine inspection and supports audited movement reversal',async t=>{
+  const {db,userId,branchId,handler,headers}=setup(t);
+  const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M4-QUAR-HTTP',
+    name:'دواء حجر',baseUnitId:'unit-tablet',now});
+  const saleable=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-saleable-001'},
+    body:{code:'MAIN',name:'المخزن',locationType:'saleable'}});
+  const quarantine=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-quarantine-01'},
+    body:{code:'QUARANTINE',name:'الحجر',locationType:'quarantine'}});
+  const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',
+    headers:{...headers,'idempotency-key':'http-quar-receipt'},
+    body:{receiptNumber:'HTTP-QUAR-1',sourceType:'opening',receivedAt:now}});
+  await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/lines`,
+    headers:{...headers,'idempotency-key':'http-quar-line-01'},
+    body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:10,
+      batchNumber:'HTTP-QUAR-LOT',expiryDate:'2027-01-01',locationId:saleable.body.location.id,
+      rejectedQuantityBase:4,unitCostScaled:'100'}});
+  const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
+    headers:{...headers,'idempotency-key':'http-quar-post-01'},body:{}});
+  assert.equal(posted.status,200);
+  const released=await handler({method:'POST',path:'/api/v1/inventory/quarantine/release',
+    headers:{...headers,'idempotency-key':'http-quar-release'},
+    body:{batchId:db.prepare('SELECT id FROM batches WHERE product_id=?').get(product.id).id,
+      productId:product.id,fromLocationId:quarantine.body.location.id,toLocationId:saleable.body.location.id,
+      quantityBase:2,inspectionDecision:'saleable',reason:'فحص جودة ناجح'}});
+  assert.equal(released.status,201);
+  const reversal=await handler({method:'POST',path:`/api/v1/inventory/movements/${released.body.movement.id}/reverse`,
+    headers:{...headers,'idempotency-key':'http-quar-reverse'},
+    body:{reason:'إعادة الحجر بعد المراجعة'}});
+  assert.equal(reversal.status,201);
+  const balances=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  assert.equal(balances.status,200);
+  assert.equal(balances.body.balances.find(x=>x.location_id===saleable.body.location.id).on_hand_base,'6');
+  assert.equal(balances.body.balances.find(x=>x.location_id===quarantine.body.location.id).on_hand_base,'4');
+});
