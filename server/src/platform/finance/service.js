@@ -101,6 +101,7 @@ export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor
    const varianceAmount=variance>0n?variance:-variance;
    const valued=amountToBase(db,{branchId,amountMinor:varianceAmount,currencyCode:box.currency_code,at});
    const baseAmount=valued.baseMinor,rate=valued.rate;
+   if(baseAmount<=0n) throw new FinanceConflictError('Cash variance must have a positive base-currency value.');
    const cashLine={controlKey:'cash_on_hand',transactionCurrency:box.currency_code,transactionAmountMinor:varianceAmount,
     fxRateId:rate.id,fxRateScaled:rate.id?rate.rateScaled:null,fxRateScale:rate.id?rate.rateScale:null};
    const varianceLine={controlKey:'cash_over_short',transactionCurrency:box.currency_code,transactionAmountMinor:varianceAmount,
