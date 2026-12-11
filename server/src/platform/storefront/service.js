@@ -63,6 +63,7 @@ function sellableUnits(db, { branchId, productId, currencyCode, at }) {
       AND pu.valid_from<=? AND (pu.valid_to IS NULL OR pu.valid_to>?)
     ORDER BY pu.is_base DESC,u.name,pu.id`).all(productId, at, at);
   return units.flatMap(unit => {
+    requestedBaseByProduct.set(productId,(requestedBaseByProduct.get(productId)??0n)+BigInt(baseQuantity));
     const price = resolveProductPrice(db, {
       branchId, productId, productUnitId: unit.productUnitId, currencyCode, at
     });
@@ -237,7 +238,7 @@ export function quoteStorefrontCart(db, {
   }
   const seen = new Set();
   let totalMinor = 0n;
-  let allAvailable = true;
+  const requestedBaseByProduct = new Map();
   const quotedLines = lines.map(line => {
     const productId = typeof line?.productId === 'string' ? line.productId : '';
     const productUnitId = typeof line?.productUnitId === 'string' ? line.productUnitId : '';
@@ -275,20 +276,21 @@ export function quoteStorefrontCart(db, {
     const amount = BigInt(price.amountMinor);
     const lineTotal = (amount * qtyNumerator + qtyDenominator / 2n) / qtyDenominator;
     if (lineTotal > MAX || totalMinor + lineTotal > MAX) throw new RangeError('Quote total exceeds supported monetary range.');
-    const available = getStorefrontAvailableBase(db, branchId, productId, at) >= BigInt(baseQuantity);
-    if (!available) allAvailable = false;
     totalMinor += lineTotal;
     return {
       productId, productUnitId, productName: row.name, sku: row.sku,
       quantityNumerator: numerator, quantityDenominator: denominator,
       requestedBaseQuantity: String(baseQuantity),
       unitPriceMinor: price.amountMinor, lineTotalMinor: lineTotal.toString(),
-      currencyCode: settings.currencyCode, priceSource: price.source,
-      available
+      currencyCode: settings.currencyCode, priceSource: price.source
     };
   });
+  const availability = new Map([...requestedBaseByProduct].map(([productId,requestedBase]) =>
+    [productId,getStorefrontAvailableBase(db,branchId,productId,at)>=requestedBase]));
+  const allAvailable = [...availability.values()].every(Boolean);
   return {
     branchId, currencyCode: settings.currencyCode, quotedAt: at,
-    lines: quotedLines, totalMinor: totalMinor.toString(), allAvailable
+    lines: quotedLines.map(line => ({ ...line, available: availability.get(line.productId) })),
+    totalMinor: totalMinor.toString(), allAvailable
   };
 }
