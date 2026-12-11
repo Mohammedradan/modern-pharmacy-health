@@ -186,7 +186,8 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     }
     if(product.tracking_policy!=='not_tracked' && !batch) throw new Error('A batch number is required by product tracking policy.');
     if(product.tracking_policy==='batch_expiry_required' && !expiry) throw new Error('An expiry date is required by product tracking policy.');
-    if(expiry && expiry<=receipt.received_at.slice(0,10)) throw new Error('Expired batches cannot be received into stock.');
+    if(expiry && (expiry<=receipt.received_at.slice(0,10) || expiry<=at.slice(0,10))) throw new Error('Expired batches cannot be received into stock.');
+    if(manufactured && (manufactured>receipt.received_at.slice(0,10) || (expiry && manufactured>=expiry))) throw new TypeError('Manufactured date must precede receipt and expiry dates.');
     const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!location || location.is_active!==1 || location.location_type!=='saleable') throw new Error('An active saleable receiving location is required.');
     const base=convertToBase({quantityNumerator,quantityDenominator,
@@ -223,7 +224,8 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
       const product=db.prepare('SELECT tracking_policy FROM products WHERE id=? AND is_active=1').get(line.product_id);
       if(!product) throw new Error('Receipt product is no longer active.');
       if(product.tracking_policy==='batch_expiry_required' && !line.expiry_date) throw new Error('Expiry date is required for this product.');
-      if(line.expiry_date && line.expiry_date<=receipt.received_at.slice(0,10)) throw new Error('Expired batches cannot be posted.');
+      if(line.expiry_date && (line.expiry_date<=receipt.received_at.slice(0,10) || line.expiry_date<=at.slice(0,10))) throw new Error('Expired batches cannot be posted.');
+      if(line.manufactured_date && (line.manufactured_date>receipt.received_at.slice(0,10) || (line.expiry_date && line.manufactured_date>=line.expiry_date))) throw new Error('Manufactured date must precede receipt and expiry dates.');
       if(product.tracking_policy!=='not_tracked' && !line.batch_number) throw new Error('Batch number is required for this product.');
       const accepted=BigInt(line.base_quantity)-BigInt(line.rejected_quantity_base);
       const rejected=BigInt(line.rejected_quantity_base);
@@ -260,11 +262,12 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
     if(fromLocationId===toLocationId) throw new TypeError('Source and destination locations must differ.');
-    const batch=db.prepare('SELECT status FROM batches WHERE id=? AND branch_id=? AND product_id=?').get(batchId,branchId,productId);
+    const batch=db.prepare('SELECT status,expiry_date FROM batches WHERE id=? AND branch_id=? AND product_id=?').get(batchId,branchId,productId);
     const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
     if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(batch.status!=='active' && to.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot enter saleable stock.');
+    if(to.location_type==='saleable' && batch.expiry_date && batch.expiry_date<=at.slice(0,10)) throw new Error('Expired batches cannot enter saleable stock.');
     if(from.location_type==='quarantine' && to.location_type==='saleable') throw new Error('Quarantine stock requires an explicit inspection release.');
     const balance=readBigStatement(db.prepare('SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?'))
       .get(branchId,fromLocationId,productId,batchId);
@@ -362,6 +365,7 @@ export function releaseStockReservation(db,{actorUserId,branchId,reservationId,i
   const at=iso(now);
   return tx(db,{actorUserId,branchId,operation:'inventory.reservation.release',key:idempotencyKey,request:{reservationId},now:at},()=>{
     permission(db,actorUserId,branchId,'orders.reservation.manage');
+    expireReservationsTx(db,branchId,actorUserId,at);
     const reservation=db.prepare('SELECT status FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
     if(!reservation) throw new Error('Reservation is unavailable.');
     if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
@@ -462,7 +466,7 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
       from.location_type!=='quarantine' || to.location_type!=='saleable') {
       throw new Error('Quarantine batch or destination location is unavailable.');
     }
-    if(batch.status==='blocked' || batch.status==='expired') throw new Error('Blocked or expired batches cannot be released.');
+    if(batch.status==='blocked' || batch.status==='expired' || (batch.expiry_date && batch.expiry_date<=at.slice(0,10))) throw new Error('Blocked or expired batches cannot be released.');
     const balance=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
       WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`)).get(branchId,fromLocationId,productId,batchId);
     if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) {
@@ -498,6 +502,14 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
     if(!lines.length) throw new Error('Stock movement has no lines to reverse.');
     for(const line of lines) {
       const reverseFrom=line.to_location_id;
+      const reverseTo=line.from_location_id;
+      if(reverseFrom && reverseTo) {
+        const fromType=db.prepare('SELECT location_type FROM stock_locations WHERE id=? AND branch_id=?').get(reverseFrom,branchId)?.location_type;
+        const toType=db.prepare('SELECT location_type FROM stock_locations WHERE id=? AND branch_id=?').get(reverseTo,branchId)?.location_type;
+        if(fromType==='quarantine' && toType==='saleable') {
+          throw new Error('Movement reversal cannot bypass quarantine inspection release.');
+        }
+      }
       if(reverseFrom) {
         const balance=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
           WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`))
