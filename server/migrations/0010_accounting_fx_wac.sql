@@ -316,7 +316,7 @@ BEGIN
     SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
   ) a;
   INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason)
-  SELECT lower(hex(randomblob(16)),branch_id,id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,
+  SELECT lower(hex(randomblob(16))),branch_id,id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,
     NULL,created_at,'Initial M8 system chart seed' FROM accounts WHERE branch_id=NEW.id AND is_system=1;
 END;
 
