@@ -112,4 +112,4 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Continue M9.1 by proving customer resource filtering/catalog access in tests, inspecting identity provisioning and support dependencies, and deciding secure prescription storage and customer quoting. The initial screen-to-endpoint matrix is in `screen-api-contract.md`. Do not begin UI cutover until these gates are resolved.
+Continue M9.1 by designing the missing server-derived customer identity mapping and customer-scoped read endpoints, defining storefront catalog visibility/branch selection and a server-side quote contract, and completing the support/identity/prescription dependency inventory. The existing order list is confirmed branch-wide, not customer-scoped. The security findings and required isolation tests are recorded in `screen-api-contract.md`. Do not begin customer UI cutover until these gates are resolved.
