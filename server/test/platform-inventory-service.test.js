@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
-import { getInventoryValuation,reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
+import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
@@ -445,4 +445,28 @@ test('M8 migration values pre-existing saleable stock once per batch and posts o
   assert.equal(totals.credit,100000);
   assert.equal(db.prepare("SELECT count(*) AS n FROM journal_sources WHERE journal_entry_id=?").get(journal.id).n,1);
   db.close();db=null;
+});
+
+test('M8 WAC projection can be reconstructed from ordered immutable events',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'WAC-REBUILD','saleable','m8-wac-rebuild-location');
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M8-WAC-REBUILD-001',
+    name:'دواء إعادة بناء التكلفة',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M8-WAC-REBUILD-GR',
+    sourceType:'opening',receivedAt:now,idempotencyKey:'m8-wac-rebuild-receipt',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,
+    productUnitId:p.baseProductUnitId,quantityNumerator:4,batchNumber:'M8-WAC-REBUILD-LOT',
+    expiryDate:'2027-01-01',locationId:saleable.id,unitCostScaled:'125000000',
+    idempotencyKey:'m8-wac-rebuild-line',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m8-wac-rebuild-post',now});
+  const eventCount=db.prepare('SELECT COUNT(*) AS n FROM inventory_cost_events WHERE branch_id=? AND product_id=?').get(branchId,p.id).n;
+  assert.equal(eventCount,1);
+  db.exec('DROP TRIGGER inventory_cost_balance_no_delete');
+  db.prepare('DELETE FROM inventory_cost_balances WHERE branch_id=? AND product_id=?').run(branchId,p.id);
+  const preview=planInventoryValuationRebuild(db,{branchId,productId:p.id});
+  assert.equal(preview[0].rebuildable,true);
+  assert.equal(preview[0].reconciles,false);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,false);
+  assert.equal(applyInventoryValuationRebuild(db,{branchId,rows:preview,now}),1);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
 });
