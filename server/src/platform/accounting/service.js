@@ -78,9 +78,56 @@ export function createAccount(db,{actorUserId,branchId,accountCode,accountName,a
     const id=randomUUID();
     db.prepare('INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_system,is_active,version_no,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,0,1,1,?,?)')
       .run(id,branchId,code,name,type,normal,control,parentId,at,at);
+    db.prepare('INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason) VALUES(?,?,?,1,?,?,?,?,?,?,1,?,?,?)')
+      .run(randomUUID(),branchId,id,code,name,type,normal,control,parentId,actorUserId,at,'Account created');
     audit(db,{actorUserId,branchId,action:'accounting.account.created',entityType:'account',entityId:id,
       after:{accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId},now:at});
     return {id,accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId,versionNo:1};
+  });
+}
+export function listAccountVersions(db,{branchId,accountId}) {
+  return db.prepare('SELECT account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason FROM account_versions WHERE branch_id=? AND account_id=? ORDER BY version_no DESC')
+    .all(branchId,accountId);
+}
+export function updateAccount(db,{actorUserId,branchId,accountId,expectedVersion,accountCode,accountName,accountType,normalBalance,controlKey,parentId,isActive,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),id=required(accountId,'accountId'),why=required(reason,'reason',500);
+  if(!Number.isInteger(expectedVersion)||expectedVersion<1) throw new TypeError('expectedVersion must be a positive integer.');
+  return command(db,{actorUserId,branchId,operation:'accounting.account.update',idempotencyKey,
+    request:{accountId:id,expectedVersion,accountCode,accountName,accountType,normalBalance,controlKey,parentId,isActive,reason:why},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'accounting.account.manage',branchId});
+    const old=db.prepare('SELECT * FROM accounts WHERE id=? AND branch_id=?').get(id,branchId);
+    if(!old) throw new AccountingConflictError('Account is unavailable.');
+    if(old.version_no!==expectedVersion) throw new AccountingConflictError('Account version is stale; reload before updating.');
+    const code=accountCode===undefined?old.account_code:required(accountCode,'accountCode',32).toUpperCase();
+    const name=accountName===undefined?old.account_name:required(accountName,'accountName',120);
+    const type=accountType===undefined?old.account_type:required(accountType,'accountType',24);
+    const normal=normalBalance===undefined?old.normal_balance:required(normalBalance,'normalBalance',8);
+    const control=controlKey===undefined?old.control_key:(controlKey===null?null:required(controlKey,'controlKey',80));
+    const parent=parentId===undefined?old.parent_id:(parentId===null?null:required(parentId,'parentId'));
+    const active=isActive===undefined?old.is_active:(isActive===true?1:isActive===false?0:-1);
+    if(!['asset','liability','equity','income','expense','contra_asset','contra_income','clearing'].includes(type)||!['debit','credit'].includes(normal)||!['0','1'].includes(String(active)))
+      throw new TypeError('Account type, normal balance or active flag is invalid.');
+    const expected={asset:'debit',expense:'debit',contra_income:'debit',liability:'credit',equity:'credit',income:'credit',contra_asset:'credit'};
+    if(expected[type]&&expected[type]!==normal) throw new TypeError('Normal balance does not match the account type.');
+    if(old.is_system===1&&(code!==old.account_code||type!==old.account_type||normal!==old.normal_balance||
+      control!==old.control_key||parent!==old.parent_id||active!==old.is_active))
+      throw new AccountingConflictError('System account identity, control mapping and activation are protected.');
+    if(parent===id) throw new TypeError('An account cannot be its own parent.');
+    if(parent&&!db.prepare('SELECT 1 FROM accounts WHERE id=? AND branch_id=? AND is_active=1').get(parent,branchId))
+      throw new AccountingConflictError('Parent account is not active in this branch.');
+    const used=db.prepare("SELECT 1 FROM journal_lines jl JOIN journal_entries je ON je.id=jl.journal_entry_id AND je.branch_id=jl.branch_id WHERE jl.account_id=? AND jl.branch_id=? AND je.status='posted' LIMIT 1").get(id,branchId);
+    if(used&&(code!==old.account_code||type!==old.account_type||normal!==old.normal_balance||control!==old.control_key))
+      throw new AccountingConflictError('Posted account mappings cannot be changed; create a new account and use a journal reclassification.');
+    if(active===0&&db.prepare('SELECT 1 FROM accounts WHERE parent_id=? AND branch_id=? AND is_active=1 LIMIT 1').get(id,branchId))
+      throw new AccountingConflictError('An account with active child accounts cannot be deactivated.');
+    const version=old.version_no+1;
+    db.prepare('UPDATE accounts SET account_code=?,account_name=?,account_type=?,normal_balance=?,control_key=?,parent_id=?,is_active=?,version_no=?,updated_at=? WHERE id=? AND branch_id=? AND version_no=?')
+      .run(code,name,type,normal,control,parent,active,version,at,id,branchId,expectedVersion);
+    db.prepare('INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),branchId,id,version,code,name,type,normal,control,parent,active,actorUserId,at,why);
+    audit(db,{actorUserId,branchId,action:'accounting.account.updated',entityType:'account',entityId:id,
+      after:{versionNo:version,accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId:parent,isActive:Boolean(active),reason:why},now:at});
+    return {id,versionNo:version,accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId:parent,isActive:Boolean(active)};
   });
 }
 export function listAccountingPeriods(db,{branchId}) {
