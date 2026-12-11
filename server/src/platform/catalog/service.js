@@ -197,7 +197,7 @@ export function addProductUnitVersion(db, {
 
 export function addProductBarcode(db, {
   actorUserId, branchId, productId, productUnitId, code, isPrimary = false,
-  effectiveAt = now, requestId = randomUUID(), now = new Date().toISOString()
+  now = new Date().toISOString(), effectiveAt = now, requestId = randomUUID()
 }) {
   const displayCode = requireText(code, 'barcode', 128);
   const normalizedCode = normalizeLookupCode(code, 'barcode');
