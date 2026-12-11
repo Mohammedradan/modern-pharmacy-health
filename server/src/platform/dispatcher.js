@@ -8,6 +8,9 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
   }
   return request => {
     if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
+    if (request.path.startsWith('/api/v1/suppliers') || request.path.startsWith('/api/v1/purchase-invoices') || request.path === '/api/v1/purchase-receipts') {
+      return typeof financeHandler === 'function' ? financeHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
+    }
     if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payments') || request.path.startsWith('/api/v1/payment-methods') ||
         request.path.startsWith('/api/v1/cashboxes') || request.path.startsWith('/api/v1/cash-shifts') ||
         request.path.startsWith('/api/v1/customer-accounts') || request.path === '/api/v1/credit-overrides' ||
