@@ -3,7 +3,7 @@ import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInv
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
-import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
+import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -70,6 +70,15 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       AND NOT EXISTS(SELECT 1 FROM supplier_invoices si WHERE si.branch_id=gr.branch_id AND si.goods_receipt_id=gr.id)
       GROUP BY gr.id ORDER BY gr.received_at DESC,gr.receipt_number`).all(branch.id);
     return response(200,{receipts});
+   }
+   if(path==='/api/v1/supplier-payments'&&method==='GET') {
+    const {branch}=authorize(method,headers,'purchasing.payment.read');
+    return response(200,{payments:listSupplierPayments(db,{branchId:branch.id})});
+   }
+   if(path==='/api/v1/supplier-payments'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'purchasing.payment.post');
+    return response(201,{payment:postSupplierPayment(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(path==='/api/v1/purchase-invoices'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.invoice.read');
