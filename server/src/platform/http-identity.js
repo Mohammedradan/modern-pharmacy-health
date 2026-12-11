@@ -50,7 +50,7 @@ export function createIdentityHttpHandlers(db, {
       if (error instanceof PlatformPolicyError) {
         return response(error.status, { error: error.code, message: error.message });
       }
-      const message = String(error?.message || '');
+      onError(error);\n      const message = String(error?.message || '');
       if (/already assigned|does not exist|Self-assignment|Self-revocation|System Owner|Role is unavailable|not an active member/.test(message)) {
         return response(409, { error: 'ROLE_CHANGE_REJECTED', message: 'تعذر تنفيذ تغيير الدور المطلوب.' });
       }
