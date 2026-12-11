@@ -26,7 +26,8 @@ function setup(t) {
   const headers = {
     origin:'https://pharmacy.example.test',
     cookie:`__Host-pharmacy_session=${session.token}`,
-    'x-csrf-token':session.csrfToken
+    'x-csrf-token':session.csrfToken,
+    'idempotency-key':'catalog-test-key-0001'
   };
   return { db, ...boot, handler, headers };
 }
@@ -52,6 +53,18 @@ test('catalog HTTP API requires session, Origin and CSRF and creates audited pro
   });
   assert.equal(created.status,201);
   assert.equal(created.body.product.sku,'A1');
+  const replay = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'دواء تجريبي',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(replay.status,201);
+  assert.equal(replay.body.product.id,created.body.product.id);
+  const conflict = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'اسم مختلف',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(conflict.status,409);
+  assert.equal(conflict.body.error,'IDEMPOTENCY_CONFLICT');
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='catalog.product.created'").get().n,1);
 
   const listed = await handler({
