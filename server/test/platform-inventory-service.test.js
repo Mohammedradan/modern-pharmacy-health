@@ -181,3 +181,19 @@ test('posted movement reversal creates a compensating ledger entry and cannot be
     reason:'محاولة ثانية',idempotencyKey:'reverse-movement-02',now}),/already been reversed/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE movement_type='reversal'").get().n,1);
 });
+
+
+test('movement reversal cannot move quarantine stock into saleable storage without inspection',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0011');
+  const quarantine=location(db,userId,branchId,'QUARANTINE','quarantine','loc-create-0012');
+  const {product:p,unit}=product(db,userId,branchId);
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-QREV',qty:1,
+    expiry:'2027-01-01',batch:'LOT-QREV',key:'qrev1'});
+  const batch=db.prepare('SELECT id FROM batches').get().id;
+  const movement=transferStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,
+    fromLocationId:saleable.id,toLocationId:quarantine.id,quantityBase:2,reason:'حجر احترازي',
+    idempotencyKey:'transfer-to-quarantine',now});
+  assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:movement.id,
+    reason:'محاولة تجاوز الحجر',idempotencyKey:'reverse-quarantine-transfer',now}),/cannot bypass quarantine/);
+});
