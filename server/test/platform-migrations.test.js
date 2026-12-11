@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,11 +10,11 @@ function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m1-'));
   const dbPath = join(dir, 'test.sqlite');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dbPath;
+  return { dir, dbPath };
 }
 
 test('applies the platform migration once and is repeatable', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
   assert.deepEqual(first.applied, ['0001_platform_foundation.sql']);
@@ -23,7 +23,7 @@ test('applies the platform migration once and is repeatable', t => {
 });
 
 test('seeds YER as the initial base currency', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
@@ -33,7 +33,7 @@ test('seeds YER as the initial base currency', t => {
 });
 
 test('enforces one active default branch', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
@@ -45,7 +45,7 @@ test('enforces one active default branch', t => {
 });
 
 test('audit log rejects ordinary update and delete', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
@@ -57,7 +57,7 @@ test('audit log rejects ordinary update and delete', t => {
 });
 
 test('enforces foreign keys for branch membership', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
@@ -66,7 +66,7 @@ test('enforces foreign keys for branch membership', t => {
 });
 
 test('supports global and branch-scoped role assignments', t => {
-  const dbPath = fixture(t);
+  const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
   const db = new DatabaseSync(dbPath);
   t.after(() => db.close());
@@ -83,4 +83,28 @@ test('supports global and branch-scoped role assignments', t => {
   grant.run('ur1','u1','r1',null,'2026-01-01T00:00:00Z');
   grant.run('ur2','u1','r1','b1','2026-01-01T00:00:00Z');
   assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles').get().n, 2);
+});
+
+test('rejects a modified migration after it has been applied', t => {
+  const { dir, dbPath } = fixture(t);
+  const migrationsDir = join(dir, 'migrations');
+  mkdirSync(migrationsDir);
+  const migrationPath = join(migrationsDir, '0001_test.sql');
+  writeFileSync(migrationPath, 'CREATE TABLE checksum_probe(id INTEGER PRIMARY KEY);');
+  migrateDatabase({ dbPath, migrationsDir });
+  writeFileSync(migrationPath, 'CREATE TABLE checksum_probe(id INTEGER PRIMARY KEY, value TEXT);');
+  assert.throws(() => migrateDatabase({ dbPath, migrationsDir }), /checksum changed/);
+});
+
+test('rolls back a failed migration without recording or retaining partial DDL', t => {
+  const { dir, dbPath } = fixture(t);
+  const migrationsDir = join(dir, 'migrations');
+  mkdirSync(migrationsDir);
+  writeFileSync(join(migrationsDir, '0001_good.sql'), 'CREATE TABLE good_probe(id INTEGER PRIMARY KEY);');
+  writeFileSync(join(migrationsDir, '0002_bad.sql'), 'CREATE TABLE rollback_probe(id INTEGER PRIMARY KEY); THIS IS NOT SQL;');
+  assert.throws(() => migrateDatabase({ dbPath, migrationsDir }));
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='rollback_probe'").get().n, 0);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), ['0001_good.sql']);
 });
