@@ -288,6 +288,11 @@ test('M8 creates branch chart, open periods and balanced immutable journals',t=>
   db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
     .run('m8-branch','m8-user',stamp,'m8-user');
   const periodId=db.prepare('SELECT id FROM accounting_periods WHERE branch_id=?').get('m8-branch').id;
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM account_versions WHERE branch_id=?').get('m8-branch').n,
+    db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE branch_id=?').get('m8-branch').n);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='inventory_issue_cost_reversals'").get().n,1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('inventory_cost_events') WHERE name='event_no'").get().n,1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM permissions WHERE code='inventory.valuation.rebuild'").get().n,1);
   assert.throws(()=>db.prepare('INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     .run('m8-overlap','m8-branch','2026-OVERLAP','2026-06-01','2027-01-01',stamp,stamp),/accounting periods cannot overlap/);
   const cashId=db.prepare("SELECT id FROM accounts WHERE branch_id=? AND control_key='cash_on_hand'").get('m8-branch').id;
