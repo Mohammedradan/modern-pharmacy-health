@@ -12,6 +12,7 @@ on:
       - implementation/phase-2-m7-finance
       - implementation/phase-2-m8-accounting-fx-wac
       - implementation/phase-2-m9-client-integration
+      - implementation/phase-2-m9-web-api-client
   pull_request:
     branches:
       - main
