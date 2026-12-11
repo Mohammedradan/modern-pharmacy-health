@@ -5,7 +5,7 @@ import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
   setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,
-  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit
+  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit, lookupCatalogBarcode
 } from './service.js';
 
 function response(status, body) {
@@ -53,6 +53,7 @@ export function createCatalogHttpHandlers(db, {
     const unitCollection = path === '/api/v1/catalog/units';
     const categoryCollection = path === '/api/v1/catalog/categories';
     const productCollection = path === '/api/v1/catalog/products';
+    const barcodeLookupMatch = /^\/api\/v1\/catalog\/barcodes\/([^/]+)$/.exec(path);
     const branchPriceMatch = /^\/api\/v1\/branches\/([^/]+)\/catalog\/products\/([^/]+)\/prices$/.exec(path);
     const unitMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/units$/.exec(path);
     const barcodeMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/barcodes$/.exec(path);
@@ -65,6 +66,17 @@ export function createCatalogHttpHandlers(db, {
     const statusMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/status$/.exec(path);
 
     try {
+
+      if (barcodeLookupMatch && method === 'GET') {
+        authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        const barcode = lookupCatalogBarcode(db, {
+          code:decodeURIComponent(barcodeLookupMatch[1]), at:clock().toISOString()
+        });
+        return barcode ? response(200, { barcode }) : response(404, { error:'BARCODE_NOT_FOUND' });
+      }
       if (method === 'GET' && productCollection) {
         const { branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
