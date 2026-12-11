@@ -565,6 +565,14 @@ test('cash invoice payment reconciles through cashier shift ledger',t=>{
   assert.equal(closed.expectedCashMinor,'1500');
   assert.equal(closed.varianceMinor,'0');
   assert.equal(getCashShift(db,{branchId,shiftId:shift.id}).status,'closed');
+  const varianceShift=openCashShift(db,{actorUserId:userId,branchId,cashboxId:box.id,openingFloatMinor:'0',
+    idempotencyKey:'m7-cash-variance-open',now});
+  assert.throws(()=>closeCashShift(db,{actorUserId:userId,branchId,shiftId:varianceShift.id,countedCashMinor:'10',
+    idempotencyKey:'m7-cash-variance-no-reason',now}),/reason is required/);
+  const varianceClose=closeCashShift(db,{actorUserId:userId,branchId,shiftId:varianceShift.id,countedCashMinor:'10',
+    reason:'فرق جرد موثق',idempotencyKey:'m7-cash-variance-close',now});
+  assert.equal(varianceClose.varianceMinor,'10');
+  assert.equal(getCashShift(db,{branchId,shiftId:varianceShift.id}).reconciledCashMinor,'10');
 });
 
 test('customer receivable ledger enforces credit limit and consumes one-use manager override',t=>{
