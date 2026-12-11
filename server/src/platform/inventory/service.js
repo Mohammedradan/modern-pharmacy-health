@@ -265,6 +265,7 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
     if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(batch.status!=='active' && to.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot enter saleable stock.');
+    if(from.location_type==='quarantine' && to.location_type==='saleable') throw new Error('Quarantine stock requires an explicit inspection release.');
     const balance=readBigStatement(db.prepare('SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?'))
       .get(branchId,fromLocationId,productId,batchId);
     if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) throw new RangeError('Insufficient available stock for transfer.');
@@ -441,5 +442,86 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
     appendAudit(db,actorUserId,branchId,'inventory.balances.reconciled','inventory_balance',branchId,
       {balanceRows:totals.size},at);
     return {branchId,balanceRows:totals.size,reconciledAt:at};
+  });
+}
+
+
+export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,productId,fromLocationId,toLocationId,
+  quantityBase,inspectionDecision,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now), qty=positive(quantityBase,'quantityBase'), why=text(reason,'reason',500);
+  if(inspectionDecision!=='saleable') throw new TypeError('An explicit saleable inspection decision is required.');
+  return tx(db,{actorUserId,branchId,operation:'inventory.quarantine.release',key:idempotencyKey,
+    request:{batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},now:at},()=>{
+    permission(db,actorUserId,branchId,'inventory.adjust');
+    expireReservationsTx(db,branchId,actorUserId,at);
+    const batch=db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')
+      .setReadBigInts(true).get(batchId,branchId,productId);
+    const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
+    const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
+    if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1 ||
+      from.location_type!=='quarantine' || to.location_type!=='saleable') {
+      throw new Error('Quarantine batch or destination location is unavailable.');
+    }
+    if(batch.status==='blocked' || batch.status==='expired') throw new Error('Blocked or expired batches cannot be released.');
+    const balance=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
+      WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`)).get(branchId,fromLocationId,productId,batchId);
+    if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) {
+      throw new RangeError('Insufficient quarantine quantity for inspection release.');
+    }
+    if(batch.status==='quarantine') db.prepare("UPDATE batches SET status='active' WHERE id=?").run(batchId);
+    const movementId=randomUUID();
+    addMovement(db,{id:movementId,branchId,type:'transfer',sourceType:'quarantine_release',sourceId:movementId,
+      actorUserId,occurredAt:at,reason:why});
+    movementLine(db,{movementId,branchId,productId,batchId,fromLocationId,toLocationId,
+      quantityBase:qty,unitCostScaled:batch.original_unit_cost_scaled,now:at});
+    changeBalance(db,{branchId,locationId:fromLocationId,productId,batchId,onHandDelta:-qty,movementId,now:at});
+    changeBalance(db,{branchId,locationId:toLocationId,productId,batchId,onHandDelta:qty,movementId,now:at});
+    appendAudit(db,actorUserId,branchId,'inventory.quarantine.released','stock_movement',movementId,
+      {batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},at);
+    return {id:movementId,movementType:'transfer',quantityBase:qty.toString(),inspectionDecision};
+  });
+}
+
+export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now), why=text(reason,'reason',500);
+  return tx(db,{actorUserId,branchId,operation:'inventory.movement.reverse',key:idempotencyKey,
+    request:{movementId,reason:why},now:at},()=>{
+    permission(db,actorUserId,branchId,'inventory.adjust');
+    expireReservationsTx(db,branchId,actorUserId,at);
+    const original=db.prepare('SELECT id,movement_type,reversal_of_id FROM stock_movements WHERE id=? AND branch_id=?')
+      .get(movementId,branchId);
+    if(!original || original.reversal_of_id!==null) throw new Error('Original stock movement is unavailable for reversal.');
+    const existing=db.prepare('SELECT id FROM stock_movements WHERE reversal_of_id=?').get(movementId);
+    if(existing) throw new Error('Stock movement has already been reversed.');
+    const lines=readBigStatement(db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id'))
+      .all(movementId,branchId);
+    if(!lines.length) throw new Error('Stock movement has no lines to reverse.');
+    for(const line of lines) {
+      const reverseFrom=line.to_location_id;
+      if(reverseFrom) {
+        const balance=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
+          WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`))
+          .get(branchId,reverseFrom,line.product_id,line.batch_id);
+        if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<BigInt(line.quantity_base)) {
+          throw new RangeError('Insufficient unreserved stock to reverse the original movement.');
+        }
+      }
+    }
+    const reversalId=randomUUID();
+    addMovement(db,{id:reversalId,branchId,type:'reversal',sourceType:'movement_reversal',sourceId:movementId,
+      actorUserId,occurredAt:at,reason:why,reversalOfId:movementId});
+    for(const line of lines) {
+      const fromLocationId=line.to_location_id;
+      const toLocationId=line.from_location_id;
+      movementLine(db,{movementId:reversalId,branchId,productId:line.product_id,batchId:line.batch_id,
+        fromLocationId,toLocationId,quantityBase:line.quantity_base,unitCostScaled:line.unit_cost_scaled,now:at});
+      if(fromLocationId) changeBalance(db,{branchId,locationId:fromLocationId,productId:line.product_id,batchId:line.batch_id,
+        onHandDelta:-BigInt(line.quantity_base),movementId:reversalId,now:at});
+      if(toLocationId) changeBalance(db,{branchId,locationId:toLocationId,productId:line.product_id,batchId:line.batch_id,
+        onHandDelta:BigInt(line.quantity_base),movementId:reversalId,now:at});
+    }
+    appendAudit(db,actorUserId,branchId,'inventory.stock_movement.reversed','stock_movement',reversalId,
+      {originalMovementId:movementId,reason:why},at);
+    return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length};
   });
 }
