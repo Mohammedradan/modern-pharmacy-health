@@ -319,7 +319,7 @@ export function postInvoicePayment(db,{actorUserId,branchId,invoiceId,paymentMet
   const account=invoice.customer_id?db.prepare('SELECT id,CAST(balance_minor AS TEXT) AS balance_minor FROM customer_accounts WHERE branch_id=? AND customer_id=? AND currency_code=?')
     .get(branchId,invoice.customer_id,invoice.currency_code):null;
   if(account) {
-   addLedgerEntry(db,{branchId,accountId:account.id,entryType:'payment_credit',paymentId,invoiceId,amountMinor:allocated,actorUserId,now:at});
+   addLedgerEntry(db,{branchId,accountId:account.id,entryType:'payment_credit',paymentId,amountMinor:allocated,actorUserId,now:at});
    const nextBalance=BigInt(account.balance_minor)-allocated;
    if(nextBalance<0n) throw new FinanceConflictError('Customer ledger payment would create a negative receivable balance.');
    db.prepare('UPDATE customer_accounts SET balance_minor=?,updated_at=? WHERE id=? AND branch_id=?').run(nextBalance,at,account.id,branchId);
