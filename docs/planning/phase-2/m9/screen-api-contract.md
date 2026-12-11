@@ -187,3 +187,12 @@ The new endpoints are:
 Customer storefront endpoints require the global `customer.self.read` permission from the authenticated session. Client-supplied prices, currency, stock, branch permissions or customer IDs are not authoritative. Storefront branch selection is validated against enabled active branch settings. No legacy catalog fallback is permitted.
 
 **Still blocked:** customer self-service order submission must derive the customer ID from the active account link, revalidate the quote and branch fulfillment policy on the server, and remain non-posting until staff acceptance/reservation. Prescription upload, support API, customer account creation/OTP and courier account provisioning remain separate work.
+
+
+## 11. Customer storefront order submission (M9.5 foundation)
+
+Migration `0013_customer_storefront_orders.sql` grants the linked `customer` role the global `customer.self.order` permission. `POST /api/v1/storefront/orders` accepts the selected enabled branch, fulfillment method, delivery address/notes and product-unit quantities, plus an `Idempotency-Key` header. It does not accept customer identity, contact identity, currency, unit price, line total or order total as authoritative input.
+
+The server derives the customer ID, display name and phone from the active session-to-customer link; derives currency from the enabled branch storefront; checks that the selected fulfillment method is enabled; creates immutable customer-to-branch access when needed; requires every product to remain published with an effective price; and rechecks aggregate saleable stock across all lines inside the order transaction. The order is created with channel `storefront` and status `submitted`. No sale, invoice, payment or stock reservation is created. Staff acceptance remains the point at which reservation occurs and must revalidate availability. A repeated idempotency key with the same request returns the original order; a different request conflicts.
+
+This is still not a full checkout UI cutover. The customer app must show the server quote, submit only product/unit quantities and delivery selections, and treat the resulting submitted order as pending staff review. Do not imply that the order is accepted, sold or reserved at submission time.
