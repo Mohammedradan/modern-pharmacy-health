@@ -46,13 +46,16 @@ test('global permissions require a global role assignment', t => {
 
 test('cashier template does not grant exceptional discount override', t => {
   const db = setup(t);
-  const owner = db.prepare('SELECT id FROM users LIMIT 1').get().id;
   const branch = db.prepare('SELECT id FROM branches LIMIT 1').get().id;
   const cashierRole = db.prepare("SELECT id FROM roles WHERE code='cashier'").get().id;
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('cashier-user','Cashier',new Date().toISOString(),new Date().toISOString());
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run(branch,'cashier-user',new Date().toISOString());
   db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)')
-    .run('cashier-assignment', owner, cashierRole, branch, new Date().toISOString());
-  assert.equal(hasPermission(db, { userId: owner, permissionCode: 'sales.sale.post', branchId: branch }), true);
-  assert.equal(hasPermission(db, { userId: owner, permissionCode: 'sales.discount.override', branchId: branch }), false);
+    .run('cashier-assignment','cashier-user',cashierRole,branch,new Date().toISOString());
+  assert.equal(hasPermission(db, { userId: 'cashier-user', permissionCode: 'sales.sale.post', branchId: branch }), true);
+  assert.equal(hasPermission(db, { userId: 'cashier-user', permissionCode: 'sales.discount.override', branchId: branch }), false);
 });
 
 test('assertPermission throws a stable forbidden error', t => {
