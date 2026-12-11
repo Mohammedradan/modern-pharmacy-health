@@ -565,6 +565,16 @@ test('cash invoice payment reconciles through cashier shift ledger',t=>{
   assert.equal(closed.expectedCashMinor,'1500');
   assert.equal(closed.varianceMinor,'0');
   assert.equal(getCashShift(db,{branchId,shiftId:shift.id}).status,'closed');
+  assert.throws(()=>db.prepare(`INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at)
+    VALUES(?,?,?,?,'variance_in','in',?,'cash_shift',?,?,?)`).run('m7-after-close-movement',branchId,box.id,shift.id,1,shift.id,userId,now),/open shift/);
+  const varianceShift=openCashShift(db,{actorUserId:userId,branchId,cashboxId:box.id,openingFloatMinor:'0',
+    idempotencyKey:'m7-cash-variance-open',now});
+  assert.throws(()=>closeCashShift(db,{actorUserId:userId,branchId,shiftId:varianceShift.id,countedCashMinor:'10',
+    idempotencyKey:'m7-cash-variance-no-reason',now}),/reason is required/);
+  const varianceClose=closeCashShift(db,{actorUserId:userId,branchId,shiftId:varianceShift.id,countedCashMinor:'10',
+    reason:'فرق جرد موثق',idempotencyKey:'m7-cash-variance-close',now});
+  assert.equal(varianceClose.varianceMinor,'10');
+  assert.equal(getCashShift(db,{branchId,shiftId:varianceShift.id}).reconciledCashMinor,'10');
 });
 
 test('customer receivable ledger enforces credit limit and consumes one-use manager override',t=>{

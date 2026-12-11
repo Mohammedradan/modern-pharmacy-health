@@ -273,4 +273,7 @@ test('M7 financial schema creates immutable invoice payment and cash ledgers',t=
   assert.equal(tables.length,11);
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='finance.invoice.issue'").get().n,1);
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='cash.shift.open'").get().n,1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='cash.shift.close.any'").get().n,1);
+  assert.equal(db.prepare(`SELECT count(*) AS n FROM role_permissions rp JOIN roles r ON r.id=rp.role_id
+    JOIN permissions p ON p.id=rp.permission_id WHERE r.code='branch_manager' AND p.code='cash.shift.close.any'`).get().n,1);
 });
