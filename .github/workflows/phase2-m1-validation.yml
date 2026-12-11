@@ -24,6 +24,7 @@ on:
       - implementation/phase-2-m9-inventory-ui
       - implementation/phase-2-m9-android-network-hardening
       - implementation/phase-2-m9-android-ci-build
+      - implementation/phase-2-m9-catalog-browser
       - implementation/phase-2-m9-account-provisioning-ui
   pull_request:
     branches:

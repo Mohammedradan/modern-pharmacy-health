@@ -271,3 +271,8 @@ The WebView also blocks cross-origin subresources, while retaining the existing 
 ## 19. Automated Android build verification (M9.13)
 
 A Windows GitHub Actions workflow now installs the pinned Android 32 platform/build-tools and invokes the repository's PowerShell build script twice: once with the secure default manifest and once with the explicit LAN HTTP development switch. Both APKs are uploaded as short-lived validation artifacts (seven-day retention) and use ephemeral demo signing material generated on the runner. These artifacts are not production-signed releases. This workflow verifies compilation, packaging, alignment and APK signature verification; a physical-device LAN test remains separate.
+
+
+## 20. Read-only catalog browser (M9.14)
+
+A separate `/catalog-browser.html` page uses the shared platform API to read `GET /api/v1/catalog/products` with server-side search and SKU cursor pagination, plus `GET /api/v1/catalog/categories` and `/units` for descriptive labels. It displays SKU, product name, generic name, category, base unit, tracking policy and active status. The page is read-only and does not display prices or stock balances; those remain in dedicated workflows. All catalog reads require the authenticated session and `catalog.product.read` permission.

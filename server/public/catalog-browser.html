@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#083c43">
+<title>دليل الأصناف - الصيدلية الحديثة</title>
+<link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/catalog-browser.css">
+<script type="module" src="/catalog-browser.js"></script>
+</head>
+<body>
+<header class="site-header"><a class="brand" href="/">✚ الصيدلية الحديثة</a><nav><a class="header-link" href="/inventory.html">المخزون</a></nav></header>
+<main class="page catalog-page">
+<section id="login-panel" class="panel login-panel">
+<h1>دخول فريق الصيدلية</h1><p>دليل الأصناف للفرع المصرح به لحسابك.</p>
+<form id="login-form"><label for="identifier">رقم الهاتف أو اسم الدخول</label><input id="identifier" name="identifier" autocomplete="username" required>
+<label for="password">كلمة المرور</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="primary" type="submit">تسجيل الدخول</button></form>
+</section>
+<section id="workspace" hidden>
+<div class="workspace-heading"><div><h1>دليل الأصناف</h1><p class="muted">بيانات تعريفية من الكتالوج المركزي؛ الأسعار والأرصدة تُعرض في شاشاتها المخصصة.</p></div>
+<div class="header-actions"><button id="refresh" class="secondary" type="button">تحديث</button><button id="logout" class="secondary" type="button">خروج</button></div></div>
+<div class="toolbar"><label for="search">بحث بالاسم أو الاسم العلمي أو SKU</label><input id="search" type="search" placeholder="اكتب اسم الصنف أو رمزه">
+<span id="count" class="muted"></span></div>
+<div id="products" class="product-grid" aria-live="polite"></div>
+<div class="pagination"><button id="more" class="secondary" type="button" hidden>تحميل المزيد</button></div>
+</section>
+<div id="message" class="message" role="status" aria-live="polite"></div>
+</main></body></html>
