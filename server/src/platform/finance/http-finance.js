@@ -128,6 +128,12 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const invoice=getInvoice(db,{branchId:branch.id,invoiceId});
     return invoice?response(200,{invoice}):response(404,{error:'INVOICE_NOT_FOUND'});
    }
+   if(path==='/api/v1/payment-methods'&&method==='GET') {
+    const {branch}=authorize(method,headers,'purchasing.payment.post');
+    const methods=db.prepare("SELECT id,code,name,method_type,requires_cash_shift AS requiresCashShift,requires_external_reference AS requiresExternalReference FROM payment_methods WHERE branch_id=? AND is_active=1 AND method_type IN ('cash','bank_transfer') ORDER BY method_type,code").all(branch.id)
+      .map(x=>({...x,requiresCashShift:x.requiresCashShift===1,requiresExternalReference:x.requiresExternalReference===1}));
+    return response(200,{paymentMethods:methods});
+   }
    if(path==='/api/v1/payment-methods'&&method==='POST') {
     const {identity,branch}=authorize(method,headers,'payment.method.manage');
     return response(201,{paymentMethod:createPaymentMethod(db,{...body,actorUserId:identity.userId,branchId:branch.id,
