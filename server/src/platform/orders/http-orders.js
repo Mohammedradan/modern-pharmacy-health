@@ -3,7 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy
 import {
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
-  prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
+  prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,completePickup,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
 } from './service.js';
 
 function response(status,body) {
@@ -38,7 +38,7 @@ export function createOrdersHttpHandlers(db,{
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
-    const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|deliver|fail)$/.exec(path);
+    const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
     try {
       if(path==='/api/v1/customers'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'orders.create');
@@ -102,6 +102,7 @@ export function createOrdersHttpHandlers(db,{
         if(action==='ready') return response(200,{result:readyFulfillment(db,common)});
         if(action==='assign-courier') return response(200,{result:assignCourier(db,{...common,courierUserId:body.courierUserId})});
         if(action==='dispatch') return response(200,{result:dispatchFulfillment(db,common)});
+        if(action==='collect') return response(200,{result:completePickup(db,common)});
         if(action==='deliver') return response(200,{result:recordCourierOutcome(db,{...common,outcome:'delivered'})});
         return response(200,{result:recordCourierOutcome(db,{...common,outcome:'delivery_failed',reason:body.reason})});
       }
