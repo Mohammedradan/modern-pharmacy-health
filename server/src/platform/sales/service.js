@@ -229,6 +229,10 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
     db.prepare('INSERT INTO sale_events(id,sale_id,branch_id,event_type,from_status,to_status,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),saleId,branchId,'order_converted','draft','posted',JSON.stringify({orderId,reservationId:reservation.id}),actorUserId,at);
     db.prepare('UPDATE orders SET updated_by=?,updated_at=? WHERE id=? AND branch_id=?').run(actorUserId,at,orderId,branchId);
+    db.prepare('INSERT INTO order_events(id,order_id,branch_id,event_type,from_status,to_status,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),orderId,branchId,'sale_converted','ready','ready',JSON.stringify({saleId,reservationId:reservation.id}),actorUserId,at);
+    audit(db,{actorUserId,branchId,action:'orders.sale_converted',entityType:'order',entityId:orderId,
+      after:{saleId,reservationId:reservation.id},now:at});
     return {...result,saleNumber:number,sourceOrderId:orderId};
   });
 }
