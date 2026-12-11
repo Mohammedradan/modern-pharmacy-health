@@ -195,10 +195,12 @@ export function reconcileAccounting(db,{branchId}) {
     WHERE p.branch_id=? AND p.status='posted' AND pm.requires_cash_shift=1
       AND NOT EXISTS(SELECT 1 FROM cash_movements cm WHERE cm.payment_id=p.id AND cm.branch_id=p.branch_id AND cm.movement_type='payment_receipt')`).get(branchId).n;
   const missingReceipts=db.prepare(`SELECT COUNT(*) AS n FROM (
-    SELECT DISTINCT source_id FROM inventory_cost_events WHERE branch_id=? AND source_type='goods_receipt'
-      AND event_type='receipt_in' AND value_delta_scaled>0
+    SELECT DISTINCT gr.id AS receipt_id FROM inventory_cost_events e
+    JOIN goods_receipt_lines grl ON grl.id=e.source_id
+    JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
+    WHERE e.branch_id=? AND e.source_type='goods_receipt_line' AND e.event_type='receipt_in' AND e.value_delta_scaled>0
   ) e WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=? AND j.source_type='goods_receipt'
-    AND j.source_id=e.source_id AND j.posting_kind='inventory_receipt' AND j.status='posted')`).get(branchId,branchId).n;
+    AND j.source_id=e.receipt_id AND j.posting_kind='inventory_receipt' AND j.status='posted')`).get(branchId,branchId).n;
   const missingSaleIssues=db.prepare(`SELECT COUNT(*) AS n FROM (
     SELECT sil.sale_issue_id FROM inventory_issue_costs ic JOIN sale_issue_lines sil ON sil.id=ic.sale_issue_line_id
       AND sil.branch_id=ic.branch_id WHERE ic.branch_id=? GROUP BY sil.sale_issue_id HAVING SUM(ic.cogs_value_scaled)>0
