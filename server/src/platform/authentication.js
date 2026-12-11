@@ -106,13 +106,22 @@ export async function consumeCredentialEnrollment(db, { userId, enrollmentToken,
   if (!userId || typeof enrollmentToken !== 'string' || enrollmentToken.length < 32) {
     throw new TypeError('A user ID and valid enrollment token are required.');
   }
+  // Reject invalid tokens before the deliberately expensive scrypt operation. Recheck
+  // under the write lock below because another request may consume the token meanwhile.
+  const tokenHash = sha256(enrollmentToken);
+  const eligible = db.prepare(`
+    SELECT 1 FROM credential_enrollments
+    WHERE user_id = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?
+  `).get(userId, tokenHash, now);
+  if (!eligible) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
+
   const passwordHash = await hashPassword(password);
   db.exec('BEGIN IMMEDIATE');
   try {
     const enrollment = db.prepare(`
       SELECT id FROM credential_enrollments
       WHERE user_id = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?
-    `).get(userId, sha256(enrollmentToken), now);
+    `).get(userId, tokenHash, now);
     if (!enrollment) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
     db.prepare(`
       INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at,must_change_password)
