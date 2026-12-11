@@ -52,8 +52,13 @@ function rationalize(value) {
     throw new TypeError('أدخل كمية موجبة وبحد أقصى ست منازل عشرية.');
   }
   const [whole, fraction = ''] = input.split('.');
-  const denominator = 10n ** BigInt(fraction.length);
-  const numerator = BigInt(whole) * denominator + BigInt(fraction || '0');
+  let denominator = 10n ** BigInt(fraction.length);
+  let numerator = BigInt(whole) * denominator + BigInt(fraction || '0');
+  let a = numerator, b = denominator;
+  while (b !== 0n) { const remainder = a % b; a = b; b = remainder; }
+  const divisor = a || 1n;
+  numerator /= divisor;
+  denominator /= divisor;
   return { quantityNumerator: numerator.toString(), quantityDenominator: denominator.toString() };
 }
 
