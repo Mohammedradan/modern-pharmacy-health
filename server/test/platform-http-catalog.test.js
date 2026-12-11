@@ -87,3 +87,30 @@ test('catalog mutations reject an untrusted Origin', async t => {
   });
   assert.equal(result.status,403);
 });
+
+
+test('catalog HTTP API updates and deactivates products through audited PATCH routes', async t => {
+  const { handler, headers, db } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers, 'idempotency-key':'catalog-create-0001' },
+    body:{ sku:'PATCH-1', name:'اسم قبل التعديل', baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201);
+  const productId = created.body.product.id;
+  const updated = await handler({
+    method:'PATCH', path:`/api/v1/catalog/products/${productId}`,
+    headers:{ ...headers, 'idempotency-key':'catalog-update-0001' },
+    body:{ name:'اسم بعد التعديل', manufacturer:'مصنع محلي' }
+  });
+  assert.equal(updated.status,200);
+  assert.equal(updated.body.product.name,'اسم بعد التعديل');
+  const deactivated = await handler({
+    method:'PATCH', path:`/api/v1/catalog/products/${productId}/status`,
+    headers:{ ...headers, 'idempotency-key':'catalog-disable-0001' },
+    body:{ isActive:false }
+  });
+  assert.equal(deactivated.status,200);
+  assert.equal(deactivated.body.result.isActive,false);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action IN ('catalog.product.updated','catalog.product.deactivated')").get(productId).n,2);
+});
