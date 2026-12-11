@@ -140,16 +140,26 @@ export function applySupplierReturnWacInTransaction(db,{actorUserId,branchId,ret
   for(const line of lines){
     const productId=String(line.productId),quantity=big(line.quantityBase,'return quantity');
     if(quantity<=0n) throw new RangeError('Supplier return quantity must be positive.');
-    grouped.set(productId,(grouped.get(productId)||0n)+quantity);
+    if(!grouped.has(productId))grouped.set(productId,[]);
+    grouped.get(productId).push({lineId:String(line.lineId),quantity});
   }
   const currency=baseCurrency(db),credit=big(vendorCreditMinor,'supplier credit amount');
   let totalCarryingScaled=0n;
   const valuations=[];
-  for(const [productId,quantity] of [...grouped.entries()].sort(([a],[b])=>a.localeCompare(b))){
+  for(const [productId,productLines] of [...grouped.entries()].sort(([a],[b])=>a.localeCompare(b))){
+    const quantity=productLines.reduce((sum,line)=>sum+line.quantity,0n);
     const old=balance(db,branchId,productId);
     if(old.quantity<quantity) throw new Error('WAC inventory quantity is insufficient for supplier return.');
     const unitCost=old.wac||old.last;
     const value=quantity===old.quantity?old.value:roundHalfUp(quantity*old.value,old.quantity);
+    let distributed=0n;
+    for(let i=0;i<productLines.length;i++){
+      const line=productLines[i];
+      const lineValue=i===productLines.length-1?value-distributed:(value*line.quantity)/quantity;
+      distributed+=lineValue;
+      valuations.push({lineId:line.lineId,productId,quantityBase:String(line.quantity),
+        unitCostScaled:String(unitCost),carryingValueScaled:String(lineValue)});
+    }
     const nextQuantity=old.quantity-quantity,nextValue=old.value-value;
     if(nextValue<0n) throw new Error('Supplier return would make inventory value negative.');
     const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity);
@@ -158,16 +168,15 @@ export function applySupplierReturnWacInTransaction(db,{actorUserId,branchId,ret
       sourceId:returnId+':'+productId,eventType:'adjustment_out',quantityDelta:-quantity,
       unitCost,valueDelta:-value,after,now});
     totalCarryingScaled=checked(totalCarryingScaled+value,'supplier return carrying value');
-    valuations.push({productId,quantityBase:String(quantity),unitCostScaled:String(unitCost),carryingValueScaled:String(value)});
   }
   const carryingMinor=scaledToMinor(totalCarryingScaled,currency.minor_unit_scale);
   const difference=credit-carryingMinor;
   const journalLines=[
     {controlKey:'accounts_payable',transactionCurrency:currency.code,transactionAmountMinor:String(credit),
-      debitBaseMinor:String(credit),creditBaseMinor:'0'},
-    {controlKey:'inventory',transactionCurrency:currency.code,transactionAmountMinor:String(carryingMinor),
-      debitBaseMinor:'0',creditBaseMinor:String(carryingMinor)}
+      debitBaseMinor:String(credit),creditBaseMinor:'0'}
   ];
+  if(carryingMinor>0n)journalLines.push({controlKey:'inventory',transactionCurrency:currency.code,
+    transactionAmountMinor:String(carryingMinor),debitBaseMinor:'0',creditBaseMinor:String(carryingMinor)});
   if(difference>0n) journalLines.push({controlKey:'inventory_variance',transactionCurrency:currency.code,
     transactionAmountMinor:String(difference),debitBaseMinor:'0',creditBaseMinor:String(difference)});
   else if(difference<0n) journalLines.push({controlKey:'inventory_variance',transactionCurrency:currency.code,
