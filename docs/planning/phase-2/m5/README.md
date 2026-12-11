@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m5-orders-v2`  
 **Baseline:** M0 approved order/fulfillment state machines and merged M1–M4 platform, catalog and inventory foundations.  
-**Status:** migration 0007, core customer/order/fulfillment services, authenticated APIs and baseline regression tests are implemented; final edge-case review and acceptance remain in progress.  
+**Status:** implementation and automated acceptance checks completed on 2026-12-11; PR review and merge are the remaining release steps.  
 **Scope:** branch-scoped order workflow and fulfillment tracking. No POS sale, invoice, payment or revenue is created in M5.
 
 ## Objective
@@ -29,6 +29,7 @@ Add a first-class order workflow that connects storefront/manual order requests 
 - Reservation changes reserved/available quantity only; it never changes on-hand.
 - Cancellation releases the active reservation once; repeated cancel/release cannot duplicate effects.
 - Expired reservation places the order into `needs_revalidation`; it is not silently accepted or converted.
+- Dispatch, courier delivery confirmation and pickup collection require an active, unexpired reservation. Expiry after dispatch cancels the stale fulfillment and revokes its courier assignment.
 - Dispatch, courier delivery confirmation and pickup collection require an active, unexpired reservation. Expiry after dispatch cancels the stale fulfillment and revokes its courier assignment.
 - Order edits are prohibited after acceptance; changes require a new order revision or explicit amendment workflow.
 - Delivery events update fulfillment state only. They do not issue stock or create a second sale.
@@ -72,5 +73,5 @@ Add a first-class order workflow that connects storefront/manual order requests 
 4. Order create/submit/review/accept/reject/cancel/revalidate services — implemented.
 5. FEFO reservation integration and explicit expiry/revalidation service — implemented. `npm run orders:expire-reservations` runs the worker for a configured branch user; schedule it externally (for example, every minute).
 6. Fulfillment prepare/ready/assign/dispatch/deliver/failure commands with courier assignment checks — implemented.
-7. Authenticated v1 APIs, idempotency and baseline service/HTTP/migration tests — implemented; final edge-case coverage remains in progress.
+7. Authenticated v1 APIs, idempotency and service/HTTP/migration regression coverage — implemented; CI passes 117 tests and verifies a fresh migration plus idempotent rerun.
 8. PR, CI, review and merge before M6 sale/POS conversion.
