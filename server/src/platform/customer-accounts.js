@@ -29,14 +29,14 @@ function transaction(db, work) {
 }
 
 function normalizeStoredPhone(value) {
-  const compact = String(value ?? '').trim().replace(/[^\\d+]/g, '');
+  const compact = String(value ?? '').trim().replace(/[^0-9+]/g, '');
   let normalized = compact;
   if (compact.startsWith('+')) normalized = compact;
   else if (compact.startsWith('00')) normalized = '+' + compact.slice(2);
   else if (compact.startsWith('967')) normalized = '+' + compact;
   else if (compact.startsWith('0')) normalized = '+967' + compact.slice(1);
   else normalized = '+967' + compact;
-  return /^\\+[1-9]\\d{7,14}$/.test(normalized) ? normalized : null;
+  return normalized.startsWith('+') && /^[1-9][0-9]{7,14}$/.test(normalized.slice(1)) ? normalized : null;
 }
 
 function requiredNote(value, field = 'verificationNote') {
