@@ -199,7 +199,7 @@ WHEN EXISTS(
     AND NOT EXISTS(
       SELECT 1 FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id
       WHERE cs.id=NEW.cash_shift_id AND cs.branch_id=NEW.branch_id AND cs.status='open'
-        AND cs.cashier_user_id=NEW.received_by AND cb.currency_code=NEW.currency_code
+        AND cs.status='open' AND cs.cashier_user_id=NEW.received_by AND cb.currency_code=NEW.currency_code
     )
 )
 BEGIN SELECT RAISE(ABORT,'cash payment requires the cashier own open shift and matching cashbox currency'); END;
@@ -209,7 +209,7 @@ WHEN NEW.payment_id IS NOT NULL AND NOT EXISTS(
   SELECT 1 FROM payments p JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
   JOIN cash_shifts cs ON cs.id=p.cash_shift_id AND cs.branch_id=p.branch_id
   WHERE p.id=NEW.payment_id AND p.branch_id=NEW.branch_id AND p.status='pending'
-    AND pm.requires_cash_shift=1 AND NEW.cash_shift_id=p.cash_shift_id
+    AND pm.requires_cash_shift=1 AND cs.status='open' AND NEW.cash_shift_id=p.cash_shift_id
     AND NEW.cashbox_id=cs.cashbox_id AND NEW.movement_type='payment_receipt' AND NEW.direction='in'
 )
 BEGIN SELECT RAISE(ABORT,'cash receipt movement must match a pending cash payment and open shift'); END;
@@ -230,7 +230,12 @@ WHEN NOT EXISTS(
   WHERE i.id=NEW.invoice_id AND i.branch_id=NEW.branch_id AND s.id=sl.sale_id
     AND s.status='posted' AND sl.product_id=NEW.product_id AND sl.product_unit_id=NEW.product_unit_id
     AND sl.base_quantity=NEW.base_quantity AND sl.unit_price_minor=NEW.unit_price_minor
-    AND sl.line_total_minor=NEW.line_total_minor
+    AND sl.line_total_minor=NEW.line_total_minor AND sl.line_subtotal_minor=NEW.line_subtotal_minor
+    AND sl.discount_minor=NEW.discount_minor AND sl.tax_minor=NEW.tax_minor
+    AND sl.conversion_numerator=NEW.conversion_numerator AND sl.conversion_denominator=NEW.conversion_denominator
+    AND sl.entered_quantity_numerator=NEW.entered_quantity_numerator
+    AND sl.entered_quantity_denominator=NEW.entered_quantity_denominator
+    AND sl.sku_snapshot=NEW.sku_snapshot AND sl.product_name_snapshot=NEW.product_name_snapshot
 )
 BEGIN SELECT RAISE(ABORT,'invoice line must match immutable posted sale line'); END;
 
