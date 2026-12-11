@@ -69,3 +69,8 @@ All mutating endpoints require `Idempotency-Key`. The implementation may adjust 
 - A generic movement reversal swaps the original movement's from/to locations and quantities. It is allowed only if the reversing source has enough unreserved stock. It cannot bypass quarantine inspection. A partial or second reversal is rejected; corrections that cannot be reversed safely require a new controlled adjustment or later return workflow.
 - Reconciliation replays posted movement lines in deterministic time/ID order and separately sums active, unexpired reservation allocations. It rebuilds both on-hand and reserved projections.
 - Integer columns are read with SQLite BigInt mode and passed back as BigInt. API quantities and scaled costs are serialized as decimal strings to avoid JavaScript precision loss.
+
+
+## Movement posting guard
+
+A movement header is created in `draft` state inside the same write transaction as its lines. The service inserts and validates all movement lines, updates the balance projection, then transitions the header to `posted` before commit. Database triggers reject line insertion after posting and reject edits/deletes to posted headers or any movement lines. The transaction is invisible until commit, so a failed command leaves neither a posted movement nor a changed balance.
