@@ -197,10 +197,11 @@ export function addProductUnitVersion(db, {
 
 export function addProductBarcode(db, {
   actorUserId, branchId, productId, productUnitId, code, isPrimary = false,
-  requestId = randomUUID(), now = new Date().toISOString()
+  effectiveAt = now, requestId = randomUUID(), now = new Date().toISOString()
 }) {
   const displayCode = requireText(code, 'barcode', 128);
   const normalizedCode = normalizeLookupCode(code, 'barcode');
+  const effective = timestamp(effectiveAt);
   if (typeof isPrimary !== 'boolean') throw new TypeError('isPrimary must be boolean.');
   return transaction(db, () => {
     assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
@@ -210,24 +211,39 @@ export function addProductBarcode(db, {
     if (!target || target.product_active !== 1 || target.valid_to !== null) {
       throw new Error('Product unit is unavailable.');
     }
+    const previous = db.prepare(`SELECT id,product_id,product_unit_id,valid_from,is_primary
+      FROM barcodes WHERE normalized_code=? AND is_active=1 AND valid_to IS NULL`)
+      .get(normalizedCode);
+    if (previous && previous.product_id === productId && previous.product_unit_id === productUnitId) {
+      throw new Error('Barcode is already assigned to this product unit.');
+    }
+    if (previous && effective <= previous.valid_from) {
+      throw new Error('A replacement barcode mapping must start after the current mapping.');
+    }
+    if (previous) {
+      db.prepare('UPDATE barcodes SET valid_to=? WHERE id=? AND valid_to IS NULL')
+        .run(effective, previous.id);
+    }
     if (isPrimary) {
-      db.prepare('UPDATE barcodes SET is_primary=0 WHERE product_unit_id=? AND is_active=1')
+      db.prepare('UPDATE barcodes SET is_primary=0 WHERE product_unit_id=? AND is_active=1 AND valid_to IS NULL')
         .run(productUnitId);
     }
     const id = randomUUID();
     db.prepare(`INSERT INTO barcodes(
-      id,product_id,product_unit_id,code,normalized_code,is_primary,created_by,created_at
-    ) VALUES(?,?,?,?,?,?,?,?)`).run(
+      id,product_id,product_unit_id,code,normalized_code,is_primary,is_active,
+      valid_from,supersedes_id,created_by,created_at
+    ) VALUES(?,?,?,?,?,?,1,?,?,?,?)`).run(
       id, productId, productUnitId, displayCode, normalizedCode,
-      isPrimary ? 1 : 0, actorUserId, now
+      isPrimary ? 1 : 0, effective, previous?.id ?? null, actorUserId, now
     );
     appendAuditEvent(db, {
       actorUserId, branchId, action: 'catalog.barcode.created',
       entityType: 'barcode', entityId: id,
-      after: { productId, productUnitId, code: displayCode, isPrimary },
+      before: previous ? { productId:previous.product_id, productUnitId:previous.product_unit_id } : null,
+      after: { productId, productUnitId, code: displayCode, isPrimary, effectiveAt:effective },
       requestId, occurredAt: now
     });
-    return { id, productId, productUnitId, code: displayCode, isPrimary };
+    return { id, productId, productUnitId, code: displayCode, isPrimary, effectiveAt:effective };
   });
 }
 
