@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#083c43">
+  <title>إدارة الطلبات - الصيدلية الحديثة</title>
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/operations.css">
+  <script type="module" src="/operations.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">✚ الصيدلية الحديثة</a>
+    <nav><a class="header-link" href="/storefront.html">متجر العملاء</a></nav>
+  </header>
+  <main class="page operations-page">
+    <section id="login-panel" class="panel login-panel">
+      <h1>دخول فريق الصيدلية</h1>
+      <p>هذه الواجهة مخصصة لموظفي الفروع المصرح لهم بإدارة الطلبات.</p>
+      <form id="login-form">
+        <label for="identifier">رقم الهاتف أو اسم الدخول</label>
+        <input id="identifier" name="identifier" autocomplete="username" required>
+        <label for="password">كلمة المرور</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">تسجيل الدخول</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="workspace-heading">
+        <div><h1>طلبات الفرع</h1><p id="identity" class="muted"></p></div>
+        <button id="logout" class="secondary" type="button">تسجيل الخروج</button>
+      </div>
+      <div class="toolbar">
+        <label for="status-filter">حالة الطلب</label>
+        <select id="status-filter">
+          <option value="">كل الحالات</option>
+          <option value="submitted">جديد</option>
+          <option value="under_review">قيد المراجعة</option>
+          <option value="accepted">مقبول</option>
+          <option value="preparing">قيد التجهيز</option>
+          <option value="ready">جاهز</option>
+          <option value="dispatched">خرج للتوصيل</option>
+          <option value="delivered">تم التسليم</option>
+          <option value="rejected">مرفوض</option>
+          <option value="cancelled">ملغي</option>
+          <option value="delivery_failed">تعذر التسليم</option>
+          <option value="needs_revalidation">يتطلب إعادة تحقق</option>
+        </select>
+        <button id="refresh" class="secondary" type="button">تحديث</button>
+      </div>
+      <div class="orders-layout">
+        <section class="panel orders-panel">
+          <h2>قائمة الطلبات</h2>
+          <div id="orders" class="orders-list" aria-live="polite"></div>
+        </section>
+        <section class="panel detail-panel">
+          <h2>تفاصيل الطلب</h2>
+          <div id="detail" class="empty-state">اختر طلباً من القائمة لعرض تفاصيله.</div>
+        </section>
+      </div>
+    </section>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
