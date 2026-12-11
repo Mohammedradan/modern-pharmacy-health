@@ -118,7 +118,7 @@ function validateSaleBeforePost(db,sale,lines,now) {
 }
 
 function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=null,now}) {
-  const sale=db.prepare("SELECT id,status,source_order_id,source_type,currency_code,CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
+  const sale=db.prepare("SELECT id,branch_id,status,source_order_id,source_type,currency_code,CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new SaleConflictError('Only a draft sale can be posted.');
   const lineStatement=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,
     CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
