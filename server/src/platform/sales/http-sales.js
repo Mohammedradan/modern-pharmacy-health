@@ -16,6 +16,7 @@ function mapError(error,onError) {
   if(error instanceof SaleConflictError) return response(409,{error:'SALE_CONFLICT',message:error.message});
   if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_SALE_REQUEST',message:error.message});
   if(/Insufficient eligible stock|Available inventory changed|Reserved stock/.test(String(error?.message||''))) return response(409,{error:'INSUFFICIENT_STOCK'});
+  if(/reservation|sale issue|stock projection/i.test(String(error?.message||''))) return response(409,{error:'SALE_CONFLICT'});
   if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'SALE_CONFLICT'});
   return response(500,{error:'INTERNAL_ERROR'});
 }
