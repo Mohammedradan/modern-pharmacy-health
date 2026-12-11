@@ -398,7 +398,7 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
     SELECT p.id,p.sku,p.name,p.generic_name,p.category_id,p.base_unit_id,
       p.tracking_policy,p.is_splittable,p.is_active,p.created_at,p.updated_at
     FROM products p
-    WHERE (? = '' OR instr(p.search_name,?)>0 OR instr(p.normalized_sku,?)>0)
+    WHERE (? = '' OR instr(p.search_name,?)>0 OR instr(COALESCE(p.generic_search_name,''),?)>0 OR instr(p.normalized_sku,?)>0)
       AND (? IS NULL OR p.normalized_sku > ?)
     ORDER BY p.normalized_sku,p.id
     LIMIT ?
