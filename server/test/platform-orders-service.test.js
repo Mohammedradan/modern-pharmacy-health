@@ -11,6 +11,7 @@ import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
+import { createSale,postSale,convertOrderToSale,getSale } from '../src/platform/sales/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -275,4 +276,73 @@ test('order line preserves exact product-unit conversion snapshot',t=>{
   assert.equal(saved.lines[0].conversionNumerator,'100');
   assert.equal(saved.lines[0].conversionDenominator,'1');
   assert.equal(saved.lines[0].enteredQuantityNumerator,'2');
+});
+
+test('direct POS sale posts one immutable FEFO issue and replays idempotently',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-POS-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'250',effectiveAt:now,idempotencyKey:'m6-pos-price-001',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:5}],
+    idempotencyKey:'m6-pos-create-001',now});
+  assert.equal(draft.status,'draft');
+  assert.equal(draft.totalMinor,'1250');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'20');
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-pos-post-001',now});
+  assert.equal(posted.status,'posted');
+  assert.equal(posted.totalMinor,'1250');
+  assert.equal(db.prepare("SELECT movement_type FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).movement_type,'issue');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sale_issues WHERE sale_id=?').get(draft.id).n,1);
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=?').get(posted.issueId).n,5);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'15');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
+  assert.deepEqual(postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-pos-post-001',now}),posted);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,1);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'posted');
+  assert.throws(()=>db.prepare("UPDATE sales SET total_minor=1 WHERE id=?").run(draft.id),/posted sales are immutable/);
+});
+
+test('order conversion consumes the exact reservation and pickup does not issue stock twice',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-ORDER-CONVERT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'300',effectiveAt:now,idempotencyKey:'m6-order-price-001',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل التحويل',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-order-create-001',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-review-001',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-accept-001',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-prepare-001',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-ready-001',now});
+  const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
+  assert.equal(converted.status,'posted');
+  assert.equal(converted.totalMinor,'1200');
+  assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
+  const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-collect-001',now});
+  assert.equal(collected.status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(converted.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.deepEqual(convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now}),converted);
+});
+
+test('POS post failure rolls back sale status, issue and inventory projection',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-POS-ROLLBACK');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:3});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-rollback-price-001',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:5}],
+    idempotencyKey:'m6-rollback-create-001',now});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-rollback-post-001',now}),/Insufficient eligible stock/);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'draft');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'3');
 });
