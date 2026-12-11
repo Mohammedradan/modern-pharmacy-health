@@ -9,7 +9,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
   hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
-  createSession, authenticateSession, verifyCsrfToken, revokeSession,
+  createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
   revokeUserSessions, AuthenticationError
 } from '../src/platform/authentication.js';
 
@@ -99,6 +99,30 @@ test('sessions store only token digests, enforce expiry, CSRF and revocation', t
     e => e instanceof AuthenticationError && e.code === 'SESSION_INVALID');
   assert.equal(revokeSession(db, { sessionId: session.sessionId, now }), true);
   assert.throws(() => authenticateSession(db, { token: session.token, now }), e => e.code === 'SESSION_INVALID');
+});
+
+test('session rotation atomically invalidates old session and CSRF tokens', t => {
+  const { db, userId } = setup(t);
+  const now = '2026-06-01T00:00:00.000Z';
+  const original = createSession(db, { userId, now });
+  const rotated = rotateSession(db, {
+    token: original.token, now: '2026-06-01T00:01:00.000Z', idleLifetimeMs: 10 * 60 * 1000
+  });
+  assert.equal(rotated.userId, userId);
+  assert.notEqual(rotated.token, original.token);
+  assert.notEqual(rotated.csrfToken, original.csrfToken);
+  assert.throws(() => authenticateSession(db, {
+    token: original.token, now: '2026-06-01T00:01:01.000Z'
+  }), error => error.code === 'SESSION_INVALID');
+  assert.equal(authenticateSession(db, {
+    token: rotated.token, now: '2026-06-01T00:01:01.000Z', touch: false
+  }).userId, userId);
+  assert.equal(verifyCsrfToken(db, {
+    sessionId: rotated.sessionId, csrfToken: original.csrfToken
+  }), false);
+  assert.equal(verifyCsrfToken(db, {
+    sessionId: rotated.sessionId, csrfToken: rotated.csrfToken
+  }), true);
 });
 
 test('user-wide revocation invalidates all active sessions', t => {
