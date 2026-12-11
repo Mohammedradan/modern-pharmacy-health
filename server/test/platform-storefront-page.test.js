@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../public/storefront.html', import.meta.url), 'utf8');
 const script = readFileSync(new URL('../public/storefront.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../public/storefront.css', import.meta.url), 'utf8');
+const enrollHtml = readFileSync(new URL('../public/enroll.html', import.meta.url), 'utf8');
+const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url), 'utf8');
 
 test('customer storefront page is a standalone platform-API page with no legacy API fallback', () => {
   assert.match(html, /href="\/storefront\.css"/);
@@ -19,4 +21,17 @@ test('customer storefront page is a standalone platform-API page with no legacy 
   assert.doesNotMatch(script, /localStorage|sessionStorage/);
   assert.match(styles, /\.product-grid/);
   assert.match(styles, /\.quote-summary/);
+});
+
+
+test('customer enrollment page redeems a one-time token without public registration or browser storage', () => {
+  assert.match(enrollHtml, /id="enroll-form"/);
+  assert.match(enrollHtml, /name="userId"/);
+  assert.match(enrollHtml, /name="enrollmentToken"/);
+  assert.match(enrollHtml, /minlength="12"/);
+  assert.match(enrollHtml, /\/storefront\.html/);
+  assert.match(enrollScript, /api\.request\('\/auth\/enroll'/);
+  assert.match(enrollScript, /window\.location\.replace\('\/storefront\.html'\)/);
+  assert.doesNotMatch(enrollScript, /localStorage|sessionStorage/);
+  assert.doesNotMatch(enrollHtml, /name="email".*register|\/register/);
 });

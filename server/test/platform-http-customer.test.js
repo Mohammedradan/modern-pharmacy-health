@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createSession } from '../src/platform/authentication.js';
+import { createSession, authenticatePassword } from '../src/platform/authentication.js';
+import { createAuthHttpHandlers } from '../src/platform/http-auth.js';
 import { createCustomer, createCustomerAddress, createOrder } from '../src/platform/orders/service.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
@@ -193,4 +195,124 @@ test('revoking a customer account link removes self-service permission and prese
   assert.equal((await orders({ method: 'GET', path: '/api/v1/customer/me', headers: customerHeaders })).status, 403);
   assert.equal(db.prepare('SELECT revoked_at FROM customer_user_links WHERE customer_id=?').get(customer.id).revoked_at, now);
   assert.equal(db.prepare('SELECT count(*) AS n FROM customer_user_links').get().n, 1);
+});
+
+
+test('staff provisions a customer account with a one-time enrollment token that creates the credential', async t => {
+  const { db, userId, branchId, identity, staffHeaders } = fixture(t);
+  const customer = addCustomer(db, userId, branchId, 'provision', 'Provisioned Customer', '777123470');
+  const path = `/api/v1/branches/${branchId}/customers/${customer.id}/account-provision`;
+  const provisioned = await identity({
+    method: 'POST', path, headers: staffHeaders,
+    body: { verificationNote: 'Customer identity verified in person at the pharmacy.' }
+  });
+  assert.equal(provisioned.status, 201);
+  const result = provisioned.body.result;
+  assert.equal(result.createdUser, true);
+  assert.equal(result.linked, true);
+  assert.equal(result.credentialRequired, true);
+  assert.equal(result.enrollmentIssued, true);
+  assert.ok(result.enrollmentToken.length >= 32);
+
+  const account = db.prepare('SELECT id,phone,is_active FROM users WHERE id=?').get(result.userId);
+  assert.equal(account.phone, '+967777123470');
+  assert.equal(account.is_active, 1);
+  assert.equal(db.prepare('SELECT user_id FROM customer_user_links WHERE customer_id=? AND revoked_at IS NULL')
+    .get(customer.id).user_id, result.userId);
+  const expectedHash = createHash('sha256').update(result.enrollmentToken).digest('hex');
+  const storedEnrollment = db.prepare(`SELECT token_hash,expires_at,consumed_at
+    FROM credential_enrollments WHERE user_id=? AND consumed_at IS NULL`).get(result.userId);
+  assert.equal(storedEnrollment.token_hash, expectedHash);
+  assert.notEqual(storedEnrollment.token_hash, result.enrollmentToken);
+  assert.equal(storedEnrollment.consumed_at, null);
+
+  const reissued = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/credential-enrollment`,
+    headers: staffHeaders, body: {}
+  });
+  assert.equal(reissued.status, 201);
+  assert.notEqual(reissued.body.result.enrollmentToken, result.enrollmentToken);
+  assert.notEqual(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE token_hash=?')
+    .get(expectedHash).consumed_at, null);
+  const activeToken = reissued.body.result.enrollmentToken;
+  const activeHash = createHash('sha256').update(activeToken).digest('hex');
+
+  const auth = createAuthHttpHandlers(db, {
+    allowedOrigins: [origin], throttleSecret: 'customer-enrollment-test-secret-'.padEnd(48, 'x'),
+    clock: () => new Date('2026-06-01T00:02:00.000Z')
+  });
+  const activated = await auth({
+    method: 'POST', path: '/api/v1/auth/enroll', headers: { origin },
+    body: {
+      userId: result.userId, enrollmentToken: activeToken,
+      password: 'SecureCustomerPassphrase!2026'
+    }
+  });
+  assert.equal(activated.status, 201);
+  assert.equal(activated.body.authenticated, true);
+  assert.equal(Array.isArray(activated.headers['set-cookie']), true);
+  const authenticated = await authenticatePassword(db, {
+    identifier: '+967777123470', password: 'SecureCustomerPassphrase!2026',
+    now: '2026-06-01T00:03:00.000Z'
+  });
+  assert.equal(authenticated.userId, result.userId);
+
+  const replay = await auth({
+    method: 'POST', path: '/api/v1/auth/enroll', headers: { origin },
+    body: {
+      userId: result.userId, enrollmentToken: result.enrollmentToken,
+      password: 'AnotherSecurePassphrase!2026'
+    }
+  });
+  assert.equal(replay.status, 400);
+  assert.equal(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE token_hash=?')
+    .get(activeHash).consumed_at !== null, true);
+
+  const afterActivation = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/credential-enrollment`,
+    headers: staffHeaders, body: {}
+  });
+  assert.equal(afterActivation.status, 409);
+  assert.equal(afterActivation.body.error, 'CREDENTIAL_ALREADY_EXISTS');
+
+  const repeatedProvision = await identity({
+    method: 'POST', path, headers: staffHeaders,
+    body: { verificationNote: 'Customer identity rechecked in person at pharmacy.' }
+  });
+  assert.equal(repeatedProvision.status, 200);
+  assert.equal(repeatedProvision.body.result.credentialRequired, false);
+  assert.equal(repeatedProvision.body.result.enrollmentIssued, false);
+});
+
+test('customer account provisioning rejects missing in-person verification notes without leaving orphan users', async t => {
+  const { db, userId, branchId, identity, staffHeaders } = fixture(t);
+  const customer = addCustomer(db, userId, branchId, 'provision-invalid', 'Unverified Customer', '777123471');
+  const response = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/account-provision`,
+    headers: staffHeaders, body: { verificationNote: 'short' }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE phone='+967777123471'").get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM customer_user_links WHERE customer_id=?').get(customer.id).n, 0);
+});
+
+
+test('customer provisioning does not create a duplicate when an existing phone is stored in a non-normalized format', async t => {
+  const { db, userId, branchId, identity, staffHeaders } = fixture(t);
+  const customer = addCustomer(db, userId, branchId, 'phone-normalization', 'Phone Format Customer', '777123472');
+  db.prepare(`INSERT INTO users(id,display_name,phone,is_active,created_at,updated_at)
+    VALUES(?,?,?,1,?,?)`).run('raw-phone-account','Existing Account','777123472',now,now);
+  const response = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/account-provision`,
+    headers: staffHeaders,
+    body: { verificationNote: 'Phone identity checked in person at the pharmacy.' }
+  });
+  assert.equal(response.status, 409);
+  assert.equal(response.body.error, 'USER_PHONE_NORMALIZATION_REQUIRED');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE phone IN ('777123472','+967777123472')").get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM customer_user_links WHERE customer_id=?').get(customer.id).n, 0);
 });

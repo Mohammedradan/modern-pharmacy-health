@@ -17,6 +17,7 @@ on:
       - implementation/phase-2-m9-storefront-catalog
       - implementation/phase-2-m9-customer-checkout
       - implementation/phase-2-m9-customer-web-ui
+      - implementation/phase-2-m9-customer-enrollment
   pull_request:
     branches:
       - main
