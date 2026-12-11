@@ -103,7 +103,7 @@ function assertCategoryPolicy(categoryPolicy, productPolicy) {
 
 export function createCatalogUnit(db, {
   actorUserId, branchId, code, name, symbol = null, precisionPolicy = 'integer',
-  requestId = randomUUID(), now = new Date().toISOString()
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
 }) {
   const normalizedCode = normalizeLookupCode(code, 'unit code');
   const displayCode = requireText(code, 'unit code', 64);
@@ -121,12 +121,13 @@ export function createCatalogUnit(db, {
       requestId, occurredAt: now
     });
     return { id, code: displayCode, name: displayName, precisionPolicy };
-  });
+  }, { actorUserId, branchId, operation:'catalog.unit.create', key:idempotencyKey,
+    request:{ code:displayCode, name:displayName, symbol, precisionPolicy }, resourceType:'unit', now });
 }
 
 export function createCatalogCategory(db, {
   actorUserId, branchId, code, name, parentId = null,
-  trackingPolicy = 'batch_expiry_required', requestId = randomUUID(),
+  trackingPolicy = 'batch_expiry_required', requestId = randomUUID(), idempotencyKey = null,
   now = new Date().toISOString()
 }) {
   const displayCode = requireText(code, 'category code', 64);
@@ -147,14 +148,15 @@ export function createCatalogCategory(db, {
       requestId, occurredAt: now
     });
     return { id, code: displayCode, name: displayName, parentId, trackingPolicy };
-  });
+  }, { actorUserId, branchId, operation:'catalog.category.create', key:idempotencyKey,
+    request:{ code:displayCode, name:displayName, parentId, trackingPolicy }, resourceType:'category', now });
 }
 
 export function createCatalogProduct(db, {
   actorUserId, branchId, sku, name, baseUnitId, categoryId = null,
   genericName = null, manufacturer = null, description = null,
   trackingPolicy = 'batch_expiry_required', isSplittable = true,
-  requestId = randomUUID(), now = new Date().toISOString()
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
 }) {
   const displaySku = requireText(sku, 'SKU', 96);
   const normalizedSku = normalizeLookupCode(sku, 'SKU');
@@ -195,13 +197,15 @@ export function createCatalogProduct(db, {
       requestId, occurredAt: now
     });
     return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId };
-  });
+  }, { actorUserId, branchId, operation:'catalog.product.create', key:idempotencyKey,
+    request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable },
+    resourceType:'product', now });
 }
 
 export function addProductUnitVersion(db, {
   actorUserId, branchId, productId, unitId, numerator, denominator,
   canPurchase = true, canSell = true, effectiveAt,
-  requestId = randomUUID(), now = new Date().toISOString()
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
 }) {
   const effective = timestamp(effectiveAt);
   if (typeof canPurchase !== 'boolean' || typeof canSell !== 'boolean' || (!canPurchase && !canSell)) {
@@ -248,12 +252,14 @@ export function addProductUnitVersion(db, {
     });
     return { id, productId, unitId, versionNo, numerator: ratio.numerator.toString(),
       denominator: ratio.denominator.toString(), isBase, effectiveAt: effective };
-  });
+  }, { actorUserId, branchId, operation:'catalog.product_unit.version.create', key:idempotencyKey,
+    request:{ productId, unitId, numerator:ratio.numerator.toString(), denominator:ratio.denominator.toString(), canPurchase, canSell, effectiveAt:effective },
+    resourceType:'product_unit', now });
 }
 
 export function addProductBarcode(db, {
   actorUserId, branchId, productId, productUnitId, code, isPrimary = false,
-  now = new Date().toISOString(), effectiveAt = now, requestId = randomUUID()
+  now = new Date().toISOString(), effectiveAt = now, requestId = randomUUID(), idempotencyKey = null
 }) {
   const displayCode = requireText(code, 'barcode', 128);
   const normalizedCode = normalizeLookupCode(code, 'barcode');
@@ -300,12 +306,13 @@ export function addProductBarcode(db, {
       requestId, occurredAt: now
     });
     return { id, productId, productUnitId, code: displayCode, isPrimary, effectiveAt:effective };
-  });
+  }, { actorUserId, branchId, operation:'catalog.barcode.create', key:idempotencyKey,
+    request:{ productId, productUnitId, code:displayCode, isPrimary, effectiveAt:effective }, resourceType:'barcode', now });
 }
 
 function setPrice(db, {
   actorUserId, branchId = null, productId, productUnitId, currencyCode,
-  amountMinor, effectiveAt, requestId = randomUUID(), now = new Date().toISOString(), branchScoped
+  amountMinor, effectiveAt, requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString(), branchScoped
 }) {
   const effective = timestamp(effectiveAt);
   const amount = typeof amountMinor === 'bigint' ? amountMinor :
@@ -349,7 +356,9 @@ function setPrice(db, {
       requestId, occurredAt: now
     });
     return { id, amountMinor: amount.toString(), currencyCode, effectiveAt: effective };
-  });
+  }, { actorUserId, branchId, operation:branchScoped ? 'catalog.branch_price.set' : 'catalog.product_price.set',
+    key:idempotencyKey, request:{ productId, productUnitId, currencyCode, amountMinor:amount.toString(), effectiveAt:effective },
+    resourceType:branchScoped ? 'branch_price' : 'product_price', now });
 }
 
 export function setGlobalProductPrice(db, input) {
@@ -403,7 +412,7 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
 }
 
 export function deactivateCatalogProduct(db, {
-  actorUserId, branchId, productId, requestId = randomUUID(),
+  actorUserId, branchId, productId, requestId = randomUUID(), idempotencyKey = null,
   now = new Date().toISOString()
 }) {
   return transaction(db, () => {
@@ -420,5 +429,6 @@ export function deactivateCatalogProduct(db, {
       requestId, occurredAt: now
     });
     return { id: productId, isActive: false, changed: true };
-  });
+  }, { actorUserId, branchId, operation:'catalog.product.deactivate', key:idempotencyKey,
+    request:{ productId, isActive:false }, resourceType:'product', now });
 }
