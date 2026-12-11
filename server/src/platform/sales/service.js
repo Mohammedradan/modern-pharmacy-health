@@ -59,7 +59,6 @@ function productSnapshot(db,{branchId,productId,productUnitId,currencyCode,quant
     conversionDenominator:product.conversion_denominator,precisionPolicy:product.precision_policy});
   const price=resolveProductPrice(db,{branchId,productId,productUnitId,currencyCode,at:now});
   if(!price) throw new SaleConflictError('No effective price is configured for this product unit and currency.');
-  const sourceTable=price.source==='branch'?'branch_prices':'product_prices';
   const sourceRow=price.source==='branch'
     ?db.prepare('SELECT id FROM branch_prices WHERE branch_id=? AND product_id=? AND product_unit_id=? AND currency_code=? AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)').get(branchId,productId,productUnitId,currencyCode,now,now)
     :db.prepare('SELECT id FROM product_prices WHERE product_id=? AND product_unit_id=? AND currency_code=? AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)').get(productId,productUnitId,currencyCode,now,now);
