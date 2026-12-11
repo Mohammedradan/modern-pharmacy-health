@@ -78,6 +78,36 @@ CREATE TABLE sale_lines (
 ) STRICT;
 CREATE INDEX sale_lines_product ON sale_lines(branch_id,product_id,sale_id);
 
+CREATE TRIGGER sale_lines_match_product_unit_version
+BEFORE INSERT ON sale_lines
+WHEN NOT EXISTS (
+  SELECT 1 FROM product_units pu
+  WHERE pu.id=NEW.product_unit_id AND pu.product_id=NEW.product_id
+    AND pu.version_no=NEW.unit_version_no
+    AND pu.to_base_numerator=NEW.conversion_numerator
+    AND pu.to_base_denominator=NEW.conversion_denominator
+)
+BEGIN
+  SELECT RAISE(ABORT,'sale line unit snapshot must match its product unit version');
+END;
+CREATE TRIGGER sale_lines_currency_matches_sale
+BEFORE INSERT ON sale_lines
+WHEN NOT EXISTS (
+  SELECT 1 FROM sales s WHERE s.id=NEW.sale_id AND s.branch_id=NEW.branch_id AND s.currency_code=NEW.currency_code
+)
+BEGIN
+  SELECT RAISE(ABORT,'sale line currency must match sale currency');
+END;
+CREATE TRIGGER sales_totals_match_lines
+BEFORE UPDATE OF subtotal_minor,discount_minor,tax_minor,total_minor ON sales
+WHEN NEW.subtotal_minor<>COALESCE((SELECT SUM(line_subtotal_minor) FROM sale_lines WHERE sale_id=NEW.id AND branch_id=NEW.branch_id),0)
+  OR NEW.discount_minor<>COALESCE((SELECT SUM(discount_minor) FROM sale_lines WHERE sale_id=NEW.id AND branch_id=NEW.branch_id),0)
+  OR NEW.tax_minor<>COALESCE((SELECT SUM(tax_minor) FROM sale_lines WHERE sale_id=NEW.id AND branch_id=NEW.branch_id),0)
+  OR NEW.total_minor<>COALESCE((SELECT SUM(line_total_minor) FROM sale_lines WHERE sale_id=NEW.id AND branch_id=NEW.branch_id),0)
+BEGIN
+  SELECT RAISE(ABORT,'sale header totals must match sale line totals');
+END;
+
 CREATE TABLE sale_events (
   id TEXT PRIMARY KEY,
   sale_id TEXT NOT NULL,
@@ -141,6 +171,7 @@ WHEN NOT EXISTS (
     AND ml.product_id=NEW.product_id AND ml.batch_id=NEW.batch_id
     AND ml.from_location_id=NEW.location_id AND ml.to_location_id IS NULL
     AND ml.quantity_base=NEW.quantity_base
+    AND ml.unit_cost_scaled=NEW.unit_cost_scaled AND ml.line_value_scaled=NEW.line_value_scaled
     AND sl.product_id=NEW.product_id
 )
 BEGIN
