@@ -9,7 +9,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { postJournalInTransaction } from '../src/platform/accounting/journal.js';
 import { createAccount,createAccountingPeriod,closeAccountingPeriod,reopenAccountingPeriod,
   listAccounts,listAccountVersions,updateAccount,listAccountingPeriods,listJournals,getAccountingJournal,getTrialBalance,
-  reconcileAccounting,reverseAccountingJournal } from '../src/platform/accounting/service.js';
+  reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation } from '../src/platform/accounting/service.js';
 
 const now='2026-06-01T12:00:00.000Z';
 function setup(t) {
@@ -88,4 +88,17 @@ test('M8 accounting periods cannot overlap and close/reopen require audited reas
     idempotencyKey:'m8-period-reopen',now});
   assert.equal(reopened.status,'open');
   assert.equal(db.prepare('SELECT reopen_reason FROM accounting_periods WHERE id=?').get(period.id).reopen_reason,'فتح للمراجعة');
+});
+
+test('M8 valuation rebuild is owner-only, audited and defaults to a dry run',t=>{
+  const {db,userId,branchId}=setup(t);
+  const result=rebuildInventoryValuation(db,{actorUserId:userId,branchId,dryRun:true,reason:'فحص إسقاط التكلفة',
+    idempotencyKey:'m8-wac-rebuild-dry-run',now});
+  assert.equal(result.dryRun,true);
+  assert.equal(result.changed,0);
+  assert.equal(result.productCount,0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_logs WHERE branch_id=? AND action=?').get(branchId,'inventory.valuation.rebuild.dry_run').n,1);
+  const manager=db.prepare("SELECT id FROM roles WHERE code='branch_manager'").get();
+  const rebuildPermission=db.prepare("SELECT id FROM permissions WHERE code='inventory.valuation.rebuild'").get();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM role_permissions WHERE role_id=? AND permission_id=?').get(manager.id,rebuildPermission.id).n,0);
 });
