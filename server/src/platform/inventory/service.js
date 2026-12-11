@@ -525,3 +525,21 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
     return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length};
   });
 }
+
+
+export function listInventoryBatches(db,{branchId,productId=null,now=new Date().toISOString()}={}) {
+  const at=iso(now);
+  const rows=readBigStatement(db.prepare(`SELECT b.id,b.product_id,p.sku,p.name AS product_name,b.batch_number,
+    b.expiry_date,b.manufactured_date,b.status,b.original_unit_cost_scaled,b.received_at,
+    COALESCE(SUM(ib.on_hand_base),0) AS on_hand_base,
+    COALESCE(SUM(ib.reserved_base),0) AS reserved_base
+    FROM batches b JOIN products p ON p.id=b.product_id
+    LEFT JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
+    WHERE b.branch_id=? AND (? IS NULL OR b.product_id=?)
+    GROUP BY b.id,p.sku,p.name
+    ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.id`))
+    .all(branchId,productId,productId);
+  return rows.map(row=>({...row,on_hand_base:String(row.on_hand_base),reserved_base:String(row.reserved_base),
+    available_base:String(BigInt(row.on_hand_base)-BigInt(row.reserved_base)),
+    original_unit_cost_scaled:String(row.original_unit_cost_scaled)}));
+}
