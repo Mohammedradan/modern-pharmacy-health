@@ -92,3 +92,23 @@ test('shared policy enforces record-level access and masks inaccessible records'
   });
   assert.equal(allowed.identity.userId, userId);
 });
+
+
+test('shared policy fails closed when record-level checks are required but absent or not strictly true', t => {
+  const { db, userId } = setup(t);
+  const session = createSession(db, { userId, now: '2026-06-01T00:00:00.000Z' });
+  const headers = { cookie: `__Host-pharmacy_session=${session.token}` };
+  assert.throws(() => authorizePlatformRequest(db, {
+    method: 'GET', headers, allowedOrigins,
+    permissionCode: 'sales.sale.post', requireResourceCheck: true,
+    now: '2026-06-01T00:01:00.000Z'
+  }), /resource-level authorization callback is required/);
+
+  assert.throws(() => authorizePlatformRequest(db, {
+    method: 'GET', headers, allowedOrigins,
+    permissionCode: 'sales.sale.post', requireResourceCheck: true,
+    resourceCheck: () => 1,
+    now: '2026-06-01T00:01:00.000Z'
+  }), error => error instanceof PlatformPolicyError &&
+    error.status === 404 && error.code === 'RESOURCE_NOT_FOUND');
+});
