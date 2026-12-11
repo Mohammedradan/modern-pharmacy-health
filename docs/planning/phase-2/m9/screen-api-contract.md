@@ -266,3 +266,8 @@ All reads require the authenticated branch's `inventory.read` permission. The br
 The default Android manifest now disables cleartext traffic. A separate `AndroidManifest.lan.xml` permits HTTP only for an explicitly selected local-development build via `build.ps1 -AllowLanHttp`; the default build remains HTTPS-only. The build script chooses the manifest from an explicit switch rather than silently enabling HTTP.
 
 The WebView also blocks cross-origin subresources, while retaining the existing same-origin navigation policy, private IPv4 validation for LAN HTTP, HTTPS-only external health-reference allowlist, disabled file access, blocked mixed content and disabled third-party cookies. This does not replace a real device/LAN end-to-end test; the Android SDK build and trusted-LAN regression remain outstanding acceptance gates.
+
+
+## 19. Automated Android build verification (M9.13)
+
+A Windows GitHub Actions workflow now installs the pinned Android 32 platform/build-tools and invokes the repository's PowerShell build script twice: once with the secure default manifest and once with the explicit LAN HTTP development switch. Both APKs are uploaded as short-lived validation artifacts (seven-day retention) and use ephemeral demo signing material generated on the runner. These artifacts are not production-signed releases. This workflow verifies compilation, packaging, alignment and APK signature verification; a physical-device LAN test remains separate.

@@ -259,7 +259,7 @@ public final class MainActivity extends Activity {
                 Uri resource = request.getUrl();
                 if (request.isForMainFrame() || sameOrigin(resource)) return null;
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
-                        "Cache-Control", "no-store", new ByteArrayInputStream(new byte[0]));
+                        java.util.Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

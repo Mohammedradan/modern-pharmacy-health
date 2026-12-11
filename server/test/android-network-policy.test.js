@@ -7,6 +7,7 @@ const lan=readFileSync(new URL('../../android/AndroidManifest.lan.xml',import.me
 const build=readFileSync(new URL('../../android/build.ps1',import.meta.url),'utf8');
 const activity=readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java',import.meta.url),'utf8');
 const guide=readFileSync(new URL('../../android/README.md',import.meta.url),'utf8');
+const workflow=readFileSync(new URL('../../.github/workflows/android-build.yml',import.meta.url),'utf8');
 
 test('Android default build disables cleartext while LAN HTTP requires an explicit development switch',()=>{
  assert.match(standard,/usesCleartextTraffic="false"/);
@@ -24,4 +25,13 @@ test('Android WebView remains origin restricted and disables file access and mix
  assert.match(activity,/shouldInterceptRequest/);
  assert.match(activity,/sameOrigin\(resource\)/);
  assert.match(activity,/isHealthSource\(link\)/);
+});
+
+
+test('Android CI builds both secure and opt-in LAN APKs on Windows',()=>{
+ assert.match(workflow,/runs-on: windows-latest/);
+ assert.match(workflow,/build\.ps1/);
+ assert.match(workflow,/-AllowLanHttp/);
+ assert.match(workflow,/modern-pharmacy-android-secure/);
+ assert.match(workflow,/modern-pharmacy-android-lan-development/);
 });

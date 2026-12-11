@@ -27,3 +27,7 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 - The image picker continues to return content URIs from the system document picker.
 
 The standard APK build uses the secure manifest unless -AllowLanHttp is explicitly supplied.
+
+## Automated build
+
+The Android APK workflow builds both the default HTTPS-only APK and the explicitly enabled LAN-development APK on a Windows runner for pull requests and changes to the Android build. The generated demo-signed artifacts are retained for seven days and are for validation only; they are not production signing artifacts.
