@@ -39,7 +39,7 @@ const server = createPlatformHttpServer({
 });
 
 server.listen(port, host, () => {
-  console.log(`Platform authentication API listening on http://${host}:${server.address().port}`);
+  console.log(`Platform v1 API listening on http://${host}:${server.address().port}`);
   console.log(`Database: ${dbPath}`);
   if (production) console.log('Production mode: terminate HTTPS at a trusted reverse proxy; never expose this listener directly to the public internet.');
 });
