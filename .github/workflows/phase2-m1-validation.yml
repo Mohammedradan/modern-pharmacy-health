@@ -9,6 +9,7 @@ on:
       - implementation/phase-2-m4-inventory
       - implementation/phase-2-m5-orders-v2
       - implementation/phase-2-m6-sales-pos
+      - implementation/phase-2-m7-finance
   pull_request:
     branches:
       - main
@@ -50,4 +51,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0006_inventory_ledger.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0007_orders_fulfillment.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0008_sales_pos.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0009_financial_settlement.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'
