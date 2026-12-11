@@ -56,6 +56,29 @@ CREATE TABLE accounts (
 ) STRICT;
 CREATE INDEX accounts_branch_type ON accounts(branch_id,account_type,is_active);
 
+CREATE TABLE account_versions (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  version_no INTEGER NOT NULL CHECK(version_no>0),
+  account_code TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  account_type TEXT NOT NULL,
+  normal_balance TEXT NOT NULL,
+  control_key TEXT,
+  parent_id TEXT,
+  is_active INTEGER NOT NULL CHECK(is_active IN (0,1)),
+  changed_by TEXT,
+  changed_at TEXT NOT NULL,
+  change_reason TEXT NOT NULL,
+  UNIQUE(account_id,version_no),
+  FOREIGN KEY(account_id,branch_id) REFERENCES accounts(id,branch_id),
+  FOREIGN KEY(parent_id,branch_id) REFERENCES accounts(id,branch_id),
+  FOREIGN KEY(branch_id,changed_by) REFERENCES branch_users(branch_id,user_id)
+) STRICT;
+CREATE INDEX account_versions_history ON account_versions(branch_id,account_id,version_no DESC);
+
+
 CREATE TABLE accounting_periods (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
@@ -263,6 +286,10 @@ FROM branches b CROSS JOIN (
   SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
 ) a;
 
+INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason)
+SELECT lower(hex(randomblob(16))),branch_id,id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,
+  NULL,created_at,'Initial M8 system chart seed' FROM accounts WHERE is_system=1;
+
 CREATE TRIGGER branches_seed_accounting_setup
 AFTER INSERT ON branches
 BEGIN
@@ -288,6 +315,9 @@ BEGIN
     SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
     SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
   ) a;
+  INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason)
+  SELECT lower(hex(randomblob(16)),branch_id,id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,
+    NULL,created_at,'Initial M8 system chart seed' FROM accounts WHERE branch_id=NEW.id AND is_system=1;
 END;
 
 -- Seed one opening cost event per batch, aggregated across all saleable locations.
@@ -416,6 +446,10 @@ WHEN OLD.is_system=1 AND (
   OR NEW.normal_balance<>OLD.normal_balance OR NEW.control_key IS NOT OLD.control_key OR NEW.is_system<>OLD.is_system
 )
 BEGIN SELECT RAISE(ABORT,'system account identity and control mapping are immutable'); END;
+CREATE TRIGGER account_versions_no_update
+BEFORE UPDATE ON account_versions BEGIN SELECT RAISE(ABORT,'account versions are immutable'); END;
+CREATE TRIGGER account_versions_no_delete
+BEFORE DELETE ON account_versions BEGIN SELECT RAISE(ABORT,'account versions cannot be deleted'); END;
 CREATE TRIGGER accounts_system_no_delete
 BEFORE DELETE ON accounts WHEN OLD.is_system=1
 BEGIN SELECT RAISE(ABORT,'system accounts cannot be deleted'); END;
