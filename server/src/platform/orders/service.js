@@ -130,9 +130,11 @@ function linkCustomerToBranch(db,{customerId,branchId,actorUserId,now}) {
   db.prepare('INSERT OR IGNORE INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
     .run(customerId,branchId,now,actorUserId);
 }
-function sourceAccess({db,branchId,sourceType,sourceId}) {
+function sourceAccess({db,branchId,sourceType,sourceId,action}) {
   if(sourceType!=='order') return false;
-  return Boolean(db.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(sourceId,branchId));
+  const order=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(sourceId,branchId);
+  if(!order) return false;
+  return action==='create' ? order.status==='under_review' : true;
 }
 function childKey(value,suffix) {
   return createHash('sha256').update(value+':'+suffix).digest('hex');
