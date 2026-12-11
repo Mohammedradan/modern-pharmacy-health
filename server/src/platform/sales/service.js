@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
+import { applySaleIssueWacInTransaction } from '../accounting/wac.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { postSaleIssueWithinTransaction } from '../inventory/sale-issue.js';
@@ -146,6 +147,7 @@ function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=nul
   const posted=db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=? AND branch_id=? AND status='draft'")
     .run(actorUserId,now,now,saleId,branchId);
   if(posted.changes!==1) throw new SaleConflictError('Sale could not be posted exactly once.');
+  applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssueId:issueId,now});
   db.prepare('INSERT INTO sale_events(id,sale_id,branch_id,event_type,from_status,to_status,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)')
     .run(randomUUID(),saleId,branchId,'posted','draft','posted',JSON.stringify({issueId,movementId:issue.movementId,reservationId}),actorUserId,now);
   audit(db,{actorUserId,branchId,action:'sales.sale.posted',entityType:'sale',entityId:saleId,
