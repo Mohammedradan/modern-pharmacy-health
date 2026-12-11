@@ -1,0 +1,294 @@
+import { randomUUID } from 'node:crypto';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../authorization.js';
+import { resolveProductPrice } from '../catalog/service.js';
+import { convertToBase } from '../catalog/quantity.js';
+
+const MAX = 9_223_372_036_854_775_807n;
+
+export class StorefrontError extends Error {
+  constructor(code, message = 'Storefront request is unavailable.') {
+    super(message);
+    this.name = 'StorefrontError';
+    this.code = code;
+  }
+}
+
+function timestamp(value) {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value)) ||
+      new Date(value).toISOString() !== value) {
+    throw new TypeError('A normalized ISO-8601 timestamp is required.');
+  }
+  return value;
+}
+
+function enabledSettings(db, branchId) {
+  return db.prepare(`SELECT b.id AS branchId,b.code AS branchCode,b.name AS branchName,
+      s.default_currency_code AS currencyCode,s.allow_pickup AS allowPickup,
+      s.allow_delivery AS allowDelivery
+    FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
+    WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1`).get(branchId) ?? null;
+}
+
+function availableBase(db, branchId, productId, at) {
+  const statement = db.prepare(`SELECT COALESCE(SUM(
+      ib.on_hand_base - COALESCE((
+        SELECT SUM(srl.quantity_base)
+        FROM stock_reservation_lines srl
+        JOIN stock_reservations sr ON sr.id=srl.reservation_id
+        WHERE srl.branch_id=ib.branch_id AND srl.location_id=ib.location_id
+          AND srl.product_id=ib.product_id AND srl.batch_id=ib.batch_id
+          AND sr.status='active' AND sr.expires_at>?
+      ),0)
+    ),0) AS available_base
+    FROM inventory_balances ib
+    JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+    JOIN batches b ON b.id=ib.batch_id AND b.branch_id=ib.branch_id AND b.product_id=ib.product_id
+    WHERE ib.branch_id=? AND ib.product_id=? AND sl.location_type='saleable'
+      AND sl.is_active=1 AND b.status='active'
+      AND (b.expiry_date IS NULL OR b.expiry_date>?)`);
+  statement.setReadBigInts(true);
+  const row = statement.get(at, branchId, productId, at.slice(0, 10));
+  return BigInt(row?.available_base ?? 0);
+}
+
+function sellableUnits(db, { branchId, productId, currencyCode, at }) {
+  const units = db.prepare(`SELECT pu.id AS productUnitId,pu.unit_id AS unitId,
+      u.name AS unitName,u.symbol AS unitSymbol,u.precision_policy AS precisionPolicy,
+      CAST(pu.to_base_numerator AS TEXT) AS conversionNumerator,
+      CAST(pu.to_base_denominator AS TEXT) AS conversionDenominator,
+      pu.is_base AS isBase
+    FROM product_units pu JOIN units u ON u.id=pu.unit_id
+    WHERE pu.product_id=? AND pu.can_sell=1 AND u.is_active=1
+      AND pu.valid_from<=? AND (pu.valid_to IS NULL OR pu.valid_to>?)
+    ORDER BY pu.is_base DESC,u.name,pu.id`).all(productId, at, at);
+  return units.flatMap(unit => {
+    const price = resolveProductPrice(db, {
+      branchId, productId, productUnitId: unit.productUnitId, currencyCode, at
+    });
+    if (!price) return [];
+    return [{
+      productUnitId: unit.productUnitId, unitId: unit.unitId,
+      name: unit.unitName, symbol: unit.unitSymbol,
+      precisionPolicy: unit.precisionPolicy,
+      conversionNumerator: unit.conversionNumerator,
+      conversionDenominator: unit.conversionDenominator,
+      isBase: unit.isBase === 1,
+      price: { amountMinor: price.amountMinor, currencyCode, source: price.source }
+    }];
+  });
+}
+
+export function setStorefrontSettings(db, {
+  actorUserId, branchId, isEnabled, defaultCurrencyCode,
+  allowPickup, allowDelivery, requestId = randomUUID(),
+  now = new Date().toISOString()
+}) {
+  const at = timestamp(now);
+  if (typeof isEnabled !== 'boolean') throw new TypeError('isEnabled must be a boolean.');
+  return (() => {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      assertPermission(db, { userId: actorUserId, permissionCode: 'storefront.manage', branchId });
+      const branch = db.prepare('SELECT id,is_active FROM branches WHERE id=?').get(branchId);
+      if (!branch || branch.is_active !== 1) throw new StorefrontError('BRANCH_UNAVAILABLE');
+      const current = db.prepare('SELECT * FROM branch_storefront_settings WHERE branch_id=?').get(branchId);
+      const currencyCode = defaultCurrencyCode === undefined
+        ? (current?.default_currency_code ?? 'YER') : String(defaultCurrencyCode);
+      const currency = db.prepare('SELECT code FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
+      if (!currency) throw new TypeError('An active storefront currency is required.');
+      const pickup = allowPickup === undefined ? (current?.allow_pickup ?? 1) : (allowPickup === true ? 1 : allowPickup === false ? 0 : -1);
+      const delivery = allowDelivery === undefined ? (current?.allow_delivery ?? 1) : (allowDelivery === true ? 1 : allowDelivery === false ? 0 : -1);
+      if (![0,1].includes(pickup) || ![0,1].includes(delivery) || (pickup === 0 && delivery === 0)) {
+        throw new TypeError('At least one storefront fulfillment method must be enabled.');
+      }
+      const before = current ? {
+        isEnabled: current.is_enabled === 1, currencyCode: current.default_currency_code,
+        allowPickup: current.allow_pickup === 1, allowDelivery: current.allow_delivery === 1
+      } : null;
+      db.prepare(`INSERT INTO branch_storefront_settings(
+        branch_id,is_enabled,default_currency_code,allow_pickup,allow_delivery,updated_by,updated_at
+      ) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(branch_id) DO UPDATE SET is_enabled=excluded.is_enabled,
+        default_currency_code=excluded.default_currency_code,allow_pickup=excluded.allow_pickup,
+        allow_delivery=excluded.allow_delivery,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+        .run(branchId, isEnabled ? 1 : 0, currencyCode, pickup, delivery, actorUserId, at);
+      const after = {
+        isEnabled, currencyCode, allowPickup: pickup === 1, allowDelivery: delivery === 1
+      };
+      appendAuditEvent(db, {
+        actorUserId, branchId, action: 'storefront.settings.updated',
+        entityType: 'branch_storefront', entityId: branchId,
+        before, after, requestId, occurredAt: at
+      });
+      db.exec('COMMIT');
+      return after;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  })();
+}
+
+export function setStorefrontProductVisibility(db, {
+  actorUserId, branchId, productId, isVisible,
+  requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  const at = timestamp(now);
+  if (typeof isVisible !== 'boolean') throw new TypeError('isVisible must be a boolean.');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'storefront.manage', branchId });
+    const branch = db.prepare('SELECT id,is_active FROM branches WHERE id=?').get(branchId);
+    const product = db.prepare('SELECT id,sku,name,is_active FROM products WHERE id=?').get(productId);
+    if (!branch || branch.is_active !== 1 || !product || (isVisible && product.is_active !== 1)) {
+      throw new StorefrontError('STOREFRONT_PRODUCT_UNAVAILABLE');
+    }
+    const settings = db.prepare('SELECT default_currency_code FROM branch_storefront_settings WHERE branch_id=?').get(branchId);
+    const currencyCode = settings?.default_currency_code ?? 'YER';
+    if (isVisible && sellableUnits(db, { branchId, productId, currencyCode, at }).length === 0) {
+      throw new StorefrontError('STOREFRONT_PRICE_REQUIRED',
+        'Publish requires at least one current sellable unit with an effective price.');
+    }
+    const beforeRow = db.prepare('SELECT is_visible FROM branch_storefront_products WHERE branch_id=? AND product_id=?')
+      .get(branchId, productId);
+    db.prepare(`INSERT INTO branch_storefront_products(branch_id,product_id,is_visible,updated_by,updated_at)
+      VALUES(?,?,?,?,?) ON CONFLICT(branch_id,product_id) DO UPDATE SET
+      is_visible=excluded.is_visible,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+      .run(branchId, productId, isVisible ? 1 : 0, actorUserId, at);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: isVisible ? 'storefront.product.published' : 'storefront.product.hidden',
+      entityType: 'storefront_product', entityId: productId,
+      before: beforeRow ? { isVisible: beforeRow.is_visible === 1 } : null,
+      after: { isVisible, sku: product.sku }, requestId, occurredAt: at
+    });
+    db.exec('COMMIT');
+    return { branchId, productId, isVisible };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function listStorefrontBranches(db) {
+  return db.prepare(`SELECT b.id,b.code,b.name,s.default_currency_code AS currencyCode,
+      s.allow_pickup AS allowPickup,s.allow_delivery AS allowDelivery
+    FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
+    WHERE b.is_active=1 AND s.is_enabled=1 ORDER BY b.is_default DESC,b.name,b.code`)
+    .all().map(row => ({
+      id: row.id, code: row.code, name: row.name, currencyCode: row.currencyCode,
+      allowPickup: row.allowPickup === 1, allowDelivery: row.allowDelivery === 1
+    }));
+}
+
+export function listStorefrontProducts(db, {
+  branchId, search = '', limit = 50, afterSku = null,
+  now = new Date().toISOString()
+}) {
+  const at = timestamp(now);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError('limit must be between 1 and 100.');
+  if (typeof search !== 'string' || search.length > 128) throw new TypeError('search must be a string of at most 128 characters.');
+  const settings = enabledSettings(db, branchId);
+  if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
+  const query = search.trim().toLocaleLowerCase();
+  const cursor = afterSku === null ? null : String(afterSku).trim().toLocaleLowerCase();
+  const rows = db.prepare(`SELECT p.id,p.sku,p.normalized_sku,p.name,p.generic_name,p.category_id,p.search_name,
+      c.name AS category_name
+    FROM branch_storefront_products sp
+    JOIN products p ON p.id=sp.product_id
+    LEFT JOIN categories c ON c.id=p.category_id
+    WHERE sp.branch_id=? AND sp.is_visible=1 AND p.is_active=1
+      AND (?='' OR instr(p.search_name,?)>0 OR instr(COALESCE(p.generic_search_name,''),?)>0 OR instr(p.normalized_sku,?)>0)
+      AND (? IS NULL OR p.normalized_sku>?)
+    ORDER BY p.normalized_sku,p.id LIMIT ?`)
+    .all(branchId, query, query, query, query, cursor, cursor, limit);
+  const products = rows.map(row => {
+    const isAvailable = availableBase(db, branchId, row.id, at) > 0n;
+    const units = sellableUnits(db, {
+      branchId, productId: row.id, currencyCode: settings.currencyCode, at
+    }).map(unit => ({
+      ...unit,
+      isAvailable
+    }));
+    return units.length ? {
+      id: row.id, name: row.name, genericName: row.generic_name,
+      categoryId: row.category_id, categoryName: row.category_name, units
+    } : null;
+  }).filter(Boolean);
+  return {
+    branch: {
+      id: settings.branchId, code: settings.branchCode, name: settings.branchName,
+      currencyCode: settings.currencyCode, allowPickup: settings.allowPickup === 1,
+      allowDelivery: settings.allowDelivery === 1
+    },
+    products,
+    nextCursor: rows.length === limit ? rows.at(-1).normalized_sku : null
+  };
+}
+
+export function quoteStorefrontCart(db, {
+  branchId, lines, now = new Date().toISOString()
+}) {
+  const at = timestamp(now);
+  const settings = enabledSettings(db, branchId);
+  if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
+  if (!Array.isArray(lines) || lines.length < 1 || lines.length > 50) {
+    throw new TypeError('A quote must contain between 1 and 50 lines.');
+  }
+  const seen = new Set();
+  let totalMinor = 0n;
+  let allAvailable = true;
+  const quotedLines = lines.map(line => {
+    const productId = typeof line?.productId === 'string' ? line.productId : '';
+    const productUnitId = typeof line?.productUnitId === 'string' ? line.productUnitId : '';
+    if (!productId || !productUnitId) throw new TypeError('Each quote line requires a product and sellable unit.');
+    const key = productId + ':' + productUnitId;
+    if (seen.has(key)) throw new TypeError('Duplicate product units must be combined into one quote line.');
+    seen.add(key);
+    const row = db.prepare(`SELECT p.id,p.name,p.sku,pu.id AS product_unit_id,
+        pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS conversion_numerator,
+        CAST(pu.to_base_denominator AS TEXT) AS conversion_denominator,
+        u.precision_policy
+      FROM branch_storefront_products sp
+      JOIN products p ON p.id=sp.product_id
+      JOIN product_units pu ON pu.product_id=p.id
+      JOIN units u ON u.id=pu.unit_id
+      WHERE sp.branch_id=? AND sp.product_id=? AND sp.is_visible=1 AND p.is_active=1
+        AND pu.id=? AND pu.can_sell=1 AND u.is_active=1
+        AND pu.valid_from<=? AND (pu.valid_to IS NULL OR pu.valid_to>?)`)
+      .get(branchId, productId, productUnitId, at, at);
+    if (!row) throw new StorefrontError('STOREFRONT_PRODUCT_UNAVAILABLE');
+    const numerator = String(line.quantityNumerator ?? '');
+    const denominator = String(line.quantityDenominator ?? '1');
+    const baseQuantity = convertToBase({
+      quantityNumerator: numerator, quantityDenominator: denominator,
+      conversionNumerator: row.conversion_numerator,
+      conversionDenominator: row.conversion_denominator,
+      precisionPolicy: row.precision_policy
+    });
+    const price = resolveProductPrice(db, {
+      branchId, productId, productUnitId, currencyCode: settings.currencyCode, at
+    });
+    if (!price) throw new StorefrontError('STOREFRONT_PRICE_UNAVAILABLE');
+    const qtyNumerator = BigInt(numerator);
+    const qtyDenominator = BigInt(denominator);
+    const amount = BigInt(price.amountMinor);
+    const lineTotal = (amount * qtyNumerator + qtyDenominator / 2n) / qtyDenominator;
+    if (lineTotal > MAX || totalMinor + lineTotal > MAX) throw new RangeError('Quote total exceeds supported monetary range.');
+    const available = availableBase(db, branchId, productId, at) >= BigInt(baseQuantity);
+    if (!available) allAvailable = false;
+    totalMinor += lineTotal;
+    return {
+      productId, productUnitId, productName: row.name, sku: row.sku,
+      quantityNumerator: numerator, quantityDenominator: denominator,
+      requestedBaseQuantity: String(baseQuantity),
+      unitPriceMinor: price.amountMinor, lineTotalMinor: lineTotal.toString(),
+      currencyCode: settings.currencyCode, priceSource: price.source,
+      available
+    };
+  });
+  return {
+    branchId, currencyCode: settings.currencyCode, quotedAt: at,
+    lines: quotedLines, totalMinor: totalMinor.toString(), allAvailable
+  };
+}

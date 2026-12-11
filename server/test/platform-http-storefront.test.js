@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCustomer } from '../src/platform/orders/service.js';
+import { linkCustomerAccount } from '../src/platform/customer-accounts.js';
+import { createCatalogProduct, setBranchProductPrice } from '../src/platform/catalog/service.js';
+import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from '../src/platform/inventory/service.js';
+import { createStorefrontHttpHandlers } from '../src/platform/http-storefront.js';
+
+const now = '2026-06-01T00:00:00.000Z';
+const origin = 'https://pharmacy.example.test';
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-storefront-'));
+  const dbPath = join(dir, 'storefront.sqlite');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  migrateDatabase({ dbPath });
+  const boot = bootstrapPlatform({ dbPath, ownerName: 'Owner', ownerEmail: 'owner@example.test' });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(() => db.close());
+  const ownerSession = createSession(db, { userId: boot.userId, now });
+  const ownerHeaders = {
+    origin, cookie: '__Host-pharmacy_session=' + ownerSession.token,
+    'x-csrf-token': ownerSession.csrfToken
+  };
+  const customer = createCustomer(db, {
+    actorUserId: boot.userId, branchId: boot.branchId,
+    displayName: 'Storefront Customer', phone: '777123456',
+    idempotencyKey: 'storefront-customer-01', now
+  });
+  db.prepare(`INSERT INTO users(id,display_name,phone,is_active,created_at,updated_at)
+    VALUES(?,?,?,1,?,?)`).run('storefront-customer-user','Storefront Customer','+967777123456',now,now);
+  linkCustomerAccount(db, {
+    actorUserId: boot.userId, branchId: boot.branchId, customerId: customer.id,
+    userId: 'storefront-customer-user', verificationNote: 'Identity verified in person at pharmacy.', now
+  });
+  const customerSession = createSession(db, { userId: 'storefront-customer-user', now });
+  const customerHeaders = {
+    origin, cookie: '__Host-pharmacy_session=' + customerSession.token,
+    'x-csrf-token': customerSession.csrfToken
+  };
+  const handler = createStorefrontHttpHandlers(db, {
+    allowedOrigins: [origin], clock: () => new Date(now)
+  });
+  return { db, ...boot, customer, handler, ownerHeaders, customerHeaders };
+}
+
+function addStock(db, actorUserId, branchId, product, prefix) {
+  const location = createStockLocation(db, {
+    actorUserId, branchId, code: prefix + '-MAIN', name: 'المخزن',
+    locationType: 'saleable', idempotencyKey: prefix + '-location-01', now
+  });
+  const receipt = createGoodsReceipt(db, {
+    actorUserId, branchId, receiptNumber: prefix + '-GR', sourceType: 'opening',
+    receivedAt: now, idempotencyKey: prefix + '-receipt-01', now
+  });
+  addGoodsReceiptLine(db, {
+    actorUserId, branchId, receiptId: receipt.id, productId: product.id,
+    productUnitId: product.baseProductUnitId, quantityNumerator: 20,
+    batchNumber: prefix + '-LOT', expiryDate: '2027-01-01',
+    locationId: location.id, unitCostScaled: '1000000',
+    idempotencyKey: prefix + '-line-01', now
+  });
+  postGoodsReceipt(db, {
+    actorUserId, branchId, receiptId: receipt.id,
+    idempotencyKey: prefix + '-post-01', now
+  });
+}
+
+function addProduct(db, actorUserId, branchId, sku, name, price = 150) {
+  const product = createCatalogProduct(db, {
+    actorUserId, branchId, sku, name, baseUnitId: 'unit-tablet',
+    trackingPolicy: 'batch_expiry_required', now
+  });
+  if (price !== null) {
+    setBranchProductPrice(db, {
+      actorUserId, branchId, productId: product.id,
+      productUnitId: product.baseProductUnitId, currencyCode: 'YER',
+      amountMinor: price, effectiveAt: now,
+      idempotencyKey: 'storefront-price-' + sku, now
+    });
+  }
+  return product;
+}
+
+test('branch storefront publication is explicit and customer catalog returns only visible priced products', async t => {
+  const { db, userId, branchId, handler, ownerHeaders, customerHeaders } = setup(t);
+  const availableProduct = addProduct(db, userId, branchId, 'SHOP-001', 'دواء متاح', 150);
+  const unavailableProduct = addProduct(db, userId, branchId, 'SHOP-002', 'دواء غير متاح', 250);
+  const hiddenProduct = addProduct(db, userId, branchId, 'SHOP-003', 'دواء مخفي', 300);
+  addStock(db, userId, branchId, availableProduct, 'SHOP-STOCK');
+
+  const enabled = await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: ownerHeaders,
+    body: { isEnabled: true, defaultCurrencyCode: 'YER', allowPickup: true, allowDelivery: true }
+  });
+  assert.equal(enabled.status, 200);
+  assert.equal(enabled.body.settings.isEnabled, true);
+
+  for (const product of [availableProduct, unavailableProduct]) {
+    const published = await handler({
+      method: 'PATCH',
+      path: `/api/v1/branches/${branchId}/storefront/products/${product.id}`,
+      headers: ownerHeaders, body: { isVisible: true }
+    });
+    assert.equal(published.status, 200);
+  }
+
+  const branches = await handler({
+    method: 'GET', path: '/api/v1/storefront/branches', headers: customerHeaders
+  });
+  assert.equal(branches.status, 200);
+  assert.equal(branches.body.branches.length, 1);
+  assert.equal(branches.body.branches[0].currencyCode, 'YER');
+
+  const catalog = await handler({
+    method: 'GET', path: `/api/v1/storefront/branches/${branchId}/products`,
+    headers: customerHeaders
+  });
+  assert.equal(catalog.status, 200);
+  assert.deepEqual(catalog.body.products.map(p => p.id), [availableProduct.id, unavailableProduct.id]);
+  assert.equal(catalog.body.products[0].units[0].isAvailable, true);
+  assert.equal(catalog.body.products[1].units[0].isAvailable, false);
+  assert.equal('availableBase' in catalog.body.products[0].units[0], false);
+  assert.equal(catalog.body.branch.allowDelivery, true);
+
+  const hidden = await handler({
+    method: 'PATCH',
+    path: `/api/v1/branches/${branchId}/storefront/products/${hiddenProduct.id}`,
+    headers: ownerHeaders, body: { isVisible: false }
+  });
+  assert.equal(hidden.status, 200);
+  const hiddenQuote = await handler({
+    method: 'POST', path: '/api/v1/storefront/quote',
+    headers: customerHeaders,
+    body: { branchId, lines: [{ productId: hiddenProduct.id, productUnitId: hiddenProduct.baseProductUnitId, quantityNumerator: 1 }] }
+  });
+  assert.equal(hiddenQuote.status, 404);
+});
+
+test('server quote resolves authoritative prices and availability without reserving stock', async t => {
+  const { db, userId, branchId, handler, ownerHeaders, customerHeaders } = setup(t);
+  const availableProduct = addProduct(db, userId, branchId, 'QUOTE-001', 'دواء متوفر', 125);
+  const unavailableProduct = addProduct(db, userId, branchId, 'QUOTE-002', 'دواء نفد', 300);
+  addStock(db, userId, branchId, availableProduct, 'QUOTE-STOCK');
+  await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: ownerHeaders, body: { isEnabled: true }
+  });
+  for (const product of [availableProduct, unavailableProduct]) {
+    await handler({
+      method: 'PATCH',
+      path: `/api/v1/branches/${branchId}/storefront/products/${product.id}`,
+      headers: ownerHeaders, body: { isVisible: true }
+    });
+  }
+
+  const noCsrf = await handler({
+    method: 'POST', path: '/api/v1/storefront/quote',
+    headers: { origin, cookie: customerHeaders.cookie },
+    body: { branchId, lines: [] }
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const before = db.prepare("SELECT count(*) AS n FROM stock_reservations WHERE status='active'").get().n;
+  const quote = await handler({
+    method: 'POST', path: '/api/v1/storefront/quote',
+    headers: customerHeaders,
+    body: {
+      branchId,
+      lines: [
+        { productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 2 },
+        { productId: unavailableProduct.id, productUnitId: unavailableProduct.baseProductUnitId, quantityNumerator: 1 }
+      ]
+    }
+  });
+  assert.equal(quote.status, 200);
+  assert.equal(quote.body.quote.currencyCode, 'YER');
+  assert.equal(quote.body.quote.lines[0].unitPriceMinor, '125');
+  assert.equal(quote.body.quote.lines[0].lineTotalMinor, '250');
+  assert.equal(quote.body.quote.lines[0].available, true);
+  assert.equal(quote.body.quote.lines[1].available, false);
+  assert.equal(quote.body.quote.allAvailable, false);
+  assert.equal(quote.body.quote.totalMinor, '550');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_reservations WHERE status='active'").get().n, before);
+});
+
+test('storefront publication requires an effective price and customer cannot manage storefront settings', async t => {
+  const { db, userId, branchId, handler, ownerHeaders, customerHeaders } = setup(t);
+  const noPrice = addProduct(db, userId, branchId, 'SHOP-NOPRICE', 'منتج بلا سعر', null);
+  const enabled = await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: ownerHeaders, body: { isEnabled: true }
+  });
+  assert.equal(enabled.status, 200);
+  const publish = await handler({
+    method: 'PATCH',
+    path: `/api/v1/branches/${branchId}/storefront/products/${noPrice.id}`,
+    headers: ownerHeaders, body: { isVisible: true }
+  });
+  assert.equal(publish.status, 409);
+  assert.equal(publish.body.error, 'STOREFRONT_PRICE_REQUIRED');
+
+  const denied = await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: customerHeaders, body: { isEnabled: false }
+  });
+  assert.equal(denied.status, 403);
+});
