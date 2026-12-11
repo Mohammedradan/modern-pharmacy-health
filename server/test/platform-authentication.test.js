@@ -32,7 +32,7 @@ test('password verifier uses scrypt and never stores the plaintext password', as
   assert.equal(await verifyPassword(password, encoded), true);
   assert.equal(await verifyPassword('incorrect password', encoded), false);
   assert.equal(encoded.includes(password), false);
-  assert.throws(() => hashPassword('short'));
+  await assert.rejects(hashPassword('short'), /12 and 1024 characters/);
 });
 
 test('one-time enrollment token creates a credential and cannot be reused', async t => {
