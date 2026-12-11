@@ -87,8 +87,8 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
     const quantity=productLines.reduce((sum,line)=>sum+BigInt(line.quantity_base),0n);
     const old=balance(db,branchId,productId);
     if(old.quantity<quantity) throw new Error('WAC quantity is lower than the posted sale issue quantity.');
-    const unitCost=old.wac||old.last;
-    const cost=quantity===old.quantity?old.value:roundHalfEven(quantity*old.value,old.quantity);
+    const unitCost=old.wac;
+    const cost=quantity===old.quantity?old.value:checked(quantity*old.wac,'sale issue WAC cost');
     const nextQuantity=old.quantity-quantity,nextValue=old.value-cost;
     if(nextValue<0n) throw new Error('WAC issue would make inventory value negative.');
     const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
@@ -122,13 +122,13 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   const unitCost=unitCostScaled===undefined?(old.wac||old.last):big(unitCostScaled,'unitCostScaled');
   if(direction==='gain'&&unitCost===0n) throw new RangeError('A gain adjustment requires a positive approved unit cost.');
   const value=direction==='loss'&&quantity===old.quantity?old.value:
-    direction==='loss'?roundHalfEven(quantity*old.value,old.quantity):checked(quantity*unitCost,'adjustment value');
+    direction==='loss'?checked(quantity*old.wac,'adjustment WAC loss value'):checked(quantity*unitCost,'adjustment value');
   const nextQuantity=direction==='gain'?old.quantity+quantity:old.quantity-quantity;
   if(nextQuantity<0n) throw new Error('Inventory cost quantity cannot become negative.');
   const nextValue=direction==='gain'?old.value+value:old.value-value;
   if(nextValue<0n) throw new Error('Inventory cost value cannot become negative.');
-  const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
-  const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
+  const wac=nextQuantity===0n?0n:(direction==='loss'?old.wac:roundHalfEven(nextValue,nextQuantity));
+  const after={quantity:nextQuantity,value:nextValue,wac,last:direction==='loss'?old.last:unitCost};
   addEvent(db,{actorUserId,branchId,productId,sourceType:'stock_movement',sourceId:movementId,
     eventType:direction==='gain'?'adjustment_in':'adjustment_out',quantityDelta:direction==='gain'?quantity:-quantity,
     unitCost,valueDelta:direction==='gain'?value:-value,after,now});
