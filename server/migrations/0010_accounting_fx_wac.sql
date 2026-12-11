@@ -462,6 +462,12 @@ BEGIN SELECT RAISE(ABORT,'account updates require a matching immutable version s
 CREATE TRIGGER accounts_no_delete
 BEFORE DELETE ON accounts BEGIN SELECT RAISE(ABORT,'chart accounts cannot be deleted'); END;
 
+CREATE TRIGGER account_versions_insert_guard
+BEFORE INSERT ON account_versions
+WHEN NOT EXISTS(SELECT 1 FROM accounts a WHERE a.id=NEW.account_id AND a.branch_id=NEW.branch_id
+  AND ((NEW.version_no=a.version_no AND NOT EXISTS(SELECT 1 FROM account_versions v WHERE v.account_id=a.id AND v.branch_id=a.branch_id))
+    OR NEW.version_no=a.version_no+1))
+BEGIN SELECT RAISE(ABORT,'account version must be the initial snapshot or the next sequential version'); END;
 CREATE TRIGGER account_versions_no_update
 BEFORE UPDATE ON account_versions BEGIN SELECT RAISE(ABORT,'account versions are immutable'); END;
 CREATE TRIGGER account_versions_no_delete
