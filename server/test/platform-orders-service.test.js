@@ -209,3 +209,33 @@ test('order quote snapshots are server-resolved and ignore client-supplied price
   assert.equal(saved.lines[0].priceSource,'branch');
   assert.equal(saved.lines[0].baseQuantity,'2');
 });
+
+test('reservation expiry after dispatch cancels stale fulfillment and revokes courier access',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-DISPATCH-EXPIRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-expiry-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-expiry-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-expiry-courier-role','m5-expiry-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-dispatch-expiry-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-dispatch-expiry-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-dispatch-expiry-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-ready',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m5-expiry-courier',
+    idempotencyKey:'m5-dispatch-expiry-assign',now});
+  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now});
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
+    idempotencyKey:'m5-dispatch-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'needs_revalidation');
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(accepted.fulfillmentId).status,'cancelled');
+  assert.equal(db.prepare('SELECT revoked_at IS NOT NULL AS revoked FROM courier_assignments WHERE fulfillment_id=?')
+    .get(accepted.fulfillmentId).revoked,1);
+});
