@@ -11,7 +11,7 @@ import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
-import { createSale,postSale,convertOrderToSale,getSale } from '../src/platform/sales/service.js';
+import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -489,4 +489,22 @@ test('delivery fulfillment can dispatch and complete after reservation has been 
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'17');
+});
+
+test('draft sale cancellation is audited and never changes inventory',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-CANCEL-DRAFT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'150',effectiveAt:now,idempotencyKey:'m6-cancel-price',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-cancel-create',now});
+  const cancelled=cancelSale(db,{actorUserId:userId,branchId,saleId:draft.id,reason:'ألغى العميل الطلب',
+    idempotencyKey:'m6-cancel-command',now});
+  assert.equal(cancelled.status,'cancelled');
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'cancelled');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='sales.sale.cancelled' AND entity_id=?").get(draft.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'20');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
 });
