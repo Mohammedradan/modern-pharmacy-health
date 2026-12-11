@@ -30,7 +30,7 @@ async function load(){
 
  const returnBody=$('#return-rows');returnBody.replaceChildren();
  if(!state.returns.length){const tr=el('tr','');const td=el('td','لا توجد مردودات موردين بعد.');td.colSpan=7;tr.append(td);returnBody.append(tr);}
- else for(const x of state.returns){const tr=document.createElement('tr');for(const v of [x.return_number,x.supplier_name,x.invoice_id,x.return_date,x.total_minor+' '+x.currency_code,x.reason,x.status==='posted'?'مرحّل':'قيد المعالجة'])tr.append(el('td',v));returnBody.append(tr);}
+ else for(const x of state.returns){const tr=document.createElement('tr');for(const v of [x.return_number,x.supplier_name,x.invoice_number,x.return_date,x.total_minor+' '+x.currency_code,x.reason,x.status==='posted'?'مرحّل':'قيد المعالجة'])tr.append(el('td',v));returnBody.append(tr);}
 
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;
