@@ -664,7 +664,7 @@ test('M8 maker-checker FX and cross-currency invoice collection post balanced jo
     idempotencyKey:'m8-fx-collect',now});
   assert.equal(payment.outstandingMinor,'0');
   assert.equal(payment.realizedFxBaseMinor,'200');
-  assert.equal(getInvoice(db,{branchId,invoiceId:invoice.id}).settlementStatus,'paid');
+  assert.equal(getInvoice(db,{branchId,invoiceId:invoice.id}).settlement_status,'paid');
   assert.equal(getCustomerAccount(db,{branchId,accountId:db.prepare('SELECT id FROM customer_accounts WHERE customer_id=? AND branch_id=?').get(customer.id,branchId).id}).balanceMinor,'0');
   const savedPayment=getPayment(db,{branchId,paymentId:payment.id});
   assert.equal(savedPayment.amount_base_minor,'2500200');
