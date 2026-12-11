@@ -279,10 +279,10 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
     .run(line.lineId,branchId,returnId,line.receiptLineId,line.productId,line.batchId,line.locationId,line.quantityBase,
      line.originalUnitCostScaled,line.creditMinor,BigInt(v.carryingValueScaled),at);
    db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
-    quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at)
-    VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?)`)
+    quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at,supplier_return_line_id)
+    VALUES(?,?,?,?,?,?,NULL,?,?,?,NULL,?,?)`)
     .run(randomUUID(),movementId,branchId,line.productId,line.batchId,line.locationId,line.quantityBase,
-     BigInt(v.unitCostScaled),BigInt(v.carryingValueScaled),line.receiptLineId,at);
+     BigInt(v.unitCostScaled),BigInt(v.carryingValueScaled),at,line.lineId);
    const changed=db.prepare(`UPDATE inventory_balances SET on_hand_base=on_hand_base-?,updated_at=?,last_movement_id=?
     WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=? AND on_hand_base-reserved_base>=?`)
     .run(line.quantityBase,at,movementId,branchId,line.locationId,line.productId,line.batchId,line.quantityBase);
