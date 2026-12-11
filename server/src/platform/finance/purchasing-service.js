@@ -305,10 +305,11 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
  });
 }
 export function listSupplierReturns(db,{branchId}={}){
- return db.prepare(`SELECT r.id,r.supplier_invoice_id AS invoice_id,r.supplier_id,s.name AS supplier_name,
+ return db.prepare(`SELECT r.id,r.supplier_invoice_id AS invoice_id,i.invoice_number,s.name AS supplier_name,
   r.return_number,r.return_date,r.currency_code,CAST(r.total_minor AS TEXT) AS total_minor,r.reason,
   r.inventory_movement_id,r.status,r.posted_at
   FROM supplier_returns r JOIN suppliers s ON s.id=r.supplier_id AND s.branch_id=r.branch_id
+  JOIN supplier_invoices i ON i.id=r.supplier_invoice_id AND i.branch_id=r.branch_id
   WHERE r.branch_id=? ORDER BY r.return_date DESC,r.created_at DESC`).all(branchId);
 }
 
