@@ -258,7 +258,7 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
-    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or posted sale issue/);
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or an invoiced and settled posted sale/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
 });
@@ -555,7 +555,7 @@ test('cash invoice payment reconciles through cashier shift ledger',t=>{
 
 test('customer receivable ledger enforces credit limit and consumes one-use manager override',t=>{
   const {db,userId,branchId}=setup(t);
-  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل آجل',phone:'777222333',now});
+  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل آجل',phone:'777222333',idempotencyKey:'m7-credit-customer',now});
   const account=createCustomerAccount(db,{actorUserId:userId,branchId,customerId:customer.id,currencyCode:'YER',
     creditLimitMinor:'500',idempotencyKey:'m7-credit-account',now});
   const p=product(db,userId,branchId,'M7-CREDIT-001');
