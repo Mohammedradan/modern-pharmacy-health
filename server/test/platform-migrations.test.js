@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql', '0009_financial_settlement.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql', '0009_financial_settlement.sql', '0010_accounting_fx_wac.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0009_financial_settlement.sql');
+  assert.equal(second.currentVersion, '0010_accounting_fx_wac.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
@@ -273,4 +273,30 @@ test('M7 financial schema creates immutable invoice payment and cash ledgers',t=
   assert.equal(tables.length,11);
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='finance.invoice.issue'").get().n,1);
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='cash.shift.open'").get().n,1);
+});
+
+test('M8 creates branch chart, open periods and balanced immutable journals',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const stamp='2026-06-01T00:00:00.000Z';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m8-user','M8 User',stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m8-branch','M8','M8 branch',1,1,stamp,stamp);
+  db.prepare('INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m8-period','m8-branch','2026','2026-01-01','2026-12-31',stamp,stamp);
+  assert.throws(()=>db.prepare('INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m8-overlap','m8-branch','2026-OVERLAP','2026-06-01','2027-01-01',stamp,stamp),/accounting periods cannot overlap/);
+  db.prepare("INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,created_at,updated_at) VALUES('m8-cash','m8-branch','1000','Cash','asset','debit','cash_on_hand',?,?)").run(stamp,stamp);
+  db.prepare("INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,created_at,updated_at) VALUES('m8-equity','m8-branch','3000','Equity','equity','credit','owner_equity',?,?)").run(stamp,stamp);
+  db.prepare("INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES('m8-journal','m8-branch','m8-period','JRN-000001','2026-06-01','test','source-1','test','draft','Balanced test','m8-user',?)").run(stamp);
+  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-debit','m8-branch','m8-journal',1,'m8-cash','YER',1000,1000,0,?)").run(stamp);
+  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-credit','m8-branch','m8-journal',2,'m8-equity','YER',1000,0,1000,?)").run(stamp);
+  db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-journal'").run(stamp);
+  assert.throws(()=>db.prepare("UPDATE journal_entries SET description='changed' WHERE id='m8-journal'").run(),/posted journals are immutable/);
+  db.prepare("INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES('m8-unbalanced','m8-branch','m8-period','JRN-000002','2026-06-01','test','source-2','test','draft','Unbalanced','m8-user',?)").run(stamp);
+  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-unbalanced-line','m8-branch','m8-unbalanced',1,'m8-cash','YER',1000,1000,0,?)").run(stamp);
+  assert.throws(()=>db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-unbalanced'").run(stamp),/journal must balance/);
 });
