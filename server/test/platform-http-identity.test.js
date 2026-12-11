@@ -25,8 +25,11 @@ function setup(t) {
     .run(targetUserId, 'Cashier', now, now);
   db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
     .run(boot.branchId, targetUserId, now, boot.userId);
+  const errors = [];
   const handler = createIdentityHttpHandlers(db, {
-    allowedOrigins: ['https://pharmacy.example.test']
+    allowedOrigins: ['https://pharmacy.example.test'],
+    clock: () => new Date('2026-06-01T00:01:00.000Z'),
+    onError: error => errors.push(error.message)
   });
   const headers = {
     origin: 'https://pharmacy.example.test',
