@@ -337,6 +337,8 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
       const oldFulfillments=db.prepare("SELECT id,status FROM fulfillments WHERE order_id=? AND status IN ('delivery_failed','dispatched')").all(orderId);
       for(const fulfillment of oldFulfillments) {
         db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE id=?").run(at,fulfillment.id);
+        db.prepare('UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id=? AND revoked_at IS NULL')
+          .run(at,'revalidation_required',fulfillment.id);
         deliveryEvent(db,{fulfillmentId:fulfillment.id,branchId,actorUserId,eventType:'revalidation_required',
           fromStatus:fulfillment.status,toStatus:'cancelled',note:why,now:at});
       }
