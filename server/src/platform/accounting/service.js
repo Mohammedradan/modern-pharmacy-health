@@ -259,7 +259,7 @@ export function reconcileAccounting(db,{branchId}) {
   ) e WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=? AND j.source_type='stock_movement'
     AND j.source_id=e.source_id AND j.posting_kind='inventory_adjustment' AND j.status='posted')`).get(branchId,branchId).n;
   const checks=[
-    {key:'journal_balance',reconciles:unbalanced===0,details:{unbalancedJournals:String(unbalanced)}},
+    {key:'journal_balance',reconciles:unbalanced===0n,details:{unbalancedJournals:String(unbalanced)}},
     {key:'inventory_cost_events',reconciles:wac.every(row=>row.reconciles),details:{products:wac.length,mismatches:wac.filter(row=>!row.reconciles)}},
     {key:'inventory_gl',reconciles:inventoryExpected===inventoryActual,details:{subledgerBaseMinor:inventoryExpected.toString(),glBaseMinor:inventoryActual.toString()}},
     {key:'cogs_gl',reconciles:cogsExpected===cogsActual,details:{subledgerBaseMinor:cogsExpected.toString(),glBaseMinor:cogsActual.toString()}},
