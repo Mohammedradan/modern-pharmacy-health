@@ -28,8 +28,8 @@
 <label for="payment-invoice">الفاتورة المستحقة</label><select id="payment-invoice" required><option value="">لا توجد فواتير مستحقة</option></select>
 <label for="payment-method">طريقة الدفع</label><select id="payment-method" required><option value="">تحميل طرق الدفع...</option></select>
 <label for="payment-amount">مبلغ الدفعة (بالعملة الأساسية)</label><input id="payment-amount" inputmode="numeric" pattern="[0-9]+" required>
-<div id="cash-shift-field"><label for="cash-shift-id">معرّف الوردية النقدية المفتوحة</label><input id="cash-shift-id" maxlength="80" placeholder="أدخل معرّف ورديتك المفتوحة"></div>
-<div id="external-reference-field"><label for="payment-reference">مرجع التحويل البنكي</label><input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل"></div>
+<div id="cash-shift-field" hidden><label for="cash-shift-id">معرّف الوردية النقدية المفتوحة</label><input id="cash-shift-id" maxlength="80" placeholder="أدخل معرّف ورديتك المفتوحة"></div>
+<div id="external-reference-field" hidden><label for="payment-reference">مرجع التحويل البنكي</label><input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل"></div>
 <p class="muted">يمكن تسجيل دفعات جزئية. الدفع النقدي يتطلب معرّف وردية مفتوحة تخص المستخدم الحالي، والتحويل البنكي يتطلب مرجعاً. لا تدعم هذه المرحلة العملات الأجنبية أو محافظ الدفع.</p>
 <button class="primary" type="submit">ترحيل الدفعة</button></form></section>
 <section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="8">تحميل البيانات...</td></tr></tbody></table></div></section>
