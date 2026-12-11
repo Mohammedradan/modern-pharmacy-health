@@ -1,7 +1,7 @@
 # M1 — Platform Foundation
 
 **Branch:** `implementation/phase-2`  
-**Status:** Migration foundation, controlled bootstrap, readiness checks and isolated verified-backup test are implemented. Automated Node.js 24 validation is required before M1 is accepted.  
+**Status:** Foundation slice implemented and validated by GitHub Actions on Node.js 24.  
 **Scope:** Platform foundation only; the legacy application has not been cut over.
 
 ## Included
@@ -9,20 +9,23 @@
 - Checksummed SQLite migration runner and isolated `npm run migrate`.
 - Initial platform schema: branches, users, credentials, sessions, roles, permissions, memberships, currencies, audit log, idempotency keys and app settings.
 - Controlled initial setup: `npm run bootstrap`.
-- Database readiness checks: `server/src/platform/readiness.js`.
+- Database readiness checks: `server/src/platform/readiness.js`, also executed after `npm run migrate`.
 - SQLite online backup and verification utility: `npm run backup`.
-- Automated tests for migrations, bootstrap, readiness and backup verification.
+- Automated tests for migrations, checksum tampering, rollback, bootstrap, readiness and backup verification.
 - GitHub Actions workflow using Node.js 24.
 
-## Validation workflow
+## Automated validation
 
-The initial M1 slice passed:
+Latest validation passed:
+- [GitHub Actions run #13](https://github.com/Mohammedradan/modern-pharmacy-health/actions/runs/48836377563)
+- Node.js 24 setup: passed.
+- `npm test`: passed, including bootstrap, readiness, online backup verification, checksum tampering and failed-migration rollback.
+- Fresh isolated database migration and idempotent rerun: passed.
+- Post-migration readiness checks: passed.
+
+Earlier baseline runs:
 - [Run #1](https://github.com/Mohammedradan/modern-pharmacy-health/actions/runs/48835254646)
-
-A second run after documentation update also passed:
 - [Run #2](https://github.com/Mohammedradan/modern-pharmacy-health/actions/runs/48835418498)
-
-The new bootstrap/readiness/backup tests are included in the latest commit and must pass in the next Actions run before this expanded slice is treated as validated.
 
 ## Isolated database boundary
 
@@ -45,7 +48,7 @@ PHARMACY_OWNER_NAME="Initial Owner" PHARMACY_OWNER_PHONE="+9677XXXXXXXX" npm run
 
 You may provide `PHARMACY_OWNER_EMAIL` instead of a phone number. The bootstrap creates one default branch, one owner identity, branch membership, the system owner role assignment and an audit event in one transaction.
 
-**Important authentication limitation:** bootstrap intentionally does not create a password credential or a login session. It is identity/branch initialization only. The owner cannot authenticate until a secure credential-enrollment flow is implemented in the identity phase. No default password or demo credential is generated.
+**Authentication limitation:** bootstrap intentionally does not create a password credential or login session. It is identity/branch initialization only. The owner cannot authenticate until a secure credential-enrollment flow is implemented in the identity phase. No default password or demo credential is generated.
 
 Create and verify an isolated SQLite backup:
 
@@ -53,7 +56,7 @@ Create and verify an isolated SQLite backup:
 PHARMACY_V1_BACKUP="./data/modern-pharmacy-v1.backup.sqlite" npm run backup
 ```
 
-The backup utility uses SQLite's online backup API, then opens the copy and checks SQLite integrity, foreign-key consistency, migration metadata and readiness. This automated isolated verification is not yet a full operational disaster-recovery drill involving separate physical storage or off-site copies.
+The backup utility uses SQLite's online backup API, then opens the copy and checks SQLite integrity, foreign-key consistency, migration metadata and readiness. The automated test performs this verification in an isolated temporary environment. It is not yet a full operational disaster-recovery drill involving separate physical storage or off-site copies.
 
 ## Readiness checks
 
@@ -64,12 +67,10 @@ The readiness module checks:
 - presence of applied migration metadata;
 - SQLite quick integrity check.
 
-It is currently a callable platform utility and test target. It is not wired into the legacy server startup, intentionally avoiding an application cutover.
+The migration CLI runs these checks after migrations. They are not wired into the legacy server startup, intentionally avoiding an application cutover. The future v1 server must call the readiness assertion before accepting requests.
 
-## Remaining M1 exit criteria
+## Deferred beyond this M1 slice
 
-1. Confirm the latest GitHub Actions run passes all newly added bootstrap/readiness/backup tests.
-2. Add checksum-tampering and migration-failure rollback tests.
-3. Decide and implement secure owner credential enrollment before enabling login for the bootstrapped owner.
-4. Perform a documented restore drill to a clean environment and verify records, schema, foreign keys and balances as business tables are introduced.
-5. Keep legacy server behavior unchanged until a separately approved v1 cutover milestone.
+1. Secure owner credential enrollment and login/session implementation belong to the identity phase; bootstrap creates no usable login credential.
+2. A full operational restore drill to separate storage remains necessary before production use. The current automated test verifies a clean isolated backup copy, not off-site disaster recovery.
+3. Keep legacy server behavior unchanged until a separately approved v1 cutover milestone.
