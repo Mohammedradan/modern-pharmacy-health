@@ -126,6 +126,10 @@ function normalizePhone(value,defaultCountryCode='+967') {
   if(!/^\+[1-9]\d{7,14}$/.test(compact)) throw new TypeError('Phone must be a valid international or supported local number.');
   return {display,normalized:compact};
 }
+function linkCustomerToBranch(db,{customerId,branchId,actorUserId,now}) {
+  db.prepare('INSERT OR IGNORE INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
+    .run(customerId,branchId,now,actorUserId);
+}
 function sourceAccess({db,branchId,sourceType,sourceId}) {
   if(sourceType!=='order') return false;
   return Boolean(db.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(sourceId,branchId));
@@ -157,11 +161,16 @@ export function createCustomer(db,{actorUserId,branchId,displayName,phone=null,e
     if(contact.normalized) {
       const existing=db.prepare('SELECT id,display_name,phone_display,phone_normalized,email FROM customers WHERE phone_normalized=? AND is_active=1')
         .get(contact.normalized);
-      if(existing) return {id:existing.id,displayName:existing.display_name,phone:existing.phone_display,phoneNormalized:existing.phone_normalized,email:existing.email,duplicate:true};
+      if(existing) {
+        linkCustomerToBranch(db,{customerId:existing.id,branchId,actorUserId,now:at});
+        audit(db,{actorUserId,branchId,action:'customer.branch_linked',type:'customer',id:existing.id,after:{branchId},now:at});
+        return {id:existing.id,displayName:existing.display_name,phone:existing.phone_display,phoneNormalized:existing.phone_normalized,email:existing.email,duplicate:true};
+      }
     }
     const id=randomUUID();
     db.prepare('INSERT INTO customers(id,display_name,phone_display,phone_normalized,email,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)')
       .run(id,name,contact.display,contact.normalized,mail,actorUserId,at,at);
+    linkCustomerToBranch(db,{customerId:id,branchId,actorUserId,now:at});
     audit(db,{actorUserId,branchId,action:'customer.created',type:'customer',id,after:{displayName:name,phoneNormalized:contact.normalized},now:at});
     return {id,displayName:name,phone:contact.display,phoneNormalized:contact.normalized,email:mail,duplicate:false};
   });
@@ -175,7 +184,7 @@ export function createCustomerAddress(db,{actorUserId,branchId,customerId,label=
   return commandTx(db,{actorUserId,branchId,operation:'customer.address.create',idempotencyKey,
     request:{customerId,label,contactName:name,phone:phone.normalized,addressText:address,city,deliveryNotes,isDefault},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
-    const customer=db.prepare('SELECT id FROM customers WHERE id=? AND is_active=1').get(customerId);
+    const customer=db.prepare('SELECT c.id FROM customers c JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=? WHERE c.id=? AND c.is_active=1').get(branchId,customerId);
     if(!customer) throw new OrderConflictError('Customer is unavailable.');
     if(isDefault) db.prepare('UPDATE customer_addresses SET is_default=0,updated_at=? WHERE customer_id=? AND is_active=1').run(at,customerId);
     const id=randomUUID();
@@ -185,6 +194,12 @@ export function createCustomerAddress(db,{actorUserId,branchId,customerId,label=
     audit(db,{actorUserId,branchId,action:'customer.address.created',type:'customer_address',id,after:{customerId,isDefault},now:at});
     return {id,customerId,label,contactName:name,contactPhone:phone.display??phone.normalized,addressText:address,city,deliveryNotes,isDefault};
   });
+}
+
+export function listCustomerAddresses(db,{branchId,customerId}) {
+  if(!db.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)) return null;
+  return db.prepare('SELECT id,label,contact_name AS contactName,contact_phone AS contactPhone,address_text AS addressText,city,delivery_notes AS deliveryNotes,is_default AS isDefault FROM customer_addresses WHERE customer_id=? AND is_active=1 ORDER BY is_default DESC,created_at DESC,id LIMIT 100')
+    .all(customerId).map(row=>({...row,isDefault:row.isDefault===1}));
 }
 
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
@@ -208,7 +223,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
     const currency=db.prepare('SELECT code FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
     if(!currency) throw new TypeError('An active order currency is required.');
-    if(customerId&&!db.prepare('SELECT 1 FROM customers WHERE id=? AND is_active=1').get(customerId)) throw new OrderConflictError('Customer is unavailable.');
+    if(customerId&&!db.prepare('SELECT 1 FROM customers c JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=? WHERE c.id=? AND c.is_active=1').get(branchId,customerId)) throw new OrderConflictError('Customer is unavailable to this branch.');
     db.prepare("INSERT OR IGNORE INTO document_sequences(branch_id,document_type,prefix,current_value,updated_at) VALUES(?,'order','ORD',0,?)")
       .run(branchId,at);
     const sequence=db.prepare("UPDATE document_sequences SET current_value=current_value+1,updated_at=? WHERE branch_id=? AND document_type='order' RETURNING prefix,current_value")
