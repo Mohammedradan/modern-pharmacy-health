@@ -100,6 +100,7 @@ CREATE TABLE sale_issue_lines (
   sale_issue_id TEXT NOT NULL,
   branch_id TEXT NOT NULL,
   sale_line_id TEXT NOT NULL,
+  product_id TEXT NOT NULL REFERENCES products(id),
   stock_movement_line_id TEXT NOT NULL UNIQUE REFERENCES stock_movement_lines(id),
   batch_id TEXT NOT NULL,
   location_id TEXT NOT NULL,
@@ -110,7 +111,7 @@ CREATE TABLE sale_issue_lines (
   FOREIGN KEY(sale_issue_id,branch_id) REFERENCES sale_issues(id,branch_id),
   FOREIGN KEY(sale_line_id,branch_id) REFERENCES sale_lines(id,branch_id),
   FOREIGN KEY(location_id,branch_id) REFERENCES stock_locations(id,branch_id),
-  FOREIGN KEY(batch_id,branch_id) REFERENCES batches(id,branch_id),
+  FOREIGN KEY(batch_id,branch_id,product_id) REFERENCES batches(id,branch_id,product_id),
   UNIQUE(sale_issue_id,sale_line_id,batch_id,location_id)
 ) STRICT;
 CREATE INDEX sale_issue_lines_batch ON sale_issue_lines(branch_id,batch_id,location_id);
