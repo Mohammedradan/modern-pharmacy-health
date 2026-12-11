@@ -20,6 +20,7 @@ function requireIdempotencyKey(headers) {
 }
 
 function mapError(error, onError) {
+  onError(error);
   if (error instanceof IdempotencyConflictError) {
     return response(409, { error:'IDEMPOTENCY_CONFLICT', message:'مفتاح الطلب مستخدم لعملية مختلفة أو غير مكتملة.' });
   }
@@ -35,7 +36,6 @@ function mapError(error, onError) {
   if (/unavailable|cannot weaken|must start after|must remain exactly|not available/i.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CHANGE_REJECTED', message:'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
   }
-  onError(error);
   return response(500, { error:'INTERNAL_ERROR' });
 }
 
