@@ -2,13 +2,15 @@ param(
     [string]$Sdk = "$env:LOCALAPPDATA/Android/Sdk",
     [string]$Jdk = $env:JAVA_HOME,
     [string]$Output = "$PSScriptRoot/build",
-    [string]$KeyStore = "$PSScriptRoot/build/pharmacy-demo.jks"
+    [string]$KeyStore = "$PSScriptRoot/build/pharmacy-demo.jks",
+    [switch]$AllowLanHttp
 )
 $ErrorActionPreference = 'Stop'
 if (!$Jdk) { $Jdk = "$env:ProgramFiles/Android/Android Studio/jre" }
 $env:JAVA_HOME = (Resolve-Path $Jdk).Path
 $tools = (Resolve-Path (Join-Path $Sdk 'build-tools/32.0.0')).Path
 $platform = (Resolve-Path (Join-Path $Sdk 'platforms/android-32/android.jar')).Path
+$manifest = if ($AllowLanHttp) { Join-Path $PSScriptRoot 'AndroidManifest.lan.xml' } else { Join-Path $PSScriptRoot 'AndroidManifest.xml' }
 $javaBin = Join-Path $env:JAVA_HOME 'bin'
 $null = New-Item -ItemType Directory -Path $Output -Force
 $workspace = Join-Path (Resolve-Path $Output).Path ('build-' + [Guid]::NewGuid().ToString('N'))
@@ -23,7 +25,7 @@ function Invoke-BuildTool($File, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Failed Android build step: $File" }
 }
 Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('compile','--dir',"$PSScriptRoot/res",'-o',$resZip)
-Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'-I',$platform,'--manifest',"$PSScriptRoot/AndroidManifest.xml",$resZip)
+Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'-I',$platform,'--manifest',$manifest,$resZip)
 Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source','1.8','-target','1.8','-classpath',$platform,'-d',$classes,"$PSScriptRoot/src/com/modernpharmacy/app/MainActivity.java")
 $compiled = @(Get-ChildItem -LiteralPath $classes -Filter '*.class' -Recurse | Select-Object -ExpandProperty FullName)
 Invoke-BuildTool (Join-Path $javaBin 'java.exe') (@('-cp',(Join-Path $tools 'lib/d8.jar'),'com.android.tools.r8.D8','--min-api','24','--lib',$platform,'--output',$workspace) + $compiled)

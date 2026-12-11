@@ -32,6 +32,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.net.URI;
+import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
     private static final int TEAL = 0xff087b68;
@@ -254,6 +255,13 @@ public final class MainActivity extends Activity {
         webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri resource = request.getUrl();
+                if (request.isForMainFrame() || sameOrigin(resource)) return null;
+                return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked",
+                        "Cache-Control", "no-store", new ByteArrayInputStream(new byte[0]));
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri link = request.getUrl();
                 if (sameOrigin(link)) return false;

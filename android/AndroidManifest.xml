@@ -4,7 +4,7 @@
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="32"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="الصيدلية الحديثة" android:icon="@drawable/ic_pharmacy" android:allowBackup="false"
-        android:supportsRtl="true" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:supportsRtl="true" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize" android:exported="true">
             <intent-filter>
