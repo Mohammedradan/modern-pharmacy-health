@@ -62,7 +62,8 @@ export function createPlatformHttpServer({
       }
 
       const result = await handler({
-        method, path: url.pathname, headers: req.headers, body,
+        method, path: url.pathname, query: Object.fromEntries(url.searchParams),
+        headers: req.headers, body,
         remoteAddress: resolveClientAddress(req, trustedProxies)
       });
       const headers = result.headers || {};
