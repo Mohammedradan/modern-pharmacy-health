@@ -627,7 +627,7 @@ test('cash shift variance is explicit, manager-approved and reconciles to counte
   assert.ok(journal);
   const lines=db.prepare('SELECT a.control_key,CAST(jl.debit_base_minor AS TEXT) AS debit,CAST(jl.credit_base_minor AS TEXT) AS credit FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id WHERE jl.journal_entry_id=? ORDER BY jl.line_no')
     .all(journal.id);
-  assert.deepEqual(lines,[{control_key:'cash_over_short',debit:'100',credit:'0'},{control_key:'cash_on_hand',debit:'0',credit:'100'}]);
+  assert.deepEqual(lines.map(line=>({...line})),[{control_key:'cash_over_short',debit:'100',credit:'0'},{control_key:'cash_on_hand',debit:'0',credit:'100'}]);
   assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
 });
 
