@@ -51,9 +51,14 @@ test('enrollment issuance requires trusted authorization and stores only a diges
   assert.notEqual(stored.token_hash, issued.enrollmentToken);
   assert.equal(stored.expires_at, issued.expiresAt);
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='auth.enrollment.issue'").get().n, 1);
-  assert.throws(() => issueCredentialEnrollment(db, {
-    actorUserId: userId, userId, authorize: () => true
-  }), error => error.code === 'CREDENTIAL_ALREADY_EXISTS' || error.code === 'USER_NOT_ENROLLABLE');
+  const rotated = issueCredentialEnrollment(db, {
+    actorUserId: userId, userId, authorize: () => true,
+    now: '2026-06-01T00:01:00.000Z', requestId: 'enroll-rotate'
+  });
+  assert.notEqual(rotated.enrollmentToken, issued.enrollmentToken);
+  assert.equal(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE token_hash = ?')
+    .get(createHash('sha256').update(issued.enrollmentToken).digest('hex')).consumed_at,
+    '2026-06-01T00:01:00.000Z');
 });
 
 test('one-time enrollment token creates a credential and cannot be reused', async t => {
