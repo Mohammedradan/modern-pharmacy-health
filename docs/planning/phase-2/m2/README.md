@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m2`  
 **Baseline:** M0 approved technical blueprint and M1 merged platform foundation.  
-**Status:** Authorization and authentication services implemented; isolated v1 authentication HTTP entrypoint added; validation is ongoing.  
+**Status:** Authorization/authentication services and isolated v1 authentication + identity HTTP APIs are implemented; validation and security review are ongoing.  
 **Scope:** New v1 platform only. No legacy application cutover.
 
 ## Implemented authorization slice
@@ -24,7 +24,7 @@
 - `http-server.js` provides bounded JSON request parsing and baseline response security headers.
 - `http-identity.js` exposes branch membership listing (`GET /api/v1/branches/:branchId/users`), adding an existing platform user to a branch (`POST` on the same path), activating/deactivating membership (`PATCH /api/v1/branches/:branchId/users/:userId/status`), and role assignment/revocation (`POST /api/v1/branches/:branchId/users/:userId/roles`). Mutations require a verified session, exact Origin, CSRF, active branch membership and the corresponding `users.manage` or `roles.assign` permission. Changes are audited; deactivation revokes branch-scoped role assignments, and the final active branch member cannot be removed.
 - `request-policy.js` provides the shared policy gate for future business APIs: verified session identity, active branch resolution, permission checks, Origin/CSRF checks for mutations, and mandatory opt-in resource-level checks for individual records.
-- `platform-server.mjs` and `npm run platform:start` expose the new platform authentication service independently of the legacy storefront server.
+- `platform-server.mjs`, `dispatcher.js` and `npm run platform:start` expose the new v1 authentication and identity APIs independently of the legacy storefront server. The transport accepts bounded JSON for GET/POST/PATCH and routes the auth namespace separately from identity administration.
 - `enroll-owner.mjs` and `npm run platform:enroll-owner` provide a trusted interactive local-terminal operation to issue the initial System Owner enrollment token; it requires the bootstrapped owner ID and verifies the global setup permission.
 - `reset-credential.mjs` and `npm run platform:reset-credential` provide trusted System Owner-assisted password recovery. The reset token is short-lived, one-time, stored only as a digest, and must be delivered out-of-band; consuming it replaces the password and revokes all existing sessions. The new process requires explicit allowed origins and a high-entropy throttle secret; production cannot disable Secure cookies.
 - `0004_account_lifecycle.sql` adds the global `users.account.manage` permission for System Owner only. `setUserActive` and `PATCH /api/v1/users/:userId/status` provide audited global account activation/deactivation; deactivation atomically revokes every active session, and the final active System Owner cannot be disabled.
@@ -50,7 +50,7 @@ Start with `npm run platform:start` from `server/`. The production listener must
 - The new platform server is intentionally isolated; it does not replace or modify `server/server.mjs`, legacy storefront routes, or the legacy database.
 - Enrollment-token issuance is restricted to the interactive local owner-setup CLI, which verifies the global System Owner permission. The `/api/v1/auth/enroll` endpoint accepts only the short-lived one-time bearer token and binds it to the target user; token issuance itself is never available over public HTTP.
 - Logout enforces Origin and CSRF. Business mutation routes do not yet exist in this isolated server; when introduced, they must share authenticated-session, Origin, CSRF, branch-scope, permission, and resource-ownership middleware before being exposed.
-- No self-service password recovery channel, MFA, customer ownership routes, courier assignment routes, or business API routes are claimed complete. Password recovery currently requires a trusted local System Owner action and out-of-band token delivery.
+- No self-service password recovery channel, MFA, customer ownership policies, courier assignment policies, or business API routes are claimed complete. The M0 data model remains a design blueprint; customer/order/prescription/fulfillment tables do not yet exist in the executable platform schema, so concrete record-ownership queries are deliberately deferred until their M3+ migrations and service contracts exist. Password recovery currently requires a trusted local System Owner action and out-of-band token delivery.
 - Session tokens and CSRF tokens must never be logged, persisted in plaintext, returned in ordinary API JSON, or placed in URLs. The CSRF token is returned only once at login and retained by the trusted client for logout and future protected mutations.
 - Login throttling uses HMAC-derived identifier/source keys. The HMAC secret must be stable across restarts and protected like an application secret.
 - Password scrypt parameters require benchmarking on supported server hardware before release.
@@ -65,8 +65,8 @@ GitHub Actions runs Node.js 24, the complete server test suite (including shared
 
 ## Remaining M2 work
 
-1. Apply the shared authentication/Origin/CSRF/branch/permission gate to the remaining business routes.
-2. Add resource-level policy interfaces and tests for customer-owned records and assigned deliveries.
+1. Apply the shared authentication/Origin/CSRF/branch/permission gate to future business routes.
+2. Implement concrete resource-level policy queries and tests alongside the actual customer, prescription, fulfillment and courier-assignment schemas; do not infer ownership from request-supplied IDs.
 3. Benchmark scrypt on target hardware and review operational throttling/secret rotation.
 4. Evaluate self-service recovery only after a verified out-of-band delivery provider exists; review account lifecycle behavior under multi-owner and concurrent administration scenarios.
 5. Validate the platform server behind HTTPS reverse proxy and test session rotation under realistic browser behavior.
