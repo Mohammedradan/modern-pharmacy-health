@@ -1,1 +1,16 @@
-{"name":"modern-pharmacy","version":"1.0.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs"}}
+{
+  "name": "modern-pharmacy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "migrate": "node migrate.mjs",
+    "bootstrap": "node bootstrap.mjs",
+    "backup": "node backup.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,41 @@
+name: Phase 2 M1 validation
+
+on:
+  push:
+    branches:
+      - implementation/phase-2
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "server/**"
+      - "docs/planning/phase-2/m1/**"
+      - ".github/workflows/phase2-m1-validation.yml"
+
+jobs:
+  validate-m1:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run platform tests
+        working-directory: server
+        run: npm test
+
+      - name: Verify fresh database migration and idempotent rerun
+        working-directory: server
+        shell: bash
+        run: |
+          DB_PATH="$RUNNER_TEMP/modern-pharmacy-m1-validation.sqlite"
+          FIRST_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
+          SECOND_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
+          echo "$FIRST_OUTPUT"
+          echo "$SECOND_OUTPUT"
+          echo "$FIRST_OUTPUT" | grep -q '"0001_platform_foundation.sql"'
+          echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'
