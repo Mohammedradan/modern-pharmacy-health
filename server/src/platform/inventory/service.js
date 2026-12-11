@@ -524,9 +524,11 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
     request:{movementId,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const original=db.prepare('SELECT id,movement_type,reversal_of_id,status FROM stock_movements WHERE id=? AND branch_id=?')
+    const original=db.prepare('SELECT id,movement_type,source_type,source_id,reversal_of_id,status FROM stock_movements WHERE id=? AND branch_id=?')
       .get(movementId,branchId);
     if(!original || original.status!=='posted' || original.reversal_of_id!==null) throw new Error('Original stock movement is unavailable for reversal.');
+    if(original.source_type==='sale' && db.prepare("SELECT 1 FROM invoices i JOIN sales s ON s.id=i.sale_id AND s.branch_id=i.branch_id WHERE s.id=? AND s.branch_id=? AND i.status='issued'").get(original.source_id,branchId))
+      throw new Error('An invoiced sale cannot be reversed as a stock movement; use the approved sales return workflow.');
     const existing=db.prepare('SELECT id FROM stock_movements WHERE reversal_of_id=?').get(movementId);
     if(existing) throw new Error('Stock movement has already been reversed.');
     const lines=readBigStatement(db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id'))
@@ -574,9 +576,11 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
         onHandDelta:BigInt(line.quantity_base),movementId:reversalId,now:at});
     }
     postMovement(db,{id:reversalId,actorUserId,now:at});
+    const valuationReversal=applyMovementReversalWacInTransaction(db,{actorUserId,branchId,originalMovementId:movementId,
+      reversalMovementId:reversalId,sourceType:original.source_type,sourceId:original.source_id,reason:why,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock_movement.reversed','stock_movement',reversalId,
-      {originalMovementId:movementId,reason:why},at);
-    return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length};
+      {originalMovementId:movementId,reason:why,valuationReversal},at);
+    return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length,...valuationReversal};
   });
 }
 
