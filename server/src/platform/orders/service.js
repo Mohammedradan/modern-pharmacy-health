@@ -148,6 +148,12 @@ function activeReservation(db,branchId,orderId) {
     .all(row.id).map(x=>({...x,quantityBase:String(x.quantity_base)}));
   return {id:row.id,status:row.status,expiresAt:row.expires_at,allocations:lines};
 }
+function requireActiveOrderReservation(db,branchId,orderId,at) {
+  const row=db.prepare("SELECT id,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'")
+    .get(branchId,orderId);
+  if(!row||Date.parse(row.expires_at)<=Date.parse(at)) throw new OrderConflictError('An active unexpired stock reservation is required for fulfillment.');
+  return row;
+}
 function orderLinesForReservation(db,orderId) {
   const stmt=db.prepare('SELECT product_id,base_quantity FROM order_lines WHERE order_id=? ORDER BY line_no');
   stmt.setReadBigInts(true);
@@ -314,7 +320,7 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
   if(begun.replay) return begun.replay;
   const before=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!before) throw new OrderConflictError('Order is unavailable.');
-  if(before.status==='delivery_failed') {
+  if(before.status==='delivery_failed'||before.status==='dispatched') {
     const reservation=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'").get(branchId,orderId);
     if(reservation) releaseStockReservation(db,{actorUserId,branchId,reservationId:reservation.id,
       idempotencyKey:childKey(idempotencyKey,'failed-delivery-release'),now:at,assertSourceAccess:sourceAccess});
@@ -323,7 +329,7 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
     const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
     if(!current) throw new OrderConflictError('Order is unavailable.');
     if(current.status==='under_review') return {id:orderId,status:'under_review',changed:false};
-    if(current.status==='delivery_failed') {
+    if(current.status==='delivery_failed'||current.status==='dispatched') {
       db.prepare("UPDATE orders SET status='needs_revalidation',updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
         .run(actorUserId,at,orderId,branchId);
       orderEvent(db,{orderId,branchId,actorUserId,eventType:'needs_revalidation',fromStatus:'delivery_failed',
@@ -408,7 +414,7 @@ export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
     if(!['submitted','under_review','accepted','preparing','ready','delivery_failed'].includes(current.status)) throw new OrderConflictError('Order cannot be cancelled now.');
     db.prepare("UPDATE orders SET status='cancelled',cancelled_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
       .run(at,actorUserId,at,orderId,branchId);
-    db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status IN ('pending','preparing','ready','delivery_failed')")
+    db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status IN ('pending','preparing','ready','dispatched','delivery_failed')")
       .run(at,orderId);
     db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id IN (SELECT id FROM fulfillments WHERE order_id=?) AND revoked_at IS NULL")
       .run(at,'order_cancelled',orderId);
@@ -479,6 +485,7 @@ export function dispatchFulfillment(db,{actorUserId,branchId,fulfillmentId,idemp
     if(row.status==='dispatched') return {id:fulfillmentId,status:'dispatched',changed:false};
     if(row.status!=='ready'||row.order_status!=='ready') throw new OrderConflictError('Fulfillment is not ready for dispatch.');
     if(row.delivery_method!=='delivery') throw new OrderConflictError('Pickup orders must use the collection workflow.');
+    requireActiveOrderReservation(db,branchId,row.order_id,at);
     if(!db.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND revoked_at IS NULL').get(fulfillmentId,branchId)) {
       throw new OrderConflictError('A delivery courier must be assigned before dispatch.');
     }
@@ -499,6 +506,7 @@ export function completePickup(db,{actorUserId,branchId,fulfillmentId,idempotenc
     if(!row||row.delivery_method!=='pickup'||row.status!=='ready'||row.order_status!=='ready') {
       throw new OrderConflictError('Only ready pickup fulfillments can be collected.');
     }
+    requireActiveOrderReservation(db,branchId,row.order_id,at);
     db.prepare("UPDATE fulfillments SET status='dispatched',dispatched_at=?,updated_at=? WHERE id=?").run(at,at,fulfillmentId);
     db.prepare("UPDATE orders SET status='dispatched',updated_by=?,updated_at=? WHERE id=?").run(actorUserId,at,row.order_id);
     orderEvent(db,{orderId:row.order_id,branchId,actorUserId,eventType:'pickup_collected',fromStatus:'ready',toStatus:'dispatched',event:{fulfillmentId},now:at});
@@ -519,6 +527,7 @@ export function recordCourierOutcome(db,{actorUserId,branchId,fulfillmentId,outc
     assertPermission(db,{userId:actorUserId,permissionCode:'fulfillment.deliver.assigned',branchId});
     const row=db.prepare('SELECT f.status,f.delivery_method,o.id AS order_id,o.status AS order_status FROM fulfillments f JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id WHERE f.id=? AND f.branch_id=?').get(fulfillmentId,branchId);
     if(!row||row.delivery_method!=='delivery'||row.status!=='dispatched'||row.order_status!=='dispatched') throw new OrderConflictError('Dispatched delivery fulfillment is unavailable.');
+    requireActiveOrderReservation(db,branchId,row.order_id,at);
     const assignment=db.prepare('SELECT id FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND courier_user_id=? AND revoked_at IS NULL')
       .get(fulfillmentId,branchId,actorUserId);
     if(!assignment) throw new OrderConflictError('Courier is not assigned to this fulfillment.');
@@ -543,7 +552,7 @@ export function listCourierAssignments(db,{branchId,userId,limit=50}={}) {
 export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().toISOString()}) {
   const at=iso(now);
   assertPermission(db,{userId:actorUserId,permissionCode:'orders.reservation.manage',branchId});
-  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status IN ('active','expired') AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','delivery_failed') ORDER BY sr.expires_at,sr.id")
+  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status IN ('active','expired') AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','dispatched','delivery_failed') ORDER BY sr.expires_at,sr.id")
     .all(branchId,at);
   const results=[];
   for(const row of rows) {
