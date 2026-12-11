@@ -8,7 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
-import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder } from '../src/platform/orders/service.js';
+import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations } from '../src/platform/orders/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -109,4 +109,27 @@ test('order creation idempotency replays the same order and rejects a changed bo
   const replay=order(db,userId,branchId,p,{quantity:3,key:'m5-order-idem-01'});
   assert.equal(replay.id,first.id);
   assert.throws(()=>order(db,userId,branchId,p,{quantity:4,key:'m5-order-idem-01'}),/idempotency key/);
+});
+
+test('expired reservation moves order to revalidation and a new acceptance creates a new fulfillment revision',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-EXPIRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p,{quantity:3,key:'m5-expiry-create'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-review',now});
+  const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-accept-1',
+    reservationTtlMs:60_000,now});
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(expired.length,1);
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'needs_revalidation');
+  const afterExpiry=listInventoryBalances(db,{branchId,productId:p.id,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(afterExpiry[0].on_hand_base,'20');
+  assert.equal(afterExpiry[0].reserved_base,'0');
+  revalidateOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'تأكيد توافر الطلب',
+    idempotencyKey:'m5-expiry-revalidate',now:'2026-06-01T00:01:00.000Z'});
+  const second=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-accept-2',
+    reservationTtlMs:60_000,now:'2026-06-01T00:01:00.000Z'});
+  assert.notEqual(second.fulfillmentId,first.fulfillmentId);
+  assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
 });
