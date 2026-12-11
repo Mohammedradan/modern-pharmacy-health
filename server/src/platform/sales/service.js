@@ -87,7 +87,7 @@ function validateSaleBeforePost(db,sale,lines,now) {
   let calculatedTotal=0n;
   for(const line of lines) {
     if(line.currency_code!==sale.currency_code) throw new SaleConflictError('Sale line currency does not match its sale.');
-    const product=db.prepare(`SELECT p.is_active,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_sell,
+    const product=db.prepare(`SELECT p.is_active,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,
       pu.valid_from,pu.valid_to,u.is_active AS unit_active,u.precision_policy
       FROM products p JOIN product_units pu ON pu.id=? AND pu.product_id=p.id
       JOIN units u ON u.id=pu.unit_id WHERE p.id=?`).get(line.product_unit_id,line.product_id);
@@ -99,10 +99,9 @@ function validateSaleBeforePost(db,sale,lines,now) {
         BigInt(product.to_base_denominator)!==BigInt(line.conversion_denominator)) {
         throw new SaleConflictError('The product unit changed or is no longer sellable; refresh the draft.');
       }
-      const table=line.price_source==='branch'?'branch_prices':'product_prices';
       const price=line.price_source==='branch'
-        ?db.prepare('SELECT amount_minor,valid_from,valid_to FROM branch_prices WHERE id=? AND branch_id=?').get(line.price_id,sale.branch_id)
-        :db.prepare('SELECT amount_minor,valid_from,valid_to FROM product_prices WHERE id=?').get(line.price_id);
+        ?db.prepare('SELECT CAST(amount_minor AS TEXT) AS amount_minor,valid_from,valid_to FROM branch_prices WHERE id=? AND branch_id=?').get(line.price_id,sale.branch_id)
+        :db.prepare('SELECT CAST(amount_minor AS TEXT) AS amount_minor,valid_from,valid_to FROM product_prices WHERE id=?').get(line.price_id);
       if(!price||price.valid_from>now||(price.valid_to!==null&&price.valid_to<=now)||BigInt(price.amount_minor)!==BigInt(line.unit_price_minor)) {
         throw new SaleConflictError('The quoted price is no longer effective; refresh the sale draft.');
       }
@@ -116,14 +115,17 @@ function validateSaleBeforePost(db,sale,lines,now) {
 }
 
 function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=null,now}) {
-  const sale=db.prepare("SELECT id,status,source_order_id,subtotal_minor,discount_minor,tax_minor,total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
+  const sale=db.prepare("SELECT id,status,source_order_id,source_type,currency_code,subtotal_minor,discount_minor,tax_minor,total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new SaleConflictError('Only a draft sale can be posted.');
-  const lines=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,
-    base_quantity,line_total_minor,line_subtotal_minor,discount_minor,tax_minor,unit_price_minor,currency_code,price_source,price_id
-    FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`).all(saleId,branchId);
+  const lineStatement=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,
+    CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
+    CAST(base_quantity AS TEXT) AS base_quantity,CAST(line_total_minor AS TEXT) AS line_total_minor,
+    CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
+    CAST(tax_minor AS TEXT) AS tax_minor,CAST(unit_price_minor AS TEXT) AS unit_price_minor,currency_code,price_source,price_id
+    FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`);
+  const lines=lineStatement.all(saleId,branchId);
   if(!lines.length) throw new SaleConflictError('A sale must contain at least one line.');
-  validateSaleBeforePost(db,{...sale,currency_code:db.prepare('SELECT currency_code,source_type FROM sales WHERE id=?').get(saleId).currency_code,
-    source_type:db.prepare('SELECT source_type FROM sales WHERE id=?').get(saleId).source_type},lines,now);
+  validateSaleBeforePost(db,sale,lines,now);
   const issue=postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,saleLines:lines.map(x=>({
     saleLineId:x.sale_line_id,productId:x.product_id,baseQuantity:String(x.base_quantity)})),reservationId,now});
   const issueId=randomUUID();
