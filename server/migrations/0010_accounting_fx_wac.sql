@@ -440,12 +440,25 @@ CREATE TRIGGER journal_lines_no_delete
 BEFORE DELETE ON journal_lines BEGIN SELECT RAISE(ABORT,'journal lines are immutable'); END;
 
 CREATE TRIGGER accounts_system_identity_immutable
-BEFORE UPDATE OF branch_id,account_code,account_type,normal_balance,control_key,is_system ON accounts
+BEFORE UPDATE OF branch_id,account_code,account_type,normal_balance,control_key,parent_id,is_active,is_system ON accounts
 WHEN OLD.is_system=1 AND (
   NEW.branch_id<>OLD.branch_id OR NEW.account_code<>OLD.account_code OR NEW.account_type<>OLD.account_type
-  OR NEW.normal_balance<>OLD.normal_balance OR NEW.control_key IS NOT OLD.control_key OR NEW.is_system<>OLD.is_system
+  OR NEW.normal_balance<>OLD.normal_balance OR NEW.control_key IS NOT OLD.control_key OR NEW.parent_id IS NOT OLD.parent_id
+  OR NEW.is_active<>OLD.is_active OR NEW.is_system<>OLD.is_system
 )
 BEGIN SELECT RAISE(ABORT,'system account identity and control mapping are immutable'); END;
+CREATE TRIGGER accounts_update_requires_version
+BEFORE UPDATE ON accounts
+WHEN NEW.version_no<>OLD.version_no+1 OR NOT EXISTS(
+  SELECT 1 FROM account_versions v WHERE v.account_id=NEW.id AND v.branch_id=NEW.branch_id AND v.version_no=NEW.version_no
+    AND v.account_code=NEW.account_code AND v.account_name=NEW.account_name AND v.account_type=NEW.account_type
+    AND v.normal_balance=NEW.normal_balance AND v.control_key IS NEW.control_key AND v.parent_id IS NEW.parent_id
+    AND v.is_active=NEW.is_active
+)
+BEGIN SELECT RAISE(ABORT,'account updates require a matching immutable version snapshot'); END;
+CREATE TRIGGER accounts_no_delete
+BEFORE DELETE ON accounts BEGIN SELECT RAISE(ABORT,'chart accounts cannot be deleted'); END;
+
 CREATE TRIGGER account_versions_no_update
 BEFORE UPDATE ON account_versions BEGIN SELECT RAISE(ABORT,'account versions are immutable'); END;
 CREATE TRIGGER account_versions_no_delete
