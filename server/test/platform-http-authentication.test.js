@@ -125,8 +125,8 @@ test('login rejects foreign or missing Origin before credential work', async t =
   assert.equal(missing.status, 403);
 });
 
-test('login throttles repeated failures without disclosing account existence', async t => {
-  const { handler } = await fixture(t);
+test('login throttles repeated failures without disclosing account existence or extending lockout on blocked retries', async t => {
+  const { db, handler } = await fixture(t);
   const attempt = () => call(handler, 'POST', '/api/v1/auth/login', {
     body: { identifier: 'owner@example.test', password: 'incorrect-password' }
   });
@@ -136,6 +136,12 @@ test('login throttles repeated failures without disclosing account existence', a
   assert.equal(limited.status, 429);
   assert.equal(limited.body.error, 'LOGIN_THROTTLED');
   assert.ok(limited.headers['retry-after']);
+  const recordedBeforeRetry = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE succeeded=0').get().n;
+  assert.equal(recordedBeforeRetry, 2);
+  assert.equal((await attempt()).status, 429);
+  assert.equal((await attempt()).status, 429);
+  const recordedAfterRetries = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE succeeded=0').get().n;
+  assert.equal(recordedAfterRetries, recordedBeforeRetry);
 });
 
 test('HTTP refresh rotates the cookie and CSRF token, invalidating the previous pair', async t => {
