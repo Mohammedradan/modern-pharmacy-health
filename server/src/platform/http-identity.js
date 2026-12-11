@@ -18,6 +18,7 @@ function mapIdentityError(error, onError) {
     return response(error.status, { error: error.code, message: error.message });
   }
   if (error?.code === 'LAST_ACTIVE_SYSTEM_OWNER') return response(409, { error: error.code, message: 'لا يمكن تعطيل آخر مالك نشط للنظام.' });
+  if (error?.code === 'LAST_ACTIVE_BRANCH_MEMBER') return response(409, { error: error.code, message: 'لا يمكن تعطيل آخر مستخدم نشط في الفرع.' });
   if (error?.code === 'USER_NOT_FOUND') return response(404, { error: error.code });
   onError(error);
   const message = String(error?.message || '');
