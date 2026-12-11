@@ -182,10 +182,10 @@ test('M4 inventory schema enforces branch-local locations and immutable one-time
   assert.throws(()=>db.prepare(`INSERT INTO stock_locations(id,branch_id,code,name,location_type,created_by,created_at,updated_at)
     VALUES(?,?,?,?,?,?,?,?)`).run('m4-location-2','m4-branch','MAIN','Duplicate','saleable','m4-user',stamp,stamp));
   const insert=db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,
-    occurred_at,posted_at,posted_by,reason) VALUES(?,?,?,?,?,'posted',?,?,?,?)`);
-  insert.run('m4-movement','m4-branch','adjustment_gain','test','source-1',stamp,stamp,'m4-user','opening');
+    occurred_at,posted_at,posted_by,reversal_of_id,reason) VALUES(?,?,?,?,?,'posted',?,?,?,?,?)`);
+  insert.run('m4-movement','m4-branch','adjustment_gain','test','source-1',stamp,stamp,'m4-user',null,'opening');
   assert.throws(()=>db.prepare("UPDATE stock_movements SET reason='edited' WHERE id='m4-movement'").run());
   assert.throws(()=>db.prepare("DELETE FROM stock_movements WHERE id='m4-movement'").run());
-  insert.run('m4-reversal','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','correction');
-  assert.throws(()=>insert.run('m4-reversal-2','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','duplicate'));
+  insert.run('m4-reversal','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','correction');
+  assert.throws(()=>insert.run('m4-reversal-2','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','duplicate'));
 });
