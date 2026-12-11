@@ -31,6 +31,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - No outgoing movement or reservation may make available stock negative.
 - A reservation reduces available-to-promise only; it does not reduce on-hand or create revenue.
 - Only a posted issue movement reduces on-hand.
+- Movements are built in draft inside one transaction and become posted only after all lines validate; posted movements reject late lines, edits and deletion.
 - Batch-expiry-required products require a valid expiry date; batch-required-only products require a batch identifier; not-tracked products may omit supplier lot metadata but still receive an internal traceable batch record.
 - FEFO sorts by earliest valid expiry, then receipt timestamp and stable batch ID; null expiry is last and never precedes dated stock.
 - Expired, blocked, quarantine and inactive-location stock is never eligible for saleable allocation.
@@ -48,6 +49,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Transfer preserves total branch on-hand and changes only location balances.
 - Outgoing issue/adjustment cannot exceed batch on-hand minus active reservations.
 - FEFO deterministic ordering and expiry/quarantine/block exclusions are tested.
+- Batch block requires zero active reservations; expired batches cannot be reactivated or restored to saleable stock.
 - Reservation and release affect reserved quantity only; on-hand is unchanged.
 - Reconciliation can rebuild both on-hand and reserved projections from the immutable ledger and active reservations.
 - Quarantine stock cannot reach saleable locations without explicit inspection release, including via reversal.
@@ -63,6 +65,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Movements: read and one-time compensating reversal.
 - Transfers and controlled adjustments.
 - Reservations: FEFO allocate and release/expire; no sale or revenue is created.
+- Batches: block/unblock with reservation and expiry safeguards.
 - Quarantine: explicit inspection release.
 - Reconciliation: rebuild on-hand and reserved projections.
 
