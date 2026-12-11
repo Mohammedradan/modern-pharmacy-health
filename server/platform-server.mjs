@@ -6,6 +6,7 @@ import { createPlatformHttpServer } from './src/platform/http-server.js';
 import { createIdentityHttpHandlers } from './src/platform/http-identity.js';
 import { createPlatformApiHandler } from './src/platform/dispatcher.js';
 import { createCatalogHttpHandlers } from './src/platform/catalog/http-catalog.js';
+import { createInventoryHttpHandlers } from './src/platform/inventory/http-inventory.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -36,7 +37,8 @@ const authHandler = createAuthHttpHandlers(db, {
 });
 const identityHandler = createIdentityHttpHandlers(db, { allowedOrigins, secureCookies });
 const catalogHandler = createCatalogHttpHandlers(db, { allowedOrigins, secureCookies });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, identityHandler });
+const inventoryHandler = createInventoryHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, identityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,
