@@ -4,6 +4,7 @@
 INSERT INTO permissions(id,code,description,scope)
 VALUES('sales.sale.read','sales.sale.read','Read branch sales and POS documents','branch')
 ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
+UPDATE permissions SET description='Post operational sale documents and stock issues; financial settlement is separate' WHERE code='sales.sale.post';
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='sales.sale.read'
 WHERE r.code IN ('owner','branch_manager','cashier','accountant');
