@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
@@ -387,4 +388,47 @@ test('M8 values a multi-batch sale at one pre-issue WAC snapshot per product',t=
     .get(branchId,p.id);
   assert.deepEqual(event,{quantity_delta:'-2',balance_quantity:'1',balance_value:'166666667'});
   assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.productId===p.id).reconciles,true);
+});
+
+test('M8 migration values pre-existing saleable stock once per batch and posts opening inventory journal',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m8-opening-'));
+  const dbPath=join(dir,'opening.sqlite'),partial=join(dir,'migrations-before-m8');
+  mkdirSync(partial,{recursive:true});
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const source=join(dirname(fileURLToPath(import.meta.url)),'../migrations');
+  for(const name of readdirSync(source).filter(name=>/^000[1-9]_.*\\.sql$/.test(name))) {
+    copyFileSync(join(source,name),join(partial,name));
+  }
+  migrateDatabase({dbPath,migrationsDir:partial});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  let db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');
+  const saleable=createStockLocation(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'M8-OPENING',
+    name:'مخزن افتتاحي',locationType:'saleable',idempotencyKey:'m8-opening-location',now});
+  const p=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M8-OPENING-001',
+    name:'مخزون سابق للترحيل',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'M8-OPENING-GR',
+    sourceType:'opening',receivedAt:now,idempotencyKey:'m8-opening-receipt',now});
+  addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:p.id,
+    productUnitId:p.baseProductUnitId,quantityNumerator:10,batchNumber:'M8-OPENING-LOT',expiryDate:'2027-01-01',
+    locationId:saleable.id,unitCostScaled:'100000000',idempotencyKey:'m8-opening-line',now});
+  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,
+    idempotencyKey:'m8-opening-post',now});
+  db.close();db=null;
+  migrateDatabase({dbPath});
+  db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');
+  const valuation=db.prepare('SELECT CAST(quantity_base AS TEXT) AS quantity,CAST(inventory_value_scaled AS TEXT) AS value,CAST(wac_unit_cost_scaled AS TEXT) AS wac FROM inventory_cost_balances WHERE branch_id=? AND product_id=?')
+    .get(boot.branchId,p.id);
+  assert.deepEqual(valuation,{quantity:'10',value:'1000000000',wac:'100000000'});
+  const event=db.prepare("SELECT COUNT(*) AS n,CAST(MAX(balance_quantity_after) AS TEXT) AS quantity FROM inventory_cost_events WHERE branch_id=? AND product_id=? AND event_type='opening_balance'")
+    .get(boot.branchId,p.id);
+  assert.equal(event.n,1);
+  assert.equal(event.quantity,'10');
+  const journal=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type='migration_opening' AND posting_kind='inventory_opening' AND status='posted'")
+    .get(boot.branchId);
+  assert.ok(journal);
+  const totals=db.prepare('SELECT SUM(debit_base_minor) AS debit,SUM(credit_base_minor) AS credit FROM journal_lines WHERE journal_entry_id=?').get(journal.id);
+  assert.equal(totals.debit,100000);
+  assert.equal(totals.credit,100000);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM journal_sources WHERE journal_entry_id=?").get(journal.id).n,1);
+  db.close();db=null;
 });
