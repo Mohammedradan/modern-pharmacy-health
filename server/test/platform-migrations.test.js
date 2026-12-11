@@ -225,6 +225,8 @@ test('M5 schema guards order transitions, branch ownership, courier uniqueness a
     id,branch_id,order_id,delivery_method,created_by,created_at,updated_at
   ) VALUES(?,?,?,?,?,?,?)`);
   fulfillment.run('m5-fulfillment','m5-main','m5-order','pickup','m5-owner',stamp,stamp);
+  assert.throws(()=>db.prepare(\`INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,2,'pending',?,?,?,?)\`)
+    .run('m5-duplicate-open','m5-main','m5-order','pickup','m5-owner',stamp,stamp));
   assert.throws(()=>fulfillment.run('m5-cross-branch','m5-other','m5-order','pickup','m5-owner',stamp,stamp));
   assert.throws(()=>db.prepare("UPDATE fulfillments SET status='delivered' WHERE id='m5-fulfillment'").run(),/invalid fulfillment status transition/);
   const assignment=db.prepare(`INSERT INTO courier_assignments(
