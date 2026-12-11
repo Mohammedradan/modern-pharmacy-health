@@ -601,6 +601,6 @@ test('cash shift variance is explicit, manager-approved and reconciles to counte
   assert.equal(closed.varianceMinor,'-100');
   const saved=getCashShift(db,{branchId,shiftId:shift.id});
   assert.equal(saved.reconciledCashMinor,'900');
-  assert.equal(saved.movements.at(-1).movement_type,'variance_out');
+  assert.equal(saved.movements.filter(m=>m.movement_type==='variance_out').length,1);
   assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
 });
