@@ -244,3 +244,31 @@ test('blocked batches are excluded from FEFO and cannot be unblocked after expir
   assert.throws(()=>setBatchBlocked(db,{actorUserId:userId,branchId,batchId:batch,blocked:false,reason:'unblock',
     idempotencyKey:'batch-unblock-expired',now:'2026-06-03T00:00:00.000Z'}),/Expired batches cannot be reactivated/);
 });
+
+
+test('controlled adjustments cannot consume reserved stock and are posted as compensating ledger movements',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0015');
+  const {product:p,unit}=product(db,userId,branchId);
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-ADJ',qty:1,
+    expiry:'2027-01-01',batch:'LOT-ADJ',key:'adj01'});
+  const batch=db.prepare('SELECT id FROM batches').get().id;
+  const reservation=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-ADJ',
+    lines:[{productId:p.id,quantityBase:'5'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-adjust-01',now});
+  assert.throws(()=>adjustStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,
+    locationId:saleable.id,direction:'loss',quantityBase:6,reason:'تسوية غير مسموحة',
+    idempotencyKey:'adjust-loss-denied',now}),/negative or out-of-range/);
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:reservation.id,
+    idempotencyKey:'release-adjust-01',now});
+  adjustStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,locationId:saleable.id,
+    direction:'loss',quantityBase:3,reason:'تالف موثق',idempotencyKey:'adjust-loss-allowed',now});
+  adjustStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,locationId:saleable.id,
+    direction:'gain',quantityBase:2,reason:'تصحيح جرد',idempotencyKey:'adjust-gain-allowed',now});
+  assert.throws(()=>adjustStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,
+    locationId:saleable.id,direction:'loss',quantityBase:10,reason:'تجاوز الرصيد',
+    idempotencyKey:'adjust-loss-over',now}),/negative or out-of-range/);
+  const balance=bigGet(db,'SELECT on_hand_base FROM inventory_balances WHERE branch_id=?',branchId);
+  assert.equal(balance.on_hand_base,9n);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,3);
+});
