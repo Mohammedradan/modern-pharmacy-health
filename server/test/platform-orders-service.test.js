@@ -622,6 +622,12 @@ test('cash shift variance is explicit, manager-approved and reconciles to counte
   const saved=getCashShift(db,{branchId,shiftId:shift.id});
   assert.equal(saved.reconciledCashMinor,'900');
   assert.equal(saved.movements.filter(m=>m.movement_type==='variance_out').length,1);
+  const journal=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type='cash_shift' AND source_id=? AND posting_kind='variance' AND status='posted'")
+    .get(branchId,shift.id);
+  assert.ok(journal);
+  const lines=db.prepare('SELECT a.control_key,CAST(jl.debit_base_minor AS TEXT) AS debit,CAST(jl.credit_base_minor AS TEXT) AS credit FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id WHERE jl.journal_entry_id=? ORDER BY jl.line_no')
+    .all(journal.id);
+  assert.deepEqual(lines,[{control_key:'cash_over_short',debit:'100',credit:'0'},{control_key:'cash_on_hand',debit:'0',credit:'100'}]);
   assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
 });
 
