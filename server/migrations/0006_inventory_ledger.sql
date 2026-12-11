@@ -85,7 +85,7 @@ CREATE INDEX batches_number ON batches(branch_id,product_id,batch_number);
 CREATE TABLE stock_movements (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
-  movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','transfer','adjustment_gain','adjustment_loss','issue','return_in','return_out')),
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','transfer','adjustment_gain','adjustment_loss','issue','return_in','return_out','reversal')),
   source_type TEXT NOT NULL,
   source_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'posted' CHECK (status='posted'),
@@ -95,10 +95,12 @@ CREATE TABLE stock_movements (
   reversal_of_id TEXT REFERENCES stock_movements(id),
   reason TEXT,
   UNIQUE(id,branch_id),
-  UNIQUE(branch_id,source_type,source_id,movement_type)
+  UNIQUE(branch_id,source_type,source_id,movement_type),
+  CHECK (reversal_of_id IS NULL OR reversal_of_id<>id)
 ) STRICT;
 CREATE INDEX stock_movements_branch_time ON stock_movements(branch_id,occurred_at);
 CREATE INDEX stock_movements_source ON stock_movements(source_type,source_id);
+CREATE UNIQUE INDEX one_reversal_per_stock_movement ON stock_movements(reversal_of_id) WHERE reversal_of_id IS NOT NULL;
 
 CREATE TABLE stock_movement_lines (
   id TEXT PRIMARY KEY,
