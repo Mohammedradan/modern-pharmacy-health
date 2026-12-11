@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
+import { createCustomer,createCustomerAddress,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder } from '../src/platform/orders/service.js';
+
+const now='2026-06-01T00:00:00.000Z';
+function setup(t) {
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m5-'));
+  const dbPath=join(dir,'orders.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  return {db,...boot};
+}
+function stock(db,userId,branchId,productId,unitId,{quantity=20,batch='M5-LOT-1'}={}) {
+  const location=createStockLocation(db,{actorUserId:userId,branchId,code:'MAIN',name:'المخزن',locationType:'saleable',
+    idempotencyKey:'m5-stock-location-001',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M5-GR-001',sourceType:'opening',
+    receivedAt:now,idempotencyKey:'m5-stock-receipt-001',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId,productUnitId:unitId,
+    quantityNumerator:quantity,batchNumber:batch,expiryDate:'2027-01-01',locationId:location.id,
+    unitCostScaled:'1500000',idempotencyKey:'m5-stock-line-001',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m5-stock-post-001',now});
+  return location;
+}
+function product(db,userId,branchId,sku='M5-ORDER-001') {
+  return createCatalogProduct(db,{actorUserId:userId,branchId,sku,name:'دواء طلبات',baseUnitId:'unit-tablet',
+    trackingPolicy:'batch_expiry_required',now});
+}
+function order(db,userId,branchId,p,{quantity=5,key='m5-order-create-001'}={}) {
+  return createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',
+    contactName:'عميل الاختبار',contactPhone:'777123456',deliveryAddress:'صنعاء - شارع تجريبي',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:quantity,quantityDenominator:1}],
+    idempotencyKey:key,now});
+}
+
+test('order submission is non-posting; acceptance reserves FEFO stock without reducing on-hand; cancellation releases once',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId);
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p);
+  assert.equal(created.status,'submitted');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations').get().n,0);
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-review-order-01',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-accept-order-01',now});
+  assert.equal(accepted.status,'accepted');
+  assert.equal(accepted.reservation.allocations[0].quantityBase,'5');
+  const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(balances[0].on_hand_base,'20');
+  assert.equal(balances[0].reserved_base,'5');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,1);
+  assert.deepEqual(acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-accept-order-01',now}),accepted);
+  const cancelled=cancelOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'طلب العميل الإلغاء',
+    idempotencyKey:'m5-cancel-order-01',now});
+  assert.equal(cancelled.status,'cancelled');
+  const after=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(after[0].on_hand_base,'20');
+  assert.equal(after[0].reserved_base,'0');
+  assert.deepEqual(cancelOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'طلب العميل الإلغاء',
+    idempotencyKey:'m5-cancel-order-01',now}),cancelled);
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'cancelled');
+});
+
+test('insufficient eligible stock leaves an order under review and creates no reservation',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-NOSTOCK');
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-order-no-stock'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-review-no-stock',now});
+  assert.throws(()=>acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,
+    idempotencyKey:'m5-accept-no-stock',now}),/Insufficient eligible stock/);
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'under_review');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations').get().n,0);
+});
+
+test('customer phone normalization deduplicates contacts and addresses remain snapshots',t=>{
+  const {db,userId,branchId}=setup(t);
+  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل أول',phone:'0777123456',
+    idempotencyKey:'m5-customer-create-01',now});
+  assert.equal(customer.phoneNormalized,'+967777123456');
+  const duplicate=createCustomer(db,{actorUserId:userId,branchId,displayName:'اسم مختلف',phone:'+967777123456',
+    idempotencyKey:'m5-customer-create-02',now});
+  assert.equal(duplicate.id,customer.id);
+  assert.equal(duplicate.duplicate,true);
+  const address=createCustomerAddress(db,{actorUserId:userId,branchId,customerId:customer.id,label:'المنزل',
+    contactName:'عميل أول',contactPhone:'777123456',addressText:'صنعاء',isDefault:true,
+    idempotencyKey:'m5-customer-address-01',now});
+  assert.equal(address.isDefault,true);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM customer_addresses WHERE customer_id=?').get(customer.id).n,1);
+});
+
+test('order creation idempotency replays the same order and rejects a changed body',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-IDEMPOTENT');
+  const first=order(db,userId,branchId,p,{quantity:3,key:'m5-order-idem-01'});
+  const replay=order(db,userId,branchId,p,{quantity:3,key:'m5-order-idem-01'});
+  assert.equal(replay.id,first.id);
+  assert.throws(()=>order(db,userId,branchId,p,{quantity:4,key:'m5-order-idem-01'}),/idempotency key/);
+});
