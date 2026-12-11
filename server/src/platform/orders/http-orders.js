@@ -25,7 +25,7 @@ function mapError(error,onError) {
   return response(500,{error:'INTERNAL_ERROR'});
 }
 export function createOrdersHttpHandlers(db,{
-  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=15*60*1000,
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=24*60*60*1000,
   defaultCountryCode='+967'
 }={}) {
   if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
