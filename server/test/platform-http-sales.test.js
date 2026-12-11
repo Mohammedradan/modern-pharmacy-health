@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCatalogProduct,setBranchProductPrice } from '../src/platform/catalog/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
+import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
+
+const now='2026-06-01T00:00:00.000Z';
+test('sales HTTP API enforces session, CSRF and branch-scoped resources before POS posting',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m6-http-'));
+  const dbPath=join(dir,'sales-http.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const session=createSession(db,{userId:boot.userId,now});
+  const errors=[];
+  const handler=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now),onError:e=>errors.push(e)});
+  const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
+    'x-csrf-token':session.csrfToken,'idempotency-key':'m6-http-create-01'};
+  const anonymous=await handler({method:'POST',path:'/api/v1/sales',headers:{origin:headers.origin},body:{}});
+  assert.equal(anonymous.status,401);
+  const badCsrf=await handler({method:'POST',path:'/api/v1/sales',headers:{...headers,'x-csrf-token':'wrong'},body:{}});
+  assert.equal(badCsrf.status,403);
+  const p=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M6-HTTP-001',name:'دواء HTTP',
+    baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  setBranchProductPrice(db,{actorUserId:boot.userId,branchId:boot.branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'125',effectiveAt:now,idempotencyKey:'m6-http-price-01',now});
+  const location=createStockLocation(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'MAIN',name:'المخزن',
+    locationType:'saleable',idempotencyKey:'m6-http-location-01',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'M6-HTTP-GR',
+    sourceType:'opening',receivedAt:now,idempotencyKey:'m6-http-receipt-01',now});
+  addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:p.id,
+    productUnitId:p.baseProductUnitId,quantityNumerator:10,batchNumber:'M6-HTTP-LOT',expiryDate:'2027-01-01',
+    locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'m6-http-line-01',now});
+  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,idempotencyKey:'m6-http-post-01',now});
+  const draft=await handler({method:'POST',path:'/api/v1/sales',headers,body:{currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2,unitPriceMinor:1}]}});
+  assert.equal(draft.status,201,errors.map(e=>e.stack||e.message).join('\\n'));
+  assert.equal(draft.body.sale.totalMinor,'250');
+  const read=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
+  assert.equal(read.status,200);
+  const posted=await handler({method:'POST',path:'/api/v1/sales/'+draft.body.sale.id+'/post',
+    headers:{...headers,'idempotency-key':'m6-http-post-sale-01'},body:{}});
+  assert.equal(posted.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  assert.equal(posted.body.result.status,'posted');
+  assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
+  const crossBranch=await handler({method:'GET',path:'/api/v1/sales/not-in-this-branch',headers:{cookie:headers.cookie}});
+  assert.equal(crossBranch.status,404);
+});
