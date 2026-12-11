@@ -144,14 +144,18 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
     throw new PurchasingConflictError('Payment allocation exceeds the outstanding balance of invoice '+allocation.invoiceId+'.');
   }
   const paymentId=randomUUID();
-  db.prepare("INSERT INTO supplier_payments(id,branch_id,supplier_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,paid_by,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,'posted',?,?,?,?)")
+  db.prepare("INSERT INTO supplier_payments(id,branch_id,supplier_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,paid_by,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?,?)")
    .run(paymentId,branchId,supplierId,method.id,base.code,base.minor_unit_scale,amount,reference,shiftId,actorUserId,at,at);
+  const allocationIds=[];
   for(const allocation of normalized){
-   const allocationId=randomUUID();
+   const allocationId=randomUUID();allocationIds.push({allocationId,amountMinor:allocation.amountMinor});
    db.prepare('INSERT INTO supplier_payment_allocations(id,branch_id,supplier_payment_id,supplier_invoice_id,supplier_id,amount_minor,currency_code,created_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(allocationId,branchId,paymentId,allocation.invoiceId,supplierId,allocation.amountMinor,base.code,at);
+  }
+  db.prepare("UPDATE supplier_payments SET status='posted' WHERE id=? AND branch_id=? AND status='pending'").run(paymentId,branchId);
+  for(const allocation of allocationIds){
    db.prepare("INSERT INTO supplier_payment_ledger_entries(id,branch_id,supplier_id,supplier_payment_id,allocation_id,entry_type,amount_minor,currency_code,actor_user_id,created_at) VALUES(?,?,?,?,?,'payment_debit',?,?,?,?)")
-    .run(randomUUID(),branchId,supplierId,paymentId,allocationId,allocation.amountMinor,base.code,actorUserId,at);
+    .run(randomUUID(),branchId,supplierId,paymentId,allocation.allocationId,allocation.amountMinor,base.code,actorUserId,at);
   }
   if(method.method_type==='cash'){
    db.prepare("INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,supplier_payment_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at) VALUES(?,?,?,?,?,'payment_receipt','out',?,'supplier_payment',?,?,?)")
