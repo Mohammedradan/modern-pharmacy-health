@@ -27,6 +27,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
  return async function handleFinance({method,path,headers={},body={}}) {
   const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
   const invoiceItem=/^\/api\/v1\/invoices\/([^/]+)$/.exec(path);
+  const paymentItem=/^\/api\/v1\/payments\/([^/]+)$/.exec(path);
   const shiftItem=/^\/api\/v1\/cash-shifts\/([^/]+)$/.exec(path);
   const shiftClose=/^\/api\/v1\/cash-shifts\/([^/]+)\/close$/.exec(path);
   const accountItem=/^\/api\/v1\/customer-accounts\/([^/]+)$/.exec(path);
