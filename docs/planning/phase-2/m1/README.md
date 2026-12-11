@@ -1,7 +1,7 @@
 # M1 — Platform Foundation
 
 **Branch:** `implementation/phase-2`  
-**Status:** Initial foundation slice committed; execution tests still need to be run in a Node.js 24 environment.  
+**Status:** Initial foundation slice and automated Node.js 24 validation are committed; bootstrap, readiness checks and backup/restore documentation remain outstanding.  
 **Scope:** Migration infrastructure and foundational identity/branch/security tables only.
 
 ## What is included
@@ -18,6 +18,20 @@
   - idempotency-key storage;
   - application settings.
 - Node's built-in test runner and focused migration tests.
+- GitHub Actions validation workflow at `.github/workflows/phase2-m1-validation.yml`, using Node.js 24.
+
+## Automated validation
+
+The first GitHub Actions run completed successfully:
+
+- Workflow: **Phase 2 M1 validation**
+- Run: [#1](https://github.com/Mohammedradan/modern-pharmacy-health/actions/runs/48835254646)
+- Node.js 24 setup: passed.
+- `npm test`: passed.
+- Fresh isolated database migration: passed.
+- Second migration run: passed and confirmed no migration was applied again.
+
+This validates the current migration/test slice in GitHub Actions. It does not mean all M1 exit criteria are complete.
 
 ## Important isolation and safety boundary
 
@@ -60,15 +74,14 @@ The test suite creates temporary databases and removes them after each test.
 - No changes to existing login, session handling, catalog, orders or storefront routes.
 - No POS, purchasing, batch inventory, reservation or accounting business tables.
 - No default branch or demo user is seeded by this migration; a controlled bootstrap command is a separate M1 task.
-- No migration has been run against the developer's local database from this remote commit.
-- No test execution is claimed in this document.
+- No startup readiness checks have been added yet.
+- No backup/restore drill has been performed for the new database.
+- No production cutover or legacy database migration is included.
 
-## M1 exit criteria
+## Remaining M1 exit criteria
 
-1. Run `npm test` successfully under Node.js 24+.
-2. Run migration twice against a fresh temporary v1 DB; first run applies migration and second run is a no-op.
-3. Verify foreign keys, unique default branch, role scoping, append-only audit triggers and migration checksum behavior.
-4. Add a controlled bootstrap routine that creates exactly one default branch and initial owner identity without hard-coded demo credentials.
-5. Add startup readiness checks for schema version and SQLite capabilities.
-6. Document backup/restore compatibility for the new DB.
-7. Keep the legacy server behavior unchanged until a deliberate v1 application cutover milestone is approved.
+1. Add a controlled bootstrap routine that creates exactly one default branch and initial owner identity without hard-coded demo credentials.
+2. Add startup readiness checks for schema version and SQLite capabilities.
+3. Document backup/restore compatibility for the new DB and add a practical isolated restore verification.
+4. Extend automated tests where needed for migration checksum tampering and relevant failure/rollback behavior.
+5. Keep the legacy server behavior unchanged until a deliberate v1 application cutover milestone is approved.
