@@ -127,8 +127,9 @@ function normalizePhone(value,defaultCountryCode='+967') {
   return {display,normalized:compact};
 }
 function linkCustomerToBranch(db,{customerId,branchId,actorUserId,now}) {
-  db.prepare('INSERT OR IGNORE INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
+  const result=db.prepare('INSERT OR IGNORE INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
     .run(customerId,branchId,now,actorUserId);
+  return result.changes===1;
 }
 function sourceAccess({db,branchId,sourceType,sourceId,action}) {
   if(sourceType!=='order') return false;
@@ -164,8 +165,9 @@ export function createCustomer(db,{actorUserId,branchId,displayName,phone=null,e
       const existing=db.prepare('SELECT id,display_name,phone_display,phone_normalized,email FROM customers WHERE phone_normalized=? AND is_active=1')
         .get(contact.normalized);
       if(existing) {
-        linkCustomerToBranch(db,{customerId:existing.id,branchId,actorUserId,now:at});
-        audit(db,{actorUserId,branchId,action:'customer.branch_linked',type:'customer',id:existing.id,after:{branchId},now:at});
+        if(linkCustomerToBranch(db,{customerId:existing.id,branchId,actorUserId,now:at})) {
+          audit(db,{actorUserId,branchId,action:'customer.branch_linked',type:'customer',id:existing.id,after:{branchId},now:at});
+        }
         return {id:existing.id,displayName:existing.display_name,phone:existing.phone_display,phoneNormalized:existing.phone_normalized,email:existing.email,duplicate:true};
       }
     }
@@ -189,7 +191,12 @@ export function createCustomerAddress(db,{actorUserId,branchId,customerId,label=
     assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
     const customer=db.prepare('SELECT c.id FROM customers c JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=? WHERE c.id=? AND c.is_active=1').get(branchId,customerId);
     if(!customer) throw new OrderConflictError('Customer is unavailable.');
-    if(isDefault) db.prepare('UPDATE customer_addresses SET is_default=0,updated_at=? WHERE customer_id=? AND is_active=1').run(at,customerId);
+    if(isDefault) {
+      const previousDefaults=db.prepare('SELECT id FROM customer_addresses WHERE customer_id=? AND is_active=1 AND is_default=1').all(customerId);
+      db.prepare('UPDATE customer_addresses SET is_default=0,updated_at=? WHERE customer_id=? AND is_active=1').run(at,customerId);
+      for(const previous of previousDefaults) audit(db,{actorUserId,branchId,action:'customer.address.default_cleared',
+        type:'customer_address',id:previous.id,after:{isDefault:false},now:at});
+    }
     const id=randomUUID();
     db.prepare('INSERT INTO customer_addresses(id,customer_id,label,contact_name,contact_phone,address_text,city,delivery_notes,is_default,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
       .run(id,customerId,optionalText(label,'label',80),name,phone.display??phone.normalized,address,optionalText(city,'city',120),
