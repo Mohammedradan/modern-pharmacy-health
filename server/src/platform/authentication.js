@@ -72,17 +72,14 @@ export function issueCredentialEnrollment(db, {
       !Number.isSafeInteger(lifetimeMs) || lifetimeMs < 60_000 || lifetimeMs > 30 * 60 * 1000) {
     throw new TypeError('Actor, target, authorization callback and a 1-30 minute lifetime are required.');
   }
-  authorize({ actorUserId, userId, permissionCode: 'platform.setup.manage' });
-  const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(userId);
-  if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
-  if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
-    throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
-  }
   const token = randomBytes(TOKEN_BYTES).toString('base64url');
   const id = randomUUID();
   const expiresAt = isoAfter(now, lifetimeMs);
   db.exec('BEGIN IMMEDIATE');
   try {
+    authorize({ actorUserId, userId, permissionCode: 'platform.setup.manage' });
+    const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(userId);
+    if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
     // Recheck inside the write transaction to prevent two concurrent enrollment tokens.
     if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
       throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
