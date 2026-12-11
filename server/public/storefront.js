@@ -448,7 +448,9 @@ $('#login-form').addEventListener('submit', async event => {
     await activateCustomer(session.user);
     showMessage('تم تسجيل الدخول.');
   } catch (error) {
-    showLogin(error.message || 'تعذر تسجيل الدخول.');
+    showLogin(error.status === 403 || error.status === 404
+      ? 'تم التحقق من الدخول، لكن الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.'
+      : (error.message || 'تعذر تسجيل الدخول.'));
   } finally {
     button.disabled = false;
   }
@@ -459,8 +461,13 @@ $('#logout-button').addEventListener('click', async () => {
     await api.logout();
     state.customer = null;
     state.user = null;
+    state.branches = [];
+    state.products = [];
+    state.addresses = [];
+    state.branchId = '';
     state.cart.clear();
     state.quote = null;
+    state.checkoutKey = null;
     showLogin('تم تسجيل الخروج.');
   } catch (error) {
     showMessage(error.message || 'تعذر تسجيل الخروج.', true);
