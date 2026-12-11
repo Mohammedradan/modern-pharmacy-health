@@ -2,7 +2,7 @@ import { createHash,randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { reverseJournalInTransaction,getJournal } from './journal.js';
-import { reconcileInventoryValuation } from './wac.js';
+import { reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from './wac.js';
 import { roundHalfEven } from './fx.js';
 
 const MAX=9_223_372_036_854_775_807n;
@@ -271,6 +271,22 @@ export function reconcileAccounting(db,{branchId}) {
         missingCashMovements:String(missingCashMovements),missingReceipts:String(missingReceipts),missingSaleIssues:String(missingSaleIssues),missingAdjustments:String(missingAdjustments)}}
   ];
   return {branchId,reconciles:checks.every(x=>x.reconciles),checks};
+}
+export function rebuildInventoryValuation(db,{actorUserId,branchId,productId=null,dryRun=true,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),why=required(reason,'reason',500);
+  if(typeof dryRun!=='boolean') throw new TypeError('dryRun must be a boolean.');
+  if(productId!==null) productId=required(productId,'productId');
+  return command(db,{actorUserId,branchId,operation:'inventory.valuation.rebuild',idempotencyKey,
+    request:{productId,dryRun,reason:why},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'inventory.valuation.rebuild',branchId});
+    const rows=planInventoryValuationRebuild(db,{branchId,productId});
+    if(rows.some(row=>!row.rebuildable)) throw new AccountingConflictError('Immutable WAC event history is incomplete; rebuild is unsafe.');
+    const changed=dryRun?0:applyInventoryValuationRebuild(db,{branchId,rows,now:at});
+    audit(db,{actorUserId,branchId,action:dryRun?'inventory.valuation.rebuild.dry_run':'inventory.valuation.rebuilt',
+      entityType:'inventory_valuation',entityId:productId??branchId,
+      after:{reason:why,dryRun,productCount:rows.length,changed,reconciledBefore:rows.every(row=>row.reconciles)},now:at});
+    return {dryRun,reason:why,productCount:rows.length,changed,rows};
+  });
 }
 export function getAccountingJournal(db,{branchId,journalId}) { return getJournal(db,{branchId,journalId}); }
 export function reverseAccountingJournal(db,{actorUserId,branchId,journalId,postingDate,reason,idempotencyKey,now=new Date().toISOString()}) {
