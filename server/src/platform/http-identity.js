@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
-import { setUserActive } from './authentication.js';
-import { linkCustomerAccount, revokeCustomerAccountLink, CustomerAccountLinkError } from './customer-accounts.js';
+import { setUserActive, AuthenticationError } from './authentication.js';
+import { linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount, issueCustomerAccountEnrollment, CustomerAccountLinkError } from './customer-accounts.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -15,6 +15,9 @@ function response(status, body) {
  */
 
 function mapIdentityError(error, onError) {
+  if (error instanceof AuthenticationError) {
+    return response(409, { error: error.code, message: 'تعذر إصدار رمز تفعيل الحساب.' });
+  }
   if (error instanceof CustomerAccountLinkError) {
     const status = error.code === 'ACTIVE_LINK_NOT_FOUND' ? 404 : 409;
     return response(status, { error: error.code, message: error.message });
@@ -46,6 +49,49 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+    const identityPathParts = path.split('/');
+    const isCustomerProvision = identityPathParts.length === 8 &&
+      identityPathParts[1] === 'api' && identityPathParts[2] === 'v1' &&
+      identityPathParts[3] === 'branches' && identityPathParts[5] === 'customers' &&
+      identityPathParts[7] === 'account-provision';
+    const isCustomerEnrollment = identityPathParts.length === 8 &&
+      identityPathParts[1] === 'api' && identityPathParts[2] === 'v1' &&
+      identityPathParts[3] === 'branches' && identityPathParts[5] === 'customers' &&
+      identityPathParts[7] === 'credential-enrollment';
+    if (isCustomerProvision || isCustomerEnrollment) {
+      if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
+      try {
+        branchId = decodeURIComponent(identityPathParts[4]);
+        customerId = decodeURIComponent(identityPathParts[6]);
+      } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const request = {
+          actorUserId: identity.userId, branchId: branch.id, customerId,
+          requestId: requestId(), now: clock().toISOString()
+        };
+        if (isCustomerProvision) {
+          const result = provisionCustomerAccount(db, {
+            ...request, verificationNote: body.verificationNote
+          });
+          return response(result.enrollmentPending ? 202 : result.enrollmentIssued ? 201 : 200, { result });
+        }
+        const link = db.prepare(`SELECT l.user_id AS userId FROM customer_user_links l
+          JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
+          WHERE l.customer_id=? AND l.revoked_at IS NULL`).get(branch.id, customerId);
+        if (!link) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+        const enrollment = issueCustomerAccountEnrollment(db, {
+          ...request, userId: link.userId
+        });
+        return response(201, { result: { userId: link.userId, ...enrollment } });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
     const customerLinkMatch = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/account-link(\/revoke)?$/.exec(path);
     if (customerLinkMatch) {
       if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
