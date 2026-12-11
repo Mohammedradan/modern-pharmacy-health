@@ -407,7 +407,7 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
     const keyOf=(locationId,productId,batchId)=>[locationId,productId,batchId].join('|');
     const rows=readBigStatement(db.prepare(`SELECT sml.from_location_id,sml.to_location_id,sml.product_id,sml.batch_id,sml.quantity_base,sm.id AS movement_id
       FROM stock_movement_lines sml JOIN stock_movements sm ON sm.id=sml.movement_id
-      WHERE sm.branch_id=? AND sm.status='posted'`)).all(branchId);
+      WHERE sm.branch_id=? AND sm.status='posted' ORDER BY sm.occurred_at,sm.id,sml.id`)).all(branchId);
     for(const row of rows) {
       const qty=BigInt(row.quantity_base);
       if(row.from_location_id) {
