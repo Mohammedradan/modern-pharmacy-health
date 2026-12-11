@@ -141,7 +141,7 @@ CREATE TABLE inventory_cost_balances (
 
 CREATE TABLE inventory_cost_events (
   id TEXT PRIMARY KEY,
-  branch_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
   product_id TEXT NOT NULL REFERENCES products(id),
   source_type TEXT NOT NULL,
   source_id TEXT NOT NULL,
@@ -160,13 +160,13 @@ CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_
 
 CREATE TABLE inventory_issue_costs (
   id TEXT PRIMARY KEY,
-  branch_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
   sale_issue_line_id TEXT NOT NULL UNIQUE REFERENCES sale_issue_lines(id),
   product_id TEXT NOT NULL REFERENCES products(id),
   quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
   wac_unit_cost_scaled INTEGER NOT NULL CHECK(wac_unit_cost_scaled>=0),
   cogs_value_scaled INTEGER NOT NULL CHECK(cogs_value_scaled>=0),
-  created_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
 ) STRICT;
 
 -- FX snapshots are attached to the immutable M7 business documents by M8.
