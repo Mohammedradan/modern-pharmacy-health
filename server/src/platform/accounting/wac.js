@@ -9,11 +9,11 @@ function big(value,name) {
 }
 function readBig(stmt) { stmt.setReadBigInts(true); return stmt; }
 function pow10(n) { return 10n**BigInt(n); }
-function roundHalfUp(n,d) { if(d<=0n||n<0n) throw new RangeError('Invalid WAC rational.'); return (2n*n+d)/(2n*d); }
+function roundHalfEven(n,d) { if(d<=0n||n<0n) throw new RangeError('Invalid WAC rational.'); const q=n/d,r=n%d,twice=r*2n; return twice<d?q:twice>d?q+1n:(q%2n===0n?q:q+1n); }
 function checked(n,name) { if(n<0n||n>MAX) throw new RangeError(name+' exceeds SQLite INTEGER range.'); return n; }
 function scaledToMinor(valueScaled,minorScale) {
   const scale=6-Number(minorScale);
-  return scale>=0?roundHalfUp(valueScaled,pow10(scale)):checked(valueScaled*pow10(-scale),'base amount');
+  return scale>=0?roundHalfEven(valueScaled,pow10(scale)):checked(valueScaled*pow10(-scale),'base amount');
 }
 function baseCurrency(db) {
   const row=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
@@ -76,19 +76,33 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
   if(!issue) throw new Error('Posted sale issue and sale are required for WAC costing.');
   const lines=readBig(db.prepare('SELECT id,product_id,quantity_base FROM sale_issue_lines WHERE sale_issue_id=? AND branch_id=? ORDER BY product_id,id')).all(saleIssueId,branchId);
   if(!lines.length) throw new Error('Sale issue has no stock issue lines.');
-  let totalCogsScaled=0n;
+  const groups=new Map();
   for(const line of lines) {
-    const quantity=BigInt(line.quantity_base),old=balance(db,branchId,line.product_id);
+    const key=line.product_id;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(line);
+  }
+  let totalCogsScaled=0n;
+  for(const [productId,productLines] of groups) {
+    const quantity=productLines.reduce((sum,line)=>sum+BigInt(line.quantity_base),0n);
+    const old=balance(db,branchId,productId);
     if(old.quantity<quantity) throw new Error('WAC quantity is lower than the posted sale issue quantity.');
     const unitCost=old.wac||old.last;
-    const cost=quantity===old.quantity?old.value:roundHalfUp(quantity*old.value,old.quantity);
+    const cost=quantity===old.quantity?old.value:roundHalfEven(quantity*old.value,old.quantity);
     const nextQuantity=old.quantity-quantity,nextValue=old.value-cost;
     if(nextValue<0n) throw new Error('WAC issue would make inventory value negative.');
-    const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity),after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
-    addEvent(db,{actorUserId,branchId,productId:line.product_id,sourceType:'sale_issue_line',sourceId:line.id,
+    const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
+    const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
+    addEvent(db,{actorUserId,branchId,productId,sourceType:'sale_issue',sourceId:saleIssueId+':'+productId,
       eventType:'issue_out',quantityDelta:-quantity,unitCost,valueDelta:-cost,after,now});
-    db.prepare('INSERT INTO inventory_issue_costs(id,branch_id,sale_issue_line_id,product_id,quantity_base,wac_unit_cost_scaled,cogs_value_scaled,created_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(randomUUID(),branchId,line.id,line.product_id,quantity,unitCost,cost,now);
+    let allocated=0n;
+    for(let i=0;i<productLines.length;i++) {
+      const line=productLines[i],lineQuantity=BigInt(line.quantity_base);
+      const lineCost=i===productLines.length-1?cost-allocated:(cost*lineQuantity)/quantity;
+      allocated+=lineCost;
+      db.prepare('INSERT INTO inventory_issue_costs(id,branch_id,sale_issue_line_id,product_id,quantity_base,wac_unit_cost_scaled,cogs_value_scaled,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),branchId,line.id,productId,lineQuantity,unitCost,lineCost,now);
+    }
     totalCogsScaled=checked(totalCogsScaled+cost,'sale COGS total');
   }
   const currency=baseCurrency(db),amount=scaledToMinor(totalCogsScaled,currency.minor_unit_scale);
@@ -132,6 +146,28 @@ export function getInventoryValuation(db,{branchId,productId=null}={}) {
   return productId?db.prepare(sql).all(branchId,productId):db.prepare(sql).all(branchId);
 }
 export function reconcileInventoryValuation(db,{branchId}) {
-  const rows=db.prepare('SELECT b.product_id,CAST(b.quantity_base AS TEXT) AS projected_quantity,CAST(b.inventory_value_scaled AS TEXT) AS projected_value,CAST(COALESCE(SUM(e.quantity_delta_base),0) AS TEXT) AS ledger_quantity,CAST(COALESCE(SUM(e.value_delta_scaled),0) AS TEXT) AS ledger_value FROM inventory_cost_balances b LEFT JOIN inventory_cost_events e ON e.branch_id=b.branch_id AND e.product_id=b.product_id WHERE b.branch_id=? GROUP BY b.product_id ORDER BY b.product_id').all(branchId);
-  return rows.map(row=>({...row,reconciles:row.projected_quantity===row.ledger_quantity&&row.projected_value===row.ledger_value}));
+  const stmt=readBig(db.prepare(`WITH ledger AS (
+    SELECT branch_id,product_id,SUM(quantity_delta_base) AS quantity,SUM(value_delta_scaled) AS value
+    FROM inventory_cost_events WHERE branch_id=? GROUP BY branch_id,product_id
+  ), keys AS (
+    SELECT branch_id,product_id FROM inventory_cost_balances WHERE branch_id=?
+    UNION SELECT branch_id,product_id FROM inventory_cost_events WHERE branch_id=?
+  )
+  SELECT k.product_id,b.quantity_base AS projected_quantity,b.inventory_value_scaled AS projected_value,
+    b.wac_unit_cost_scaled AS projected_wac,l.quantity AS ledger_quantity,l.value AS ledger_value
+  FROM keys k LEFT JOIN inventory_cost_balances b ON b.branch_id=k.branch_id AND b.product_id=k.product_id
+  LEFT JOIN ledger l ON l.branch_id=k.branch_id AND l.product_id=k.product_id ORDER BY k.product_id`));
+  return stmt.all(branchId,branchId,branchId).map(row=>{
+    const projectedQuantity=row.projected_quantity===null?null:BigInt(row.projected_quantity);
+    const projectedValue=row.projected_value===null?null:BigInt(row.projected_value);
+    const projectedWac=row.projected_wac===null?null:BigInt(row.projected_wac);
+    const ledgerQuantity=row.ledger_quantity===null?0n:BigInt(row.ledger_quantity);
+    const ledgerValue=row.ledger_value===null?0n:BigInt(row.ledger_value);
+    const expectedWac=ledgerQuantity===0n?0n:roundHalfEven(ledgerValue,ledgerQuantity);
+    return {productId:row.product_id,projectedQuantity:projectedQuantity?.toString()??null,
+      projectedValueScaled:projectedValue?.toString()??null,projectedWacScaled:projectedWac?.toString()??null,
+      ledgerQuantity:ledgerQuantity.toString(),ledgerValueScaled:ledgerValue.toString(),
+      expectedWacScaled:expectedWac.toString(),
+      reconciles:projectedQuantity===ledgerQuantity&&projectedValue===ledgerValue&&projectedWac===expectedWac};
+  });
 }
