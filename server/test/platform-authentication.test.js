@@ -74,6 +74,18 @@ test('one-time enrollment token creates a credential and cannot be reused', asyn
   );
 });
 
+test('invalid enrollment tokens are rejected before password hashing', async t => {
+  const { db, userId } = setup(t);
+  await assert.rejects(
+    consumeCredentialEnrollment(db, {
+      userId, enrollmentToken: randomBytes(32).toString('base64url'),
+      password: 'short', now: '2026-06-01T00:00:00.000Z'
+    }),
+    error => error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID'
+  );
+  assert.equal(db.prepare('SELECT count(*) AS n FROM credentials WHERE user_id=?').get(userId).n, 0);
+});
+
 test('login failures do not distinguish unknown users from incorrect passwords', async t => {
   const { db, userId } = setup(t);
   const encoded = await hashPassword('a-long-secure-passphrase-2026');
