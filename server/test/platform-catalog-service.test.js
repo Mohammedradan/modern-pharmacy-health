@@ -105,5 +105,5 @@ test('barcodes map to one active product unit and price resolution prefers branc
   assert.throws(() => addProductBarcode(db, {
     actorUserId:userId, branchId, productId:product.id,
     productUnitId:product.baseProductUnitId, code:'0001234567890', now
-  }), /UNIQUE/);
+  }), /already assigned/);
 });
