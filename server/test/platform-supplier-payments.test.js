@@ -40,6 +40,15 @@ test('supplier payments support partial cash and bank settlements with immutable
   body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'PAY-INV-001',invoiceDate:'2026-06-01',currencyCode:'YER'}});
  assert.equal(invoiceResponse.status,201);
  const invoiceId=invoiceResponse.body.invoice.id;
+ const receipt2=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'PAY-GR-002',
+  sourceType:'supplier',receivedAt:now,idempotencyKey:'pay-receipt-02',now});
+ addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'PAY-LOT-2',expiryDate:'2027-01-01',
+  locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'pay-line-02',now});
+ postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,idempotencyKey:'pay-post-02',now});
+ const invoice2Response=await handler({method:'POST',path:'/api/v1/purchase-invoices',headers:{...headers,'idempotency-key':'pay-invoice-02'},
+  body:{supplierId,goodsReceiptId:receipt2.id,invoiceNumber:'PAY-INV-002',invoiceDate:'2026-06-01',currencyCode:'YER'}});
+ assert.equal(invoice2Response.status,201);const invoice2Id=invoice2Response.body.invoice.id;
  const cashMethod=createPaymentMethod(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'SUP-CASH',name:'نقدي للمورد',
   methodType:'cash',idempotencyKey:'pay-method-cash-01',now});
  const bankMethod=createPaymentMethod(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'SUP-BANK',name:'تحويل بنكي للمورد',
@@ -59,21 +68,22 @@ test('supplier payments support partial cash and bank settlements with immutable
  assert.equal(replay.status,201);assert.equal(replay.body.payment.id,partial.body.payment.id);
  const bank=await handler({method:'POST',path:'/api/v1/supplier-payments',headers:{...headers,'idempotency-key':'pay-bank-01'},
   body:{paymentMethodId:bankMethod.id,amountMinor:'600',externalReference:'BANK-REF-001',
-   allocations:[{invoiceId,amountMinor:'600'}]}});
+   allocations:[{invoiceId,amountMinor:'400'},{invoiceId:invoice2Id,amountMinor:'200'}]}});
  assert.equal(bank.status,201);
  const overpay=await handler({method:'POST',path:'/api/v1/supplier-payments',headers:{...headers,'idempotency-key':'pay-over-01'},
   body:{paymentMethodId:bankMethod.id,amountMinor:'1',externalReference:'BANK-REF-002',
-   allocations:[{invoiceId,amountMinor:'1'}]}});
+   allocations:[{invoiceId,amountMinor:'201'}]}});
  assert.equal(overpay.status,409);
  const invoices=await handler({method:'GET',path:'/api/v1/purchase-invoices',headers:{cookie:headers.cookie}});
- assert.equal(invoices.status,200);assert.equal(invoices.body.invoices[0].paid_minor,'1000');
- assert.equal(invoices.body.invoices[0].outstanding_minor,'0');
+ assert.equal(invoices.status,200);const invoiceOne=invoices.body.invoices.find(x=>x.id===invoiceId),invoiceTwo=invoices.body.invoices.find(x=>x.id===invoice2Id);
+ assert.equal(invoiceOne.paid_minor,'800');assert.equal(invoiceOne.outstanding_minor,'200');
+ assert.equal(invoiceTwo.paid_minor,'200');assert.equal(invoiceTwo.outstanding_minor,'300');
  const payments=await handler({method:'GET',path:'/api/v1/supplier-payments',headers:{cookie:headers.cookie}});
  assert.equal(payments.status,200);assert.equal(payments.body.payments.length,2);
  const ledger=db.prepare('SELECT entry_type,CAST(amount_minor AS TEXT) AS amount_minor FROM supplier_ledger_entries WHERE supplier_id=?').all(supplierId);
  const paymentLedger=db.prepare('SELECT entry_type,CAST(amount_minor AS TEXT) AS amount_minor FROM supplier_payment_ledger_entries WHERE supplier_id=?').all(supplierId);
  assert.deepEqual(ledger.map(x=>[x.entry_type,x.amount_minor]),[['invoice_credit','1000']]);
- assert.deepEqual(paymentLedger.map(x=>[x.entry_type,x.amount_minor]).sort(),[['payment_debit','400'],['payment_debit','600']]);
+ assert.deepEqual(paymentLedger.map(x=>[x.entry_type,x.amount_minor]).sort(),[['payment_debit','200'],['payment_debit','400'],['payment_debit','400']]);
  const movement=db.prepare('SELECT direction,CAST(amount_minor AS TEXT) AS amount_minor FROM cash_movements WHERE supplier_payment_id=?').get(partial.body.payment.id);
  assert.equal(movement.direction,'out');assert.equal(movement.amount_minor,'400');
  assert.equal(getCashShift(db,{branchId:boot.branchId,shiftId:shift.id}).reconciledCashMinor,'600');
