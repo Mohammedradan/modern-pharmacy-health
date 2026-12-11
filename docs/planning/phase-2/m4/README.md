@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m4-inventory`  
 **Baseline:** M0 approved inventory model and merged M1–M3 platform/catalog foundations.  
-**Status:** implementation in progress.  
+**Status:** core inventory ledger, receipts, batches, FEFO reservations and reconciliation implemented; final acceptance review and CI are in progress.  
 **Scope:** new v1 platform only; no legacy storefront or legacy database changes.
 
 ## Objective
@@ -49,10 +49,22 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Outgoing issue/adjustment cannot exceed batch on-hand minus active reservations.
 - FEFO deterministic ordering and expiry/quarantine/block exclusions are tested.
 - Reservation and release affect reserved quantity only; on-hand is unchanged.
-- Reconciliation can rebuild balance projections from the immutable ledger and match expected totals.
+- Reconciliation can rebuild both on-hand and reserved projections from the immutable ledger and active reservations.
+- Quarantine stock cannot reach saleable locations without explicit inspection release, including via reversal.
 - Branch isolation and permission denial are tested.
 - No direct balance mutation endpoint exists.
 - No legacy storefront or legacy database changes.
+
+## Current API surface
+
+- Locations: create/list.
+- Receipts: create draft, add lines, post atomically.
+- Balances and batches: branch-scoped reads.
+- Movements: read and one-time compensating reversal.
+- Transfers and controlled adjustments.
+- Reservations: FEFO allocate and release/expire; no sale or revenue is created.
+- Quarantine: explicit inspection release.
+- Reconciliation: rebuild on-hand and reserved projections.
 
 ## Explicitly excluded
 
@@ -64,10 +76,10 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 
 ## Implementation sequence
 
-1. Migration 0006 and stock-ledger primitives.
-2. Locations, receipt draft/lines and atomic receipt posting.
-3. Batch status, exact quantity/cost validation and movement reversal rules.
-4. Balance projection, reconciliation and FEFO query/allocator.
-5. Reservation/release without stock issue.
-6. Authenticated HTTP routes, audit, idempotency and comprehensive tests.
-7. PR, review, CI and merge before starting M5.
+1. Migration 0006 and stock-ledger primitives — implemented.
+2. Locations, receipt draft/lines and atomic receipt posting — implemented.
+3. Batch status, exact quantity/cost validation, quarantine release and movement reversal — implemented.
+4. Balance projection, reconciliation and FEFO allocator — implemented.
+5. Reservation/release without stock issue — implemented.
+6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented; final permission and branch-isolation coverage remains under review.
+7. Final CI, PR review and merge before starting M5.
