@@ -57,3 +57,15 @@ Every request also passes M2 session, Origin, CSRF, branch membership and audit 
 - `POST /api/v1/inventory/reconcile` (restricted maintenance/owner operation; dry-run by default)
 
 All mutating endpoints require `Idempotency-Key`. The implementation may adjust route naming while preserving these contracts and permission boundaries.
+
+
+## Implemented contract clarifications
+
+- Receipt-line `unit_cost_scaled` is the acquisition cost per smallest/base stock unit, in the six-decimal scaled base-currency representation. It is snapshotted to the batch and movement lines; transaction-currency purchase pricing and FX snapshots will be connected with the purchasing milestone.
+- Receipt entered quantity is converted using the currently effective immutable `product_units` version with `can_purchase=1`. The version number and conversion numerator/denominator are snapshotted on the receipt line.
+- A receipt line stores total base quantity and rejected base quantity. Accepted quantity enters its saleable location; rejected quantity enters an active quarantine location. If rejected quantity exists and no quarantine location is configured, posting fails atomically.
+- A batch may have balance rows in more than one location. Location history belongs to movement lines and balance keys; batch identity itself is not tied to one location.
+- A quarantine-to-saleable transfer is forbidden through the ordinary transfer endpoint. Only the explicit inspection-release command can perform that transition, with an actor, decision and reason recorded in the audit trail.
+- A generic movement reversal swaps the original movement's from/to locations and quantities. It is allowed only if the reversing source has enough unreserved stock. It cannot bypass quarantine inspection. A partial or second reversal is rejected; corrections that cannot be reversed safely require a new controlled adjustment or later return workflow.
+- Reconciliation replays posted movement lines in deterministic time/ID order and separately sums active, unexpired reservation allocations. It rebuilds both on-hand and reserved projections.
+- Integer columns are read with SQLite BigInt mode and passed back as BigInt. API quantities and scaled costs are serialized as decimal strings to avoid JavaScript precision loss.
