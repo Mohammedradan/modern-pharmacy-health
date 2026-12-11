@@ -332,10 +332,14 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
     if(current.status==='delivery_failed'||current.status==='dispatched') {
       db.prepare("UPDATE orders SET status='needs_revalidation',updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
         .run(actorUserId,at,orderId,branchId);
-      orderEvent(db,{orderId,branchId,actorUserId,eventType:'needs_revalidation',fromStatus:'delivery_failed',
+      orderEvent(db,{orderId,branchId,actorUserId,eventType:'needs_revalidation',fromStatus:current.status,
         toStatus:'needs_revalidation',reason:why,event:{},now:at});
-      db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status='delivery_failed'")
-        .run(at,orderId);
+      const oldFulfillments=db.prepare("SELECT id,status FROM fulfillments WHERE order_id=? AND status IN ('delivery_failed','dispatched')").all(orderId);
+      for(const fulfillment of oldFulfillments) {
+        db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE id=?").run(at,fulfillment.id);
+        deliveryEvent(db,{fulfillmentId:fulfillment.id,branchId,actorUserId,eventType:'revalidation_required',
+          fromStatus:fulfillment.status,toStatus:'cancelled',note:why,now:at});
+      }
       db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id IN (SELECT id FROM fulfillments WHERE order_id=?) AND revoked_at IS NULL")
         .run(at,'delivery_failed_revalidation',orderId);
     } else if(current.status!=='needs_revalidation') {
