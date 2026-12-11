@@ -48,7 +48,7 @@ export function tenderEquivalentFromBase(db,{branchId,baseAmountMinor,tenderCurr
   const snapshot=rate??resolveFxRate(db,{branchId,fromCurrency:tenderCurrency,toCurrency:base.code,at});
   const numerator=asBig(baseAmountMinor,'baseAmountMinor')*pow10(tender.minor_unit_scale)*pow10(snapshot.rateScale);
   const denominator=BigInt(snapshot.rateScaled)*pow10(base.minor_unit_scale);
-  const tenderMinor=roundHalfUp(numerator,denominator);
+  const tenderMinor=roundHalfEven(numerator,denominator);
   if(tenderMinor>MAX) throw new RangeError('Tender equivalent exceeds SQLite INTEGER range.');
   return {tenderMinor,rate:snapshot};
 }
