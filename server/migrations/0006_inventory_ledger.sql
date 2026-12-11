@@ -88,15 +88,17 @@ CREATE TABLE stock_movements (
   movement_type TEXT NOT NULL CHECK (movement_type IN ('receipt','transfer','adjustment_gain','adjustment_loss','issue','return_in','return_out','reversal')),
   source_type TEXT NOT NULL,
   source_id TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'posted' CHECK (status='posted'),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted')),
   occurred_at TEXT NOT NULL,
-  posted_at TEXT NOT NULL,
-  posted_by TEXT NOT NULL REFERENCES users(id),
+  posted_at TEXT,
+  posted_by TEXT REFERENCES users(id),
   reversal_of_id TEXT REFERENCES stock_movements(id),
   reason TEXT,
   UNIQUE(id,branch_id),
   UNIQUE(branch_id,source_type,source_id,movement_type),
-  CHECK (reversal_of_id IS NULL OR reversal_of_id<>id)
+  CHECK (reversal_of_id IS NULL OR reversal_of_id<>id),
+  CHECK ((status='posted' AND posted_at IS NOT NULL AND posted_by IS NOT NULL) OR
+         (status='draft' AND posted_at IS NULL AND posted_by IS NULL))
 ) STRICT;
 CREATE INDEX stock_movements_branch_time ON stock_movements(branch_id,occurred_at);
 CREATE INDEX stock_movements_source ON stock_movements(source_type,source_id);
@@ -200,13 +202,28 @@ WHEN (SELECT status FROM goods_receipts WHERE id=OLD.receipt_id)='posted'
 BEGIN
   SELECT RAISE(ABORT,'posted goods receipt lines cannot be deleted');
 END;
-CREATE TRIGGER stock_movements_no_update
-BEFORE UPDATE ON stock_movements BEGIN
+CREATE TRIGGER stock_movements_identity_immutable
+BEFORE UPDATE OF id,branch_id,movement_type,source_type,source_id,occurred_at,reversal_of_id,reason
+ON stock_movements BEGIN
+  SELECT RAISE(ABORT,'stock movement identity is immutable');
+END;
+CREATE TRIGGER stock_movements_posted_immutable
+BEFORE UPDATE ON stock_movements
+WHEN OLD.status='posted'
+BEGIN
   SELECT RAISE(ABORT,'posted stock movements are immutable');
 END;
-CREATE TRIGGER stock_movements_no_delete
-BEFORE DELETE ON stock_movements BEGIN
+CREATE TRIGGER stock_movements_no_delete_posted
+BEFORE DELETE ON stock_movements
+WHEN OLD.status='posted'
+BEGIN
   SELECT RAISE(ABORT,'posted stock movements cannot be deleted');
+END;
+CREATE TRIGGER stock_movement_lines_no_insert_after_post
+BEFORE INSERT ON stock_movement_lines
+WHEN (SELECT status FROM stock_movements WHERE id=NEW.movement_id)<>'draft'
+BEGIN
+  SELECT RAISE(ABORT,'lines can only be added to a draft stock movement');
 END;
 CREATE TRIGGER stock_movement_lines_no_update
 BEFORE UPDATE ON stock_movement_lines BEGIN
