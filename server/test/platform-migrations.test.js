@@ -254,6 +254,8 @@ test('M6 sales schema enforces branch-scoped source uniqueness and posted immuta
     VALUES(?,?,?,'pos','YER',2,'draft',?,?,?)`);
   insert.run('m6-sale-1','m6-branch','SAL-000001','m6-owner',stamp,stamp);
   assert.throws(()=>insert.run('m6-sale-2','m6-branch','SAL-000001','m6-owner',stamp,stamp));
+  assert.throws(()=>db.prepare(\`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,currency_minor_scale,status,created_by,created_at,updated_at) VALUES(?,?,?,'pos','YER',3,'draft',?,?,?)\`)
+    .run('m6-bad-scale','m6-branch','SAL-000002','m6-owner',stamp,stamp),/sale currency scale must match configured currency/);
   assert.throws(()=>db.prepare("UPDATE sales SET status='delivered' WHERE id='m6-sale-1'").run(),/invalid sale status transition/);
   assert.throws(()=>db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=?")
     .run('m6-owner',stamp,stamp,'m6-sale-1'),/sale posting requires one complete matching stock issue/);
