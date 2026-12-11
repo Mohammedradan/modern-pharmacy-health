@@ -171,7 +171,8 @@ export function provisionCustomerAccount(db, {
     });
     return { ...provisioned, enrollmentIssued: true, ...enrollment };
   } catch (error) {
-    if (error instanceof AuthenticationError && error.code === 'CREDENTIAL_ALREADY_EXISTS') {
+    if ((error instanceof AuthenticationError && error.code === 'CREDENTIAL_ALREADY_EXISTS') ||
+        (error instanceof CustomerAccountLinkError && error.code === 'CREDENTIAL_ALREADY_EXISTS')) {
       return { ...provisioned, credentialRequired: false, enrollmentIssued: false };
     }
     return { ...provisioned, enrollmentIssued: false, enrollmentPending: true };
