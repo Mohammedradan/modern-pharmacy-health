@@ -592,3 +592,29 @@ export function updateCatalogUnit(db, {
   }, { actorUserId, branchId, operation:'catalog.unit.update', key:idempotencyKey,
     request:{ unitId, name, symbol }, resourceType:'unit', now });
 }
+
+
+export function lookupCatalogBarcode(db, { code, at = new Date().toISOString() }) {
+  const normalizedCode = normalizeLookupCode(code, 'barcode');
+  const when = timestamp(at, 'at');
+  const row = db.prepare(`SELECT b.id AS barcode_id,b.code,p.id AS product_id,p.sku,p.name,
+    pu.id AS product_unit_id,pu.unit_id,pu.to_base_numerator,pu.to_base_denominator,
+    pu.version_no,u.code AS unit_code,u.name AS unit_name
+    FROM barcodes b
+    JOIN products p ON p.id=b.product_id
+    JOIN product_units pu ON pu.id=b.product_unit_id AND pu.product_id=b.product_id
+    JOIN units u ON u.id=pu.unit_id
+    WHERE b.normalized_code=? AND b.is_active=1
+      AND b.valid_from<=? AND (b.valid_to IS NULL OR b.valid_to>?)
+      AND p.is_active=1 AND pu.valid_from<=? AND (pu.valid_to IS NULL OR pu.valid_to>?)
+      AND u.is_active=1
+    LIMIT 1`).get(normalizedCode, when, when, when, when);
+  if (!row) return null;
+  return {
+    barcodeId:row.barcode_id, code:row.code,
+    product:{ id:row.product_id, sku:row.sku, name:row.name },
+    productUnit:{ id:row.product_unit_id, unitId:row.unit_id, unitCode:row.unit_code,
+      unitName:row.unit_name, versionNo:row.version_no,
+      numerator:String(row.to_base_numerator), denominator:String(row.to_base_denominator) }
+  };
+}
