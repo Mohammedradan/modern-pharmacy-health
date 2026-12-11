@@ -227,9 +227,26 @@ BEGIN
   SELECT RAISE(ABORT,'overlapping barcode validity interval');
 END;
 CREATE TRIGGER barcodes_mapping_immutable
-BEFORE UPDATE OF product_id,product_unit_id,code,normalized_code,is_primary,valid_from,supersedes_id,created_by,created_at
+BEFORE UPDATE OF product_id,product_unit_id,code,normalized_code,valid_from,supersedes_id,created_by,created_at
 ON barcodes BEGIN
   SELECT RAISE(ABORT,'barcode mapping versions are immutable');
+END;
+CREATE TRIGGER barcodes_valid_to_once
+BEFORE UPDATE OF valid_to ON barcodes
+WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
+BEGIN
+  SELECT RAISE(ABORT,'barcode validity can only be closed once');
+END;
+CREATE TRIGGER barcodes_no_overlap_update
+BEFORE UPDATE OF valid_to ON barcodes
+WHEN EXISTS (
+  SELECT 1 FROM barcodes other
+  WHERE other.normalized_code=OLD.normalized_code AND other.id<>OLD.id AND other.is_active=1
+    AND other.valid_from < COALESCE(NEW.valid_to,'9999-12-31T23:59:59.999Z')
+    AND COALESCE(other.valid_to,'9999-12-31T23:59:59.999Z') > OLD.valid_from
+)
+BEGIN
+  SELECT RAISE(ABORT,'overlapping barcode validity interval');
 END;
 CREATE TRIGGER barcodes_valid_to_once
 BEFORE UPDATE OF valid_to ON barcodes
