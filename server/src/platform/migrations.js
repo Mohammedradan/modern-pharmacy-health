@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const defaultMigrationsDir = join(here, 'migrations');
+const defaultMigrationsDir = join(here, '..', '..', 'migrations');
 
 export function migrateDatabase({ dbPath, migrationsDir = defaultMigrationsDir }) {
   if (!dbPath) throw new TypeError('dbPath is required');
