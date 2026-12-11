@@ -1,8 +1,8 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
-c=c.replace("import { assertPermission,AuthorizationError } from '../authorization.js';", "import { assertPermission,AuthorizationError } from '../authorization.js';\nimport { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
+import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
