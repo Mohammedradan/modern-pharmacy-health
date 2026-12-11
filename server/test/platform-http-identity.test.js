@@ -79,3 +79,71 @@ test('branch role API rejects missing CSRF, unassigned branches and owner role a
   });
   assert.equal(owner.status, 409);
 });
+
+
+test('branch membership API lists, adds, deactivates and reactivates members with audit and role cleanup', async t => {
+  const { db, branchId, targetUserId, handler, headers, userId, now } = setup(t);
+  const base = `/api/v1/branches/${branchId}/users`;
+  const listed = await handler({ method: 'GET', path: base, headers });
+  assert.equal(listed.status, 200);
+  assert.ok(listed.body.users.some(user => user.userId === targetUserId));
+
+  const newUserId = 'new-member';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run(newUserId, 'New Member', now, now);
+  const added = await handler({
+    method: 'POST', path: base, headers, body: { userId: newUserId }
+  });
+  assert.equal(added.status, 200);
+  assert.equal(added.body.result.active, true);
+
+  const rolePath = `${base}/${targetUserId}/roles`;
+  const assigned = await handler({
+    method: 'POST', path: rolePath, headers,
+    body: { action: 'assign', roleCode: 'cashier' }
+  });
+  assert.equal(assigned.status, 200);
+
+  const statusPath = `${base}/${targetUserId}/status`;
+  const deactivated = await handler({
+    method: 'PATCH', path: statusPath, headers, body: { isActive: false }
+  });
+  assert.equal(deactivated.status, 200);
+  assert.equal(deactivated.body.result.active, false);
+  assert.equal(db.prepare('SELECT is_active FROM branch_users WHERE branch_id=? AND user_id=?')
+    .get(branchId, targetUserId).is_active, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles WHERE branch_id=? AND user_id=?')
+    .get(branchId, targetUserId).n, 0);
+
+  const reactivated = await handler({
+    method: 'PATCH', path: statusPath, headers, body: { isActive: true }
+  });
+  assert.equal(reactivated.status, 200);
+  assert.equal(reactivated.body.result.active, true);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('branch.member.added','branch.member.deactivated','branch.member.reactivated','user.role.revoked.membership_deactivated')").get().n, 4);
+});
+
+test('branch membership API prevents removing the last active branch member and requires CSRF', async t => {
+  const { branchId, userId, handler, headers, db } = setup(t);
+  const path = `/api/v1/branches/${branchId}/users/${userId}/status`;
+  const noCsrf = await handler({
+    method: 'PATCH', path,
+    headers: { origin: headers.origin, cookie: headers.cookie },
+    body: { isActive: false }
+  });
+  assert.equal(noCsrf.status, 403);
+
+  const { targetUserId } = setup(t);
+  // Keep this case independent: deactivate the other member first, leaving the owner as the sole member.
+  const targetPath = `/api/v1/branches/${branchId}/users/${targetUserId}/status`;
+  const target = await handler({
+    method: 'PATCH', path: targetPath, headers, body: { isActive: false }
+  });
+  assert.equal(target.status, 200);
+  const last = await handler({
+    method: 'PATCH', path, headers, body: { isActive: false }
+  });
+  assert.equal(last.status, 409);
+  assert.equal(db.prepare('SELECT is_active FROM branch_users WHERE branch_id=? AND user_id=?')
+    .get(branchId, userId).is_active, 1);
+});
