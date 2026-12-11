@@ -1,0 +1,175 @@
+-- M6 sales and POS documents. Financial settlement remains a later milestone.
+CREATE TABLE sales (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  sale_number TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('pos','order')),
+  source_order_id TEXT,
+  reservation_id TEXT,
+  customer_id TEXT,
+  currency_code TEXT NOT NULL REFERENCES currencies(code),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled')),
+  subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_minor>=0),
+  discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor>=0),
+  tax_minor INTEGER NOT NULL DEFAULT 0 CHECK (tax_minor>=0),
+  total_minor INTEGER NOT NULL DEFAULT 0 CHECK (total_minor>=0),
+  created_by TEXT NOT NULL REFERENCES users(id),
+  posted_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  posted_at TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE(id,branch_id),
+  UNIQUE(branch_id,sale_number),
+  FOREIGN KEY(source_order_id,branch_id) REFERENCES orders(id,branch_id),
+  FOREIGN KEY(reservation_id,branch_id) REFERENCES stock_reservations(id,branch_id),
+  FOREIGN KEY(customer_id,branch_id) REFERENCES customer_branch_access(customer_id,branch_id),
+  CHECK ((source_type='pos' AND source_order_id IS NULL AND reservation_id IS NULL) OR
+         (source_type='order' AND source_order_id IS NOT NULL AND reservation_id IS NOT NULL)),
+  CHECK ((status='posted' AND posted_by IS NOT NULL AND posted_at IS NOT NULL) OR
+         (status<>'posted' AND posted_by IS NULL AND posted_at IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX one_sale_per_source_order ON sales(branch_id,source_order_id)
+  WHERE source_order_id IS NOT NULL;
+CREATE INDEX sales_branch_status_time ON sales(branch_id,status,created_at);
+
+CREATE TABLE sale_lines (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  line_no INTEGER NOT NULL CHECK (line_no>0),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  product_unit_id TEXT NOT NULL,
+  unit_version_no INTEGER NOT NULL CHECK (unit_version_no>0),
+  conversion_numerator INTEGER NOT NULL CHECK (conversion_numerator>0),
+  conversion_denominator INTEGER NOT NULL CHECK (conversion_denominator>0),
+  entered_quantity_numerator INTEGER NOT NULL CHECK (entered_quantity_numerator>0),
+  entered_quantity_denominator INTEGER NOT NULL CHECK (entered_quantity_denominator>0),
+  base_quantity INTEGER NOT NULL CHECK (base_quantity>0),
+  sku_snapshot TEXT NOT NULL,
+  product_name_snapshot TEXT NOT NULL,
+  unit_price_minor INTEGER NOT NULL CHECK (unit_price_minor>=0),
+  line_subtotal_minor INTEGER NOT NULL CHECK (line_subtotal_minor>=0),
+  discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor>=0),
+  tax_minor INTEGER NOT NULL DEFAULT 0 CHECK (tax_minor>=0),
+  line_total_minor INTEGER NOT NULL CHECK (line_total_minor>=0),
+  currency_code TEXT NOT NULL REFERENCES currencies(code),
+  price_source TEXT NOT NULL CHECK (price_source IN ('global','branch')),
+  price_id TEXT NOT NULL,
+  quoted_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
+  FOREIGN KEY(product_unit_id,product_id) REFERENCES product_units(id,product_id),
+  UNIQUE(sale_id,line_no),
+  UNIQUE(id,branch_id),
+  CHECK (line_total_minor=line_subtotal_minor-discount_minor+tax_minor),
+  CHECK (discount_minor<=line_subtotal_minor)
+) STRICT;
+CREATE INDEX sale_lines_product ON sale_lines(branch_id,product_id,sale_id);
+
+CREATE TABLE sale_events (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  event_json TEXT NOT NULL DEFAULT '{}',
+  actor_user_id TEXT NOT NULL REFERENCES users(id),
+  occurred_at TEXT NOT NULL,
+  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
+  UNIQUE(id,branch_id)
+) STRICT;
+CREATE INDEX sale_events_sale_time ON sale_events(sale_id,occurred_at);
+
+CREATE TABLE sale_issues (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  sale_id TEXT NOT NULL,
+  stock_movement_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted')),
+  posted_by TEXT NOT NULL REFERENCES users(id),
+  posted_at TEXT NOT NULL,
+  UNIQUE(sale_id),
+  UNIQUE(stock_movement_id),
+  UNIQUE(id,branch_id),
+  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
+  FOREIGN KEY(stock_movement_id,branch_id) REFERENCES stock_movements(id,branch_id)
+) STRICT;
+CREATE TABLE sale_issue_lines (
+  id TEXT PRIMARY KEY,
+  sale_issue_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  sale_line_id TEXT NOT NULL,
+  stock_movement_line_id TEXT NOT NULL UNIQUE REFERENCES stock_movement_lines(id),
+  batch_id TEXT NOT NULL,
+  location_id TEXT NOT NULL,
+  quantity_base INTEGER NOT NULL CHECK (quantity_base>0),
+  unit_cost_scaled INTEGER NOT NULL CHECK (unit_cost_scaled>=0),
+  line_value_scaled INTEGER NOT NULL CHECK (line_value_scaled>=0),
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(sale_issue_id,branch_id) REFERENCES sale_issues(id,branch_id),
+  FOREIGN KEY(sale_line_id,branch_id) REFERENCES sale_lines(id,branch_id),
+  FOREIGN KEY(location_id,branch_id) REFERENCES stock_locations(id,branch_id),
+  FOREIGN KEY(batch_id,branch_id) REFERENCES batches(id,branch_id),
+  UNIQUE(sale_issue_id,sale_line_id,batch_id,location_id)
+) STRICT;
+CREATE INDEX sale_issue_lines_batch ON sale_issue_lines(branch_id,batch_id,location_id);
+
+CREATE TRIGGER sales_status_transition_guard
+BEFORE UPDATE OF status ON sales
+WHEN NOT (OLD.status='draft' AND NEW.status IN ('posted','cancelled'))
+BEGIN
+  SELECT RAISE(ABORT,'invalid sale status transition');
+END;
+CREATE TRIGGER sales_posted_immutable
+BEFORE UPDATE ON sales
+WHEN OLD.status='posted'
+BEGIN
+  SELECT RAISE(ABORT,'posted sales are immutable');
+END;
+CREATE TRIGGER sales_no_delete_posted
+BEFORE DELETE ON sales
+WHEN OLD.status='posted'
+BEGIN
+  SELECT RAISE(ABORT,'posted sales cannot be deleted');
+END;
+CREATE TRIGGER sale_lines_insert_draft_only
+BEFORE INSERT ON sale_lines
+WHEN (SELECT status FROM sales WHERE id=NEW.sale_id AND branch_id=NEW.branch_id)<>'draft'
+BEGIN
+  SELECT RAISE(ABORT,'sale lines can only be added to draft sales');
+END;
+CREATE TRIGGER sale_lines_no_update
+BEFORE UPDATE ON sale_lines BEGIN
+  SELECT RAISE(ABORT,'sale lines are immutable; edit only by replacing a draft line through a controlled command');
+END;
+CREATE TRIGGER sale_lines_no_delete_posted
+BEFORE DELETE ON sale_lines
+WHEN (SELECT status FROM sales WHERE id=OLD.sale_id AND branch_id=OLD.branch_id)='posted'
+BEGIN
+  SELECT RAISE(ABORT,'posted sale lines are immutable');
+END;
+CREATE TRIGGER sale_events_no_update
+BEFORE UPDATE ON sale_events BEGIN
+  SELECT RAISE(ABORT,'sale events are immutable');
+END;
+CREATE TRIGGER sale_events_no_delete
+BEFORE DELETE ON sale_events BEGIN
+  SELECT RAISE(ABORT,'sale events are immutable');
+END;
+CREATE TRIGGER sale_issues_no_update
+BEFORE UPDATE ON sale_issues BEGIN
+  SELECT RAISE(ABORT,'sale issues are immutable');
+END;
+CREATE TRIGGER sale_issues_no_delete
+BEFORE DELETE ON sale_issues BEGIN
+  SELECT RAISE(ABORT,'sale issues are immutable');
+END;
+CREATE TRIGGER sale_issue_lines_no_update
+BEFORE UPDATE ON sale_issue_lines BEGIN
+  SELECT RAISE(ABORT,'sale issue lines are immutable');
+END;
+CREATE TRIGGER sale_issue_lines_no_delete
+BEFORE DELETE ON sale_issue_lines BEGIN
+  SELECT RAISE(ABORT,'sale issue lines are immutable');
+END;
