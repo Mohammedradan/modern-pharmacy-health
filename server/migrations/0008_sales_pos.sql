@@ -126,6 +126,23 @@ CREATE TABLE sale_issue_lines (
 ) STRICT;
 CREATE INDEX sale_issue_lines_batch ON sale_issue_lines(branch_id,batch_id,location_id);
 
+CREATE TRIGGER sale_issue_lines_match_posted_movement
+BEFORE INSERT ON sale_issue_lines
+WHEN NOT EXISTS (
+  SELECT 1 FROM sale_issues si
+  JOIN stock_movement_lines ml ON ml.id=NEW.stock_movement_line_id
+  JOIN sale_lines sl ON sl.id=NEW.sale_line_id AND sl.branch_id=NEW.branch_id
+  WHERE si.id=NEW.sale_issue_id AND si.branch_id=NEW.branch_id
+    AND ml.branch_id=NEW.branch_id AND ml.movement_id=si.stock_movement_id
+    AND ml.product_id=NEW.product_id AND ml.batch_id=NEW.batch_id
+    AND ml.from_location_id=NEW.location_id AND ml.to_location_id IS NULL
+    AND ml.quantity_base=NEW.quantity_base
+    AND sl.product_id=NEW.product_id
+)
+BEGIN
+  SELECT RAISE(ABORT,'sale issue line must match its posted movement and sale line');
+END;
+
 CREATE TRIGGER sales_status_transition_guard
 BEFORE UPDATE OF status ON sales
 WHEN NOT (OLD.status='draft' AND NEW.status IN ('posted','cancelled'))
