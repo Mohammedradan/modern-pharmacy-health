@@ -86,8 +86,8 @@ function permission(db, actorUserId, branchId, code) {
 function changeBalance(db,{branchId,locationId,productId,batchId,onHandDelta=0n,reservedDelta=0n,movementId=null,now}) {
   const current=db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
     WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`)
-    .get(branchId,locationId,productId,batchId);
-  const onHand=BigInt(current?.on_hand_base ?? 0)+BigInt(onHandDelta);
+    .setReadBigInts(true).get(branchId,locationId,productId,batchId);
+  const onHand=BigInt(current?.on_hand_base ?? 0n)+BigInt(onHandDelta);
   const reserved=BigInt(current?.reserved_base ?? 0)+BigInt(reservedDelta);
   if(onHand<0n || reserved<0n || reserved>onHand || onHand>MAX || reserved>MAX) {
     throw new RangeError('Stock movement would create negative or out-of-range available inventory.');
@@ -97,7 +97,7 @@ function changeBalance(db,{branchId,locationId,productId,batchId,onHandDelta=0n,
     ON CONFLICT(branch_id,location_id,product_id,batch_id) DO UPDATE SET
       on_hand_base=excluded.on_hand_base,reserved_base=excluded.reserved_base,
       updated_at=excluded.updated_at,last_movement_id=COALESCE(excluded.last_movement_id,inventory_balances.last_movement_id)`)
-    .run(branchId,locationId,productId,batchId,Number(onHand),Number(reserved),now,movementId);
+    .run(branchId,locationId,productId,batchId,onHand,reserved,now,movementId);
 }
 function expireReservationsTx(db,branchId,actorUserId,now) {
   const expired=db.prepare(`SELECT id FROM stock_reservations
@@ -124,7 +124,7 @@ function movementLine(db,{movementId,branchId,productId,batchId,fromLocationId=n
   db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
     quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(randomUUID(),movementId,branchId,productId,batchId,
-      fromLocationId,toLocationId,Number(quantity),Number(cost),Number(value),receiptLineId,now);
+      fromLocationId,toLocationId,quantity,cost,value,receiptLineId,now);
 }
 function appendAudit(db,actorUserId,branchId,action,type,id,after,now,requestId=randomUUID()) {
   appendAuditEvent(db,{actorUserId,branchId,action,entityType:type,entityId:id,after,requestId,occurredAt:now});
@@ -180,7 +180,7 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(productId);
     const unit=db.prepare(`SELECT pu.id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_purchase,
       pu.valid_to,u.precision_policy FROM product_units pu JOIN units u ON u.id=pu.unit_id
-      WHERE pu.id=? AND pu.product_id=?`).get(productUnitId,productId);
+      WHERE pu.id=? AND pu.product_id=?`).setReadBigInts(true).get(productUnitId,productId);
     if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1) {
       throw new Error('Active purchasable product unit is required.');
     }
@@ -198,9 +198,9 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
       conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,
       base_quantity,rejected_quantity_base,batch_number,expiry_date,manufactured_date,location_id,unit_cost_scaled,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,receiptId,branchId,productId,productUnitId,unit.version_no,
-      Number(unit.to_base_numerator),Number(unit.to_base_denominator),Number(positive(quantityNumerator,'quantityNumerator')),
-      Number(positive(quantityDenominator,'quantityDenominator')),Number(base),Number(rejected),batch,expiry,manufactured,
-      locationId,Number(cost),at);
+      unit.to_base_numerator,unit.to_base_denominator,positive(quantityNumerator,'quantityNumerator'),
+      positive(quantityDenominator,'quantityDenominator'),base,rejected,batch,expiry,manufactured,
+      locationId,cost,at);
     appendAudit(db,actorUserId,branchId,'inventory.receipt_line.created','goods_receipt_line',id,
       {receiptId,productId,productUnitId,baseQuantity:base.toString(),rejectedQuantityBase:rejected.toString()},at);
     return {id,receiptId,productId,productUnitId,baseQuantity:base.toString(),rejectedQuantityBase:rejected.toString()};
@@ -213,7 +213,7 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
     permission(db,actorUserId,branchId,'inventory.receipt.post');
     const receipt=db.prepare('SELECT * FROM goods_receipts WHERE id=? AND branch_id=?').get(receiptId,branchId);
     if(!receipt || receipt.status!=='draft') throw new Error('Draft goods receipt is unavailable.');
-    const lines=db.prepare('SELECT * FROM goods_receipt_lines WHERE receipt_id=? ORDER BY id').all(receiptId);
+    const lines=db.prepare('SELECT * FROM goods_receipt_lines WHERE receipt_id=? ORDER BY id').setReadBigInts(true).all(receiptId);
     if(!lines.length) throw new Error('A goods receipt must contain at least one line.');
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'receipt',sourceType:'goods_receipt',sourceId:receiptId,
@@ -266,9 +266,9 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(batch.status!=='active' && to.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot enter saleable stock.');
     const balance=db.prepare('SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
-      .get(branchId,fromLocationId,productId,batchId);
+      .setReadBigInts(true).get(branchId,fromLocationId,productId,batchId);
     if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) throw new RangeError('Insufficient available stock for transfer.');
-    const cost=db.prepare('SELECT original_unit_cost_scaled FROM batches WHERE id=?').get(batchId).original_unit_cost_scaled;
+    const cost=db.prepare('SELECT original_unit_cost_scaled FROM batches WHERE id=?').setReadBigInts(true).get(batchId).original_unit_cost_scaled;
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'transfer',sourceType:'manual_transfer',sourceId:movementId,actorUserId,occurredAt:at,reason:why});
     movementLine(db,{movementId,branchId,productId,batchId,fromLocationId,toLocationId,quantityBase:qty,unitCostScaled:cost,now:at});
@@ -287,7 +287,7 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
     request:{batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?').get(batchId,branchId,productId);
+    const batch=db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?').setReadBigInts(true).get(batchId,branchId,productId);
     const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!batch || !location || location.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(direction==='gain' && batch.status!=='active' && location.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot be added to saleable stock.');
@@ -334,7 +334,7 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
           AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
           AND ib.on_hand_base>ib.reserved_base
         ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.id`)
-        .all(branchId,line.productId,at.slice(0,10),product.tracking_policy);
+        .setReadBigInts(true).all(branchId,line.productId,at.slice(0,10),product.tracking_policy);
       for(const candidate of candidates) {
         if(remaining===0n) break;
         const available=BigInt(candidate.on_hand_base)-BigInt(candidate.reserved_base);
@@ -342,7 +342,7 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
         if(allocated<=0n) continue;
         const lineId=randomUUID();
         db.prepare(`INSERT INTO stock_reservation_lines(id,reservation_id,branch_id,location_id,product_id,batch_id,quantity_base,created_at)
-          VALUES(?,?,?,?,?,?,?,?)`).run(lineId,reservationId,branchId,candidate.location_id,line.productId,candidate.batch_id,Number(allocated),at);
+          VALUES(?,?,?,?,?,?,?,?)`).run(lineId,reservationId,branchId,candidate.location_id,line.productId,candidate.batch_id,allocated,at);
         changeBalance(db,{branchId,locationId:candidate.location_id,productId:line.productId,batchId:candidate.batch_id,
           reservedDelta:allocated,now:at});
         allocations.push({productId:line.productId,batchId:candidate.batch_id,locationId:candidate.location_id,quantityBase:allocated.toString(),
@@ -388,7 +388,7 @@ export function listInventoryBalances(db,{branchId,productId=null,now=new Date()
     JOIN products p ON p.id=ib.product_id JOIN batches b ON b.id=ib.batch_id
     WHERE ib.branch_id=? AND (? IS NULL OR ib.product_id=?)
     ORDER BY p.normalized_sku,CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,sl.code,b.id`)
-    .all(at,branchId,productId,productId);
+    .setReadBigInts(true).all(at,branchId,productId,productId);
   return rows.map(r=>({...r,on_hand_base:String(r.on_hand_base),reserved_base:String(r.reserved_base),
     available_base:String(BigInt(r.on_hand_base)-BigInt(r.reserved_base))}));
 }
@@ -402,7 +402,7 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
     const keyOf=(locationId,productId,batchId)=>[locationId,productId,batchId].join('|');
     const rows=db.prepare(`SELECT sml.from_location_id,sml.to_location_id,sml.product_id,sml.batch_id,sml.quantity_base,sm.id AS movement_id
       FROM stock_movement_lines sml JOIN stock_movements sm ON sm.id=sml.movement_id
-      WHERE sm.branch_id=? AND sm.status='posted'`).all(branchId);
+      WHERE sm.branch_id=? AND sm.status='posted'`).setReadBigInts(true).all(branchId);
     for(const row of rows) {
       const qty=BigInt(row.quantity_base);
       if(row.from_location_id) {
@@ -418,7 +418,7 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
     }
     const reservations=db.prepare(`SELECT srl.location_id,srl.product_id,srl.batch_id,srl.quantity_base
       FROM stock_reservation_lines srl JOIN stock_reservations sr ON sr.id=srl.reservation_id
-      WHERE sr.branch_id=? AND sr.status='active' AND sr.expires_at>?`).all(branchId,at);
+      WHERE sr.branch_id=? AND sr.status='active' AND sr.expires_at>?`).setReadBigInts(true).all(branchId,at);
     const reserved=new Map();
     for(const row of reservations) {
       const key=keyOf(row.location_id,row.product_id,row.batch_id);
@@ -436,7 +436,7 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
       VALUES(?,?,?,?,?,?,?,?)`);
     for(const value of totals.values()) {
       if(value.onHand===0n && value.reserved===0n) continue;
-      insert.run(branchId,value.locationId,value.productId,value.batchId,Number(value.onHand),Number(value.reserved),at,value.lastMovementId);
+      insert.run(branchId,value.locationId,value.productId,value.batchId,value.onHand,value.reserved,at,value.lastMovementId);
     }
     appendAudit(db,actorUserId,branchId,'inventory.balances.reconciled','inventory_balance',branchId,
       {balanceRows:totals.size},at);
