@@ -192,7 +192,7 @@ export function listStorefrontProducts(db, {
   if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
   const query = search.trim().toLocaleLowerCase();
   const cursor = afterSku === null ? null : String(afterSku).trim().toLocaleLowerCase();
-  const rows = db.prepare(`SELECT p.id,p.sku,p.name,p.generic_name,p.category_id,p.search_name,
+  const rows = db.prepare(`SELECT p.id,p.sku,p.normalized_sku,p.name,p.generic_name,p.category_id,p.search_name,
       c.name AS category_name
     FROM branch_storefront_products sp
     JOIN products p ON p.id=sp.product_id
@@ -203,11 +203,12 @@ export function listStorefrontProducts(db, {
     ORDER BY p.normalized_sku,p.id LIMIT ?`)
     .all(branchId, query, query, query, query, cursor, cursor, limit);
   const products = rows.map(row => {
+    const isAvailable = availableBase(db, branchId, row.id, at) > 0n;
     const units = sellableUnits(db, {
       branchId, productId: row.id, currencyCode: settings.currencyCode, at
     }).map(unit => ({
       ...unit,
-      isAvailable: availableBase(db, branchId, row.id, at) > 0n
+      isAvailable
     }));
     return units.length ? {
       id: row.id, name: row.name, genericName: row.generic_name,
@@ -221,7 +222,7 @@ export function listStorefrontProducts(db, {
       allowDelivery: settings.allowDelivery === 1
     },
     products,
-    nextCursor: rows.length === limit ? rows.at(-1).sku.toLocaleLowerCase() : null
+    nextCursor: rows.length === limit ? rows.at(-1).normalized_sku : null
   };
 }
 
