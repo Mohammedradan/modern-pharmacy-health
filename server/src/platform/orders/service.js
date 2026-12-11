@@ -316,8 +316,9 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
       db.prepare("UPDATE orders SET status='accepted',accepted_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
         .run(at,actorUserId,at,orderId,branchId);
       const fulfillmentId=randomUUID();
-      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,1,?,?,?,?,?)')
-        .run(fulfillmentId,branchId,orderId,'pending',current.delivery_method,actorUserId,at,at);
+      const revisionNo=db.prepare('SELECT COALESCE(MAX(revision_no),0)+1 AS next FROM fulfillments WHERE order_id=?').get(orderId).next;
+      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+        .run(fulfillmentId,branchId,orderId,revisionNo,'pending',current.delivery_method,actorUserId,at,at);
       orderEvent(db,{orderId,branchId,actorUserId,eventType:'accepted',fromStatus:'under_review',toStatus:'accepted',
         event:{reservationId:reservation.id,fulfillmentId},now:at});
       audit(db,{actorUserId,branchId,action:'order.accepted',type:'order',id:orderId,
@@ -338,7 +339,7 @@ export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
   assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
   const order=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) throw new OrderConflictError('Order is unavailable.');
-  if(!['submitted','under_review','accepted','preparing','ready'].includes(order.status)) throw new OrderConflictError('This order cannot be cancelled from its current state.');
+  if(!['submitted','under_review','accepted','preparing','ready','delivery_failed'].includes(order.status)) throw new OrderConflictError('This order cannot be cancelled from its current state.');
   const reservation=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'").get(branchId,orderId);
   if(reservation) releaseStockReservation(db,{actorUserId,branchId,reservationId:reservation.id,
     idempotencyKey:childKey(idempotencyKey,'cancel-release'),now:at,assertSourceAccess:sourceAccess});
@@ -346,10 +347,10 @@ export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
     const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
     if(!current) throw new OrderConflictError('Order is unavailable.');
     if(current.status==='cancelled') return {id:orderId,status:'cancelled',changed:false};
-    if(!['submitted','under_review','accepted','preparing','ready'].includes(current.status)) throw new OrderConflictError('Order cannot be cancelled now.');
+    if(!['submitted','under_review','accepted','preparing','ready','delivery_failed'].includes(current.status)) throw new OrderConflictError('Order cannot be cancelled now.');
     db.prepare("UPDATE orders SET status='cancelled',cancelled_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
       .run(at,actorUserId,at,orderId,branchId);
-    db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status IN ('pending','preparing','ready')")
+    db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status IN ('pending','preparing','ready','delivery_failed')")
       .run(at,orderId);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'cancelled',fromStatus:current.status,toStatus:'cancelled',reason:why,event:{},now:at});
     audit(db,{actorUserId,branchId,action:'order.cancelled',type:'order',id:orderId,after:{reason:why},now:at});
@@ -457,7 +458,7 @@ export function listCourierAssignments(db,{branchId,userId,limit=50}={}) {
 export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().toISOString()}) {
   const at=iso(now);
   assertPermission(db,{userId:actorUserId,permissionCode:'orders.reservation.manage',branchId});
-  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status='active' AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready') ORDER BY sr.expires_at,sr.id")
+  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status='active' AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','delivery_failed') ORDER BY sr.expires_at,sr.id")
     .all(branchId,at);
   const results=[];
   for(const row of rows) {
