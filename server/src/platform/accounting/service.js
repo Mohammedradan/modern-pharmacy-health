@@ -175,7 +175,7 @@ export function reconcileAccounting(db,{branchId}) {
   const inventoryExpected=scaledToMinor(inventoryScaled,scale),cogsExpected=scaledToMinor(cogsScaled,scale);
   const inventoryActual=accountBalance(db,branchId,'inventory'),cogsActual=accountBalance(db,branchId,'cost_of_goods_sold');
   const arRow=readBig(db.prepare(`SELECT COALESCE(SUM(i.total_base_minor),0)-COALESCE((
-    SELECT SUM(pa.base_receivable_minor) FROM payment_allocations pa WHERE pa.branch_id=i.branch_id
+    SELECT SUM(pa.base_receivable_minor) FROM payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.invoice_id=i.id
   ),0) AS balance FROM invoices i WHERE i.branch_id=? AND i.status='issued'`)).get(branchId);
   const arExpected=BigInt(arRow.balance),arActual=accountBalance(db,branchId,'accounts_receivable');
   const fxRows=readBig(db.prepare('SELECT COALESCE(SUM(realized_fx_base_minor),0) AS realized FROM payment_allocations WHERE branch_id=?')).get(branchId);
@@ -191,6 +191,24 @@ export function reconcileAccounting(db,{branchId}) {
     AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=p.branch_id AND j.source_type='payment' AND j.source_id=p.id AND j.posting_kind='settlement' AND j.status='posted')`).get(branchId).n;
   const missingCashVariance=db.prepare(`SELECT COUNT(*) AS n FROM cash_shifts cs WHERE cs.branch_id=? AND cs.status='closed' AND cs.variance_minor<>0
     AND NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=cs.branch_id AND j.source_type='cash_shift' AND j.source_id=cs.id AND j.posting_kind='variance' AND j.status='posted')`).get(branchId).n;
+  const missingCashMovements=db.prepare(`SELECT COUNT(*) AS n FROM payments p JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
+    WHERE p.branch_id=? AND p.status='posted' AND pm.requires_cash_shift=1
+      AND NOT EXISTS(SELECT 1 FROM cash_movements cm WHERE cm.payment_id=p.id AND cm.branch_id=p.branch_id AND cm.movement_type='payment_receipt')`).get(branchId).n;
+  const missingReceipts=db.prepare(`SELECT COUNT(*) AS n FROM (
+    SELECT DISTINCT source_id FROM inventory_cost_events WHERE branch_id=? AND source_type='goods_receipt'
+      AND event_type='receipt_in' AND value_delta_scaled>0
+  ) e WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=? AND j.source_type='goods_receipt'
+    AND j.source_id=e.source_id AND j.posting_kind='inventory_receipt' AND j.status='posted')`).get(branchId,branchId).n;
+  const missingSaleIssues=db.prepare(`SELECT COUNT(*) AS n FROM (
+    SELECT sil.sale_issue_id FROM inventory_issue_costs ic JOIN sale_issue_lines sil ON sil.id=ic.sale_issue_line_id
+      AND sil.branch_id=ic.branch_id WHERE ic.branch_id=? GROUP BY sil.sale_issue_id HAVING SUM(ic.cogs_value_scaled)>0
+  ) e WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=? AND j.source_type='sale_issue'
+    AND j.source_id=e.sale_issue_id AND j.posting_kind='cogs' AND j.status='posted')`).get(branchId,branchId).n;
+  const missingAdjustments=db.prepare(`SELECT COUNT(*) AS n FROM (
+    SELECT DISTINCT source_id FROM inventory_cost_events WHERE branch_id=? AND source_type='stock_movement'
+      AND event_type IN ('adjustment_in','adjustment_out') AND value_delta_scaled<>0
+  ) e WHERE NOT EXISTS(SELECT 1 FROM journal_entries j WHERE j.branch_id=? AND j.source_type='stock_movement'
+    AND j.source_id=e.source_id AND j.posting_kind='inventory_adjustment' AND j.status='posted')`).get(branchId,branchId).n;
   const checks=[
     {key:'journal_balance',reconciles:unbalanced===0,details:{unbalancedJournals:String(unbalanced)}},
     {key:'inventory_cost_events',reconciles:wac.every(row=>row.reconciles),details:{products:wac.length,mismatches:wac.filter(row=>!row.reconciles)}},
@@ -199,8 +217,9 @@ export function reconcileAccounting(db,{branchId}) {
     {key:'accounts_receivable',reconciles:arExpected===arActual,details:{subledgerBaseMinor:arExpected.toString(),glBaseMinor:arActual.toString()}},
     {key:'realized_fx',reconciles:BigInt(fxRows.realized)===fxActual,details:{allocationBaseMinor:String(fxRows.realized),glNetBaseMinor:fxActual.toString()}},
     {key:'customer_ledger',reconciles:customerLedgerMismatches===0,details:{mismatches:String(customerLedgerMismatches)}},
-    {key:'source_completeness',reconciles:missingInvoices===0&&missingPayments===0&&missingCashVariance===0,
-      details:{missingInvoices:String(missingInvoices),missingPayments:String(missingPayments),missingCashVariance:String(missingCashVariance)}}
+    {key:'source_completeness',reconciles:missingInvoices===0&&missingPayments===0&&missingCashVariance===0&&missingCashMovements===0&&missingReceipts===0&&missingSaleIssues===0&&missingAdjustments===0,
+      details:{missingInvoices:String(missingInvoices),missingPayments:String(missingPayments),missingCashVariance:String(missingCashVariance),
+        missingCashMovements:String(missingCashMovements),missingReceipts:String(missingReceipts),missingSaleIssues:String(missingSaleIssues),missingAdjustments:String(missingAdjustments)}}
   ];
   return {branchId,reconciles:checks.every(x=>x.reconciles),checks};
 }
