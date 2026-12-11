@@ -28,8 +28,8 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
     method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
   });
   return async function handleAccounting({method,path,headers={},body={}}) {
-    const accountVersions=/^\\/api\\/v1\\/accounting\\/accounts\\/([^/]+)\\/versions$/.exec(path);
-    const accountItem=/^\\/api\\/v1\\/accounting\\/accounts\\/([^/]+)$/.exec(path);
+    const accountVersions=/^\/api\/v1\/accounting\/accounts\/([^/]+)\/versions$/.exec(path);
+    const accountItem=/^\/api\/v1\/accounting\/accounts\/([^/]+)$/.exec(path);
     const periodClose=/^\/api\/v1\/accounting\/periods\/([^/]+)\/close$/.exec(path);
     const periodReopen=/^\/api\/v1\/accounting\/periods\/([^/]+)\/reopen$/.exec(path);
     const journalReverse=/^\/api\/v1\/accounting\/journals\/([^/]+)\/reverse$/.exec(path);
