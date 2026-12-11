@@ -137,10 +137,14 @@ test('reconciliation rebuilds a corrupted balance projection from the immutable 
   const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0007');
   const {product:p,unit}=product(db,userId,branchId);
   receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-R1',qty:1,expiry:'2027-01-01',batch:'LOT-R1',key:'r001'});
-  db.prepare('UPDATE inventory_balances SET on_hand_base=0 WHERE branch_id=?').run(branchId);
+  reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-RECON',
+    lines:[{productId:p.id,quantityBase:'3'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-reconcile',now});
+  db.prepare('UPDATE inventory_balances SET on_hand_base=0,reserved_base=0 WHERE branch_id=?').run(branchId);
   reconcileInventoryBalances(db,{actorUserId:userId,branchId,idempotencyKey:'reconcile-0001',now});
-  const balance=bigGet(db,'SELECT on_hand_base FROM inventory_balances WHERE branch_id=?',branchId);
+  const balance=bigGet(db,'SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=?',branchId);
   assert.equal(balance.on_hand_base,10n);
+  assert.equal(balance.reserved_base,3n);
 });
 
 
@@ -196,4 +200,24 @@ test('movement reversal cannot move quarantine stock into saleable storage witho
     idempotencyKey:'transfer-to-quarantine',now});
   assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:movement.id,
     reason:'محاولة تجاوز الحجر',idempotencyKey:'reverse-quarantine-transfer',now}),/cannot bypass quarantine/);
+});
+
+
+test('expired reservations are released transactionally before a new FEFO allocation',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0013');
+  const {product:p,unit}=product(db,userId,branchId);
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-EXP-RES',qty:1,
+    expiry:'2027-01-01',batch:'LOT-EXP-RES',key:'ers01'});
+  const first=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-OLD',
+    lines:[{productId:p.id,quantityBase:'6'}],expiresAt:'2026-06-01T00:01:00.000Z',
+    idempotencyKey:'reserve-expired-001',now});
+  const second=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-NEW',
+    lines:[{productId:p.id,quantityBase:'5'}],expiresAt:'2026-06-01T00:03:00.000Z',
+    idempotencyKey:'reserve-expired-002',now:'2026-06-01T00:02:00.000Z'});
+  assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(first.id).status,'expired');
+  assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(second.id).status,'active');
+  const balance=bigGet(db,'SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=?',branchId);
+  assert.equal(balance.on_hand_base,10n);
+  assert.equal(balance.reserved_base,5n);
 });
