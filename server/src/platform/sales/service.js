@@ -205,8 +205,27 @@ export function cancelSale(db,{actorUserId,branchId,saleId,reason,idempotencyKey
 }
 
 export function getSale(db,{branchId,saleId}) {
-  const sale=db.prepare('SELECT * FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
+  const sale=db.prepare(`SELECT id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,status,
+    CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
+    CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor,
+    created_by,posted_by,created_at,posted_at,updated_at
+    FROM sales WHERE id=? AND branch_id=?`).get(saleId,branchId);
   if(!sale) return null;
-  return {...sale,lines:db.prepare('SELECT * FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no').all(saleId,branchId),
-    issue:db.prepare('SELECT si.*,sm.movement_type FROM sale_issues si JOIN stock_movements sm ON sm.id=si.stock_movement_id WHERE si.sale_id=? AND si.branch_id=?').get(saleId,branchId)??null};
+  const lines=db.prepare(`SELECT id,sale_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,
+    CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
+    CAST(entered_quantity_numerator AS TEXT) AS entered_quantity_numerator,
+    CAST(entered_quantity_denominator AS TEXT) AS entered_quantity_denominator,CAST(base_quantity AS TEXT) AS base_quantity,
+    sku_snapshot,product_name_snapshot,CAST(unit_price_minor AS TEXT) AS unit_price_minor,
+    CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
+    CAST(tax_minor AS TEXT) AS tax_minor,CAST(line_total_minor AS TEXT) AS line_total_minor,
+    currency_code,price_source,price_id,quoted_at,created_at
+    FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`).all(saleId,branchId);
+  const issue=db.prepare(`SELECT si.id,si.branch_id,si.sale_id,si.stock_movement_id,si.status,si.posted_by,si.posted_at,sm.movement_type
+    FROM sale_issues si JOIN stock_movements sm ON sm.id=si.stock_movement_id AND sm.branch_id=si.branch_id
+    WHERE si.sale_id=? AND si.branch_id=?`).get(saleId,branchId)??null;
+  if(issue) issue.lines=db.prepare(`SELECT id,sale_issue_id,branch_id,sale_line_id,product_id,stock_movement_line_id,batch_id,location_id,
+    CAST(quantity_base AS TEXT) AS quantity_base,CAST(unit_cost_scaled AS TEXT) AS unit_cost_scaled,
+    CAST(line_value_scaled AS TEXT) AS line_value_scaled,created_at
+    FROM sale_issue_lines WHERE sale_issue_id=? AND branch_id=? ORDER BY id`).all(issue.id,branchId);
+  return {...sale,lines,issue};
 }
