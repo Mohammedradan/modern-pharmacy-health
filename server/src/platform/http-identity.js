@@ -3,6 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
 import { setUserActive } from './authentication.js';
+import { linkCustomerAccount, revokeCustomerAccountLink, CustomerAccountLinkError } from './customer-accounts.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -14,6 +15,10 @@ function response(status, body) {
  */
 
 function mapIdentityError(error, onError) {
+  if (error instanceof CustomerAccountLinkError) {
+    const status = error.code === 'ACTIVE_LINK_NOT_FOUND' ? 404 : 409;
+    return response(status, { error: error.code, message: error.message });
+  }
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error: error.code, message: error.message });
   }
@@ -41,6 +46,34 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+    const customerLinkMatch = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/account-link(\/revoke)?$/.exec(path);
+    if (customerLinkMatch) {
+      if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
+      try {
+        branchId = decodeURIComponent(customerLinkMatch[1]);
+        customerId = decodeURIComponent(customerLinkMatch[2]);
+      } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        if (customerLinkMatch[3]) {
+          return response(200, { result: revokeCustomerAccountLink(db, {
+            actorUserId: identity.userId, branchId: branch.id, customerId,
+            reason: body.reason, requestId: requestId(), now: clock().toISOString()
+          }) });
+        }
+        return response(201, { result: linkCustomerAccount(db, {
+          actorUserId: identity.userId, branchId: branch.id, customerId,
+          userId: body.userId, verificationNote: body.verificationNote,
+          requestId: requestId(), now: clock().toISOString()
+        }) });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
     let accountMatch = /^\/api\/v1\/users\/([^/]+)\/status$/.exec(path);
     if (accountMatch) {
       if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });

@@ -21,6 +21,7 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
     if (request.path.startsWith('/api/v1/inventory/')) return inventoryHandler(request);
     if (request.path.startsWith('/api/v1/orders/') || request.path === '/api/v1/orders' ||
         request.path.startsWith('/api/v1/customers/') || request.path === '/api/v1/customers' ||
+        request.path.startsWith('/api/v1/customer/') || request.path === '/api/v1/customer' ||
         request.path.startsWith('/api/v1/fulfillments/') || request.path.startsWith('/api/v1/courier/')) {
       return typeof ordersHandler === 'function' ? ordersHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }

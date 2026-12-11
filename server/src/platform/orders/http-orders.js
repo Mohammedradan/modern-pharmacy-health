@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customer-accounts.js';
 import {
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
@@ -36,10 +37,44 @@ export function createOrdersHttpHandlers(db,{
   };
   return async function handleOrders({method,path,headers={},body={},query={}}) {
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
+    const customerSelfOrder=/^\/api\/v1\/customer\/orders\/([^/]+)$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
     const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
     try {
+      if (path === '/api/v1/customer/me' && method === 'GET') {
+        const { identity } = authorize(method, headers, 'customer.self.read');
+        const customer = getLinkedCustomerForUser(db, { userId: identity.userId });
+        return customer ? response(200, { customer }) : response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' });
+      }
+      if (path === '/api/v1/customer/orders' && method === 'GET') {
+        const { identity } = authorize(method, headers, 'customer.self.read');
+        const limit = query.limit === undefined ? 50 : Number(query.limit);
+        const orders = listCustomerSelfOrders(db, {
+          userId: identity.userId, limit,
+          status: typeof query.status === 'string' ? query.status : null
+        });
+        return orders === null ? response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' }) :
+          response(200, { orders });
+      }
+      if (customerSelfOrder && method === 'GET') {
+        const orderId = decodeURIComponent(customerSelfOrder[1]);
+        const { identity } = authorize(method, headers, 'customer.self.read',
+          ({ db: database, userId }) => {
+            const customer = getLinkedCustomerForUser(database, { userId });
+            return Boolean(customer && database.prepare(
+              'SELECT 1 FROM orders WHERE id=? AND customer_id=?'
+            ).get(orderId, customer.id));
+          });
+        const order = getCustomerSelfOrder(db, { userId: identity.userId, orderId });
+        return order ? response(200, { order }) : response(404, { error: 'ORDER_NOT_FOUND' });
+      }
+      if (path === '/api/v1/customer/addresses' && method === 'GET') {
+        const { identity } = authorize(method, headers, 'customer.self.read');
+        const addresses = listCustomerSelfAddresses(db, { userId: identity.userId });
+        return addresses === null ? response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' }) :
+          response(200, { addresses });
+      }
       if(path==='/api/v1/customers'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'orders.create');
         return response(201,{customer:createCustomer(db,{...body,actorUserId:identity.userId,branchId:branch.id,
