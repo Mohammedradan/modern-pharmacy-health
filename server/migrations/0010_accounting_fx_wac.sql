@@ -26,10 +26,10 @@ SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN (
  'accounting.reconcile','inventory.cost.read','inventory.cost.reconcile','finance.fx.rate.read'
 ) WHERE r.code='accountant';
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
-SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN ('accounting.account.read','accounting.account.manage','accounting.period.read','accounting.period.manage','accounting.period.close','accounting.period.reopen','accounting.journal.read','accounting.journal.reverse','accounting.reconcile','finance.fx.rate.read','finance.fx.rate.manage','finance.fx.rate.approve','inventory.cost.read','inventory.cost.reconcile')
 WHERE r.code='branch_manager';
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
-SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN ('accounting.account.read','accounting.account.manage','accounting.period.read','accounting.period.manage','accounting.period.close','accounting.period.reopen','accounting.journal.read','accounting.journal.post','accounting.journal.reverse','accounting.reconcile','finance.payment.post','finance.fx.rate.read','finance.fx.rate.manage','finance.fx.rate.approve','inventory.cost.read','inventory.cost.reconcile','inventory.valuation.rebuild')
 WHERE r.code='owner';
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='finance.payment.post'
