@@ -26,6 +26,7 @@ on:
       - implementation/phase-2-m9-android-ci-build
       - implementation/phase-2-m9-catalog-browser
       - implementation/phase-2-m9-15-goods-receiving
+      - implementation/phase-2-m9-16-suppliers-purchase-invoices
       - implementation/phase-2-m9-account-provisioning-ui
   pull_request:
     branches:
@@ -73,4 +74,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0011_customer_account_links.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0012_storefront_publication.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0013_customer_storefront_orders.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0014_supplier_purchasing.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'

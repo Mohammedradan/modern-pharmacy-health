@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {migrateDatabase} from '../src/platform/migrations.js';
+import {bootstrapPlatform} from '../src/platform/bootstrap.js';
+import {createSession} from '../src/platform/authentication.js';
+import {createCatalogProduct} from '../src/platform/catalog/service.js';
+import {createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt} from '../src/platform/inventory/service.js';
+import {createFinanceHttpHandlers} from '../src/platform/finance/http-finance.js';
+
+const now='2026-06-01T00:00:00.000Z';
+test('supplier invoices reconcile posted supplier receipts, GRNI and accounts payable',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-purchasing-')),dbPath=join(dir,'purchasing.sqlite');
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));migrateDatabase({dbPath});
+ const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+ const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');t.after(()=>db.close());
+ const session=createSession(db,{userId:boot.userId,now});
+ const handler=createFinanceHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+ const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
+  'x-csrf-token':session.csrfToken,'idempotency-key':'purchasing-test-001'};
+ const product=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'PUR-001',name:'صنف مشتريات',
+  baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+ const location=createStockLocation(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'PUR-MAIN',name:'مخزن الشراء',
+  locationType:'saleable',idempotencyKey:'purchasing-location-01',now});
+ const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'PUR-GR-001',
+  sourceType:'supplier',receivedAt:now,idempotencyKey:'purchasing-receipt-01',now});
+ addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:10,batchNumber:'PUR-LOT-1',expiryDate:'2027-01-01',
+  locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'purchasing-line-01',now});
+ postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,idempotencyKey:'purchasing-post-01',now});
+ const created=await handler({method:'POST',path:'/api/v1/suppliers',headers:{...headers,'idempotency-key':'purchasing-supplier-01'},
+  body:{code:'SUP-001',name:'المورد التجريبي',phone:'+967700000002'}});
+ assert.equal(created.status,201);const supplierId=created.body.supplier.id;
+ const listed=await handler({method:'GET',path:'/api/v1/suppliers',headers:{cookie:headers.cookie}});
+ assert.equal(listed.status,200);assert.equal(listed.body.suppliers.length,1);
+ const receipts=await handler({method:'GET',path:'/api/v1/purchase-receipts',headers:{cookie:headers.cookie}});
+ assert.equal(receipts.status,200);assert.equal(receipts.body.receipts.length,1);
+ const posted=await handler({method:'POST',path:'/api/v1/purchase-invoices',
+  headers:{...headers,'idempotency-key':'purchasing-invoice-01'},
+  body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-001',invoiceDate:'2026-06-01',currencyCode:'YER'}});
+ assert.equal(posted.status,201);assert.equal(posted.body.invoice.totalMinor,'1000');
+ assert.equal(posted.body.invoice.status,'posted');
+ const detail=await handler({method:'GET',path:'/api/v1/purchase-invoices/'+posted.body.invoice.id,headers:{cookie:headers.cookie}});
+ assert.equal(detail.status,200);assert.equal(detail.body.invoice.supplier_name,'المورد التجريبي');
+ assert.equal(detail.body.invoice.total_minor,'1000');
+ const journal=db.prepare("SELECT id,status FROM journal_entries WHERE branch_id=? AND source_type='supplier_invoice' AND source_id=? AND posting_kind='supplier_invoice'")
+  .get(boot.branchId,posted.body.invoice.id);
+ assert.equal(journal.status,'posted');
+ const lines=db.prepare('SELECT a.control_key,CAST(jl.debit_base_minor AS TEXT) AS debit,CAST(jl.credit_base_minor AS TEXT) AS credit FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id WHERE jl.journal_entry_id=? ORDER BY jl.line_no').all(journal.id);
+ assert.deepEqual(lines.map(x=>[x.control_key,x.debit,x.credit]),[['grni','1000','0'],['accounts_payable','0','1000']]);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM supplier_ledger_entries WHERE supplier_invoice_id=?').get(posted.body.invoice.id).n,1);
+ const duplicate=await handler({method:'POST',path:'/api/v1/purchase-invoices',
+  headers:{...headers,'idempotency-key':'purchasing-invoice-02'},
+  body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-002',invoiceDate:'2026-06-01',currencyCode:'YER'}});
+ assert.equal(duplicate.status,409);
+ const receipt2=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'PUR-GR-002',
+  sourceType:'supplier',receivedAt:now,idempotencyKey:'purchasing-receipt-02',now});
+ addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'PUR-LOT-2',expiryDate:'2027-01-01',
+  locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'purchasing-line-02',now});
+ postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,idempotencyKey:'purchasing-post-02',now});
+ const wrongCurrency=await handler({method:'POST',path:'/api/v1/purchase-invoices',
+  headers:{...headers,'idempotency-key':'purchasing-invoice-03'},
+  body:{supplierId,goodsReceiptId:receipt2.id,invoiceNumber:'SUP-INV-003',invoiceDate:'2026-06-01',currencyCode:'USD'}});
+ assert.equal(wrongCurrency.status,400);
+});
+
+test('purchasing screen uses authenticated platform commands and documents the strict GRNI match',()=>{
+ const html=readFileSync(new URL('../public/purchasing.html',import.meta.url),'utf8');
+ const js=readFileSync(new URL('../public/purchasing.js',import.meta.url),'utf8');
+ const docs=readFileSync(new URL('../../docs/planning/phase-2/m9/screen-api-contract.md',import.meta.url),'utf8');
+ assert.match(html,/id="supplier-form"/);assert.match(html,/id="invoice-form"/);
+ assert.match(js,/createPlatformApi/);assert.match(js,/\/purchase-invoices/);assert.match(js,/\/purchase-receipts/);
+ assert.doesNotMatch(js,/localStorage|sessionStorage|sqlite|accounts_payable|journal_entries/);
+ assert.match(docs,/## 22\. Supplier master and supplier invoices/);
+});
