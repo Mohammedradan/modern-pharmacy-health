@@ -432,3 +432,111 @@ export function deactivateCatalogProduct(db, {
   }, { actorUserId, branchId, operation:'catalog.product.deactivate', key:idempotencyKey,
     request:{ productId, isActive:false }, resourceType:'product', now });
 }
+
+
+export function updateCatalogProduct(db, {
+  actorUserId, branchId, productId, name, categoryId, genericName, manufacturer,
+  description, trackingPolicy, isSplittable, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const current = db.prepare(`SELECT id,sku,name,search_name,generic_name,generic_search_name,
+      category_id,manufacturer,description,tracking_policy,is_splittable,is_active
+      FROM products WHERE id=?`).get(productId);
+    if (!current || current.is_active !== 1) throw new Error('Product is unavailable.');
+    const next = {
+      name: name === undefined ? current.name : requireText(name, 'product name', 256),
+      categoryId: categoryId === undefined ? current.category_id : categoryId,
+      genericName: genericName === undefined ? current.generic_name :
+        (genericName === null ? null : requireText(genericName, 'generic name', 256)),
+      manufacturer: manufacturer === undefined ? current.manufacturer :
+        (manufacturer === null ? null : requireText(manufacturer, 'manufacturer', 160)),
+      description: description === undefined ? current.description :
+        (description === null ? null : requireText(description, 'description', 2000)),
+      trackingPolicy: trackingPolicy === undefined ? current.tracking_policy : assertTrackingPolicy(trackingPolicy),
+      isSplittable: isSplittable === undefined ? current.is_splittable === 1 : isSplittable
+    };
+    if (typeof next.isSplittable !== 'boolean') throw new TypeError('isSplittable must be boolean.');
+    if (next.categoryId !== null) {
+      const category = db.prepare('SELECT tracking_policy,is_active FROM categories WHERE id=?').get(next.categoryId);
+      if (!category || category.is_active !== 1) throw new Error('Category is unavailable.');
+      assertCategoryPolicy(category.tracking_policy, next.trackingPolicy);
+    }
+    const before = {
+      name: current.name, categoryId: current.category_id, genericName: current.generic_name,
+      manufacturer: current.manufacturer, description: current.description,
+      trackingPolicy: current.tracking_policy, isSplittable: current.is_splittable === 1
+    };
+    db.prepare(`UPDATE products SET name=?,search_name=?,generic_name=?,generic_search_name=?,
+      category_id=?,manufacturer=?,description=?,tracking_policy=?,is_splittable=?,
+      updated_by=?,updated_at=? WHERE id=?`).run(
+      next.name, normalizeSearchText(next.name, 'product name'), next.genericName,
+      next.genericName === null ? null : normalizeSearchText(next.genericName, 'generic name'),
+      next.categoryId, next.manufacturer, next.description, next.trackingPolicy,
+      next.isSplittable ? 1 : 0, actorUserId, now, productId
+    );
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.product.updated', entityType:'product',
+      entityId:productId, before, after:next, requestId, occurredAt:now
+    });
+    return { id:productId, ...next };
+  }, { actorUserId, branchId, operation:'catalog.product.update', key:idempotencyKey,
+    request:{ productId, name, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable },
+    resourceType:'product', now });
+}
+
+export function deactivateCatalogCategory(db, {
+  actorUserId, branchId, categoryId, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const category = db.prepare('SELECT id,code,name,is_active FROM categories WHERE id=?').get(categoryId);
+    if (!category) throw new Error('Category is unavailable.');
+    if (category.is_active === 0) return { id:categoryId, isActive:false, changed:false };
+    const references = db.prepare(`SELECT
+      (SELECT count(*) FROM products WHERE category_id=? AND is_active=1) AS products,
+      (SELECT count(*) FROM categories WHERE parent_id=? AND is_active=1) AS children`)
+      .get(categoryId, categoryId);
+    if (references.products || references.children) {
+      throw new Error('Category is still assigned to active products or child categories.');
+    }
+    db.prepare('UPDATE categories SET is_active=0,updated_at=? WHERE id=?').run(now, categoryId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.category.deactivated', entityType:'category',
+      entityId:categoryId, before:{isActive:true}, after:{isActive:false,code:category.code},
+      requestId, occurredAt:now
+    });
+    return { id:categoryId, isActive:false, changed:true };
+  }, { actorUserId, branchId, operation:'catalog.category.deactivate', key:idempotencyKey,
+    request:{ categoryId, isActive:false }, resourceType:'category', now });
+}
+
+export function deactivateCatalogUnit(db, {
+  actorUserId, branchId, unitId, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const unit = db.prepare('SELECT id,code,name,is_active FROM units WHERE id=?').get(unitId);
+    if (!unit) throw new Error('Unit is unavailable.');
+    if (unit.is_active === 0) return { id:unitId, isActive:false, changed:false };
+    const references = db.prepare(`SELECT
+      (SELECT count(*) FROM products WHERE base_unit_id=? AND is_active=1) AS base_products,
+      (SELECT count(*) FROM product_units pu JOIN products p ON p.id=pu.product_id
+        WHERE pu.unit_id=? AND pu.valid_to IS NULL AND p.is_active=1) AS active_conversions`)
+      .get(unitId, unitId);
+    if (references.base_products || references.active_conversions) {
+      throw new Error('Unit is still used by active products or conversions.');
+    }
+    db.prepare('UPDATE units SET is_active=0,updated_at=? WHERE id=?').run(now, unitId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.unit.deactivated', entityType:'unit',
+      entityId:unitId, before:{isActive:true}, after:{isActive:false,code:unit.code},
+      requestId, occurredAt:now
+    });
+    return { id:unitId, isActive:false, changed:true };
+  }, { actorUserId, branchId, operation:'catalog.unit.deactivate', key:idempotencyKey,
+    request:{ unitId, isActive:false }, resourceType:'unit', now });
+}
