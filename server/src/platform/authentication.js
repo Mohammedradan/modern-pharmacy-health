@@ -3,6 +3,7 @@ import {
 } from 'node:crypto';
 import { promisify } from 'node:util';
 import { appendAuditEvent } from './audit.js';
+import { assertPermission } from './authorization.js';
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD = Object.freeze({ N: 1 << 15, r: 8, p: 1, keyLength: 64, maxmem: 64 * 1024 * 1024 });
@@ -266,4 +267,71 @@ export function revokeSession(db, { sessionId, now = new Date().toISOString() })
 
 export function revokeUserSessions(db, { userId, now = new Date().toISOString() }) {
   return db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, userId).changes;
+}
+
+
+/**
+ * Account-wide activation is restricted to the global users.account.manage permission.
+ * Deactivation revokes every active session atomically and protects the final active System Owner.
+ */
+export function setUserActive(db, {
+  actorUserId, userId, isActive, requestId = randomUUID(),
+  now = new Date().toISOString()
+}) {
+  if (!actorUserId || !userId || typeof isActive !== 'boolean' || !requestId) {
+    throw new TypeError('Actor, user, boolean account status and request ID are required.');
+  }
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    assertPermission(db, {
+      userId: actorUserId,
+      permissionCode: 'users.account.manage'
+    });
+    const target = db.prepare('SELECT id,is_active FROM users WHERE id=?').get(userId);
+    if (!target) throw new AuthenticationError('USER_NOT_FOUND');
+    if ((target.is_active === 1) === isActive) {
+      db.exec('COMMIT');
+      return { userId, isActive, changed: false, revokedSessions: 0 };
+    }
+
+    if (!isActive) {
+      const isSystemOwner = db.prepare(`
+        SELECT 1 FROM user_roles ur
+        JOIN roles r ON r.id=ur.role_id
+        WHERE ur.user_id=? AND ur.branch_id IS NULL AND r.code='owner' AND r.is_active=1
+        LIMIT 1
+      `).get(userId);
+      if (isSystemOwner) {
+        const activeOwners = db.prepare(`
+          SELECT count(DISTINCT u.id) AS n
+          FROM users u
+          JOIN user_roles ur ON ur.user_id=u.id AND ur.branch_id IS NULL
+          JOIN roles r ON r.id=ur.role_id AND r.code='owner' AND r.is_active=1
+          WHERE u.is_active=1
+        `).get().n;
+        if (activeOwners <= 1) throw new AuthenticationError('LAST_ACTIVE_SYSTEM_OWNER');
+      }
+    }
+
+    db.prepare('UPDATE users SET is_active=?,updated_at=? WHERE id=?')
+      .run(isActive ? 1 : 0, now, userId);
+    const revokedSessions = isActive ? 0 :
+      db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL')
+        .run(now, userId).changes;
+    appendAuditEvent(db, {
+      actorUserId,
+      action: isActive ? 'user.account.reactivated' : 'user.account.deactivated',
+      entityType: 'user',
+      entityId: userId,
+      before: { isActive: target.is_active === 1 },
+      after: { isActive, revokedSessions },
+      requestId,
+      occurredAt: now
+    });
+    db.exec('COMMIT');
+    return { userId, isActive, changed: true, revokedSessions };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
