@@ -1,0 +1,94 @@
+import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
+import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
+  openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount } from './service.js';
+
+function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
+function idempotency(headers) {
+ const value=headers['idempotency-key'];
+ if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
+ return value;
+}
+function mapError(error,onError) {
+ onError(error);
+ if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+ if(error instanceof FinanceIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+ if(error instanceof FinanceConflictError) return response(409,{error:'FINANCE_CONFLICT',message:error.message});
+ if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_FINANCE_REQUEST',message:error.message});
+ if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'FINANCE_CONFLICT'});
+ return response(500,{error:'INTERNAL_ERROR'});
+}
+export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{}}={}) {
+ if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length) throw new TypeError('Database and explicit allowedOrigins are required.');
+ const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
+ const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
+  method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
+ });
+ return async function handleFinance({method,path,headers={},body={}}) {
+  const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
+  const invoiceItem=/^\/api\/v1\/invoices\/([^/]+)$/.exec(path);
+  const shiftItem=/^\/api\/v1\/cash-shifts\/([^/]+)$/.exec(path);
+  const shiftClose=/^\/api\/v1\/cash-shifts\/([^/]+)\/close$/.exec(path);
+  const accountItem=/^\/api\/v1\/customer-accounts\/([^/]+)$/.exec(path);
+  try {
+   if(saleInvoice&&method==='POST') {
+    const saleId=decodeURIComponent(saleInvoice[1]);
+    const {identity,branch}=authorize(method,headers,'finance.invoice.issue',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId)));
+    return response(201,{invoice:issueInvoiceForSale(db,{actorUserId:identity.userId,branchId:branch.id,saleId,
+      payments:body.payments??[],creditOverrideId:body.creditOverrideId??null,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(invoiceItem&&method==='GET') {
+    const invoiceId=decodeURIComponent(invoiceItem[1]);
+    const {branch}=authorize(method,headers,'finance.invoice.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
+    const invoice=getInvoice(db,{branchId:branch.id,invoiceId});
+    return invoice?response(200,{invoice}):response(404,{error:'INVOICE_NOT_FOUND'});
+   }
+   if(path==='/api/v1/payment-methods'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'payment.method.manage');
+    return response(201,{paymentMethod:createPaymentMethod(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(path==='/api/v1/cashboxes'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'cashbox.manage');
+    return response(201,{cashbox:createCashbox(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(path==='/api/v1/cash-shifts/open'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'cash.shift.open');
+    return response(201,{shift:openCashShift(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(shiftClose&&method==='POST') {
+    const shiftId=decodeURIComponent(shiftClose[1]);
+    const {identity,branch}=authorize(method,headers,'cash.shift.close',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branchId)));
+    return response(200,{result:closeCashShift(db,{...body,actorUserId:identity.userId,branchId:branch.id,shiftId,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(shiftItem&&method==='GET') {
+    const shiftId=decodeURIComponent(shiftItem[1]);
+    const {branch}=authorize(method,headers,'cash.shift.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branchId)));
+    return response(200,{shift:getCashShift(db,{branchId:branch.id,shiftId})});
+   }
+   if(path==='/api/v1/customer-accounts'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'customer.account.manage');
+    return response(201,{account:createCustomerAccount(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(accountItem&&method==='GET') {
+    const accountId=decodeURIComponent(accountItem[1]);
+    const {branch}=authorize(method,headers,'customer.account.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM customer_accounts WHERE id=? AND branch_id=?').get(accountId,branchId)));
+    return response(200,{account:getCustomerAccount(db,{branchId:branch.id,accountId})});
+   }
+   if(path==='/api/v1/credit-overrides'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'sales.credit.override');
+    return response(201,{override:createCreditOverride(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   return response(404,{error:'NOT_FOUND'});
+  } catch(error) { return mapError(error,onError); }
+ };
+}
