@@ -1,16 +1,21 @@
 /**
  * Routes the isolated v1 platform API to authentication, catalog, inventory, orders and identity handlers.
  */
-export function createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, identityHandler, ordersHandler = null, salesHandler = null, financeHandler = null }) {
+export function createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, identityHandler, ordersHandler = null, salesHandler = null, financeHandler = null, accountingHandler = null }) {
   if (typeof authHandler !== 'function' || typeof catalogHandler !== 'function' ||
       typeof inventoryHandler !== 'function' || typeof identityHandler !== 'function') {
     throw new TypeError('Authentication, catalog, inventory and identity handlers are required.');
   }
   return request => {
     if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
+    if (request.path.startsWith('/api/v1/accounting/') || request.path==='/api/v1/inventory/valuation' ||
+        request.path.startsWith('/api/v1/inventory/valuation/')) {
+      return typeof accountingHandler === 'function' ? accountingHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
+    }
     if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payments') || request.path.startsWith('/api/v1/payment-methods') ||
         request.path.startsWith('/api/v1/cashboxes') || request.path.startsWith('/api/v1/cash-shifts') ||
         request.path.startsWith('/api/v1/customer-accounts') || request.path === '/api/v1/credit-overrides' ||
+        request.path.startsWith('/api/v1/finance/') ||
         (request.path.startsWith('/api/v1/sales/') && request.path.endsWith('/invoice'))) {
       return typeof financeHandler === 'function' ? financeHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
