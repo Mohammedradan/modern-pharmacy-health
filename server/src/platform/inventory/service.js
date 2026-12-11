@@ -454,8 +454,8 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
     request:{batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')
-      .setReadBigInts(true).get(batchId,branchId,productId);
+    const batch=readBigStatement(db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?'))
+      .get(batchId,branchId,productId);
     const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
     if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1 ||
