@@ -196,3 +196,12 @@ Migration `0013_customer_storefront_orders.sql` grants the linked `customer` rol
 The server derives the customer ID, display name and phone from the active session-to-customer link; derives currency from the enabled branch storefront; checks that the selected fulfillment method is enabled; creates immutable customer-to-branch access when needed; requires every product to remain published with an effective price; and rechecks aggregate saleable stock across all lines inside the order transaction. The order is created with channel `storefront` and status `submitted`. No sale, invoice, payment or stock reservation is created. Staff acceptance remains the point at which reservation occurs and must revalidate availability. A repeated idempotency key with the same request returns the original order; a different request conflicts.
 
 This is still not a full checkout UI cutover. The customer app must show the server quote, submit only product/unit quantities and delivery selections, and treat the resulting submitted order as pending staff review. Do not imply that the order is accepted, sold or reserved at submission time.
+
+
+## 12. Customer storefront web page (M9.6 foundation)
+
+A standalone customer page is available at `/storefront.html` and linked from the existing home page. It uses the shared same-origin `platform-api.js` client exclusively; it does not call the legacy `/api/login`, `/api/register`, `/api/orders` or `/api/products` routes, and it does not store session credentials in browser storage.
+
+The page supports platform-account login, customer profile validation, enabled branch selection, published product search, unit selection, server-side quote refresh, delivery/pickup selection, saved-address selection or manual delivery address, idempotent order submission, and customer order history/detail. It explains that submission is not sale or reservation. Monetary formatting uses the currency's `minor_unit_scale` returned by storefront APIs.
+
+There is intentionally no public registration form. The account must already be provisioned and linked through the controlled customer-account workflow. The legacy customer UI remains unchanged; the new page is a parallel entry point until the full cutover regression and remaining account enrollment/support/prescription requirements are complete.
