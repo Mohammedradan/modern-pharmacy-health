@@ -198,9 +198,17 @@ export function issueCustomerAccountEnrollment(db, {
   }
   const enrollment = issueCredentialEnrollment(db, {
     actorUserId, userId, requestId, now,
-    authorize: ({ actorUserId: operatorId }) => assertPermission(db, {
-      userId: operatorId, permissionCode: 'customers.account.link', branchId
-    })
+    authorize: ({ actorUserId: operatorId, userId: targetUserId }) => {
+      assertPermission(db, {
+        userId: operatorId, permissionCode: 'customers.account.link', branchId
+      });
+      const stillLinked = db.prepare(`SELECT 1 FROM customer_user_links l
+        JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
+        JOIN customers c ON c.id=l.customer_id AND c.is_active=1
+        WHERE l.customer_id=? AND l.user_id=? AND l.revoked_at IS NULL`)
+        .get(branchId, customerId, targetUserId);
+      if (!stillLinked) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+    }
   });
   return enrollment;
 }
