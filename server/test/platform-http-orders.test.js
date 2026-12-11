@@ -131,7 +131,7 @@ test('courier can see and update only an assigned delivery after dispatch',async
     headers:{...headers,'idempotency-key':'m5-courier-assign-01'},body:{courierUserId:'m5-courier-user'}});
   assert.equal(assigned.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
   const assignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
-  assert.equal(assignments.status,200);
+  assert.equal(assignments.status,200,JSON.stringify({body:assignments.body,errors:errors.map(e=>e.stack||e.message)}));
   assert.equal(assignments.body.assignments.length,1);
   const dispatch=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/dispatch',
     headers:{...headers,'idempotency-key':'m5-courier-dispatch-01'},body:{}});
