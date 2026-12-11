@@ -131,8 +131,8 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
   if(!base)throw new PurchasingConflictError('An active base currency is required.');
   if(method.method_type==='cash'&&shift.currency_code!==base.code)
    throw new PurchasingConflictError('Cash shift currency must match the supplier payment base currency.');
-  const invoiceRows=normalized.map(a=>db.prepare(`SELECT i.id,i.supplier_id,i.currency_code,i.total_minor,
-    COALESCE((SELECT SUM(pa.amount_minor) FROM supplier_payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.supplier_invoice_id=i.id),0) AS paid_minor
+  const invoiceRows=normalized.map(a=>db.prepare(`SELECT i.id,i.supplier_id,i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
+    CAST(COALESCE((SELECT SUM(pa.amount_minor) FROM supplier_payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor
     FROM supplier_invoices i WHERE i.id=? AND i.branch_id=? AND i.status='posted'`).get(a.invoiceId,branchId));
   if(invoiceRows.some(x=>!x))throw new PurchasingConflictError('Every allocated supplier invoice must be posted in this branch.');
   const supplierId=invoiceRows[0].supplier_id;
@@ -144,8 +144,8 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
     throw new PurchasingConflictError('Payment allocation exceeds the outstanding balance of invoice '+allocation.invoiceId+'.');
   }
   const paymentId=randomUUID();
-  db.prepare("INSERT INTO supplier_payments(id,branch_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,paid_by,paid_at,created_at) VALUES(?,?,?,?,?,?,?,'posted',?,?,?,?)")
-   .run(paymentId,branchId,method.id,base.code,base.minor_unit_scale,amount,reference,shiftId,actorUserId,at,at);
+  db.prepare("INSERT INTO supplier_payments(id,branch_id,supplier_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,paid_by,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,'posted',?,?,?,?)")
+   .run(paymentId,branchId,supplierId,method.id,base.code,base.minor_unit_scale,amount,reference,shiftId,actorUserId,at,at);
   for(const allocation of normalized){
    const allocationId=randomUUID();
    db.prepare('INSERT INTO supplier_payment_allocations(id,branch_id,supplier_payment_id,supplier_invoice_id,supplier_id,amount_minor,currency_code,created_at) VALUES(?,?,?,?,?,?,?,?)')
