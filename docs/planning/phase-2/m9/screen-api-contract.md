@@ -248,3 +248,14 @@ The courier page cannot assign couriers, dispatch orders, view the branch-wide o
 The staff order API now exposes `GET /api/v1/couriers`, requiring `fulfillment.dispatch` in the authenticated default branch. The response includes only active branch members with an active role granting `fulfillment.deliver.assigned`; it does not accept a branch or role from the browser. Order detail now includes the active courier ID/name when present.
 
 The staff operations page can select a courier from that roster, call the existing `POST /api/v1/fulfillments/:id/assign-courier`, then separately call `POST /api/v1/fulfillments/:id/dispatch`. The server still validates the courier permission, ready delivery state, active reservation and assignment before dispatch. The courier UI remains outcome-only and cannot self-assign or dispatch. Tests cover roster visibility, permission denial, assigned courier details and the existing delivery isolation flow.
+
+
+## 17. Read-only inventory monitor (M9.11)
+
+A separate `/inventory.html` page provides a staff-facing read-only view using the shared platform API:
+
+- `GET /api/v1/inventory/balances` for on-hand, reserved and available base quantities by location and batch.
+- `GET /api/v1/inventory/batches` for batch status, expiry, receipt date and quantities.
+- `GET /api/v1/inventory/locations` for the active branch's storage locations.
+
+All reads require the authenticated branch's `inventory.read` permission. The browser aggregates display-only totals using integer arithmetic and filters records locally. It deliberately omits batch cost values and has no stock mutation controls; receipts, transfers, adjustments, quarantine releases and reconciliation remain separate server-owned commands and will be integrated in a later step with role and approval checks.
