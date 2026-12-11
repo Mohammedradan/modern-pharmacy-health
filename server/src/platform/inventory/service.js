@@ -324,6 +324,7 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
   idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now), expiry=iso(expiresAt,'expiresAt');
   if(expiry<=at) throw new TypeError('Reservation expiry must be in the future.');
+  if(sourceType!=='order') throw new TypeError('M4 reservations must reference an order.');
   if(!Array.isArray(lines) || !lines.length || lines.length>100) throw new TypeError('Reservation lines are required.');
   const normalized=lines.map(line=>({productId:text(line.productId,'productId'),quantityBase:positive(line.quantityBase,'quantityBase').toString()}));
   return tx(db,{actorUserId,branchId,operation:'inventory.reservation.create',key:idempotencyKey,
@@ -407,7 +408,8 @@ export function listInventoryBalances(db,{branchId,productId=null,now=new Date()
     ORDER BY p.normalized_sku,CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,sl.code,b.id`))
     .all(at,branchId,productId,productId);
   return rows.map(r=>({...r,on_hand_base:String(r.on_hand_base),reserved_base:String(r.reserved_base),
-    available_base:String(BigInt(r.on_hand_base)-BigInt(r.reserved_base))}));
+    available_base:String(BigInt(r.on_hand_base)-BigInt(r.reserved_base)),
+    is_expired:r.expiry_date!==null && r.expiry_date<=at.slice(0,10)}));
 }
 
 export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date().toISOString(),idempotencyKey}) {
@@ -579,7 +581,8 @@ export function listInventoryBatches(db,{branchId,productId=null,now=new Date().
     .all(at,branchId,productId,productId);
   return rows.map(row=>({...row,on_hand_base:String(row.on_hand_base),reserved_base:String(row.reserved_base),
     available_base:String(BigInt(row.on_hand_base)-BigInt(row.reserved_base)),
-    original_unit_cost_scaled:String(row.original_unit_cost_scaled)}));
+    original_unit_cost_scaled:String(row.original_unit_cost_scaled),
+    is_expired:row.expiry_date!==null && row.expiry_date<=at.slice(0,10)}));
 }
 
 
