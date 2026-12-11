@@ -29,12 +29,13 @@ Add a first-class order workflow that connects storefront/manual order requests 
 - Reservation changes reserved/available quantity only; it never changes on-hand.
 - Cancellation releases the active reservation once; repeated cancel/release cannot duplicate effects.
 - Expired reservation places the order into `needs_revalidation`; it is not silently accepted or converted.
+- Dispatch, courier delivery confirmation and pickup collection require an active, unexpired reservation. Expiry after dispatch cancels the stale fulfillment and revokes its courier assignment.
 - Order edits are prohibited after acceptance; changes require a new order revision or explicit amendment workflow.
 - Delivery events update fulfillment state only. They do not issue stock or create a second sale.
 - Courier reads/updates are limited to assigned fulfillment resources.
 - Customer and delivery contact snapshots are protected; branch access to global customer records is explicit, and no customer can read another customer's order.
 - Every command validates branch, resource ownership, permission, state and idempotency inside the authoritative server.
-- No M5 command creates a physical stock issue. Sale/issue conversion is M6.
+- No M5 command creates a physical stock issue. Sale/issue conversion is M6; M6 must consume the active reservation before its fixed expiry, so M5 alone is not the final production sales/stock-issue workflow.
 
 ## Acceptance gates
 
@@ -69,7 +70,7 @@ Add a first-class order workflow that connects storefront/manual order requests 
 2. Permission additions and immutable state-transition/audit guards — implemented.
 3. Customer/contact normalization and branch-scoped address read model — implemented.
 4. Order create/submit/review/accept/reject/cancel/revalidate services — implemented.
-5. FEFO reservation integration and explicit expiry/revalidation service — implemented; scheduler integration remains to be wired.
+5. FEFO reservation integration and explicit expiry/revalidation service — implemented. `npm run orders:expire-reservations` runs the worker for a configured branch user; schedule it externally (for example, every minute).
 6. Fulfillment prepare/ready/assign/dispatch/deliver/failure commands with courier assignment checks — implemented.
 7. Authenticated v1 APIs, idempotency and baseline service/HTTP/migration tests — implemented; final edge-case coverage remains in progress.
 8. PR, CI, review and merge before M6 sale/POS conversion.
