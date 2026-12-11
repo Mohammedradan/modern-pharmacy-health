@@ -1,46 +1,47 @@
 # Product Requirements — Modern Pharmacy Health
 
-**Version:** 1.0  
-**Status:** Draft for review  
-**Release target:** Single-pharmacy LAN deployment
+**Version:** 1.1  
+**Status:** Approved planning baseline  
+**Release target:** Single active pharmacy branch, LAN-first
 
 ## 1. Product vision
 
-Provide a reliable Arabic-first pharmacy management system covering products, batch-aware inventory, purchasing, point of sale, customers, cash operations, reporting, and the existing online-order and support capabilities.
+Provide a reliable Arabic-first pharmacy management system covering products, batch-aware inventory, purchasing, point of sale, customers, cash operations, reporting, and the existing online-order, prescription, support, and assistant capabilities.
 
-Accuracy, traceability, and recoverability take priority over shortcuts that could create incorrect stock or financial balances.
+Accuracy, traceability, privacy, and recoverability take priority over shortcuts that could create incorrect stock or financial balances.
 
 ## 2. Approved deployment decisions
 
-### 2.1 Single pharmacy initially
+### 2.1 Multi-branch-ready foundation; one active branch in release one
 
-- The first release operates one pharmacy at one operational site.
-- Multi-branch workflows are out of scope for the first release.
-- Data structures should avoid assumptions that make future branch support require a complete redesign.
-- Branch selection and inter-branch transfers are not required in the initial user interface.
+- The database, domain model, and server services shall be branch-aware from the beginning.
+- Release one operates one default active branch.
+- Branch administration, branch switching, and inter-branch transfers are hidden/out of scope in the release-one interface.
+- Branch-owned operational records carry a validated branch reference; shared catalog and identity data are not duplicated unnecessarily.
+- The architecture must not require a full schema redesign to activate additional branches in a later release.
 
 ### 2.2 LAN-first operation
 
-- One local server hosts the application logic and the central database.
+- One local server hosts application logic and the central database.
 - Browser and Android clients communicate with that server over the local network.
-- Core sales, purchasing, inventory, customer, and cash workflows must work without external internet access.
-- External services (cloud synchronization, external notifications, hosted AI services, and online payment providers) are optional and may require internet.
+- Core sales, purchasing, inventory, customer, and cash workflows work without external Internet while the local server and LAN remain available.
+- External services (cloud synchronization, external notifications, hosted AI, and online payment providers) are optional and may require Internet.
 - Client devices are not independent transaction authorities and must not create separate stock ledgers for later uncontrolled merging.
-- If the local server or LAN is unavailable, clients must clearly report that transactions cannot be committed.
+- If the local server or LAN is unavailable, clients clearly report that transactions cannot be committed.
 
 ### 2.3 Flexible currencies
 
-- An administrator configures the base currency during setup.
-- Additional currencies can be enabled.
-- Exchange rates are effective-dated and retained historically.
-- Transactions preserve the original amount and currency, plus the base-currency equivalent used at posting.
+- An administrator configures the base currency during setup; additional currencies can be enabled.
+- Exchange rates are effective-dated, directional, and retained historically.
+- Transactions preserve original amount/currency, applied rate, and base-currency equivalent.
 - Historical documents are not silently recalculated using today's exchange rate.
-- Cross-currency settlement is permitted only under an explicit policy and records the rate and rounding used.
+- Receivables preserve their original currency and amount. Each later settlement records its actual settlement currency, rate, base equivalent, and realized FX gain/loss.
+- A return/credit note references the original document's currency and valuation. Any actual refund settlement is recorded separately using the rate and currency actually used for the refund, with the resulting FX difference recognized under the accounting policy.
+- Cross-currency settlement is permitted only under explicit policy and records the rate and rounding used.
 
 ## 3. Users and authorization
 
 Initial role templates:
-
 - System administrator
 - Pharmacy manager
 - Pharmacist
@@ -50,168 +51,152 @@ Initial role templates:
 - Accountant
 - Online-order operator / delivery operator
 
-Authorization must be enforced on the server, not only by hiding interface controls. Roles are collections of granular permissions. Users may hold more than one role.
+Authorization is enforced on the server, not only by hiding interface controls. Roles are collections of granular permissions. Users may hold multiple roles and have explicit branch assignments.
 
-Examples of permission keys:
-
-- `products.read`, `products.create`, `products.update`
-- `inventory.read`, `inventory.count.create`, `inventory.adjust.approve`
-- `purchases.create`, `purchases.approve`, `receipts.approve`
-- `sales.create`, `sales.discount.override`, `sales.void`
-- `payments.receive`, `cash_sessions.close`
-- `reports.financial.read`, `users.manage`, `settings.manage`
-
-Sensitive actions require a reason where appropriate and are written to the audit log. Users cannot grant themselves permissions.
+Sensitive actions require a reason where appropriate and are written to the audit log. Users cannot grant themselves permissions. Branch-scoped access must be validated for every operational request.
 
 ## 4. Functional requirements
 
 ### FR-01 — Products and catalog
 
-The system shall maintain products with an internal SKU, Arabic display name, optional scientific and alternate names, category, manufacturer, status, reorder threshold, and product-specific settings.
+Maintain products with internal SKU, Arabic display name, optional scientific/alternate names, category, manufacturer, status, reorder threshold, and product-specific settings.
 
-The system shall support:
-- Multiple barcodes per product where needed.
-- Base, purchase, and sale units with explicit conversion factors.
-- Product search by name, SKU, and barcode.
-- Product deactivation instead of physical deletion when referenced by historical documents.
-- Immutable historical sale and purchase prices on posted documents.
+Support multiple barcodes, explicit purchase/sale/base units and conversion factors, search by name/SKU/barcode, deactivation instead of deletion when historically referenced, and immutable historical prices on posted documents. Catalog records are shared; branch availability and optional branch price overrides are separately managed.
 
 ### FR-02 — Batches and expiry
 
-The system shall track batch number, expiry date, optional production date, supplier/source, received quantity, remaining quantity, and cost.
+Track batch number, expiry date, optional production date, supplier/source, received quantity, remaining quantity, branch/location, and cost.
 
-The default picking policy shall be FEFO (first expiry, first out):
-- Exclude expired and blocked batches.
-- Allocate from the earliest valid expiry first.
-- Split a sale line across batches when necessary.
-- Persist the batch allocations on the sale line.
+Default picking is FEFO:
+- Exclude expired, recalled, blocked, or otherwise ineligible batches.
+- Allocate earliest valid expiry first.
+- Split sale lines across batches where necessary.
+- Persist actual batch allocations on sale lines.
 - Never issue stock from an expired batch.
 
-Near-expiry thresholds and handling of products without an expiry date must be configurable and documented.
+Batch/expiry tracking is mandatory for medicines. Other categories may have explicit configurable exceptions. Near-expiry thresholds and handling of products without an expiry date must be documented.
 
-### FR-03 — Inventory ledger
+### FR-03 — Inventory ledger and balance integrity
 
-The system shall record every stock-affecting event as a traceable movement linked to a source document or a documented adjustment reason.
+Every physical stock change is recorded as an immutable, traceable movement linked to a source document or approved adjustment reason.
 
-Movement types include purchase receipt, sale, sale return, purchase return, adjustment in/out, damage, expiry write-off, reservation, and reservation release.
+- No ordinary application workflow may directly overwrite an on-hand balance.
+- Any increase/decrease must result from a posted stock movement or approved adjustment with actor, timestamp, reason, and source.
+- A balance table, if used, is a projection updated atomically with the movement ledger and reconciled against it.
+- Reservations are separate commitments against availability; they are not physical stock issues and are not sales.
+- Stock quantities use integers in the smallest configured stock unit. Unit conversions use exact integer/rational factors; binary floating point is prohibited for authoritative quantities.
+- Products that do not allow splitting cannot be sold in partial units.
+- Negative stock is prohibited.
 
-Posted movements must not be silently edited or deleted. Corrections use reversal or adjustment movements.
+Movement types include purchase receipt, sale issue, sale return disposition, purchase return, adjustment, damage, expiry write-off, and transfer when enabled. Reservation create/release/expiry is recorded in its own lifecycle/audit records and does not masquerade as a physical issue.
 
 ### FR-04 — Purchasing and suppliers
 
-The system shall support supplier records, purchase orders, partial and complete goods receipts, batch capture, supplier invoices, supplier balances, partial payments, and supplier returns.
+Support supplier records, purchase orders, partial/complete goods receipts, batch capture, supplier invoices, supplier balances, partial payments, supplier returns, and landed-cost allocation.
 
-A goods receipt changes stock only when it is approved. Purchase orders, receipts, supplier invoices, and payments remain distinct records because they may occur at different times.
+A receipt changes stock only when approved. Purchase orders, receipts, supplier invoices, returns, and payments remain distinct linked records. Purchase returns remove stock at the original batch/receipt acquisition cost and recalculate the moving average for remaining stock. Negative stock is not allowed.
+
+Directly attributable freight/transport costs are allocated proportionally to eligible purchase lines at purchase approval; costs that cannot reasonably be allocated are recorded as operating expenses.
 
 ### FR-05 — Point of sale
 
-The POS shall support barcode/name search, unit and quantity selection, price display, authorized discounts, customer selection, cash and approved credit sales, payment allocation, invoice printing/viewing, and controlled returns.
+POS supports barcode/name search, unit/quantity selection, price display, authorized discounts, customer selection, cash and approved credit sales, configurable payment methods, payment allocation, invoice display/printing, and controlled returns.
 
-Posting a sale must atomically:
-1. Validate product and batch availability.
-2. Allocate eligible batches under FEFO.
-3. Create the posted sale and its lines.
-4. Record stock movements.
-5. Record payment and/or customer receivable.
-6. Create accounting entries when the accounting module is enabled.
-
-Requests must be idempotent so retrying after a timeout cannot post the same sale twice.
+Posting a sale atomically validates stock and permissions, allocates eligible batches by FEFO, creates sale/lines, posts physical stock movements, records payments/receivables, and creates accounting entries when enabled. Requests are idempotent. Two concurrent sales cannot oversell the last available quantity.
 
 ### FR-06 — Customers and receivables
 
-The system shall support customer profiles, account statements, credit sales where authorized, partial payments, payment allocation, and returns/credit adjustments.
-
-Credit limits and whether walk-in customers may receive credit remain configurable policy decisions.
+Support customer profiles, statements, registered-customer credit sales, configurable credit limits, partial payments, payment allocation, and linked returns/credit adjustments. Credit-limit overrides require designated permission, a reason, and audit entry. Walk-in credit is not permitted by default.
 
 ### FR-07 — Returns
 
-Sales returns must reference the original sale and cannot exceed the returnable quantity. Returned goods are inspected and classified as restockable, damaged, or otherwise non-saleable. Financial refund or receivable adjustment is recorded separately but linked to the return.
+Sales returns reference the original sale and cannot exceed returnable quantities. Returned goods are quarantined/non-saleable by default until inspection and explicit approval. Damaged, expired, recalled, or uncertain items remain excluded from saleable stock.
 
-Purchase returns must reference the source receipt/invoice and specific batches where possible.
+A return/credit note preserves the original sale's valuation and currency. A cash refund or cross-currency settlement is a separate linked financial event at the actual settlement rate/currency. Purchase returns reference original receipt/invoice and batch acquisition cost.
 
 ### FR-08 — Cash and shifts
 
-The system shall support cash accounts, cashier sessions, opening balances, receipts, authorized payouts, cash transfers, closing counts, variances, and manager review.
-
-Cash movements must have a source reference. A shift cannot be silently closed with an unexplained variance.
+Support branch-scoped cash accounts, cashier sessions, opening balances, receipts, authorized payouts, transfers, closing counts, variances, and manager review. Every cash movement has a source reference. Payment methods are configurable (e.g. cash, bank transfer, mobile wallet, card) and distinct from currency.
 
 ### FR-09 — Expenses
 
-The system shall record expense category, amount, currency, date, payee, payment method, cash account, supporting note/attachment, creator, and approval where required.
+Record expense category, amount, currency, date, payee, payment method, cash account, supporting note/attachment, creator, and approval. Owner withdrawals, operating expenses, and inventory landed costs must not be conflated.
 
-Owner withdrawals, operating expenses, and inventory costs must not be conflated.
+### FR-10 — Currency handling and FX differences
 
-### FR-10 — Currency handling
+Every monetary amount has explicit currency and precision. Monetary calculations use deterministic decimal/integer arithmetic, not binary floating point.
 
-Every monetary amount must have an explicit currency and defined precision. Exchange rates must retain their effective date and the rate used by each posted transaction. Monetary calculations must not rely on binary floating-point arithmetic.
+- Store original document amount/currency and immutable applied exchange rate.
+- Preserve base-currency equivalent at posting.
+- For receivables/payables, retain original denomination; settlements record actual settlement date, currency, rate, and base amount.
+- Recognize realized FX gain/loss when settlement value differs from the carrying/base value, using a documented accounting rule.
+- Returns/credit notes reverse or reduce the original document valuation; actual refunds are separately valued at settlement.
+- Historical documents are never repriced by current rates.
+- Reports identify original-currency totals versus base-currency totals.
 
 ### FR-11 — Accounting foundation
 
-The data model should support a chart of accounts, journal entries, and debit/credit lines. Posted entries must balance in base currency. Source documents and generated entries must be linked.
+Support chart of accounts, journal entries, and debit/credit lines. Posted entries balance in base currency and link to source documents. Release one uses the approved foundation-and-automatic-postings scope; advanced accounting screens/reports may be deferred, but source operations must remain reconcilable.
 
-Whether the first release enables full general-ledger workflows or only the accounting foundation is an open decision recorded separately.
+### FR-12 — Online orders, reservations, and existing capabilities
 
-### FR-12 — Online orders and existing capabilities
+Retain and integrate functional storefront, order, prescription, support, and assistant features.
 
-Existing storefront, order, prescription, support, and assistant features should be retained where functional and integrated with the new operational core.
-
-An online order is distinct from a sale:
-- Order creation does not recognize sales revenue.
-- Reservation is tracked separately from sale issue.
-- Cancellation releases any active reservation.
-- Completing an order creates or links to exactly one sale.
-- Stock must not be deducted once for reservation and again for sale without a corresponding reservation-to-issue transition.
+- Order creation is not a sale and recognizes no sales revenue.
+- A reservation reduces available-to-promise but does not physically issue stock.
+- Reservation TTL is configurable; expiration/cancellation releases the active reservation exactly once.
+- A reservation is accepted/confirmed only after the local server validates and records it.
+- On external Internet outage, local sales continue. External storefronts cannot promise real-time stock or guaranteed reservation acceptance.
+- Delayed external orders are revalidated on reconnection. If a completed local sale has consumed the stock, do not create negative stock or displace the completed sale; flag for review, offer substitute/partial fulfillment, or cancel and notify the customer.
+- Completing an accepted order creates/links exactly one sale and converts reservation to stock issue atomically, without double deduction.
+- Idempotency prevents duplicate order completion and duplicate sales.
 
 ### FR-13 — Delivery
 
-Delivery records shall include recipient, contact, address, delivery fee, assigned courier, status history, delivery timestamp, and collection amount where applicable. Delivery fees are distinguishable from product revenue.
+Delivery records include recipient, contact, address, delivery fee, assigned courier, status history, delivery timestamp, and collection amount where applicable. Delivery fees are distinguishable from product revenue.
 
 ### FR-14 — Reports
 
-Initial reports include daily/monthly sales, sales by product/user, purchases by supplier, stock balances, batch movement, low-stock and expiry alerts, stock-count variances, customer receivables, supplier payables, cash movements, expenses, shift closing, and audit history.
-
-Every financial report must state its date range and currency basis.
+Initial reports include sales, purchases, branch-aware stock/batch movement, low-stock/expiry alerts, stock-count variances, receivables/payables, cash, expenses, shift closing, costing/COGS, FX differences, and audit history. Every financial report states date range, branch scope, and currency basis.
 
 ### FR-15 — Backup and recovery
 
-The system shall provide manual and scheduled backups, backup integrity checks, documented restore procedures, and periodic restore tests. SQLite backups must use a safe consistent mechanism while the database is active.
+Provide scheduled/manual consistent SQLite backups, integrity checks, multiple retention generations, and documented restore procedures. Required layers:
+1. Automated local backup at least every 15 minutes to a separate backup destination.
+2. Separate physical backup device/copy.
+3. Encrypted off-site/cloud copy uploaded when Internet is available, with retry and queue behavior.
+
+Design targets are RPO 15 minutes and RTO 2 hours, subject to validation through restore drills. Cloud delay during Internet outages must not interrupt the local backup path. Backups must be restored periodically into a clean test environment and verified, not merely checked for file existence.
 
 ## 5. Non-functional requirements
 
 ### NFR-01 — Data integrity
-Use database constraints, foreign keys, transactions, unique constraints, and server-side validation. Enable SQLite foreign-key enforcement on every connection.
+Use database constraints, foreign keys, transactions, unique constraints, exact arithmetic, and server-side validation. Enable SQLite foreign-key enforcement on every connection. Enforce branch isolation and prevent direct balance edits.
 
-### NFR-02 — Security
-Use password hashing, protected sessions, rate limiting for authentication, server-side authorization, parameterized SQL, input validation, safe secret handling, and restricted LAN exposure.
+### NFR-02 — Security and audit
+Use password hashing, protected sessions, authentication rate limits, server-side authorization, parameterized SQL, safe secret handling, and restricted LAN exposure. Audit actor, timestamp, action, entity, branch context, old/new values or structured diff, reason, and source correlation for sensitive actions. Audit records are append-only through normal application interfaces.
 
 ### NFR-03 — Availability
-Core workflows remain available during external internet outages while the local server and LAN are operational.
+Core LAN workflows remain available during external Internet outages while local server and LAN are operational. Server/LAN failure must be explicit; clients must not report uncommitted success.
 
 ### NFR-04 — Usability
-Arabic RTL interface, responsive layouts, barcode-first POS, keyboard support, clear errors, explicit connection state, and visible currency labels.
+Arabic RTL, responsive layouts, barcode-first POS, keyboard support, clear errors, explicit connection state, and visible currency labels.
 
-### NFR-05 — Auditability
-Record actor, action, entity, timestamp, and reason for sensitive actions. Preserve history for posted business records.
+### NFR-05 — Recoverability
+Meet tested design targets RPO 15 minutes and RTO 2 hours; perform integrity and restore tests with recorded evidence.
 
-### NFR-06 — Recoverability
-A documented restore process must be tested before pilot use.
-
-### NFR-07 — Performance
-Initial targets to validate on representative hardware:
-- Common product lookup under one second.
-- Typical sale posting around two seconds or less under normal LAN conditions.
-- Concurrent clients must not oversell the last available stock.
-These are acceptance targets, not measured claims.
+### NFR-06 — Performance
+Initial targets to validate on representative hardware: common product lookup under one second; typical sale posting around two seconds under normal LAN conditions; concurrent clients cannot oversell stock. These are acceptance targets, not measured claims.
 
 ## 6. Explicit exclusions for release one
 
-- Active multi-branch operation and inter-branch transfers.
-- Independent offline databases on each client with later merge.
+- Active multi-branch administration, branch switching, and inter-branch transfers (schema is branch-aware).
+- Independent offline databases on clients with later merge.
 - External payment-gateway dependency for core sales.
-- Unverified government/tax integrations.
-- Advanced forecasting and AI-dependent workflows.
-- Legal/accounting compliance claims before local requirements are verified.
+- Unverified government/tax integrations or unverified legal rules.
+- Advanced forecasting and AI-dependent core workflows.
+- Full advanced accounting screens beyond the approved accounting foundation and automatic postings.
 
 ## 7. Release acceptance principle
 
-A module is not accepted merely because its screens exist. Its workflows, permissions, transaction integrity, audit records, failure/retry behavior, and automated tests must pass.
+A module is accepted only when workflows, permissions, transaction integrity, audit records, branch isolation, failure/retry behavior, backup recovery, and automated tests pass. Existing application features must be assessed and integrated rather than removed without a documented decision.
