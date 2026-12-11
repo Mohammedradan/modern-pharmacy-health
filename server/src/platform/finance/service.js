@@ -268,7 +268,7 @@ export function postInvoicePayment(db,{actorUserId,branchId,invoiceId,paymentMet
  const external=externalReference===null?null:text(externalReference,'externalReference',120);
  return command(db,{actorUserId,branchId,operation:'finance.invoice.payment.post',idempotencyKey,
   request:{invoiceId,paymentMethodId,tenderCurrency,amountMinor:String(tender),allocatedInvoiceMinor:String(allocated),cashShiftId,externalReference:external},now:at},()=>{
-  assertPermission(db,{userId:actorUserId,permissionCode:'finance.invoice.issue',branchId});
+  assertPermission(db,{userId:actorUserId,permissionCode:'finance.payment.post',branchId});
   const invoice=db.prepare("SELECT id,customer_id,currency_code,currency_minor_scale,base_currency,invoice_fx_rate_id,invoice_fx_rate_scaled,invoice_fx_rate_scale,invoice_fx_effective_at,CAST(total_minor AS TEXT) AS total_minor,CAST(paid_minor AS TEXT) AS paid_minor,CAST(credit_minor AS TEXT) AS credit_minor,status,settlement_status FROM invoices WHERE id=? AND branch_id=?").get(invoiceId,branchId);
   if(!invoice||invoice.status!=='issued'||invoice.settlement_status==='paid') throw new FinanceConflictError('An issued invoice with an outstanding balance is required.');
   if(allocated>BigInt(invoice.credit_minor)) throw new FinanceConflictError('Invoice payment allocation exceeds its outstanding credit.');
