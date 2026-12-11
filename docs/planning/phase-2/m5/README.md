@@ -1,8 +1,8 @@
 # M5 — Orders, Customers and Fulfillment Lifecycle
 
-**Branch:** `implementation/phase-2-m5-orders`  
+**Branch:** `implementation/phase-2-m5-orders-v2`  
 **Baseline:** M0 approved order/fulfillment state machines and merged M1–M4 platform, catalog and inventory foundations.  
-**Status:** design and implementation in progress.  
+**Status:** migration 0007 schema and state-transition guards are being validated; order/customer/fulfillment services and APIs remain to be implemented.  
 **Scope:** branch-scoped order workflow and fulfillment tracking. No POS sale, invoice, payment or revenue is created in M5.
 
 ## Objective
