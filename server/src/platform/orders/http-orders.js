@@ -48,7 +48,7 @@ export function createOrdersHttpHandlers(db,{
           FROM branch_users bu
           JOIN users u ON u.id=bu.user_id AND u.is_active=1
           JOIN user_roles ur ON ur.user_id=u.id AND (ur.branch_id=bu.branch_id OR ur.branch_id IS NULL)
-          JOIN roles r ON r.id=ur.role_id AND r.is_active=1
+          JOIN roles r ON r.id=ur.role_id AND r.is_active=1 AND r.code='courier'
           JOIN role_permissions rp ON rp.role_id=r.id
           JOIN permissions p ON p.id=rp.permission_id AND p.code='fulfillment.deliver.assigned'
           WHERE bu.branch_id=? AND bu.is_active=1
