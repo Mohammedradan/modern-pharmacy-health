@@ -115,7 +115,7 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
     ]});
   return {saleIssueId,cogsValueScaled:String(totalCogsScaled),baseCogsMinor:String(amount),lineCount:lines.length};
 }
-export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase,direction,unitCostScaled,now}) {
+export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase,direction,unitCostScaled,offsetControlKey='inventory_variance',now}) {
   if(!['gain','loss'].includes(direction)) throw new TypeError('Adjustment direction must be gain or loss.');
   const quantity=big(quantityBase,'quantityBase'),old=balance(db,branchId,productId);
   if(quantity===0n) throw new RangeError('Adjustment quantity must be positive.');
@@ -133,14 +133,15 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   addEvent(db,{actorUserId,branchId,productId,sourceType:'stock_movement',sourceId:movementId,
     eventType:direction==='gain'?'adjustment_in':'adjustment_out',quantityDelta:direction==='gain'?quantity:-quantity,
     unitCost,valueDelta:direction==='gain'?value:-value,after,now});
+  if(!['inventory_variance','grni','opening_balance_clearing'].includes(offsetControlKey)) throw new TypeError('Invalid inventory adjustment offset account.');
   const currency=baseCurrency(db),amount=scaledToMinor(value,currency.minor_unit_scale);
   if(amount>0n) postJournalInTransaction(db,{actorUserId,branchId,sourceType:'stock_movement',sourceId:movementId,
     postingKind:'inventory_adjustment',postingDate:now.slice(0,10),description:'Inventory quantity adjustment',now,
     lines:direction==='gain'?[
       {controlKey:'inventory',transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:String(amount),creditBaseMinor:'0'},
-      {controlKey:'inventory_variance',transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:'0',creditBaseMinor:String(amount)}
+      {controlKey:offsetControlKey,transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:'0',creditBaseMinor:String(amount)}
     ]:[
-      {controlKey:'inventory_variance',transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:String(amount),creditBaseMinor:'0'},
+      {controlKey:offsetControlKey,transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:String(amount),creditBaseMinor:'0'},
       {controlKey:'inventory',transactionCurrency:currency.code,transactionAmountMinor:String(amount),debitBaseMinor:'0',creditBaseMinor:String(amount)}
     ]});
   return {productId,quantityBase:String(quantity),unitCostScaled:String(unitCost),valueScaled:String(value),wacAfterScaled:String(wac)};
