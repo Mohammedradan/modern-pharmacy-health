@@ -7,6 +7,7 @@ INSERT INTO permissions(id,code,description,scope) VALUES
  ('cashbox.manage','cashbox.manage','Manage branch cashboxes','branch'),
  ('cash.shift.open','cash.shift.open','Open cashier cash shifts','branch'),
  ('cash.shift.read','cash.shift.read','Read permitted cash shifts and movements','branch'),
+ ('cash.shift.read.any','cash.shift.read.any','Read all cashier shifts in the branch','branch'),
  ('cash.shift.close','cash.shift.close','Close own cashier cash shifts','branch'),
  ('customer.account.read','customer.account.read','Read branch customer account ledgers','branch'),
  ('customer.account.manage','customer.account.manage','Manage branch customer credit accounts','branch')
@@ -15,9 +16,9 @@ ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
 WHERE (r.code='owner' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.close','customer.account.read','customer.account.manage'))
-OR (r.code='branch_manager' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.close','customer.account.read','customer.account.manage'))
+OR (r.code='branch_manager' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','customer.account.read','customer.account.manage'))
 OR (r.code='cashier' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','cash.shift.open','cash.shift.read','cash.shift.close'))
-OR (r.code='accountant' AND p.code IN ('finance.invoice.read','finance.payment.read','cash.shift.read','customer.account.read','customer.account.manage'));
+OR (r.code='accountant' AND p.code IN ('finance.invoice.read','finance.payment.read','cash.shift.read','cash.shift.read.any','customer.account.read','customer.account.manage'));
 
 CREATE TABLE invoices (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), invoice_number TEXT NOT NULL,
