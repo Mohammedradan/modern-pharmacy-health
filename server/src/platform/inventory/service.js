@@ -318,7 +318,7 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
       quantityBase:qty,unitCostScaled:batch.original_unit_cost_scaled,now:at});
     postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId,productId,batchId,onHandDelta:direction==='gain'?qty:-qty,movementId,now:at});
-    if(location.location_type==='saleable') applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase:qty,direction,unitCostScaled:batch.original_unit_cost_scaled,now:at});
+    if(location.location_type==='saleable') applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase:qty,direction,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock.adjusted','stock_movement',movementId,
       {batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},at);
     return {id:movementId,movementType:direction==='gain'?'adjustment_gain':'adjustment_loss',quantityBase:qty.toString()};
