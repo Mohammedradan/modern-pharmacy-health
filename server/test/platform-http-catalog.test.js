@@ -168,3 +168,42 @@ test('barcode lookup is authenticated and returns the effective product-unit map
   });
   assert.equal(anonymous.status,401);
 });
+
+
+test('cashier can read the catalog but cannot mutate product master data', async t => {
+  const { db, branchId, handler } = setup(t);
+  db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('cashier-user','Cashier','+967700000099','2026-06-01T00:00:00.000Z','2026-06-01T00:00:00.000Z');
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run(branchId,'cashier-user','2026-06-01T00:00:00.000Z');
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)')
+    .run('cashier-role','cashier-user','role-cashier',branchId,'2026-06-01T00:00:00.000Z');
+  const session = createSession(db, { userId:'cashier-user', now:'2026-06-01T00:00:00.000Z' });
+  const headers = {
+    origin:'https://pharmacy.example.test',
+    cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken,
+    'idempotency-key':'cashier-create-0001'
+  };
+  const read = await handler({ method:'GET', path:'/api/v1/catalog/products', headers:{cookie:headers.cookie} });
+  assert.equal(read.status,200);
+  const write = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{sku:'CASHIER-1',name:'ممنوع',baseUnitId:'unit-tablet'}
+  });
+  assert.equal(write.status,403);
+});
+
+test('branch price mutation rejects a branch without active user membership', async t => {
+  const { db, handler, headers } = setup(t);
+  db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)`).run('other-branch','OTHER','Other',0,1,
+      '2026-06-01T00:00:00.000Z','2026-06-01T00:00:00.000Z');
+  const result = await handler({
+    method:'POST',
+    path:'/api/v1/branches/other-branch/catalog/products/unknown-product/prices',
+    headers:{...headers,'idempotency-key':'cross-branch-price-01'},
+    body:{productUnitId:'unknown-unit',currencyCode:'YER',amountMinor:'100',effectiveAt:'2026-06-01T00:00:00.000Z'}
+  });
+  assert.equal(result.status,403);
+});
