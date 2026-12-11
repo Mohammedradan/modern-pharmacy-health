@@ -9,6 +9,7 @@ export class PurchasingIdempotencyError extends Error {constructor(){super('Idem
 function iso(value,name='timestamp'){if(typeof value!=='string'||!Number.isFinite(Date.parse(value))||new Date(value).toISOString()!==value)throw new TypeError(name+' must be normalized UTC ISO-8601.');return value;}
 function date(value,name,optional=false){if((value===null||value===undefined||value==='')&&optional)return null;if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||new Date(value+'T00:00:00.000Z').toISOString().slice(0,10)!==value)throw new TypeError(name+' must be a valid YYYY-MM-DD date.');return value;}
 function text(value,name,max=160){if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw new TypeError(name+' is required and must not exceed '+max+' characters.');return value.trim();}
+function minor(value,name){if(!(typeof value==='string'&&/^\d+$/.test(value))&&!(typeof value==='number'&&Number.isSafeInteger(value)))throw new TypeError(name+' must be an integer amount in minor units.');const n=BigInt(value);if(n<0n||n>MAX)throw new RangeError(name+' must be a non-negative SQLite integer.');return n;}
 function canonical(v){if(Array.isArray(v))return v.map(canonical);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v;}
 function command(db,{actorUserId,branchId,operation,key,request,now},work){
  const idem=text(key,'Idempotency-Key',128);if(idem.length<8)throw new TypeError('Idempotency-Key must contain at least 8 characters.');
@@ -89,7 +90,98 @@ export function getSupplierInvoice(db,{branchId,invoiceId}={}){
 }
 export function listSupplierInvoices(db,{branchId}={}){
  return db.prepare(`SELECT i.id,i.supplier_id,s.name AS supplier_name,i.goods_receipt_id,i.invoice_number,i.invoice_date,i.due_date,
-  i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,i.status,i.posted_at
+  i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
+  CAST(COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor,
+  CAST(i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0) AS TEXT) AS outstanding_minor,
+  i.status,i.posted_at
   FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id AND s.branch_id=i.branch_id
   WHERE i.branch_id=? ORDER BY i.invoice_date DESC,i.created_at DESC`).all(branchId);
+}
+export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amountMinor,allocations,cashShiftId=null,externalReference=null,idempotencyKey,now=new Date().toISOString()}){
+ const at=iso(now),amount=minor(amountMinor,'amountMinor');
+ if(amount<=0n||amount>MAX)throw new RangeError('amountMinor must be a positive SQLite integer.');
+ if(!Array.isArray(allocations)||allocations.length<1||allocations.length>50)throw new TypeError('One to 50 supplier invoice allocations are required.');
+ const normalized=allocations.map((a,i)=>({invoiceId:text(a.invoiceId,'allocations['+i+'].invoiceId',80),amountMinor:minor(a.amountMinor,'allocations['+i+'].amountMinor')}));
+ if(normalized.some(a=>a.amountMinor<=0n||a.amountMinor>MAX)||new Set(normalized.map(a=>a.invoiceId)).size!==normalized.length)
+  throw new TypeError('Allocation amounts must be positive and invoice IDs must be unique.');
+ const allocated=normalized.reduce((sum,a)=>sum+a.amountMinor,0n);
+ if(allocated!==amount)throw new TypeError('Payment amount must exactly equal the sum of invoice allocations.');
+ const reference=externalReference===null||externalReference===''?null:text(externalReference,'externalReference',120);
+ const shiftId=cashShiftId===null||cashShiftId===''?null:text(cashShiftId,'cashShiftId',80);
+ return command(db,{actorUserId,branchId,operation:'purchasing.supplier_payment.post',key:idempotencyKey,
+  request:{paymentMethodId,amountMinor:String(amount),allocations:normalized.map(a=>({invoiceId:a.invoiceId,amountMinor:String(a.amountMinor)})),cashShiftId:shiftId,externalReference:reference},now:at},()=>{
+  assertPermission(db,{userId:actorUserId,permissionCode:'purchasing.payment.post',branchId});
+  const method=db.prepare('SELECT id,method_type,requires_cash_shift,requires_external_reference,is_active FROM payment_methods WHERE id=? AND branch_id=?').get(paymentMethodId,branchId);
+  if(!method||method.is_active!==1||!['cash','bank_transfer'].includes(method.method_type))
+   throw new PurchasingConflictError('Supplier disbursement requires an active cash or bank-transfer payment method.');
+  if(method.method_type==='cash'){
+   if(method.requires_cash_shift!==1||!shiftId)throw new PurchasingConflictError('Cash supplier payments require an open cashier shift.');
+   if(reference&&method.requires_external_reference!==1)throw new TypeError('External reference is not configured for this cash method.');
+  }else{
+   if(method.requires_cash_shift===1||shiftId)throw new PurchasingConflictError('Bank transfers must not use a cash shift.');
+   if(!reference)throw new TypeError('A bank transfer reference is required.');
+  }
+  if(method.requires_external_reference===1&&!reference)throw new TypeError('This payment method requires an external reference.');
+  let shift=null;
+  if(method.method_type==='cash'){
+   shift=db.prepare('SELECT cs.id,cs.cashbox_id,cs.cashier_user_id,cs.status,cb.currency_code FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id WHERE cs.id=? AND cs.branch_id=?').get(shiftId,branchId);
+   if(!shift||shift.status!=='open'||shift.cashier_user_id!==actorUserId)
+    throw new PurchasingConflictError('Cash supplier payment must use the actor own open shift in this branch.');
+   const cashBalance=db.prepare("SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) AS TEXT) AS balance_minor FROM cash_movements WHERE cash_shift_id=? AND branch_id=?")
+    .get(shiftId,branchId);
+   if(BigInt(cashBalance.balance_minor)<amount)throw new PurchasingConflictError('Cash shift has insufficient available cash for this supplier payment.');
+  }
+  const base=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+  if(!base)throw new PurchasingConflictError('An active base currency is required.');
+  if(method.method_type==='cash'&&shift.currency_code!==base.code)
+   throw new PurchasingConflictError('Cash shift currency must match the supplier payment base currency.');
+  const invoiceRows=normalized.map(a=>db.prepare(`SELECT i.id,i.supplier_id,i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
+    CAST(COALESCE((SELECT SUM(pa.amount_minor) FROM supplier_payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor
+    FROM supplier_invoices i WHERE i.id=? AND i.branch_id=? AND i.status='posted'`).get(a.invoiceId,branchId));
+  if(invoiceRows.some(x=>!x))throw new PurchasingConflictError('Every allocated supplier invoice must be posted in this branch.');
+  const supplierId=invoiceRows[0].supplier_id;
+  if(invoiceRows.some(x=>x.supplier_id!==supplierId||x.currency_code!==base.code))
+   throw new PurchasingConflictError('A supplier payment can only allocate to one supplier and the active base currency.');
+  for(let i=0;i<normalized.length;i++){
+   const row=invoiceRows[i],allocation=normalized[i];
+   if(allocation.amountMinor>BigInt(row.total_minor)-BigInt(row.paid_minor))
+    throw new PurchasingConflictError('Payment allocation exceeds the outstanding balance of invoice '+allocation.invoiceId+'.');
+  }
+  const paymentId=randomUUID();
+  db.prepare("INSERT INTO supplier_payments(id,branch_id,supplier_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,paid_by,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?,?)")
+   .run(paymentId,branchId,supplierId,method.id,base.code,base.minor_unit_scale,amount,reference,shiftId,actorUserId,at,at);
+  const allocationIds=[];
+  for(const allocation of normalized){
+   const allocationId=randomUUID();allocationIds.push({allocationId,amountMinor:allocation.amountMinor});
+   db.prepare('INSERT INTO supplier_payment_allocations(id,branch_id,supplier_payment_id,supplier_invoice_id,supplier_id,amount_minor,currency_code,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(allocationId,branchId,paymentId,allocation.invoiceId,supplierId,allocation.amountMinor,base.code,at);
+  }
+  db.prepare("UPDATE supplier_payments SET status='posted' WHERE id=? AND branch_id=? AND status='pending'").run(paymentId,branchId);
+  for(const allocation of allocationIds){
+   db.prepare("INSERT INTO supplier_payment_ledger_entries(id,branch_id,supplier_id,supplier_payment_id,allocation_id,entry_type,amount_minor,currency_code,actor_user_id,created_at) VALUES(?,?,?,?,?,'payment_debit',?,?,?,?)")
+    .run(randomUUID(),branchId,supplierId,paymentId,allocation.allocationId,allocation.amountMinor,base.code,actorUserId,at);
+  }
+  if(method.method_type==='cash'){
+   db.prepare("INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,supplier_payment_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at) VALUES(?,?,?,?,?,'payment_receipt','out',?,'supplier_payment',?,?,?)")
+    .run(randomUUID(),branchId,shift.cashbox_id,shiftId,paymentId,amount,paymentId,actorUserId,at);
+  }
+  const control=method.method_type==='cash'?'cash_on_hand':'bank_clearing';
+  const journal=postJournalInTransaction(db,{actorUserId,branchId,sourceType:'supplier_payment',sourceId:paymentId,postingKind:'settlement',
+   postingDate:at.slice(0,10),description:'Supplier payment '+(reference||paymentId),now:at,lines:[
+    {controlKey:'accounts_payable',transactionCurrency:base.code,transactionAmountMinor:String(amount),debitBaseMinor:String(amount),creditBaseMinor:'0'},
+    {controlKey:control,transactionCurrency:base.code,transactionAmountMinor:String(amount),debitBaseMinor:'0',creditBaseMinor:String(amount)}
+   ]});
+  audit(db,{actorUserId,branchId,action:'purchasing.supplier_payment.posted',type:'supplier_payment',id:paymentId,
+   after:{supplierId,amountMinor:String(amount),currencyCode:base.code,paymentMethod:method.method_type,allocations:normalized.map(a=>({invoiceId:a.invoiceId,amountMinor:String(a.amountMinor)})),journalId:journal.id},now:at});
+  return {id:paymentId,branchId,supplierId,amountMinor:String(amount),currencyCode:base.code,paymentMethod:method.method_type,
+   externalReference:reference,cashShiftId:shiftId,status:'posted',journalId:journal.id,paidAt:at,
+   allocations:normalized.map(a=>({invoiceId:a.invoiceId,amountMinor:String(a.amountMinor)}))};
+ });
+}
+export function listSupplierPayments(db,{branchId}={}){
+ return db.prepare(`SELECT p.id,p.supplier_id,s.name AS supplier_name,p.currency_code,CAST(p.amount_minor AS TEXT) AS amount_minor,
+  pm.method_type AS payment_method,p.external_reference,p.cash_shift_id,p.paid_at,p.status
+  FROM supplier_payments p JOIN suppliers s ON s.id=p.supplier_id AND s.branch_id=p.branch_id
+  JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
+  WHERE p.branch_id=? ORDER BY p.paid_at DESC,p.created_at DESC`).all(branchId);
 }
