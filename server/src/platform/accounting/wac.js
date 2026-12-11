@@ -157,20 +157,26 @@ export function reconcileInventoryValuation(db,{branchId}) {
     UNION SELECT branch_id,product_id FROM inventory_cost_events WHERE branch_id=?
   )
   SELECT k.product_id,b.quantity_base AS projected_quantity,b.inventory_value_scaled AS projected_value,
-    b.wac_unit_cost_scaled AS projected_wac,l.quantity AS ledger_quantity,l.value AS ledger_value
+    b.wac_unit_cost_scaled AS projected_wac,b.last_unit_cost_scaled AS projected_last_cost,
+    b.last_cost_event_id,l.quantity AS ledger_quantity,l.value AS ledger_value,
+    last_event.wac_after_scaled AS ledger_wac,last_event.unit_cost_scaled AS ledger_last_cost
   FROM keys k LEFT JOIN inventory_cost_balances b ON b.branch_id=k.branch_id AND b.product_id=k.product_id
-  LEFT JOIN ledger l ON l.branch_id=k.branch_id AND l.product_id=k.product_id ORDER BY k.product_id`));
+  LEFT JOIN ledger l ON l.branch_id=k.branch_id AND l.product_id=k.product_id
+  LEFT JOIN inventory_cost_events last_event ON last_event.id=b.last_cost_event_id
+    AND last_event.branch_id=b.branch_id AND last_event.product_id=b.product_id ORDER BY k.product_id`));
   return stmt.all(branchId,branchId,branchId).map(row=>{
     const projectedQuantity=row.projected_quantity===null?null:BigInt(row.projected_quantity);
     const projectedValue=row.projected_value===null?null:BigInt(row.projected_value);
     const projectedWac=row.projected_wac===null?null:BigInt(row.projected_wac);
+    const projectedLast=row.projected_last_cost===null?null:BigInt(row.projected_last_cost);
     const ledgerQuantity=row.ledger_quantity===null?0n:BigInt(row.ledger_quantity);
     const ledgerValue=row.ledger_value===null?0n:BigInt(row.ledger_value);
-    const expectedWac=ledgerQuantity===0n?0n:roundHalfEven(ledgerValue,ledgerQuantity);
+    const expectedWac=row.ledger_wac===null?null:BigInt(row.ledger_wac);
+    const expectedLast=row.ledger_last_cost===null?null:BigInt(row.ledger_last_cost);
     return {productId:row.product_id,projectedQuantity:projectedQuantity?.toString()??null,
       projectedValueScaled:projectedValue?.toString()??null,projectedWacScaled:projectedWac?.toString()??null,
-      ledgerQuantity:ledgerQuantity.toString(),ledgerValueScaled:ledgerValue.toString(),
-      expectedWacScaled:expectedWac.toString(),
-      reconciles:projectedQuantity===ledgerQuantity&&projectedValue===ledgerValue&&projectedWac===expectedWac};
+      projectedLastCostScaled:projectedLast?.toString()??null,ledgerQuantity:ledgerQuantity.toString(),
+      ledgerValueScaled:ledgerValue.toString(),expectedWacScaled:expectedWac?.toString()??null,
+      reconciles:projectedQuantity===ledgerQuantity&&projectedValue===ledgerValue&&projectedWac===expectedWac&&projectedLast===expectedLast};
   });
 }
