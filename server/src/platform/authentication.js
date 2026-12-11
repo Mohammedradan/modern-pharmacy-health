@@ -273,19 +273,6 @@ export function rotateSession(db, {
   }
 }
 
-export function rotateCsrfToken(db, { sessionId, now = new Date().toISOString() }) {
-  if (!sessionId || typeof now !== 'string' || !Number.isFinite(Date.parse(now))) {
-    throw new TypeError('A session ID and valid timestamp are required.');
-  }
-  const csrfToken = randomBytes(TOKEN_BYTES).toString('base64url');
-  const result = db.prepare(`UPDATE sessions SET csrf_token_hash = ?
-    WHERE id = ? AND revoked_at IS NULL AND expires_at > ? AND idle_expires_at > ?
-      AND EXISTS (SELECT 1 FROM users WHERE users.id = sessions.user_id AND users.is_active = 1)`)
-    .run(sha256(csrfToken), sessionId, now, now);
-  if (result.changes !== 1) throw new AuthenticationError('SESSION_INVALID');
-  return csrfToken;
-}
-
 export function verifyCsrfToken(db, { sessionId, csrfToken }) {
   if (!sessionId || typeof csrfToken !== 'string') return false;
   const row = db.prepare('SELECT csrf_token_hash FROM sessions WHERE id = ? AND revoked_at IS NULL').get(sessionId);
