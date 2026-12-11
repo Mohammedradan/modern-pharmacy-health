@@ -195,3 +195,19 @@ test('global account deactivation cannot orphan a branch with no other active me
   assert.equal(result.changed,true);
   assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active,0);
 });
+
+
+test('expired enrollment token is rejected at its expiry boundary', async t => {
+  const { db, userId } = setup(t);
+  const token = randomBytes(32).toString('base64url');
+  db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+    VALUES(?,?,?,?,?)`).run(
+      'expired-enroll', userId, digest(token),
+      '2026-06-01T00:00:00.000Z', '2026-06-01T00:15:00.000Z'
+    );
+  await assert.rejects(consumeCredentialEnrollment(db, {
+    userId, enrollmentToken: token, password: 'expired-token-secure-passphrase',
+    now: '2026-06-01T00:15:00.000Z'
+  }), error => error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM credentials WHERE user_id=?').get(userId).n, 0);
+});
