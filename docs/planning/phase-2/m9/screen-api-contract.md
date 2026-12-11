@@ -80,8 +80,8 @@ Before M9 cutover:
 4. The platform has no prescription upload/read API; the legacy image endpoint cannot be reused.
 5. Admin dashboard/customer list/courier account provisioning have no verified complete read/provisioning endpoint. Identity routes only add an already-existing user to a branch, manage branch role/status, or change account status; they do not create/enroll the account.
 6. Support is a separate migration blocker: `support-ui.js` calls `support`, `support/chat`, `support/tickets`, `support/settings`, ticket draft/reply and `support/ai`. These endpoints are absent from the v1 dispatcher. Customer ticket ownership, staff visibility, order references, AI context and deputy settings need separate authorization contracts; do not proxy these calls into legacy routes during customer cutover.
-7. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally.
-7. Product edit form currently mutates stock and price together; split catalog pricing from inventory commands.
+7. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally. `createOrder()` already snapshots the server-resolved catalog price at submission, but there is no standalone quote endpoint and no pre-submit availability quote; stock reservation/availability is enforced later in the acceptance flow.
+8. Product edit form currently mutates stock and price together; split catalog pricing from inventory commands.
 9. The old `PATCH /api/orders/:id` allows a generic state payload; platform commands must be action-specific.
 
 ## 6. Exit criteria for M9.1
