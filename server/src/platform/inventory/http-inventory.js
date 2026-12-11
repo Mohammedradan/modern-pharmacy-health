@@ -4,7 +4,7 @@ import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
   listInventoryBalances, listInventoryBatches, reconcileInventoryBalances, adjustStock,
-  releaseQuarantinedStock, reverseStockMovement
+  releaseQuarantinedStock, reverseStockMovement, setBatchBlocked
 } from './service.js';
 
 function response(status,body) {
@@ -70,6 +70,15 @@ export function createInventoryHttpHandlers(db,{
           receiptId:decodeURIComponent(receiptPost[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
 
+
+      const batchStatus=/^\/api\/v1\/inventory\/batches\/([^/]+)\/status$/.exec(path);
+      if(batchStatus&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(200,{batch:setBatchBlocked(db,{actorUserId:identity.userId,branchId:branch.id,
+          batchId:decodeURIComponent(batchStatus[1]),blocked:body.blocked,reason:body.reason,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
       if(path==='/api/v1/inventory/batches'&&method==='GET') {
         const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.read',now:clock().toISOString()});
