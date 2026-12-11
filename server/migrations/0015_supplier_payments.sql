@@ -105,7 +105,7 @@ WHEN NOT EXISTS(
  SELECT 1 FROM supplier_payments p
  JOIN supplier_invoices i ON i.id=NEW.supplier_invoice_id AND i.branch_id=NEW.branch_id
  WHERE p.id=NEW.supplier_payment_id AND p.branch_id=NEW.branch_id
- AND p.status='pending' AND p.currency_code=NEW.currency_code
+ AND p.status='pending' AND p.currency_code=NEW.currency_code AND p.supplier_id=NEW.supplier_id
  AND i.currency_code=NEW.currency_code AND i.supplier_id=NEW.supplier_id
 )
 BEGIN SELECT RAISE(ABORT,'supplier payment allocation must match payment and invoice'); END;
@@ -127,3 +127,15 @@ WHEN NOT EXISTS(
  AND a.amount_minor=NEW.amount_minor AND a.currency_code=NEW.currency_code
 )
 BEGIN SELECT RAISE(ABORT,'supplier payment ledger entry must match its allocation'); END;
+
+CREATE TRIGGER cash_movements_supplier_payment_matches
+BEFORE INSERT ON cash_movements
+WHEN NEW.supplier_payment_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM supplier_payments p
+ WHERE p.id=NEW.supplier_payment_id AND p.branch_id=NEW.branch_id AND p.status='posted'
+ AND p.cash_shift_id=NEW.cash_shift_id AND p.amount_minor=NEW.amount_minor
+ AND NEW.direction='out' AND NEW.movement_type='payment_receipt'
+ AND NEW.source_type='supplier_payment' AND NEW.source_id=p.id
+ AND NEW.payment_id IS NULL
+)
+BEGIN SELECT RAISE(ABORT,'supplier cash movement must match a posted cash supplier payment'); END;
