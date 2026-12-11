@@ -151,8 +151,11 @@ function activeReservation(db,branchId,orderId) {
 function requireActiveOrderReservation(db,branchId,orderId,at) {
   const row=db.prepare("SELECT id,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'")
     .get(branchId,orderId);
-  if(!row||Date.parse(row.expires_at)<=Date.parse(at)) throw new OrderConflictError('An active unexpired stock reservation is required for fulfillment.');
-  return row;
+  if(row&&Date.parse(row.expires_at)>Date.parse(at)) return row;
+  const sale=db.prepare("SELECT s.id FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id AND si.status='posted' WHERE s.branch_id=? AND s.source_order_id=? AND s.status='posted'")
+    .get(branchId,orderId);
+  if(sale) return {id:null,status:'consumed',saleId:sale.id};
+  throw new OrderConflictError('An active unexpired reservation or posted sale issue is required for fulfillment.');
 }
 function orderLinesForReservation(db,orderId) {
   const stmt=db.prepare('SELECT product_id,base_quantity FROM order_lines WHERE order_id=? ORDER BY line_no');
