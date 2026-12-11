@@ -88,6 +88,8 @@ export function createAuthHttpHandlers(db, {
     return { blocked: identifierCount >= policy.identifierMax || sourceCount >= policy.sourceMax };
   }
   function recordAttempt(identifierHash, sourceHash, succeeded, now) {
+    const cutoff = new Date(nowMs() - policy.windowMs).toISOString();
+    db.prepare('DELETE FROM login_attempts WHERE attempted_at <= ?').run(cutoff);
     db.prepare(`INSERT INTO login_attempts(id,identifier_hash,source_hash,attempted_at,succeeded)
       VALUES(?,?,?,?,?)`).run(randomUUID(), identifierHash, sourceHash, now, succeeded ? 1 : 0);
   }
