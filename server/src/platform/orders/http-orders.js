@@ -1,0 +1,117 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import {
+  OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
+  listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
+  prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,completePickup,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
+} from './service.js';
+
+function response(status,body) {
+  return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body};
+}
+function idempotency(headers) {
+  const value=headers['idempotency-key'];
+  if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
+  return value;
+}
+function mapError(error,onError) {
+  onError(error);
+  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+  if(error instanceof OrderIdempotencyConflictError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+  if(error instanceof OrderConflictError) return response(409,{error:'ORDER_CONFLICT',message:error.message});
+  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_ORDER_REQUEST',message:error.message});
+  if(/Insufficient eligible stock/.test(String(error?.message||''))) return response(409,{error:'INSUFFICIENT_STOCK'});
+  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'ORDER_CONFLICT'});
+  return response(500,{error:'INTERNAL_ERROR'});
+}
+export function createOrdersHttpHandlers(db,{
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=24*60*60*1000,
+  defaultCountryCode='+967'
+}={}) {
+  if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
+  const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
+  const authorize=(method,headers,permissionCode,resourceCheck=null)=>{
+    return authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,permissionCode,
+      resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()});
+  };
+  return async function handleOrders({method,path,headers={},body={},query={}}) {
+    const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
+    const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
+    const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
+    const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
+    try {
+      if(path==='/api/v1/customers'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'orders.create');
+        return response(201,{customer:createCustomer(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(customerAddress&&method==='GET') {
+        const customerId=decodeURIComponent(customerAddress[1]);
+        const {branch}=authorize(method,headers,'orders.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)));
+        return response(200,{addresses:listCustomerAddresses(db,{branchId:branch.id,customerId})??[]});
+      }
+      if(customerAddress&&method==='POST') {
+        const customerId=decodeURIComponent(customerAddress[1]);
+        const {identity,branch}=authorize(method,headers,'orders.create',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)));
+        return response(201,{address:createCustomerAddress(db,{...body,customerId,actorUserId:identity.userId,branchId:branch.id,
+          defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/orders'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'orders.create');
+        return response(201,{order:createOrder(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/orders'&&method==='GET') {
+        const {branch}=authorize(method,headers,'orders.read');
+        const limit=query.limit===undefined?50:Number(query.limit);
+        return response(200,{orders:listOrders(db,{branchId:branch.id,limit,status:typeof query.status==='string'?query.status:null})});
+      }
+      if(orderItem&&method==='GET') {
+        const orderId=decodeURIComponent(orderItem[1]);
+        const {branch}=authorize(method,headers,'orders.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
+        const order=getOrder(db,{branchId:branch.id,orderId});
+        return order?response(200,{order}):response(404,{error:'ORDER_NOT_FOUND'});
+      }
+      if(orderAction&&method==='POST') {
+        const orderId=decodeURIComponent(orderAction[1]);
+        const {identity,branch}=authorize(method,headers,'orders.review',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
+        const common={actorUserId:identity.userId,branchId:branch.id,orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
+        const action=orderAction[2];
+        if(action==='review') return response(200,{result:reviewOrder(db,common)});
+        if(action==='accept') return response(200,{result:acceptOrder(db,{...common,reservationTtlMs})});
+        if(action==='reject') return response(200,{result:rejectOrder(db,{...common,reason:body.reason})});
+        if(action==='cancel') return response(200,{result:cancelOrder(db,{...common,reason:body.reason})});
+        return response(200,{result:revalidateOrder(db,{...common,reason:body.reason})});
+      }
+      if(fulfillmentAction&&method==='POST') {
+        const fulfillmentId=decodeURIComponent(fulfillmentAction[1]);
+        const action=fulfillmentAction[2];
+        const permission=action==='deliver'||action==='fail'?'fulfillment.deliver.assigned':'fulfillment.dispatch';
+        const {identity,branch}=authorize(method,headers,permission,
+          ({db:database,branchId,userId})=>{
+            if(action==='deliver'||action==='fail') return Boolean(database.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND courier_user_id=? AND revoked_at IS NULL')
+              .get(fulfillmentId,branchId,userId));
+            return Boolean(database.prepare('SELECT 1 FROM fulfillments WHERE id=? AND branch_id=?').get(fulfillmentId,branchId));
+          });
+        const common={actorUserId:identity.userId,branchId:branch.id,fulfillmentId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
+        if(action==='prepare') return response(200,{result:prepareFulfillment(db,common)});
+        if(action==='ready') return response(200,{result:readyFulfillment(db,common)});
+        if(action==='assign-courier') return response(200,{result:assignCourier(db,{...common,courierUserId:body.courierUserId})});
+        if(action==='dispatch') return response(200,{result:dispatchFulfillment(db,common)});
+        if(action==='collect') return response(200,{result:completePickup(db,common)});
+        if(action==='deliver') return response(200,{result:recordCourierOutcome(db,{...common,outcome:'delivered'})});
+        return response(200,{result:recordCourierOutcome(db,{...common,outcome:'delivery_failed',reason:body.reason})});
+      }
+      if(path==='/api/v1/courier/assignments'&&method==='GET') {
+        const {identity,branch}=authorize(method,headers,'fulfillment.deliver.assigned');
+        return response(200,{assignments:listCourierAssignments(db,{branchId:branch.id,userId:identity.userId,
+          limit:query.limit===undefined?50:Number(query.limit)})});
+      }
+      return response(404,{error:'NOT_FOUND'});
+    } catch(error) { return mapError(error,onError); }
+  };
+}

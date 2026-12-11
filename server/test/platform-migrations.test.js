@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0006_inventory_ledger.sql');
+  assert.equal(second.currentVersion, '0007_orders_fulfillment.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
@@ -188,4 +188,54 @@ test('M4 inventory schema enforces branch-local locations and immutable one-time
   assert.throws(()=>db.prepare("DELETE FROM stock_movements WHERE id='m4-movement'").run());
   insert.run('m4-reversal','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','correction');
   assert.throws(()=>insert.run('m4-reversal-2','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','duplicate'));
+});
+
+test('M5 schema guards order transitions, branch ownership, courier uniqueness and immutable events',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const stamp='2026-06-01T00:00:00.000Z';
+  const user=db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)');
+  user.run('m5-owner','Owner',stamp,stamp);
+  user.run('m5-courier','Courier',stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m5-main','M5','Main',1,1,stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m5-other','M5B','Other',0,1,stamp,stamp);
+  db.prepare('INSERT INTO customers(id,display_name,phone_display,phone_normalized,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+    .run('m5-customer','Customer','+967700000010','+967700000010',stamp,stamp);
+  db.prepare('INSERT INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
+    .run('m5-customer','m5-main',stamp,'m5-owner');
+  assert.throws(()=>db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,customer_id,delivery_method,currency_code,contact_name,contact_phone,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run('m5-cross-customer','m5-other','M5-X','manual','m5-customer','pickup','YER','Customer','+967700000010',stamp,'m5-owner','m5-owner',stamp,stamp));
+  assert.throws(()=>db.prepare('UPDATE customer_branch_access SET first_seen_at=? WHERE customer_id=? AND branch_id=?').run(stamp,'m5-customer','m5-main'));
+  const order=db.prepare(`INSERT INTO orders(
+    id,branch_id,order_number,channel,customer_id,status,delivery_method,currency_code,
+    contact_name,contact_phone,submitted_at,created_by,updated_by,created_at,updated_at
+  ) VALUES(?,?,?,?,?,'submitted',?,?,?,?,?,?,?,?,?)`);
+  order.run('m5-order','m5-main','M5-0001','manual','m5-customer','pickup','YER',
+    'Customer','+967700000010',stamp,'m5-owner','m5-owner',stamp,stamp);
+  assert.throws(()=>db.prepare("UPDATE orders SET status='delivered' WHERE id='m5-order'").run(),/invalid order status transition/);
+  db.prepare("UPDATE orders SET status='under_review',reviewed_at=? WHERE id='m5-order'").run(stamp);
+  db.prepare("UPDATE orders SET status='accepted',accepted_at=? WHERE id='m5-order'").run(stamp);
+  assert.throws(()=>db.prepare("UPDATE orders SET contact_name='Changed' WHERE id='m5-order'").run(),/identity and submitted snapshots are immutable/);
+  const fulfillment=db.prepare(`INSERT INTO fulfillments(
+    id,branch_id,order_id,delivery_method,created_by,created_at,updated_at
+  ) VALUES(?,?,?,?,?,?,?)`);
+  fulfillment.run('m5-fulfillment','m5-main','m5-order','pickup','m5-owner',stamp,stamp);
+  assert.throws(()=>db.prepare(`INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,2,'pending',?,?,?,?)`)
+    .run('m5-duplicate-open','m5-main','m5-order','pickup','m5-owner',stamp,stamp));
+  assert.throws(()=>fulfillment.run('m5-cross-branch','m5-other','m5-order','pickup','m5-owner',stamp,stamp));
+  assert.throws(()=>db.prepare("UPDATE fulfillments SET status='delivered' WHERE id='m5-fulfillment'").run(),/invalid fulfillment status transition/);
+  const assignment=db.prepare(`INSERT INTO courier_assignments(
+    id,branch_id,fulfillment_id,courier_user_id,assigned_by,assigned_at
+  ) VALUES(?,?,?,?,?,?)`);
+  assignment.run('m5-assignment-1','m5-main','m5-fulfillment','m5-courier','m5-owner',stamp);
+  assert.throws(()=>assignment.run('m5-assignment-2','m5-main','m5-fulfillment','m5-owner','m5-owner',stamp));
+  db.prepare(`INSERT INTO delivery_events(id,branch_id,fulfillment_id,event_type,actor_user_id,occurred_at)
+    VALUES(?,?,?,?,?,?)`).run('m5-delivery-event','m5-main','m5-fulfillment','created','m5-owner',stamp);
+  assert.throws(()=>db.prepare("UPDATE delivery_events SET note='edited' WHERE id='m5-delivery-event'").run());
+  assert.throws(()=>db.prepare("DELETE FROM orders WHERE id='m5-order'").run());
 });

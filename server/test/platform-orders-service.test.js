@@ -1,0 +1,278 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { setBranchProductPrice } from '../src/platform/catalog/service.js';
+import { addProductUnitVersion } from '../src/platform/catalog/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
+import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
+
+const now='2026-06-01T00:00:00.000Z';
+function setup(t) {
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m5-'));
+  const dbPath=join(dir,'orders.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  return {db,...boot};
+}
+function stock(db,userId,branchId,productId,unitId,{quantity=20,batch='M5-LOT-1'}={}) {
+  const location=createStockLocation(db,{actorUserId:userId,branchId,code:'MAIN',name:'المخزن',locationType:'saleable',
+    idempotencyKey:'m5-stock-location-001',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M5-GR-001',sourceType:'opening',
+    receivedAt:now,idempotencyKey:'m5-stock-receipt-001',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId,productUnitId:unitId,
+    quantityNumerator:quantity,batchNumber:batch,expiryDate:'2027-01-01',locationId:location.id,
+    unitCostScaled:'1500000',idempotencyKey:'m5-stock-line-001',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m5-stock-post-001',now});
+  return location;
+}
+function product(db,userId,branchId,sku='M5-ORDER-001') {
+  return createCatalogProduct(db,{actorUserId:userId,branchId,sku,name:'دواء طلبات',baseUnitId:'unit-tablet',
+    trackingPolicy:'batch_expiry_required',now});
+}
+function order(db,userId,branchId,p,{quantity=5,key='m5-order-create-001'}={}) {
+  return createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',
+    contactName:'عميل الاختبار',contactPhone:'777123456',deliveryAddress:'صنعاء - شارع تجريبي',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:quantity,quantityDenominator:1}],
+    idempotencyKey:key,now});
+}
+
+test('order submission is non-posting; acceptance reserves FEFO stock without reducing on-hand; cancellation releases once',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId);
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p);
+  assert.equal(created.status,'submitted');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations').get().n,0);
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-review-order-01',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-accept-order-01',now});
+  assert.equal(accepted.status,'accepted');
+  assert.equal(accepted.reservation.allocations[0].quantityBase,'5');
+  const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(balances[0].on_hand_base,'20');
+  assert.equal(balances[0].reserved_base,'5');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,1);
+  assert.deepEqual(acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-accept-order-01',now}),accepted);
+  const cancelled=cancelOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'طلب العميل الإلغاء',
+    idempotencyKey:'m5-cancel-order-01',now});
+  assert.equal(cancelled.status,'cancelled');
+  const after=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(after[0].on_hand_base,'20');
+  assert.equal(after[0].reserved_base,'0');
+  assert.deepEqual(cancelOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'طلب العميل الإلغاء',
+    idempotencyKey:'m5-cancel-order-01',now}),cancelled);
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'cancelled');
+});
+
+test('insufficient eligible stock leaves an order under review and creates no reservation',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-NOSTOCK');
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-order-no-stock'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-review-no-stock',now});
+  assert.throws(()=>acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,
+    idempotencyKey:'m5-accept-no-stock',now}),/Insufficient eligible stock/);
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'under_review');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations').get().n,0);
+});
+
+test('customer phone normalization deduplicates contacts and addresses remain snapshots',t=>{
+  const {db,userId,branchId}=setup(t);
+  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل أول',phone:'0777123456',
+    idempotencyKey:'m5-customer-create-01',now});
+  assert.equal(customer.phoneNormalized,'+967777123456');
+  const duplicate=createCustomer(db,{actorUserId:userId,branchId,displayName:'اسم مختلف',phone:'+967777123456',
+    idempotencyKey:'m5-customer-create-02',now});
+  assert.equal(duplicate.id,customer.id);
+  assert.equal(duplicate.duplicate,true);
+  const address=createCustomerAddress(db,{actorUserId:userId,branchId,customerId:customer.id,label:'المنزل',
+    contactName:'عميل أول',contactPhone:'777123456',addressText:'صنعاء',isDefault:true,
+    idempotencyKey:'m5-customer-address-01',now});
+  assert.equal(address.isDefault,true);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM customer_addresses WHERE customer_id=?').get(customer.id).n,1);
+  assert.equal(listCustomerAddresses(db,{branchId,customerId:customer.id})[0].addressText,'صنعاء');
+  createCustomerAddress(db,{actorUserId:userId,branchId,customerId:customer.id,label:'العمل',contactName:'عميل أول',
+    contactPhone:'777123456',addressText:'شارع آخر',isDefault:true,idempotencyKey:'m5-customer-address-02',now});
+  const savedAddresses=listCustomerAddresses(db,{branchId,customerId:customer.id});
+  assert.equal(savedAddresses[0].addressText,'شارع آخر');
+  assert.equal(savedAddresses[0].isDefault,true);
+  assert.equal(savedAddresses[1].isDefault,false);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.address.default_cleared'").get().n,1);
+  assert.equal(listCustomerAddresses(db,{branchId:'unlinked-branch',customerId:customer.id}),null);
+});
+
+test('order creation idempotency replays the same order and rejects a changed body',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-IDEMPOTENT');
+  const first=order(db,userId,branchId,p,{quantity:3,key:'m5-order-idem-01'});
+  const replay=order(db,userId,branchId,p,{quantity:3,key:'m5-order-idem-01'});
+  assert.equal(replay.id,first.id);
+  assert.throws(()=>order(db,userId,branchId,p,{quantity:4,key:'m5-order-idem-01'}),/idempotency key/);
+});
+
+test('expired reservation moves order to revalidation and a new acceptance creates a new fulfillment revision',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-EXPIRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p,{quantity:3,key:'m5-expiry-create'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-review',now});
+  const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-accept-1',
+    reservationTtlMs:60_000,now});
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:first.reservation.id,
+    idempotencyKey:'m5-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(expired.length,1);
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'needs_revalidation');
+  const afterExpiry=listInventoryBalances(db,{branchId,productId:p.id,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(afterExpiry[0].on_hand_base,'20');
+  assert.equal(afterExpiry[0].reserved_base,'0');
+  revalidateOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'تأكيد توافر الطلب',
+    idempotencyKey:'m5-expiry-revalidate',now:'2026-06-01T00:01:00.000Z'});
+  const second=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expiry-accept-2',
+    reservationTtlMs:60_000,now:'2026-06-01T00:01:00.000Z'});
+  assert.notEqual(second.fulfillmentId,first.fulfillmentId);
+  assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
+});
+
+test('pickup fulfillment completes without a courier or physical stock issue',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-PICKUP-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'counter',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل الاستلام',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m5-pickup-order-01',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-review-01',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-accept-01',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-prepare-01',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-ready-01',now});
+  const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m5-pickup-collect-01',now});
+  assert.equal(collected.status,'delivered');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+});
+
+test('failed delivery releases courier assignment and requires explicit revalidation before a new fulfillment revision',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-DELIVERY-RETRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-retry-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-retry-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-retry-courier-role','m5-retry-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-retry-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-review',now});
+  const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-1',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-ready',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,courierUserId:'m5-retry-courier',
+    idempotencyKey:'m5-retry-assign',now});
+  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-dispatch',now});
+  recordCourierOutcome(db,{actorUserId:'m5-retry-courier',branchId,fulfillmentId:first.fulfillmentId,
+    outcome:'delivery_failed',reason:'تعذر الوصول',idempotencyKey:'m5-retry-failed',now});
+  assert.equal(db.prepare('SELECT revoked_at IS NOT NULL AS revoked FROM courier_assignments WHERE fulfillment_id=?').get(first.fulfillmentId).revoked,1);
+  const reviewed=revalidateOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'إعادة مراجعة التوصيل',
+    idempotencyKey:'m5-retry-revalidate',now});
+  assert.equal(reviewed.status,'under_review');
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
+  const second=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-2',now});
+  assert.notEqual(second.fulfillmentId,first.fulfillmentId);
+  assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
+});
+
+test('order quote snapshots are server-resolved and ignore client-supplied price fields',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-PRICE');
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'1750',effectiveAt:now,idempotencyKey:'m5-branch-price-01',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل السعر',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2,unitPriceMinor:1}],
+    idempotencyKey:'m5-price-order-01',now});
+  const saved=getOrder(db,{branchId,orderId:created.id});
+  assert.equal(saved.lines[0].quotedUnitPriceMinor,'1750');
+  assert.equal(saved.lines[0].priceSource,'branch');
+  assert.equal(saved.lines[0].baseQuantity,'2');
+});
+
+test('reservation expiry after dispatch cancels stale fulfillment and revokes courier access',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-DISPATCH-EXPIRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-expiry-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-expiry-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-expiry-courier-role','m5-expiry-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-dispatch-expiry-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-dispatch-expiry-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-dispatch-expiry-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-ready',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m5-expiry-courier',
+    idempotencyKey:'m5-dispatch-expiry-assign',now});
+  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now});
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
+    idempotencyKey:'m5-dispatch-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:'2026-06-01T00:01:00.000Z'});
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'needs_revalidation');
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(accepted.fulfillmentId).status,'cancelled');
+  assert.equal(db.prepare('SELECT revoked_at IS NOT NULL AS revoked FROM courier_assignments WHERE fulfillment_id=?')
+    .get(accepted.fulfillmentId).revoked,1);
+});
+
+test('dispatch is blocked when the reservation expired before fulfillment leaves the branch',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-EXPIRED-BEFORE-DISPATCH');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-expired-dispatch-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expired-dispatch-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expired-dispatch-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-expired-dispatch-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-expired-dispatch-ready',now});
+  const expiredAt='2026-06-01T00:01:00.000Z';
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
+    idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
+  assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired stock reservation/);
+  const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
+  assert.equal(result[0].status,'needs_revalidation');
+});
+
+test('order line preserves exact product-unit conversion snapshot',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-CONVERSION');
+  const carton=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-carton',
+    numerator:100,denominator:1,effectiveAt:now,now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل التحويل',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:carton.id,quantityNumerator:2,quantityDenominator:1}],
+    idempotencyKey:'m5-conversion-order-01',now});
+  const saved=getOrder(db,{branchId,orderId:created.id});
+  assert.equal(saved.lines[0].baseQuantity,'200');
+  assert.equal(saved.lines[0].conversionNumerator,'100');
+  assert.equal(saved.lines[0].conversionDenominator,'1');
+  assert.equal(saved.lines[0].enteredQuantityNumerator,'2');
+});

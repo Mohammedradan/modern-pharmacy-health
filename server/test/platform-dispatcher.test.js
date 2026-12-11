@@ -31,3 +31,16 @@ test('platform dispatcher routes auth namespace separately from identity APIs', 
 test('platform dispatcher rejects missing handlers', () => {
   assert.throws(() => createPlatformApiHandler({ authHandler: () => ({}), catalogHandler: () => ({}), identityHandler: () => ({}) }), /required/);
 });
+
+test('platform dispatcher routes customer, order, fulfillment and courier APIs to M5 handler',async()=>{
+  const calls=[];
+  const ordersHandler=async request=>{calls.push(request.path);return {status:200,body:'orders'};};
+  const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
+    identityHandler:()=>({}),ordersHandler});
+  for(const route of ['/api/v1/customers','/api/v1/customers/c1/addresses','/api/v1/orders',
+    '/api/v1/orders/o1/accept','/api/v1/fulfillments/f1/dispatch','/api/v1/fulfillments/f1/collect','/api/v1/courier/assignments']) {
+    const result=await handler({path:route});
+    assert.equal(result.body,'orders');
+  }
+  assert.equal(calls.length,7);
+});
