@@ -22,7 +22,7 @@ function timestamp(value) {
   return value;
 }
 
-function enabledSettings(db, branchId) {
+export function getEnabledStorefrontSettings(db, branchId) {
   return db.prepare(`SELECT b.id AS branchId,b.code AS branchCode,b.name AS branchName,
       s.default_currency_code AS currencyCode,s.allow_pickup AS allowPickup,
       s.allow_delivery AS allowDelivery
@@ -30,7 +30,7 @@ function enabledSettings(db, branchId) {
     WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1`).get(branchId) ?? null;
 }
 
-function availableBase(db, branchId, productId, at) {
+export function getStorefrontAvailableBase(db, branchId, productId, at) {
   const statement = db.prepare(`SELECT COALESCE(SUM(
       ib.on_hand_base - COALESCE((
         SELECT SUM(srl.quantity_base)
@@ -188,7 +188,7 @@ export function listStorefrontProducts(db, {
   const at = timestamp(now);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new RangeError('limit must be between 1 and 100.');
   if (typeof search !== 'string' || search.length > 128) throw new TypeError('search must be a string of at most 128 characters.');
-  const settings = enabledSettings(db, branchId);
+  const settings = getEnabledStorefrontSettings(db, branchId);
   if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
   const query = search.trim().toLocaleLowerCase();
   const cursor = afterSku === null ? null : String(afterSku).trim().toLocaleLowerCase();
@@ -203,7 +203,7 @@ export function listStorefrontProducts(db, {
     ORDER BY p.normalized_sku,p.id LIMIT ?`)
     .all(branchId, query, query, query, query, cursor, cursor, limit);
   const products = rows.map(row => {
-    const isAvailable = availableBase(db, branchId, row.id, at) > 0n;
+    const isAvailable = getStorefrontAvailableBase(db, branchId, row.id, at) > 0n;
     const units = sellableUnits(db, {
       branchId, productId: row.id, currencyCode: settings.currencyCode, at
     }).map(unit => ({
@@ -275,7 +275,7 @@ export function quoteStorefrontCart(db, {
     const amount = BigInt(price.amountMinor);
     const lineTotal = (amount * qtyNumerator + qtyDenominator / 2n) / qtyDenominator;
     if (lineTotal > MAX || totalMinor + lineTotal > MAX) throw new RangeError('Quote total exceeds supported monetary range.');
-    const available = availableBase(db, branchId, productId, at) >= BigInt(baseQuantity);
+    const available = getStorefrontAvailableBase(db, branchId, productId, at) >= BigInt(baseQuantity);
     if (!available) allAvailable = false;
     totalMinor += lineTotal;
     return {
