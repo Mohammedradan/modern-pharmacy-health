@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthHttpHandlers } from './src/platform/http-auth.js';
 import { createPlatformHttpServer } from './src/platform/http-server.js';
+import { createIdentityHttpHandlers } from './src/platform/http-identity.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
