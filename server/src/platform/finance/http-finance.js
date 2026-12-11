@@ -1,5 +1,4 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
-import { AuthorizationError } from '../authorization.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
