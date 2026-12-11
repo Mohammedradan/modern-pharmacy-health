@@ -75,5 +75,5 @@ test('purchasing screen uses authenticated platform commands and documents the s
  assert.match(html,/id="supplier-form"/);assert.match(html,/id="invoice-form"/);
  assert.match(js,/createPlatformApi/);assert.match(js,/\/purchase-invoices/);assert.match(js,/\/purchase-receipts/);assert.match(js,/\/supplier-payments/);assert.match(js,/\/supplier-returns/);assert.match(html,/id="supplier-payment-form"/);assert.match(html,/id="supplier-return-form"/);
  assert.doesNotMatch(js,/localStorage|sessionStorage|sqlite|accounts_payable|journal_entries/);
- assert.match(docs,/## 22\. Supplier master and supplier invoices/);
+ assert.match(docs,/## 22\. Supplier master and supplier invoices/);assert.match(docs,/## 24\. Supplier returns and credit notes/);
 });
