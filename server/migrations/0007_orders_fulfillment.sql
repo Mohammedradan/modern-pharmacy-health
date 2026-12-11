@@ -154,6 +154,8 @@ CREATE TABLE fulfillments (
   UNIQUE(id,branch_id)
 ) STRICT;
 CREATE INDEX fulfillments_branch_status ON fulfillments(branch_id,status,created_at);
+CREATE UNIQUE INDEX one_open_fulfillment_per_order ON fulfillments(order_id)
+  WHERE status IN ('pending','preparing','ready','dispatched','delivery_failed');
 
 CREATE TABLE courier_assignments (
   id TEXT PRIMARY KEY,
