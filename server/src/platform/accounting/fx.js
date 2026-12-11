@@ -76,7 +76,7 @@ export function createExchangeRate(db,{actorUserId,branchId,fromCurrency,toCurre
     const result={id:rateId,approvalStatus:'draft',fromCurrency,toCurrency,rateScaled:String(rate),rateScale:scale,effectiveAt:effective};
     db.prepare("INSERT INTO idempotency_keys(id,actor_user_id,client_scope,operation,idempotency_key,request_hash,status,resource_type,resource_id,response_json,created_at,expires_at) VALUES(?,?,?,?,?,?,'succeeded','exchange_rate',?,?,?,?)")
       .run(randomUUID(),actorUserId,scope,operation,key,requestHash,id,JSON.stringify(result),at,new Date(Date.parse(at)+30*86400000).toISOString());
-    appendAuditEvent(db,{actorUserId,branchId,action:'finance.fx_rate.created',entityType:'exchange_rate',entityId:id,
+    appendAuditEvent(db,{actorUserId,branchId,action:'finance.fx_rate.created',entityType:'exchange_rate',entityId:rateId,
       after:{fromCurrency,toCurrency,rateScaled:String(rate),rateScale:scale,effectiveAt:effective,approvalStatus:'draft'},
       requestId:randomUUID(),occurredAt:at});
     db.exec('COMMIT');return {...result,replayed:false};
@@ -84,6 +84,7 @@ export function createExchangeRate(db,{actorUserId,branchId,fromCurrency,toCurre
 }
 export function approveExchangeRate(db,{actorUserId,branchId,rateId,idempotencyKey,now=new Date().toISOString()}) {
   const at=text(now,'now'),key=text(idempotencyKey,'Idempotency-Key',128);
+  if(!Number.isFinite(Date.parse(at))||new Date(at).toISOString()!==at) throw new TypeError('FX approval timestamp must be normalized UTC ISO-8601.');
   if(key.length<8) throw new TypeError('Idempotency-Key must contain at least 8 characters.');
   const scope=actorUserId+':'+branchId,operation='finance.fx.rate.approve',requestHash=createHash('sha256').update(JSON.stringify({rateId})).digest('hex');
   db.exec('BEGIN IMMEDIATE');
