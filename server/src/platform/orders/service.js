@@ -3,6 +3,8 @@ import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
+import { getLinkedCustomerForUser } from '../customer-accounts.js';
+import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
 import { reserveStockFefo, releaseStockReservation } from '../inventory/service.js';
 
 const MAX = 9_223_372_036_854_775_807n;
@@ -220,7 +222,23 @@ export function listCustomerAddresses(db,{branchId,customerId}) {
 
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
   currencyCode='YER',contactName,contactPhone,deliveryAddress=null,deliveryNotes=null,externalReference=null,lines,
-  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967'}) {
+  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false}) {
+  const selfService = customerSelfService === true;
+  if (customerSelfService !== false && typeof customerSelfService !== 'boolean') throw new TypeError('customerSelfService must be a boolean.');
+  if (selfService) {
+    const linked = getLinkedCustomerForUser(db, { userId: actorUserId });
+    const settings = getEnabledStorefrontSettings(db, branchId);
+    if (!linked || !settings) throw new OrderConflictError('Customer account or storefront is unavailable.');
+    customerId = linked.id;
+    currencyCode = settings.currencyCode;
+    contactName = linked.displayName;
+    contactPhone = linked.phone;
+    channel = 'storefront';
+    if ((deliveryMethod === 'pickup' && settings.allowPickup !== 1) ||
+        (deliveryMethod === 'delivery' && settings.allowDelivery !== 1)) {
+      throw new OrderConflictError('This fulfillment method is not available for the selected storefront.');
+    }
+  }
   const at=iso(now),name=text(contactName,'contactName',160),phone=normalizePhone(contactPhone,defaultCountryCode);
   if(!phone.normalized) throw new TypeError('contactPhone is required for an order.');
   if(!CHANNELS.has(channel)) throw new TypeError('Invalid order channel.');
@@ -236,7 +254,27 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
   return commandTx(db,{actorUserId,branchId,operation:'order.create',idempotencyKey,
     request:{channel,customerId,deliveryMethod,currencyCode,contactName:name,contactPhone:phone.normalized,
       deliveryAddress:address,deliveryNotes,externalReference,lines:normalizedLines},now:at},()=>{
-    assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
+    if (selfService) {
+      assertPermission(db,{userId:actorUserId,permissionCode:'customer.self.order'});
+      const linked = getLinkedCustomerForUser(db, { userId: actorUserId });
+      const settings = getEnabledStorefrontSettings(db, branchId);
+      if (!linked || linked.id !== customerId || !settings || settings.currencyCode !== currencyCode) {
+        throw new OrderConflictError('Customer account or storefront changed before order submission.');
+      }
+      if ((deliveryMethod === 'pickup' && settings.allowPickup !== 1) ||
+          (deliveryMethod === 'delivery' && settings.allowDelivery !== 1)) {
+        throw new OrderConflictError('This fulfillment method is not available for the selected storefront.');
+      }
+      const access = db.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId);
+      if (!access) {
+        db.prepare('INSERT INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
+          .run(customerId,branchId,at,actorUserId);
+        audit(db,{actorUserId,branchId,action:'customer.branch.accessed',type:'customer',id:customerId,
+          after:{branchId,source:'storefront'},now:at});
+      }
+    } else {
+      assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
+    }
     const currency=db.prepare('SELECT code FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
     if(!currency) throw new TypeError('An active order currency is required.');
     if(customerId&&!db.prepare('SELECT 1 FROM customers c JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=? WHERE c.id=? AND c.is_active=1').get(branchId,customerId)) throw new OrderConflictError('Customer is unavailable to this branch.');
@@ -251,15 +289,21 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const savedLines=[];
+    const requestedBaseByProduct = new Map();
     for(let index=0;index<normalizedLines.length;index++) {
       const line=normalizedLines[index];
       const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,pu.id AS product_unit_id,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
         .get(line.productId,line.productUnitId);
       if(!product||product.is_active!==1||product.unit_active!==1||product.can_sell!==1||
         product.valid_from>at||(product.valid_to!==null&&product.valid_to<=at)) throw new OrderConflictError('Product or sellable unit is unavailable.');
+      if (selfService && !db.prepare('SELECT 1 FROM branch_storefront_products WHERE branch_id=? AND product_id=? AND is_visible=1').get(branchId,line.productId)) {
+        throw new OrderConflictError('A requested product is no longer published in this storefront.');
+      }
       const base=convertToBase({quantityNumerator:line.quantityNumerator,quantityDenominator:line.quantityDenominator,
         conversionNumerator:product.to_base_numerator,conversionDenominator:product.to_base_denominator,precisionPolicy:product.precision_policy});
+      if (selfService) requestedBaseByProduct.set(line.productId,(requestedBaseByProduct.get(line.productId)??0n)+base);
       const price=resolveProductPrice(db,{branchId,productId:line.productId,productUnitId:line.productUnitId,currencyCode,at});
+      if (selfService && !price) throw new OrderConflictError('A requested product has no current storefront price.');
       const amount=price?BigInt(price.amountMinor):null;
       if(amount!==null&&amount>MAX) throw new RangeError('Quoted price exceeds SQLite integer range.');
       insertLine.run(randomUUID(),orderId,branchId,index+1,line.productId,line.productUnitId,product.version_no,
@@ -268,11 +312,29 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       savedLines.push({productId:line.productId,productUnitId:line.productUnitId,baseQuantity:String(base),
         quotedUnitPriceMinor:amount===null?null:amount.toString(),priceSource:price?.source??null});
     }
+    if (selfService) {
+      for (const [productId, requestedBase] of requestedBaseByProduct) {
+        if (getStorefrontAvailableBase(db,branchId,productId,at) < requestedBase) {
+          throw new OrderConflictError('Insufficient available stock for one or more storefront products.');
+        }
+      }
+    }
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'submitted',toStatus:'submitted',
       event:{channel,deliveryMethod,lineCount:savedLines.length},now:at});
     audit(db,{actorUserId,branchId,action:'order.submitted',type:'order',id:orderId,
       after:{orderNumber,status:'submitted',lineCount:savedLines.length},now:at});
     return {id:orderId,branchId,orderNumber,status:'submitted',deliveryMethod,currencyCode,lines:savedLines,submittedAt:at};
+  });
+}
+
+export function createStorefrontOrder(db, {
+  actorUserId, branchId, deliveryMethod, deliveryAddress = null,
+  deliveryNotes = null, lines, idempotencyKey, now = new Date().toISOString()
+}) {
+  return createOrder(db, {
+    actorUserId, branchId, channel: 'storefront', deliveryMethod,
+    deliveryAddress, deliveryNotes, lines, idempotencyKey, now,
+    customerSelfService: true
   });
 }
 

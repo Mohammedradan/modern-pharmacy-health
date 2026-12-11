@@ -215,3 +215,101 @@ test('storefront publication requires an effective price and customer cannot man
   });
   assert.equal(denied.status, 403);
 });
+
+
+test('customer checkout derives owner, currency and prices from session and remains non-posting', async t => {
+  const { db, userId, branchId, customer, handler, ownerHeaders, customerHeaders } = setup(t);
+  const product = addProduct(db, userId, branchId, 'CHECKOUT-001', 'دواء الطلب', 175);
+  addStock(db, userId, branchId, product, 'CHECKOUT-STOCK');
+  await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: ownerHeaders, body: { isEnabled: true, defaultCurrencyCode: 'YER', allowPickup: true, allowDelivery: true }
+  });
+  await handler({
+    method: 'PATCH',
+    path: `/api/v1/branches/${branchId}/storefront/products/${product.id}`,
+    headers: ownerHeaders, body: { isVisible: true }
+  });
+
+  const request = {
+    method: 'POST', path: '/api/v1/storefront/orders',
+    headers: { ...customerHeaders, 'idempotency-key': 'customer-checkout-0001' },
+    body: {
+      branchId, customerId: 'forged-customer-id', currencyCode: 'USD',
+      contactName: 'Forged Name', contactPhone: '+12025550123', totalMinor: '1',
+      deliveryMethod: 'pickup',
+      lines: [{ productId: product.id, productUnitId: product.baseProductUnitId, quantityNumerator: 2 }]
+    }
+  };
+  const submitted = await handler(request);
+  assert.equal(submitted.status, 201);
+  const order = db.prepare('SELECT * FROM orders WHERE id=?').get(submitted.body.order.id);
+  assert.equal(order.customer_id, customer.id);
+  assert.equal(order.channel, 'storefront');
+  assert.equal(order.currency_code, 'YER');
+  assert.equal(order.contact_name, 'Storefront Customer');
+  assert.equal(order.contact_phone, '777123456');
+  assert.equal(order.status, 'submitted');
+  assert.equal(db.prepare('SELECT CAST(quoted_unit_price_minor AS TEXT) AS amount FROM order_lines WHERE order_id=?')
+    .get(order.id).amount, '175');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations WHERE status=\'active\'').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sales').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM invoices').get().n, 0);
+
+  const replay = await handler(request);
+  assert.equal(replay.status, 201);
+  assert.equal(replay.body.order.id, submitted.body.order.id);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM orders WHERE id=?').get(order.id).n, 1);
+});
+
+test('customer checkout rejects hidden or unavailable stock and disabled fulfillment without creating an order', async t => {
+  const { db, userId, branchId, handler, ownerHeaders, customerHeaders } = setup(t);
+  const availableProduct = addProduct(db, userId, branchId, 'CHECKOUT-002', 'دواء متاح', 100);
+  const unavailableProduct = addProduct(db, userId, branchId, 'CHECKOUT-003', 'دواء بلا مخزون', 200);
+  addStock(db, userId, branchId, availableProduct, 'CHECKOUT-AVAILABLE');
+  await handler({
+    method: 'PATCH', path: `/api/v1/branches/${branchId}/storefront`,
+    headers: ownerHeaders, body: { isEnabled: true, allowPickup: true, allowDelivery: false }
+  });
+  for (const product of [availableProduct, unavailableProduct]) {
+    await handler({
+      method: 'PATCH',
+      path: `/api/v1/branches/${branchId}/storefront/products/${product.id}`,
+      headers: ownerHeaders, body: { isVisible: true }
+    });
+  }
+
+  const delivery = await handler({
+    method: 'POST', path: '/api/v1/storefront/orders',
+    headers: { ...customerHeaders, 'idempotency-key': 'customer-checkout-delivery-01' },
+    body: {
+      branchId, deliveryMethod: 'delivery', deliveryAddress: 'صنعاء',
+      lines: [{ productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 1 }]
+    }
+  });
+  assert.equal(delivery.status, 409);
+
+  const outOfStock = await handler({
+    method: 'POST', path: '/api/v1/storefront/orders',
+    headers: { ...customerHeaders, 'idempotency-key': 'customer-checkout-stock-01' },
+    body: {
+      branchId, deliveryMethod: 'pickup',
+      lines: [{ productId: unavailableProduct.id, productUnitId: unavailableProduct.baseProductUnitId, quantityNumerator: 1 }]
+    }
+  });
+  assert.equal(outOfStock.status, 409);
+
+  const aggregateOverstock = await handler({
+    method: 'POST', path: '/api/v1/storefront/orders',
+    headers: { ...customerHeaders, 'idempotency-key': 'customer-checkout-aggregate-01' },
+    body: {
+      branchId, deliveryMethod: 'pickup',
+      lines: [
+        { productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 12 },
+        { productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 12 }
+      ]
+    }
+  });
+  assert.equal(aggregateOverstock.status, 409);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
+});
