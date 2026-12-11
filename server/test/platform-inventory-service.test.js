@@ -236,6 +236,13 @@ test('blocked batches are excluded from FEFO and cannot be unblocked after expir
   receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-BLOCK',qty:1,
     expiry:'2026-06-02',batch:'LOT-BLOCK',key:'block01'});
   const batch=db.prepare('SELECT id FROM batches').get().id;
+  const reservation=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-BLOCK-HOLD',
+    lines:[{productId:p.id,quantityBase:'1'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-before-block',now});
+  assert.throws(()=>setBatchBlocked(db,{actorUserId:userId,branchId,batchId:batch,blocked:true,reason:'تحقق من التشغيلة',
+    idempotencyKey:'batch-block-denied',now}),/Release active reservations/);
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:reservation.id,
+    idempotencyKey:'release-before-block',now});
   setBatchBlocked(db,{actorUserId:userId,branchId,batchId:batch,blocked:true,reason:'تحقق من التشغيلة',
     idempotencyKey:'batch-block-0001',now});
   assert.throws(()=>reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-BLOCK',
