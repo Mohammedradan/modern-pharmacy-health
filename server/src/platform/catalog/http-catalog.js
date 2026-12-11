@@ -4,7 +4,8 @@ import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
-  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,\n  updateCatalogProduct, deactivateCatalogCategory, deactivateCatalogUnit
+  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,
+  updateCatalogProduct, deactivateCatalogCategory, deactivateCatalogUnit
 } from './service.js';
 
 function response(status, body) {
@@ -56,6 +57,9 @@ export function createCatalogHttpHandlers(db, {
     const unitMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/units$/.exec(path);
     const barcodeMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/barcodes$/.exec(path);
     const priceMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/prices$/.exec(path);
+    const productMatch = /^\/api\/v1\/catalog\/products\/([^/]+)$/.exec(path);
+    const categoryStatusMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)\/status$/.exec(path);
+    const unitStatusMatch = /^\/api\/v1\/catalog\/units\/([^/]+)\/status$/.exec(path);
     const statusMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/status$/.exec(path);
 
     try {
