@@ -56,7 +56,7 @@ The dispatcher routes only known prefixes to their handlers. Unknown or unimplem
 | Admin customer list | No verified list endpoint | Gap; add branch-scoped customer read model if required |
 | Admin dashboard aggregate | No verified endpoint | Gap; add permission-scoped read model or compose reads |
 | POS/sale/invoice/payment | Sales and finance endpoints | Available in services; not represented by current legacy UI |
-| Support UI | Legacy `support-ui.js` | Must inspect separately; do not route to legacy private data |
+| Support UI | None | **Blocked:** legacy support endpoints have no v1 dispatcher/handler equivalents; keep support on legacy only until a dedicated scoped support API is designed and tested |
 
 ## 4. Android security observations
 
@@ -78,10 +78,11 @@ Before M9 cutover:
 2. The current platform authentication surface has no public `demo` login or self-registration; test users must be provisioned through controlled enrollment.
 3. **Confirmed security blocker:** `listOrders()` filters only by `branch_id` and optional status; `GET /api/v1/orders` authorizes `orders.read` and returns the branch list. `GET /api/v1/orders/:id` likewise checks branch membership/resource existence only. Neither endpoint enforces customer ownership. The `customers` table has no `user_id` relation, and customer creation currently requires staff `orders.create`. Do not grant customers `orders.read` or call these endpoints from customer history.
 4. The platform has no prescription upload/read API; the legacy image endpoint cannot be reused.
-5. Admin dashboard/customer list/courier account provisioning have no verified complete read/provisioning endpoint.
-6. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally.
+5. Admin dashboard/customer list/courier account provisioning have no verified complete read/provisioning endpoint. Identity routes only add an already-existing user to a branch, manage branch role/status, or change account status; they do not create/enroll the account.
+6. Support is a separate migration blocker: `support-ui.js` calls `support`, `support/chat`, `support/tickets`, `support/settings`, ticket draft/reply and `support/ai`. These endpoints are absent from the v1 dispatcher. Customer ticket ownership, staff visibility, order references, AI context and deputy settings need separate authorization contracts; do not proxy these calls into legacy routes during customer cutover.
+7. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally.
 7. Product edit form currently mutates stock and price together; split catalog pricing from inventory commands.
-8. The old `PATCH /api/orders/:id` allows a generic state payload; platform commands must be action-specific.
+9. The old `PATCH /api/orders/:id` allows a generic state payload; platform commands must be action-specific.
 
 ## 6. Exit criteria for M9.1
 
@@ -91,7 +92,7 @@ Before M9 cutover:
 - [x] Inspect customer resource-level filtering: confirmed branch-wide exposure risk; customer ownership model is absent. Customer-facing endpoint remains blocked until a dedicated ownership contract and isolation tests exist.
 - [ ] Implement and test a server-derived customer identity mapping and customer-scoped order reads.
 - [ ] Define a storefront catalog policy that does not grant staff catalog permissions to customer accounts.
-- [ ] Inspect exact identity route shapes and support UI dependencies.
+- [x] Inspect exact identity route shapes and support UI dependencies; account provisioning and support API are confirmed gaps.
 - [ ] Agree/implement missing quote, customer-read, courier-provisioning and prescription decisions before UI cutover.
 
 **Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
@@ -117,5 +118,19 @@ The schema and handlers were inspected directly:
 6. Add tests for two customers and two branches: customer A cannot list, read, or access addresses/orders belonging to B; changing IDs or branch values cannot widen access; staff branch permissions continue to work.
 
 The exact association verification process, storefront branch-selection policy and customer account enrollment policy remain business/security design decisions. Keep the customer integration blocked until those rules are specified and covered by tests.
+
+## 8. Additional integration gaps confirmed
+
+### Support
+
+The existing `support-ui.js` depends on legacy reads and commands for support state, chat, tickets, staff settings, ticket drafts/replies and AI readiness. The platform dispatcher currently routes only auth, finance, sales, inventory, orders/customers/fulfillment/courier, catalog and identity; there is no support handler. This is not a URL rewrite. A future support API must separately enforce customer ticket ownership, staff branch/role visibility, order-reference authorization, restricted deputy-setting permissions and safe AI context handling. Do not migrate support UI or preserve silent legacy fallback until these contracts and tests exist.
+
+### Identity and courier provisioning
+
+The identity handler supports branch membership listing/addition, branch member activation, role assignment/revocation and global account activation/deactivation. It does not create user records, issue credential-enrollment tokens or provide a complete courier onboarding workflow. Courier provisioning must therefore remain an explicitly controlled multi-step admin workflow until a dedicated audited orchestration endpoint is specified. Never expose enrollment tokens through the ordinary browser API response or logs.
+
+### Android cleartext policy
+
+`AndroidManifest.xml` currently sets `usesCleartextTraffic="true"` at application scope, while `MainActivity` validates configured origins at runtime. Runtime URL validation is useful but does not narrow the manifest's app-wide cleartext allowance for other networking code. Treat HTTP as synthetic local-LAN development only; before production distribution, tighten the network security policy and require HTTPS for remote use. Do not silently change this setting until the local-LAN connectivity design has a tested compatible policy.
 
 **Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
