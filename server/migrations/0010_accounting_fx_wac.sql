@@ -361,6 +361,11 @@ WHEN NEW.balance_quantity_after<0 OR NEW.balance_value_after<0 OR
 BEGIN SELECT RAISE(ABORT,'invalid inventory cost event direction or balance'); END;
 
 
+-- M8 replaces M7's same-currency/draft-invoice allocation rule with issued-invoice settlement.
+-- Cross-currency collection is permitted only after the FX snapshots and exact tender allocation
+-- are validated by the new M8 triggers below.
+DROP TRIGGER IF EXISTS payment_allocation_matches_currency;
+
 -- M7 assumed tender currency equals invoice currency. M8 stores both amounts and
 -- requires the tender-equivalent sum to match the immutable payment amount.
 DROP TRIGGER IF EXISTS payment_allocation_amount_guard;
