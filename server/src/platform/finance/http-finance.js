@@ -1,6 +1,7 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
-  openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount } from './service.js';
+  openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment } from './service.js';
+import { assertPermission } from '../authorization.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -37,6 +38,13 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     return response(201,{invoice:issueInvoiceForSale(db,{actorUserId:identity.userId,branchId:branch.id,saleId,
       payments:body.payments??[],creditOverrideId:body.creditOverrideId??null,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
+   if(paymentItem&&method==='GET') {
+    const paymentId=decodeURIComponent(paymentItem[1]);
+    const {branch}=authorize(method,headers,'finance.payment.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM payments WHERE id=? AND branch_id=?').get(paymentId,branchId)));
+    const payment=getPayment(db,{branchId:branch.id,paymentId});
+    return payment?response(200,{payment}):response(404,{error:'PAYMENT_NOT_FOUND'});
+   }
    if(invoiceItem&&method==='GET') {
     const invoiceId=decodeURIComponent(invoiceItem[1]);
     const {branch}=authorize(method,headers,'finance.invoice.read',
@@ -68,8 +76,10 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
    }
    if(shiftItem&&method==='GET') {
     const shiftId=decodeURIComponent(shiftItem[1]);
-    const {branch}=authorize(method,headers,'cash.shift.read',
+    const {identity,branch}=authorize(method,headers,'cash.shift.read',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branchId)));
+    const owner=db.prepare('SELECT cashier_user_id FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branch.id);
+    if(owner&&owner.cashier_user_id!==identity.userId) assertPermission(db,{userId:identity.userId,permissionCode:'cash.shift.read.any',branchId:branch.id});
     return response(200,{shift:getCashShift(db,{branchId:branch.id,shiftId})});
    }
    if(path==='/api/v1/customer-accounts'&&method==='POST') {
