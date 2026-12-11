@@ -341,6 +341,7 @@ export function getInvoice(db,{branchId,invoiceId}) {
  const invoice=db.prepare(`SELECT id,branch_id,invoice_number,sale_id,customer_id,currency_code,currency_minor_scale,status,settlement_status,
   CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,
   CAST(total_minor AS TEXT) AS total_minor,CAST(paid_minor AS TEXT) AS paid_minor,CAST(credit_minor AS TEXT) AS credit_minor,
+  base_currency,invoice_fx_rate_id,invoice_fx_rate_scaled,invoice_fx_rate_scale,invoice_fx_effective_at,CAST(total_base_minor AS TEXT) AS total_base_minor,
   credit_override_id,issued_by,issued_at,created_at,updated_at FROM invoices WHERE id=? AND branch_id=?`).get(invoiceId,branchId);
  if(!invoice) return null;
  const lines=db.prepare(`SELECT id,invoice_id,branch_id,sale_line_id,line_no,product_id,product_unit_id,unit_version_no,
@@ -351,8 +352,10 @@ export function getInvoice(db,{branchId,invoiceId}) {
   CAST(tax_minor AS TEXT) AS tax_minor,CAST(line_total_minor AS TEXT) AS line_total_minor,currency_code,created_at
   FROM invoice_lines WHERE invoice_id=? AND branch_id=? ORDER BY line_no`).all(invoiceId,branchId);
  const payments=db.prepare(`SELECT p.id,p.payment_method_id,pm.code AS method_code,pm.method_type,p.currency_code,
-  CAST(p.amount_minor AS TEXT) AS amount_minor,p.external_reference,p.status,p.cash_shift_id,p.received_by,p.posted_at,
-  CAST(pa.amount_minor AS TEXT) AS allocated_minor
+  CAST(p.amount_minor AS TEXT) AS amount_minor,CAST(p.amount_base_minor AS TEXT) AS amount_base_minor,p.payment_fx_rate_id,p.payment_fx_rate_scaled,p.payment_fx_rate_scale,p.payment_fx_effective_at,
+  p.external_reference,p.status,p.cash_shift_id,p.received_by,p.posted_at,CAST(pa.amount_minor AS TEXT) AS allocated_minor,
+  CAST(pa.tender_equivalent_minor AS TEXT) AS tender_equivalent_minor,CAST(pa.base_cash_minor AS TEXT) AS base_cash_minor,
+  CAST(pa.base_receivable_minor AS TEXT) AS base_receivable_minor,CAST(pa.realized_fx_base_minor AS TEXT) AS realized_fx_base_minor
   FROM payment_allocations pa JOIN payments p ON p.id=pa.payment_id AND p.branch_id=pa.branch_id
   JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
   WHERE pa.invoice_id=? AND pa.branch_id=? ORDER BY p.created_at`).all(invoiceId,branchId);
@@ -360,12 +363,15 @@ export function getInvoice(db,{branchId,invoiceId}) {
 }
 export function getPayment(db,{branchId,paymentId}) {
  const payment=db.prepare(`SELECT p.id,p.branch_id,p.payment_method_id,pm.code AS method_code,pm.name AS method_name,pm.method_type,
-  p.currency_code,p.currency_minor_scale,CAST(p.amount_minor AS TEXT) AS amount_minor,p.external_reference,p.status,
+  p.currency_code,p.currency_minor_scale,CAST(p.amount_minor AS TEXT) AS amount_minor,CAST(p.amount_base_minor AS TEXT) AS amount_base_minor,
+  p.payment_fx_rate_id,p.payment_fx_rate_scaled,p.payment_fx_rate_scale,p.payment_fx_effective_at,p.external_reference,p.status,
   p.cash_shift_id,p.received_by,p.created_at,p.posted_at
   FROM payments p JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
   WHERE p.id=? AND p.branch_id=?`).get(paymentId,branchId);
  if(!payment) return null;
- const allocations=db.prepare(`SELECT pa.id,pa.invoice_id,i.invoice_number,CAST(pa.amount_minor AS TEXT) AS amount_minor,pa.created_at
+ const allocations=db.prepare(`SELECT pa.id,pa.invoice_id,i.invoice_number,CAST(pa.amount_minor AS TEXT) AS amount_minor,CAST(pa.tender_equivalent_minor AS TEXT) AS tender_equivalent_minor,
+  CAST(pa.base_cash_minor AS TEXT) AS base_cash_minor,CAST(pa.base_receivable_minor AS TEXT) AS base_receivable_minor,
+  CAST(pa.realized_fx_base_minor AS TEXT) AS realized_fx_base_minor,pa.invoice_fx_rate_id,pa.payment_fx_rate_id,pa.created_at
   FROM payment_allocations pa JOIN invoices i ON i.id=pa.invoice_id AND i.branch_id=pa.branch_id
   WHERE pa.payment_id=? AND pa.branch_id=? ORDER BY pa.created_at`).all(paymentId,branchId);
  const cashMovement=db.prepare(`SELECT id,cash_shift_id,cashbox_id,movement_type,direction,CAST(amount_minor AS TEXT) AS amount_minor,occurred_at
