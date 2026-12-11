@@ -170,3 +170,20 @@ Customer sessions now have dedicated global self-read routes:
 These routes derive the customer ID exclusively from the authenticated session's active link. Order history is filtered by that customer ID across branches; order detail checks the same ownership relation and returns a sanitized customer DTO without internal event/audit actor details. The legacy staff routes `/api/v1/orders` and `/api/v1/customers/:id/addresses` remain branch-scoped and are not customer routes. The customer role is not granted `orders.read`, `catalog.product.read`, or any staff permission.
 
 **Still blocked:** customer catalog visibility, storefront branch discovery, quote/availability, customer self-service order submission, prescription upload, support migration and customer account provisioning/OTP. Do not expose the legacy UI customer screens until the remaining storefront and account enrollment contracts are implemented.
+
+
+## 10. Storefront publication and quote contract (M9.4 foundation)
+
+Migration `0012_storefront_publication.sql` adds explicit branch storefront settings (disabled by default) and per-branch product visibility. Only System Owner and Branch Manager receive `storefront.manage`. A product cannot be published unless it is active and has at least one current sellable unit with an effective price in the storefront's configured currency. Hidden or unpublished products are not returned by customer storefront reads.
+
+The new endpoints are:
+
+- `PATCH /api/v1/branches/:branchId/storefront` — staff enables/disables a branch storefront and configures its currency and pickup/delivery availability.
+- `PATCH /api/v1/branches/:branchId/storefront/products/:productId` — staff publishes or hides one product for that branch.
+- `GET /api/v1/storefront/branches` — authenticated linked customers see only active branches with enabled storefronts.
+- `GET /api/v1/storefront/branches/:branchId/products` — returns only active, explicitly published products and currently priced sellable units. Stock is exposed as an availability flag, not an internal quantity.
+- `POST /api/v1/storefront/quote` — server resolves the branch currency, published product/unit, effective price and available saleable stock. The server computes line totals using integer minor currency units and returns whether every line is currently available. Quote is read-only and does not reserve stock; acceptance remains the reservation boundary and must revalidate.
+
+Customer storefront endpoints require the global `customer.self.read` permission from the authenticated session. Client-supplied prices, currency, stock, branch permissions or customer IDs are not authoritative. Storefront branch selection is validated against enabled active branch settings. No legacy catalog fallback is permitted.
+
+**Still blocked:** customer self-service order submission must derive the customer ID from the active account link, revalidate the quote and branch fulfillment policy on the server, and remain non-posting until staff acceptance/reservation. Prescription upload, support API, customer account creation/OTP and courier account provisioning remain separate work.
