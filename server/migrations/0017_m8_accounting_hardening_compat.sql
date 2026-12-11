@@ -1,4 +1,5 @@
 -- M8 accounting hardening compatibility layer for the M9 schema.
+ALTER TABLE accounting_periods ADD COLUMN reopen_reason TEXT;
 -- This migration is additive: it preserves the M9 WAC event ledger and supplier-return extensions.
 
 CREATE TABLE account_versions (
