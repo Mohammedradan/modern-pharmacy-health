@@ -94,6 +94,10 @@ WHEN OLD.status='pending' AND (
  NEW.return_date<>OLD.return_date OR NEW.currency_code<>OLD.currency_code OR
  NEW.currency_minor_scale<>OLD.currency_minor_scale OR NEW.total_minor<>OLD.total_minor OR
  NEW.reason<>OLD.reason OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at OR
+ (NEW.inventory_movement_id IS NOT OLD.inventory_movement_id AND NOT EXISTS(
+  SELECT 1 FROM stock_movements sm WHERE sm.id=NEW.inventory_movement_id AND sm.branch_id=NEW.branch_id
+   AND sm.movement_type='return_out' AND sm.source_type='supplier_return' AND sm.source_id=NEW.id AND sm.status='draft'
+ )) OR
  (NEW.status='pending' AND (NEW.posted_by IS NOT NULL OR NEW.posted_at IS NOT NULL)) OR
  (NEW.status='posted' AND (NEW.posted_by IS NULL OR NEW.posted_at IS NULL OR NEW.inventory_movement_id IS NULL))
 )
