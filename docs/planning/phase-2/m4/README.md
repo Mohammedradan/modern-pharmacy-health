@@ -1,0 +1,73 @@
+# M4 — Inventory Ledger, Batches, Receipts and FEFO
+
+**Branch:** `implementation/phase-2-m4-inventory`  
+**Baseline:** M0 approved inventory model and merged M1–M3 platform/catalog foundations.  
+**Status:** implementation in progress.  
+**Scope:** new v1 platform only; no legacy storefront or legacy database changes.
+
+## Objective
+
+Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity must be explainable by immutable posted stock movements. Balances are rebuildable projections, not editable source data.
+
+## Included
+
+1. Branch-scoped stock locations, including saleable and quarantine locations.
+2. Goods receipt drafts and atomic posting.
+3. Product batches/lots with batch number, manufacturing date, expiry date, tracking-policy enforcement and retained acquisition cost.
+4. Immutable stock movement headers and lines for receipts, transfers, controlled adjustments and issues.
+5. Rebuildable on-hand and reserved balance projections.
+6. Exact base-unit quantities and six-decimal scaled-integer acquisition costs.
+7. FEFO allocation that excludes expired, blocked, quarantined and otherwise ineligible stock.
+8. Reservation and release workflows kept separate from sale/revenue and physical issue.
+9. Idempotent commands, append-only audit events and branch/resource authorization.
+10. Reconciliation and restore/rebuild tests.
+
+## Non-negotiable invariants
+
+- No API or service writes a stock balance directly.
+- Every posted movement is immutable; corrections use linked compensating movements.
+- Posted source documents cannot be posted twice.
+- Branch, location, product, batch and receipt-line ownership are validated inside the same transaction.
+- No outgoing movement or reservation may make available stock negative.
+- A reservation reduces available-to-promise only; it does not reduce on-hand or create revenue.
+- Only a posted issue movement reduces on-hand.
+- Batch-expiry-required products require a valid expiry date; batch-required-only products require a batch identifier; not-tracked products may omit supplier lot metadata but still receive an internal traceable batch record.
+- FEFO sorts by earliest valid expiry, then receipt timestamp and stable batch ID; null expiry is last and never precedes dated stock.
+- Expired, blocked, quarantine and inactive-location stock is never eligible for saleable allocation.
+- Stock quantities are integer base units. Unit conversions use the immutable catalog product-unit version and exact BigInt arithmetic.
+- Acquisition cost is a signed-64-bit scaled integer at six decimal places; no REAL or floating-point posting arithmetic.
+- Every mutation is permission-gated, audited and idempotent.
+
+## Acceptance gates
+
+- Fresh migration and idempotent rerun pass.
+- Foreign keys and composite branch ownership constraints pass.
+- Receipt posting atomically creates batches, movement records and balance projections.
+- Failed posting leaves no partial receipt, batch, movement, balance or audit state.
+- Duplicate post and idempotency replay cannot duplicate stock.
+- Transfer preserves total branch on-hand and changes only location balances.
+- Outgoing issue/adjustment cannot exceed batch on-hand minus active reservations.
+- FEFO deterministic ordering and expiry/quarantine/block exclusions are tested.
+- Reservation and release affect reserved quantity only; on-hand is unchanged.
+- Reconciliation can rebuild balance projections from the immutable ledger and match expected totals.
+- Branch isolation and permission denial are tested.
+- No direct balance mutation endpoint exists.
+- No legacy storefront or legacy database changes.
+
+## Explicitly excluded
+
+- Purchase orders and supplier account balances.
+- POS sales, invoices, payments, costing/weighted-average accounting and journal entries.
+- Sale returns and supplier returns (later workflows).
+- Multi-warehouse routing beyond branch-local locations.
+- Automatic regulatory claims or hard-coded Yemen-specific expiry rules beyond configured policy.
+
+## Implementation sequence
+
+1. Migration 0006 and stock-ledger primitives.
+2. Locations, receipt draft/lines and atomic receipt posting.
+3. Batch status, exact quantity/cost validation and movement reversal rules.
+4. Balance projection, reconciliation and FEFO query/allocator.
+5. Reservation/release without stock issue.
+6. Authenticated HTTP routes, audit, idempotency and comprehensive tests.
+7. PR, review, CI and merge before starting M5.
