@@ -1,4 +1,14 @@
 -- M6 sales and POS documents. Financial settlement remains a later milestone.
+
+-- M6 read permission is separate from draft creation and posting.
+INSERT INTO permissions(id,code,description,scope)
+VALUES('sales.sale.read','sales.sale.read','Read branch sales and POS documents','branch')
+ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='sales.sale.read'
+WHERE r.code IN ('owner','branch_manager','cashier','accountant');
+
+
 CREATE TABLE sales (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
