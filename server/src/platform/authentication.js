@@ -2,6 +2,7 @@ import {
   createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
 } from 'node:crypto';
 import { promisify } from 'node:util';
+import { appendAuditEvent } from './audit.js';
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD = Object.freeze({ N: 1 << 15, r: 8, p: 1, keyLength: 64, maxmem: 64 * 1024 * 1024 });
@@ -59,6 +60,50 @@ export async function verifyPassword(password, encoded) {
  * Consume a previously issued one-time enrollment token and set the user's password.
  * The caller must issue enrollment tokens only after a separately authorized setup action.
  */
+/**
+ * Creates a short-lived one-time enrollment token after an explicit trusted authorization check.
+ * The plaintext token is returned once and must be delivered through a trusted out-of-band channel.
+ */
+export function issueCredentialEnrollment(db, {
+  actorUserId, userId, authorize, requestId = randomUUID(),
+  now = new Date().toISOString(), lifetimeMs = 15 * 60 * 1000
+}) {
+  if (!actorUserId || !userId || typeof authorize !== 'function' ||
+      !Number.isSafeInteger(lifetimeMs) || lifetimeMs < 60_000 || lifetimeMs > 30 * 60 * 1000) {
+    throw new TypeError('Actor, target, authorization callback and a 1-30 minute lifetime are required.');
+  }
+  authorize({ actorUserId, userId, permissionCode: 'platform.setup.manage' });
+  const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(userId);
+  if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
+  if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
+    throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
+  }
+  const token = randomBytes(TOKEN_BYTES).toString('base64url');
+  const id = randomUUID();
+  const expiresAt = isoAfter(now, lifetimeMs);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Recheck inside the write transaction to prevent two concurrent enrollment tokens.
+    if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
+      throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
+    }
+    db.prepare(`UPDATE credential_enrollments SET consumed_at = ?
+      WHERE user_id = ? AND consumed_at IS NULL`).run(now, userId);
+    db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+      VALUES(?,?,?,?,?)`).run(id, userId, sha256(token), now, expiresAt);
+    appendAuditEvent(db, {
+      actorUserId, action: 'auth.enrollment.issue', entityType: 'user',
+      entityId: userId, after: { enrollmentId: id, expiresAt },
+      requestId, occurredAt: now
+    });
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return { enrollmentToken: token, expiresAt };
+}
+
 export async function consumeCredentialEnrollment(db, { userId, enrollmentToken, password, now = new Date().toISOString() }) {
   if (!userId || typeof enrollmentToken !== 'string' || enrollmentToken.length < 32) {
     throw new TypeError('A user ID and valid enrollment token are required.');
