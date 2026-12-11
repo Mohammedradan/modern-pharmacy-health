@@ -2,7 +2,7 @@
 
 **Branch:** implementation/phase-2-m3-catalog  
 **Baseline:** approved Phase 0 requirements, M0 data model, M1 platform foundation, and M2 identity/authorization branch.  
-**Status:** implementation design established; schema and services are next.  
+**Status:** first implementation slice is in place; automated validation and hardening are ongoing.  
 **Dependency:** this branch is stacked on implementation/phase-2-m2; merge M2 before proposing M3 to main.
 
 ## Objective
@@ -14,10 +14,10 @@ Implement the shared product master and exact product-unit model without introdu
 1. Global units of measure and product categories.
 2. Global products with stable SKU, Arabic display name, optional generic/manufacturer data, tracking policy and split policy.
 3. Versioned product-unit conversions with exact integer numerator/denominator.
-4. Multiple barcodes mapped to a specific product unit.
+4. Effective-dated barcode mappings to specific product-unit versions.
 5. Global product price history and branch-scoped price overrides using integer currency minor units and effective dates.
 6. Server-side catalog permissions, validation, audit events and versioned /api/v1/catalog endpoints.
-7. Deterministic migration, idempotent tests, API tests and branch isolation tests for price overrides.
+7. Deterministic migration, arithmetic tests, service/API tests and branch isolation tests for price overrides.
 
 ## Explicitly excluded
 
@@ -46,9 +46,26 @@ Implement the shared product master and exact product-unit model without introdu
 - Fresh migration and idempotent rerun pass.
 - Foreign keys and required uniqueness constraints are verified.
 - Exactly one base unit per product and no overlapping active conversion intervals.
-- Barcode uniqueness and product-unit ownership are enforced.
+- Active barcode uniqueness, effective-dated remapping and product-unit ownership are enforced.
 - Conversion boundary tests include 10 cartons × 10 strips × 10 tablets = 1000 base tablets, 2 strips + 1 tablet = 21, and rejection of fractional base-unit results.
 - Branch price overrides cannot leak into another branch.
 - Unauthorized and cross-branch requests are rejected.
 - Arabic names and normalized search keys are covered.
 - No changes to the legacy storefront or database.
+
+## Current implementation status
+
+Implemented on this branch:
+- Migration 0005 for units, categories, products, versioned product units, versioned barcodes, global prices and branch overrides.
+- Exact BigInt rational conversion and Arabic/search normalization primitives.
+- Transactional product/category/unit creation, conversion versioning, barcode mapping, price resolution and product deactivation services.
+- Secured catalog HTTP handlers mounted on the isolated v1 platform server.
+- Initial migration, service and HTTP tests.
+
+Still required before M3 acceptance:
+- Finish idempotency-key replay for catalog mutations.
+- Complete product/category/unit update and deactivation policy coverage.
+- Expand migration tests for all interval and foreign-key constraints.
+- Complete API authorization and branch-isolation coverage.
+- Obtain a successful full GitHub Actions run on the final branch head.
+- Review M2 dependency and merge sequencing; this branch is not ready to merge into main.
