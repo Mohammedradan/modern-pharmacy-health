@@ -4,7 +4,7 @@ import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
-  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct
+  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,\n  updateCatalogProduct, deactivateCatalogCategory, deactivateCatalogUnit
 } from './service.js';
 
 function response(status, body) {
@@ -161,6 +161,42 @@ export function createCatalogHttpHandlers(db, {
         return response(201, { price:setBranchProductPrice(db, {
           ...body, productId:decodeURIComponent(branchPriceMatch[2]),
           actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+
+      if (productMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { product:updateCatalogProduct(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          productId:decodeURIComponent(productMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (categoryStatusMatch && method === 'PATCH') {
+        if (body.isActive !== false) return response(400, { error:'INVALID_CATEGORY_STATUS' });
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { result:deactivateCatalogCategory(db, {
+          actorUserId:identity.userId, branchId:branch.id,
+          categoryId:decodeURIComponent(categoryStatusMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (unitStatusMatch && method === 'PATCH') {
+        if (body.isActive !== false) return response(400, { error:'INVALID_UNIT_STATUS' });
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { result:deactivateCatalogUnit(db, {
+          actorUserId:identity.userId, branchId:branch.id,
+          unitId:decodeURIComponent(unitStatusMatch[1]),
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
