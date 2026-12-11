@@ -64,11 +64,11 @@ test('platform dispatcher routes invoice, payment and cashier endpoints to finan
   const financeHandler=async request=>{calls.push(request.path);return {status:200,body:'finance'};};
   const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
     identityHandler:()=>({}),ordersHandler:()=>({}),salesHandler:()=>({}),financeHandler});
-  for(const route of ['/api/v1/sales/s1/invoice','/api/v1/invoices/i1','/api/v1/payment-methods',
+  for(const route of ['/api/v1/sales/s1/invoice','/api/v1/invoices/i1','/api/v1/payments/p1','/api/v1/payment-methods',
     '/api/v1/cashboxes','/api/v1/cash-shifts/open','/api/v1/cash-shifts/s1/close',
     '/api/v1/customer-accounts/a1','/api/v1/credit-overrides']) {
     const result=await handler({path:route});
     assert.equal(result.body,'finance');
   }
-  assert.equal(calls.length,8);
+  assert.equal(calls.length,9);
 });
