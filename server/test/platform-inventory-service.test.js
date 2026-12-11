@@ -14,6 +14,7 @@ import {
 } from '../src/platform/inventory/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
+function bigGet(db,sql,...args) { const statement=db.prepare(sql); statement.setReadBigInts(true); return statement.get(...args); }
 function setup(t) {
   const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m4-'));
   const dbPath=join(dir,'inventory.sqlite');
@@ -56,7 +57,7 @@ test('posts a receipt atomically into immutable batch and stock ledger records',
   assert.equal(posted.status,'posted');
   assert.equal(db.prepare('SELECT count(*) AS n FROM batches').get().n,1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
-  const balance=db.prepare('SELECT on_hand_base FROM inventory_balances').setReadBigInts(true).get();
+  const balance=bigGet(db,'SELECT on_hand_base FROM inventory_balances');
   assert.equal(balance.on_hand_base,100n);
   assert.throws(()=>db.prepare("UPDATE stock_movements SET reason='changed' WHERE id=(SELECT id FROM stock_movements LIMIT 1)").run());
   assert.throws(()=>db.prepare("DELETE FROM stock_movement_lines WHERE movement_id=(SELECT id FROM stock_movements LIMIT 1)").run());
@@ -137,6 +138,6 @@ test('reconciliation rebuilds a corrupted balance projection from the immutable 
   receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-R1',qty:1,expiry:'2027-01-01',batch:'LOT-R1',key:'r001'});
   db.prepare('UPDATE inventory_balances SET on_hand_base=0 WHERE branch_id=?').run(branchId);
   reconcileInventoryBalances(db,{actorUserId:userId,branchId,idempotencyKey:'reconcile-0001',now});
-  const balance=db.prepare('SELECT on_hand_base FROM inventory_balances WHERE branch_id=?').setReadBigInts(true).get(branchId);
+  const balance=bigGet(db,'SELECT on_hand_base FROM inventory_balances WHERE branch_id=?',branchId);
   assert.equal(balance.on_hand_base,10n);
 });
