@@ -213,7 +213,7 @@ test('order quote snapshots are server-resolved and ignore client-supplied price
   assert.equal(saved.lines[0].baseQuantity,'2');
 });
 
-test('reservation expiry after dispatch cancels stale fulfillment and revokes courier access',t=>{
+test('expired ready fulfillment is cancelled and courier access revoked without permitting pre-invoice handover',t=>{
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-DISPATCH-EXPIRY');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
@@ -231,7 +231,7 @@ test('reservation expiry after dispatch cancels stale fulfillment and revokes co
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-ready',now});
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m5-expiry-courier',
     idempotencyKey:'m5-dispatch-expiry-assign',now});
-  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now});
+  assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now}),/invoiced and settled posted sale is required/);
   releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
     idempotencyKey:'m5-dispatch-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
@@ -258,7 +258,7 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
-    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or an invoiced and settled posted sale/);
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/invoiced and settled posted sale is required/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
 });
