@@ -276,3 +276,10 @@ A Windows GitHub Actions workflow now installs the pinned Android 32 platform/bu
 ## 20. Read-only catalog browser (M9.14)
 
 A separate `/catalog-browser.html` page uses the shared platform API to read `GET /api/v1/catalog/products` with server-side search and SKU cursor pagination, plus `GET /api/v1/catalog/categories` and `/units` for descriptive labels. It displays SKU, product name, generic name, category, base unit, tracking policy and active status. The page is read-only and does not display prices or stock balances; those remain in dedicated workflows. All catalog reads require the authenticated session and `catalog.product.read` permission.
+
+
+## 21. Controlled goods receiving (M9.15)
+
+A separate `/receiving.html` staff workspace creates a draft goods receipt, adds one product line, and posts it through the existing inventory commands. It uses the shared platform session client and requires `inventory.receipt.post` for the receiving context and all receipt mutations. The product-unit read endpoint `GET /api/v1/catalog/products/:id/units` requires `catalog.product.read` and returns only active catalog products' purchase-enabled unit versions, conversion ratios, precision policy and validity dates. The receiving context endpoint returns only active saleable locations in the authenticated branch and the active base accounting currency.
+
+The browser converts entered purchase-unit cost to a base-unit `unitCostScaled` using integer arithmetic and half-up rational rounding at the existing 10^6 major-currency scale. Quantity conversion remains authoritative in the inventory service, which rejects fractional base quantities and whole-only purchase units that violate their precision policy. The server still validates batch and expiry tracking, receiving location, rejected quantity/quarantine availability, branch scope, CSRF, idempotency and atomic posting. The UI retains its draft ID and per-step idempotency keys during the current page session so a retry does not duplicate a receipt or line. Draft recovery after a browser reload is not yet included.

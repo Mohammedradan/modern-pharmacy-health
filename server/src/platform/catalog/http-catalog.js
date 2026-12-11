@@ -136,6 +136,23 @@ export function createCatalogHttpHandlers(db, {
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
+      if (unitMatch && method === 'GET') {
+        authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        const productId=decodeURIComponent(unitMatch[1]);
+        const product=db.prepare('SELECT id FROM products WHERE id=? AND is_active=1').get(productId);
+        if(!product) return response(404,{error:'PRODUCT_NOT_FOUND'});
+        const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
+          pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
+          CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.can_purchase AS canPurchase,
+          pu.valid_from AS validFrom,pu.valid_to AS validTo,u.precision_policy AS precisionPolicy
+          FROM product_units pu JOIN units u ON u.id=pu.unit_id
+          WHERE pu.product_id=? AND pu.can_purchase=1 AND u.is_active=1
+          ORDER BY pu.is_base DESC,u.code,pu.version_no DESC`).all(productId);
+        return response(200,{productId,units});
+      }
       if (unitMatch && method === 'POST') {
         const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
