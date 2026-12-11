@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
+import { reconcileAccounting } from '../src/platform/accounting/service.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
@@ -482,4 +483,30 @@ test('M8 WAC projection can be reconstructed from ordered immutable events',t=>{
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,false);
   assert.equal(applyInventoryValuationRebuild(db,{branchId,rows:preview,now}),1);
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+});
+
+test('M8 reverses a pre-invoice sale issue using its original WAC and COGS snapshots',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','m8-sale-reversal-location');
+  const {product:p,unit}=product(db,userId,branchId,'M8-SALE-REVERSAL');
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'M8-SALE-REVERSAL-GR',qty:10,
+    expiry:'2027-01-01',batch:'M8-SALE-REVERSAL-LOT',key:'m8salerev'});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m8-sale-reversal-price',now});
+  const sale=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:10}],
+    idempotencyKey:'m8-sale-reversal-create',now});
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:sale.id,idempotencyKey:'m8-sale-reversal-post',now});
+  const before=getInventoryValuation(db,{branchId,productId:p.id})[0];
+  assert.equal(before.quantity_base,'90');
+  const reversed=reverseStockMovement(db,{actorUserId:userId,branchId,movementId:posted.movementId,
+    reason:'إلغاء بيع قبل إصدار الفاتورة',idempotencyKey:'m8-sale-reversal-movement',now});
+  assert.equal(reversed.productsReversed,1);
+  assert.equal(reversed.journalReversed,true);
+  const after=getInventoryValuation(db,{branchId,productId:p.id})[0];
+  assert.equal(after.quantity_base,'100');
+  assert.equal(after.inventory_value_scaled,'250000000');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM inventory_issue_cost_reversals WHERE branch_id=?').get(branchId).n,1);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+  assert.equal(reconcileAccounting(db,{branchId}).reconciles,true);
 });
