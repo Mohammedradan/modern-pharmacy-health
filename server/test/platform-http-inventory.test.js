@@ -45,6 +45,15 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
     headers:{...headers,'idempotency-key':'http-location-001'},
     body:{code:'MAIN',name:'المخزن الرئيسي',locationType:'saleable'}});
   assert.equal(location.status,201,errors.map(e=>e.stack||e.message).join('\n'));
+  const replay=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-location-001'},
+    body:{code:'MAIN',name:'المخزن الرئيسي',locationType:'saleable'}});
+  assert.equal(replay.status,201);
+  assert.equal(replay.body.location.id,location.body.location.id);
+  const conflict=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-location-001'},
+    body:{code:'MAIN',name:'اسم مختلف',locationType:'saleable'}});
+  assert.equal(conflict.status,409);
   const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',
     headers:{...headers,'idempotency-key':'http-receipt-001'},
     body:{receiptNumber:'HTTP-GR-1',sourceType:'opening',receivedAt:now}});
