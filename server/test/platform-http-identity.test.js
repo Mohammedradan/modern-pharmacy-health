@@ -124,7 +124,7 @@ test('branch membership API lists, adds, deactivates and reactivates members wit
 });
 
 test('branch membership API prevents removing the last active branch member and requires CSRF', async t => {
-  const { branchId, userId, handler, headers, db } = setup(t);
+  const { branchId, userId, targetUserId, handler, headers, db } = setup(t);
   const path = `/api/v1/branches/${branchId}/users/${userId}/status`;
   const noCsrf = await handler({
     method: 'PATCH', path,
