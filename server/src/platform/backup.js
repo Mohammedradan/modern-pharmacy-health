@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { assertDatabaseReady } from './readiness.js';
@@ -31,10 +31,7 @@ export async function createVerifiedBackup({ dbPath, backupPath }) {
     }
     assertDatabaseReady(restored);
     return { backupPath: targetPath, integrity, foreignKeyErrors: foreignKeyErrors.length, migrationCount };
-  } catch (error) {
-    restored.close();
-    throw error;
   } finally {
-    try { restored.close(); } catch {}
+    restored.close();
   }
 }
