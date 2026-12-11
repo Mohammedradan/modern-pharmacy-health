@@ -91,11 +91,11 @@ Example hierarchy:
 A barcode row maps one unique text code to one product-unit version. It includes primary/active flags and creation metadata.
 
 Rules:
-- A barcode code is globally unique while active; no two active rows may resolve to different products/units.
+- A normalized barcode code has at most one active mapping at any instant. Historical mappings may reuse the same code only across non-overlapping validity intervals.
 - A product-unit version may have multiple barcodes.
 - At most one active primary barcode per product-unit version.
 - Barcode assignment must verify that the product and product-unit version are active and belong together.
-- Historical references preserve the barcode and resolved unit snapshot where needed; deactivation does not rewrite prior sales.
+- Remapping a code to a corrected product-unit version closes the prior interval and creates a new mapping; historical references retain the old mapping and unit snapshot.
 
 ## 7. Prices
 
@@ -129,16 +129,12 @@ Medicine category defaults to batch_expiry_required. A product cannot weaken a c
 
 ## 9. Permissions and audit
 
-New granular permissions should be seeded explicitly, including:
-- catalog.read
-- catalog.product.create
-- catalog.product.update
-- catalog.product.deactivate
-- catalog.unit.manage
-- catalog.category.manage
-- catalog.barcode.manage
-- catalog.price.read
-- catalog.price.manage
+Use the existing M2 permission vocabulary for this slice:
+- catalog.product.read
+- catalog.product.manage
+- catalog.price.change
+
+These permissions are branch-scoped in M2. The API resolves the active branch from the verified session (or validates the explicitly requested branch for a branch-price override). Finer-grained catalog permissions can be introduced later only with a role-grant migration and explicit review.
 
 Catalog reads require an authenticated session and catalog-read permission, except any later explicitly public storefront projection. Mutations require Origin and CSRF validation, verified session identity, permission checks and audit event. Branch price overrides additionally require active membership in the target branch and branch-scoped authorization.
 
@@ -154,7 +150,7 @@ Never accept actor IDs, branch IDs, permission grants, normalized ownership, or 
 - No product stock balance column.
 - Deactivation, conversion replacement, barcode changes and price changes are audited.
 - Mutations use short BEGIN IMMEDIATE transactions and return success only after commit.
-- Catalog APIs are idempotent where a request may be retried; uniqueness conflicts return stable client errors.
+- Catalog mutations must use the shared idempotency-key mechanism before automatic client retries are enabled. The current first slice relies on unique business identifiers and stable conflict responses; idempotent replay remains an acceptance item.
 - Query pagination has a bounded page size and deterministic sort.
 - Search is parameterized; no arbitrary SQL filters or unbounded wildcard scans.
 
@@ -173,6 +169,7 @@ Never accept actor IDs, branch IDs, permission grants, normalized ownership, or 
 - Arabic display names survive round trip and search normalization is deterministic.
 - Duplicate SKU, category code, unit code and barcode are rejected.
 - A barcode cannot point to an inactive or unrelated product-unit.
+- Barcode remapping closes the previous interval and preserves the historical mapping.
 - Product deactivation is blocked or requires an explicit migration/reassignment path when referenced by future posted documents.
 - Category cycles are rejected.
 - A product cannot weaken mandatory medicine tracking.
