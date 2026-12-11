@@ -25,7 +25,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 
 ## Non-negotiable invariants
 
-- No API or service writes a stock balance directly.
+- No public endpoint or standalone command accepts direct balance edits; ledger commands update the rebuildable projection transactionally alongside posted movements and reservation transitions.
 - Every posted movement is immutable; corrections use linked compensating movements.
 - Posted source documents cannot be posted twice.
 - Branch, location, product, batch and receipt-line ownership are validated inside the same transaction.
@@ -85,5 +85,5 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 3. Batch status, exact quantity/cost validation, quarantine release and movement reversal — implemented.
 4. Balance projection, reconciliation and FEFO allocator — implemented.
 5. Reservation/release without stock issue — implemented.
-6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented; final permission and branch-isolation coverage remains under review.
+6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented; final CI and review are pending.
 7. Final CI, PR review and merge before starting M5.
