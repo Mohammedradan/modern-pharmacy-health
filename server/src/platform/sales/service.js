@@ -201,7 +201,9 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
     const reservation=db.prepare("SELECT id,status,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=?")
       .get(branchId,orderId);
     if(!reservation||reservation.status!=='active'||Date.parse(reservation.expires_at)<=Date.parse(at)) throw new SaleConflictError('An active unexpired reservation is required.');
-    const orderLines=db.prepare('SELECT * FROM order_lines WHERE order_id=? AND branch_id=? ORDER BY line_no').all(orderId,branchId);
+    const orderLineStatement=db.prepare('SELECT * FROM order_lines WHERE order_id=? AND branch_id=? ORDER BY line_no');
+    orderLineStatement.setReadBigInts(true);
+    const orderLines=orderLineStatement.all(orderId,branchId);
     if(!orderLines.length||orderLines.some(line=>line.quoted_unit_price_minor===null)) throw new SaleConflictError('Every order line must have a server-calculated price quote.');
     const saleId=randomUUID(),number=saleNumber(db,branchId,at);
     db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,status,created_by,created_at,updated_at)
