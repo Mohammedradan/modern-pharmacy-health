@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
+import { setUserActive } from './authentication.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -16,6 +17,8 @@ function mapIdentityError(error, onError) {
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error: error.code, message: error.message });
   }
+  if (error?.code === 'LAST_ACTIVE_SYSTEM_OWNER') return response(409, { error: error.code, message: 'لا يمكن تعطيل آخر مالك نشط للنظام.' });
+  if (error?.code === 'USER_NOT_FOUND') return response(404, { error: error.code });
   onError(error);
   const message = String(error?.message || '');
   if (/already assigned|already an active member|does not exist|Self-assignment|Self-revocation|System Owner|Role is unavailable|not an active member|Branch is unavailable|Target user is unavailable|last active branch member|membership is unavailable/.test(message)) {
@@ -37,6 +40,27 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+    let accountMatch = /^\/api\/v1\/users\/([^/]+)\/status$/.exec(path);
+    if (accountMatch) {
+      if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let userId;
+      try { userId = decodeURIComponent(accountMatch[1]); }
+      catch { return response(400, { error: 'INVALID_USER_ID' }); }
+      if (typeof body.isActive !== 'boolean') return response(400, { error: 'INVALID_ACCOUNT_STATUS' });
+      try {
+        const { identity } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'users.account.manage',
+          now: clock().toISOString()
+        });
+        const result = setUserActive(db, {
+          actorUserId: identity.userId, userId,
+          isActive: body.isActive, requestId: requestId(),
+          now: clock().toISOString()
+        });
+        return response(200, { success: true, result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
     let match = /^\/api\/v1\/branches\/([^/]+)\/users$/.exec(path);
     if (match) {
       let branchId;
