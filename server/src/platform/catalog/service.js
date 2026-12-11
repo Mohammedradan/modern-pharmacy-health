@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { normalizeConversion, normalizeLookupCode, normalizeSearchText } from './quantity.js';
@@ -14,10 +14,66 @@ function timestamp(value, name = 'effectiveAt') {
   return value;
 }
 
-function transaction(db, work) {
+export class IdempotencyConflictError extends Error {
+  constructor(message = 'The idempotency key was already used for a different request.') {
+    super(message);
+    this.name = 'IdempotencyConflictError';
+    this.code = 'IDEMPOTENCY_CONFLICT';
+  }
+}
+
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalize(value[key])]));
+  }
+  return value;
+}
+
+function transaction(db, work, idempotency = null) {
   db.exec('BEGIN IMMEDIATE');
   try {
+    let scope = null;
+    if (idempotency?.key !== undefined && idempotency.key !== null) {
+      const { actorUserId, branchId = null, operation, key, request, resourceType, now } = idempotency;
+      if (!actorUserId || typeof operation !== 'string' || !operation ||
+          typeof key !== 'string' || key.length < 8 || key.length > 128) {
+        throw new TypeError('A valid actor, operation and 8-128 character idempotency key are required.');
+      }
+      scope = `${actorUserId}:${branchId ?? 'global'}`;
+      const requestHash = createHash('sha256')
+        .update(JSON.stringify(canonicalize(request ?? {}))).digest('hex');
+      const existing = db.prepare(`SELECT request_hash,status,response_json,expires_at
+        FROM idempotency_keys WHERE client_scope=? AND operation=? AND idempotency_key=?`)
+        .get(scope, operation, key);
+      if (existing && existing.expires_at <= now) {
+        db.prepare('DELETE FROM idempotency_keys WHERE client_scope=? AND operation=? AND idempotency_key=?')
+          .run(scope, operation, key);
+      } else if (existing) {
+        if (existing.request_hash !== requestHash || existing.status !== 'succeeded' || !existing.response_json) {
+          throw new IdempotencyConflictError();
+        }
+        const replay = JSON.parse(existing.response_json);
+        db.exec('COMMIT');
+        return replay;
+      }
+      const expiresAt = new Date(Date.parse(now) + 30 * 24 * 60 * 60 * 1000).toISOString();
+      db.prepare(`INSERT INTO idempotency_keys(
+        id,actor_user_id,client_scope,operation,idempotency_key,request_hash,status,resource_type,
+        resource_id,response_json,created_at,expires_at
+      ) VALUES(?,?,?,?,?,?,'processing',?,NULL,NULL,?,?)`)
+        .run(randomUUID(), actorUserId, scope, operation, key, requestHash, resourceType ?? null, now, expiresAt);
+    }
+
     const result = work();
+    if (scope) {
+      const { operation, key, resourceType } = idempotency;
+      const resourceId = result && typeof result === 'object'
+        ? (result.id ?? result.productId ?? result.branchId ?? null) : null;
+      db.prepare(`UPDATE idempotency_keys SET status='succeeded',resource_type=?,resource_id=?,response_json=?
+        WHERE client_scope=? AND operation=? AND idempotency_key=?`)
+        .run(resourceType ?? null, resourceId, JSON.stringify(result), scope, operation, key);
+    }
     db.exec('COMMIT');
     return result;
   } catch (error) {
