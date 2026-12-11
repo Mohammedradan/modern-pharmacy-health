@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m3-http-'));
+  const dbPath = join(dir, 'catalog-http.sqlite');
+  t.after(() => rmSync(dir, { recursive:true, force:true }));
+  migrateDatabase({ dbPath });
+  const boot = bootstrapPlatform({ dbPath, ownerName:'Owner', ownerPhone:'+967700000001' });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(() => db.close());
+  const session = createSession(db, { userId:boot.userId, now:'2026-06-01T00:00:00.000Z' });
+  const handler = createCatalogHttpHandlers(db, {
+    allowedOrigins:['https://pharmacy.example.test'],
+    clock:() => new Date('2026-06-01T00:00:00.000Z')
+  });
+  const headers = {
+    origin:'https://pharmacy.example.test',
+    cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken
+  };
+  return { db, ...boot, handler, headers };
+}
+
+test('catalog HTTP API requires session, Origin and CSRF and creates audited products', async t => {
+  const { db, handler, headers } = setup(t);
+  const anonymous = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ origin:headers.origin }, body:{ sku:'A1',name:'دواء',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(anonymous.status,401);
+
+  const invalidCsrf = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers,'x-csrf-token':'wrong' },
+    body:{ sku:'A1',name:'دواء',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(invalidCsrf.status,403);
+
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'دواء تجريبي',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201);
+  assert.equal(created.body.product.sku,'A1');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='catalog.product.created'").get().n,1);
+
+  const listed = await handler({
+    method:'GET', path:'/api/v1/catalog/products',
+    query:{ search:'تجريبي',limit:'10' }, headers:{ cookie:headers.cookie }
+  });
+  assert.equal(listed.status,200);
+  assert.equal(listed.body.products.length,1);
+  assert.equal(listed.body.products[0].name,'دواء تجريبي');
+});
+
+test('catalog mutations reject an untrusted Origin', async t => {
+  const { handler, headers } = setup(t);
+  const result = await handler({
+    method:'POST', path:'/api/v1/catalog/categories',
+    headers:{ ...headers, origin:'https://attacker.example' },
+    body:{ code:'C1',name:'تصنيف' }
+  });
+  assert.equal(result.status,403);
+});
