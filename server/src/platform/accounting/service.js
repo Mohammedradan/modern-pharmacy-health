@@ -180,7 +180,7 @@ export function reconcileAccounting(db,{branchId}) {
   const arExpected=BigInt(arRow.balance),arActual=accountBalance(db,branchId,'accounts_receivable');
   const fxRows=readBig(db.prepare('SELECT COALESCE(SUM(realized_fx_base_minor),0) AS realized FROM payment_allocations WHERE branch_id=?')).get(branchId);
   const fxGain=accountBalance(db,branchId,'fx_gain'),fxLoss=accountBalance(db,branchId,'fx_loss');
-  const fxActual=fxGain-fxLoss;
+  const fxActual=-fxGain-fxLoss;
   const customerLedgerMismatches=db.prepare(`SELECT COUNT(*) AS n FROM customer_accounts ca WHERE ca.branch_id=? AND ca.balance_minor<>COALESCE((
     SELECT SUM(CASE WHEN cle.entry_type='invoice_debit' THEN cle.amount_minor ELSE -cle.amount_minor END)
     FROM customer_ledger_entries cle WHERE cle.account_id=ca.id AND cle.branch_id=ca.branch_id
