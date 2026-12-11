@@ -113,6 +113,37 @@ test('login throttles repeated failures without disclosing account existence', a
   assert.ok(limited.headers['retry-after']);
 });
 
+test('HTTP refresh rotates the cookie and CSRF token, invalidating the previous pair', async t => {
+  const { db, password, handler } = await fixture(t);
+  const login = await call(handler, 'POST', '/api/v1/auth/login', {
+    body: { identifier: 'owner@example.test', password }
+  });
+  const oldToken = cookieToken(login.headers['set-cookie']);
+  const refreshed = await handler({
+    method: 'POST', path: '/api/v1/auth/refresh',
+    headers: {
+      origin, cookie: `__Host-pharmacy_session=${oldToken}`,
+      'x-csrf-token': login.body.csrfToken
+    }
+  });
+  assert.equal(refreshed.status, 200);
+  const newToken = cookieToken(refreshed.headers['set-cookie']);
+  assert.ok(newToken);
+  assert.notEqual(newToken, oldToken);
+  assert.notEqual(refreshed.body.csrfToken, login.body.csrfToken);
+  const oldSession = await handler({
+    method: 'GET', path: '/api/v1/auth/session',
+    headers: { cookie: `__Host-pharmacy_session=${oldToken}` }
+  });
+  assert.equal(oldSession.body.authenticated, false);
+  const newSession = await handler({
+    method: 'GET', path: '/api/v1/auth/session',
+    headers: { cookie: `__Host-pharmacy_session=${newToken}` }
+  });
+  assert.equal(newSession.body.authenticated, true);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='auth.session.rotate'").get().n, 1);
+});
+
 test('logout requires Origin and matching CSRF token, then revokes session', async t => {
   const { db, handler, password } = await fixture(t);
   const login = await call(handler, 'POST', '/api/v1/auth/login', {
