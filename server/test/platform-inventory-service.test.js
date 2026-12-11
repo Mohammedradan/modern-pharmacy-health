@@ -241,6 +241,6 @@ test('blocked batches are excluded from FEFO and cannot be unblocked after expir
   assert.throws(()=>reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-BLOCK',
     lines:[{productId:p.id,quantityBase:'1'}],expiresAt:'2026-06-01T01:00:00.000Z',
     idempotencyKey:'reserve-blocked-01',now}),/Insufficient eligible stock/);
-  assert.throws(()=>setBatchBlocked(db,{actorUserId:userId,branchId,batchId,blocked:false,reason:'unblock',
+  assert.throws(()=>setBatchBlocked(db,{actorUserId:userId,branchId,batchId:batch,blocked:false,reason:'unblock',
     idempotencyKey:'batch-unblock-expired',now:'2026-06-03T00:00:00.000Z'}),/Expired batches cannot be reactivated/);
 });
