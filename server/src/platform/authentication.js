@@ -191,8 +191,14 @@ export function createSession(db, {
   return { sessionId: id, token, csrfToken, expiresAt };
 }
 
-export function authenticateSession(db, { token, now = new Date().toISOString(), touch = true }) {
-  if (typeof token !== 'string' || token.length < 32) throw new AuthenticationError('SESSION_INVALID');
+export function authenticateSession(db, {
+  token, now = new Date().toISOString(), touch = true,
+  idleLifetimeMs = DEFAULT_IDLE_MS
+}) {
+  if (typeof token !== 'string' || token.length < 32 ||
+      !Number.isSafeInteger(idleLifetimeMs) || idleLifetimeMs <= 0) {
+    throw new AuthenticationError('SESSION_INVALID');
+  }
   const row = db.prepare(`
     SELECT s.id, s.user_id, s.expires_at, s.idle_expires_at, u.is_active
     FROM sessions s JOIN users u ON u.id = s.user_id
@@ -203,7 +209,7 @@ export function authenticateSession(db, { token, now = new Date().toISOString(),
   }
   if (touch) {
     db.prepare('UPDATE sessions SET last_seen_at = ?, idle_expires_at = ? WHERE id = ? AND revoked_at IS NULL')
-      .run(now, isoAfter(now, DEFAULT_IDLE_MS), row.id);
+      .run(now, isoAfter(now, idleLifetimeMs), row.id);
   }
   return { sessionId: row.id, userId: row.user_id };
 }
