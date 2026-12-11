@@ -132,6 +132,7 @@ test('M3 catalog migration enforces base-unit, interval, barcode ownership and p
     can_purchase,can_sell,valid_from,created_by,created_at
   ) VALUES(?,?,?,?,?,?,?,1,1,?,?,?)`);
   addUnit.run('p1-base','p1','unit-tablet',1,1,1,1,stamp,'catalog-user',stamp);
+  assert.throws(() => addUnit.run('p1-base-duplicate','p1','unit-tablet',2,1,1,1,'2026-02-01T00:00:00.000Z','catalog-user',stamp));
   addUnit.run('p2-base','p2','unit-capsule',1,1,1,1,stamp,'catalog-user',stamp);
   assert.throws(() => addUnit.run('p1-wrong-base','p1','unit-capsule',1,1,1,1,stamp,'catalog-user',stamp));
   addUnit.run('p1-strip-old','p1','unit-strip',1,10,1,0,'2026-01-01T00:00:00.000Z','catalog-user',stamp);
@@ -144,15 +145,21 @@ test('M3 catalog migration enforces base-unit, interval, barcode ownership and p
   assert.throws(() => db.prepare(`INSERT INTO barcodes(
     id,product_id,product_unit_id,code,normalized_code,is_primary,is_active,valid_from,created_by,created_at
   ) VALUES(?,?,?,?,?,0,1,?,?,?)`).run('barcode-wrong-owner','p2','p1-base','222','222',stamp,'catalog-user',stamp));
+  db.prepare('UPDATE barcodes SET valid_to=? WHERE id=?').run('2026-03-01T00:00:00.000Z','barcode-1');
+  assert.throws(() => db.prepare(`INSERT INTO barcodes(
+    id,product_id,product_unit_id,code,normalized_code,is_primary,is_active,valid_from,created_by,created_at
+  ) VALUES(?,?,?,?,?,0,1,?,?,?)`).run('barcode-overlap','p2','p2-base','111','111','2026-02-01T00:00:00.000Z','catalog-user',stamp));
 
   db.prepare(`INSERT INTO product_prices(id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at)
     VALUES(?,?,?,?,?,?,?,?)`).run('price-1','p1','p1-base','YER',100,stamp,'catalog-user',stamp);
+  db.prepare('UPDATE product_prices SET valid_to=? WHERE id=?').run('2026-03-01T00:00:00.000Z','price-1');
   assert.throws(() => db.prepare(`INSERT INTO product_prices(
     id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
   ) VALUES(?,?,?,?,?,?,?,?)`).run('price-overlap','p1','p1-base','YER',200,'2026-02-01T00:00:00.000Z','catalog-user',stamp));
 
   db.prepare(`INSERT INTO branch_prices(id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at)
     VALUES(?,?,?,?,?,?,?,?,?)`).run('branch-price-1','catalog-branch','p1','p1-base','YER',110,stamp,'catalog-user',stamp);
+  db.prepare('UPDATE branch_prices SET valid_to=? WHERE id=?').run('2026-03-01T00:00:00.000Z','branch-price-1');
   assert.throws(() => db.prepare(`INSERT INTO branch_prices(
     id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
   ) VALUES(?,?,?,?,?,?,?,?,?)`).run('branch-price-overlap','catalog-branch','p1','p1-base','YER',120,'2026-02-01T00:00:00.000Z','catalog-user',stamp));
