@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1 screen/API discovery documented; API gaps and security gates remain open.  
+**Status:** M9.6 customer storefront and M9.7 controlled account activation merged; M9.8 staff order operations is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,4 +112,4 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Continue M9.1 by designing the missing server-derived customer identity mapping and customer-scoped read endpoints, defining storefront catalog visibility/branch selection and a server-side quote contract, and completing the support/identity/prescription dependency inventory. The existing order list is confirmed branch-wide, not customer-scoped. The security findings and required isolation tests are recorded in `screen-api-contract.md`. Do not begin customer UI cutover until these gates are resolved.
+Continue M9.8 by integrating courier assignment and dispatch with a server-authorized courier roster, then migrate the remaining admin catalog/inventory and finance screens one bounded workflow at a time. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
