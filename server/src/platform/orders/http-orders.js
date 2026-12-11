@@ -3,7 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy
 import {
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
-  prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,recordCourierOutcome,listCourierAssignments
+  prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
 } from './service.js';
 
 function response(status,body) {
@@ -45,10 +45,16 @@ export function createOrdersHttpHandlers(db,{
         return response(201,{customer:createCustomer(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
+      if(customerAddress&&method==='GET') {
+        const customerId=decodeURIComponent(customerAddress[1]);
+        const {branch}=authorize(method,headers,'orders.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)));
+        return response(200,{addresses:listCustomerAddresses(db,{branchId:branch.id,customerId})??[]});
+      }
       if(customerAddress&&method==='POST') {
         const customerId=decodeURIComponent(customerAddress[1]);
         const {identity,branch}=authorize(method,headers,'orders.create',
-          ({db:database})=>Boolean(database.prepare('SELECT 1 FROM customers WHERE id=? AND is_active=1').get(customerId)));
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)));
         return response(201,{address:createCustomerAddress(db,{...body,customerId,actorUserId:identity.userId,branchId:branch.id,
           defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
