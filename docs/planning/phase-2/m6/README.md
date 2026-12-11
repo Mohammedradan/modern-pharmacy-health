@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m6-sales-pos`  
 **Baseline:** M0 sales transaction contract and merged M1–M5 platform, catalog, inventory and order foundations.  
-**Status:** implementation in progress; migration 0008, sale/POS service, inventory issue primitive, authenticated APIs and baseline tests are present; final review and acceptance remain.  
+**Status:** implementation in progress; migration 0008, sale/POS service, inventory issue primitive, authenticated APIs and 131 automated tests are present; final review and acceptance remain.  
 **Scope:** operational sale documents and exactly-once physical stock issue. M6 does not claim payment settlement or general-ledger posting.
 
 ## Objective
@@ -13,12 +13,12 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 
 1. Branch-scoped sale drafts with immutable product/unit conversion snapshots and server-resolved price snapshots.
 2. POS checkout posting for direct counter sales using deterministic FEFO allocation at commit time.
-3. Atomic order-to-sale conversion using the order's active, unexpired M5 reservation; no second FEFO allocation.
+3. Atomic order-to-sale conversion from a ready order using its active, unexpired M5 reservation; no second FEFO allocation.
 4. Immutable sale documents, sale lines, sale events, issue headers and exact batch-level issue lines.
 5. Inventory ledger integration: consume reserved quantity and post one sale issue movement in the same SQLite transaction as the sale.
 6. Source uniqueness and idempotency for sale posting and reservation conversion.
 7. Authorized sale reads and draft cancellation. Posted-sale reversal/returns are deferred to a dedicated controlled workflow.
-8. A stable API under `/api/v1/sales` and an explicit order conversion endpoint.
+8. Immutable currency minor-scale snapshots, a stable API under `/api/v1/sales` and an explicit order conversion endpoint.
 9. Tests for duplicate requests, concurrency, branch isolation, exact unit conversion, FEFO, expiry and rollback.
 
 ## Non-negotiable invariants
@@ -32,7 +32,7 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 - Every issue line identifies the exact branch, location, batch, product and integer base quantity.
 - FEFO excludes expired, blocked, quarantined, inactive-location and otherwise ineligible stock.
 - No stock, price, total, discount or tax value supplied by a client is authoritative.
-- Money remains integer minor units; quantities remain exact rational/integer base quantities; no floating-point posting arithmetic.
+- Money remains integer minor units with a snapshotted currency minor scale; quantities remain exact rational/integer base quantities; no floating-point posting arithmetic.
 - Sale, issue and source-order links are unique and idempotent. Retrying cannot duplicate a sale, issue, balance delta or audit event.
 - Batch acquisition cost is snapshotted on issue lines for traceability only; it is not represented as the final moving-weighted-average COGS valuation. Costing and financial postings must be completed in the later financial milestone.
 - Delivery events never post a sale or issue. Sale conversion is an explicit command.
