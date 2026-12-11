@@ -214,6 +214,46 @@ export function authenticateSession(db, {
   return { sessionId: row.id, userId: row.user_id };
 }
 
+/**
+ * Rotates both opaque session and CSRF tokens while preserving the absolute expiry.
+ * The old token becomes invalid in the same write transaction.
+ */
+export function rotateSession(db, {
+  token, now = new Date().toISOString(), idleLifetimeMs = DEFAULT_IDLE_MS
+}) {
+  if (typeof token !== 'string' || token.length < 32 ||
+      !Number.isSafeInteger(idleLifetimeMs) || idleLifetimeMs <= 0) {
+    throw new AuthenticationError('SESSION_INVALID');
+  }
+  const replacementToken = randomBytes(TOKEN_BYTES).toString('base64url');
+  const csrfToken = randomBytes(TOKEN_BYTES).toString('base64url');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const row = db.prepare(`
+      SELECT s.id,s.user_id,s.expires_at,s.idle_expires_at,u.is_active
+      FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=? AND s.revoked_at IS NULL
+    `).get(sha256(token));
+    if (!row || row.is_active !== 1 || row.expires_at <= now ||
+        !row.idle_expires_at || row.idle_expires_at <= now) {
+      throw new AuthenticationError('SESSION_INVALID');
+    }
+    db.prepare(`
+      UPDATE sessions SET token_hash=?,csrf_token_hash=?,last_seen_at=?,idle_expires_at=?
+      WHERE id=? AND revoked_at IS NULL
+    `).run(sha256(replacementToken), sha256(csrfToken), now,
+      isoAfter(now, idleLifetimeMs), row.id);
+    db.exec('COMMIT');
+    return {
+      sessionId: row.id, userId: row.user_id, token: replacementToken,
+      csrfToken, expiresAt: row.expires_at
+    };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 export function verifyCsrfToken(db, { sessionId, csrfToken }) {
   if (!sessionId || typeof csrfToken !== 'string') return false;
   const row = db.prepare('SELECT csrf_token_hash FROM sessions WHERE id = ? AND revoked_at IS NULL').get(sessionId);
