@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#083c43">
+  <title>متجر الصيدلية الحديثة</title>
+  <link rel="stylesheet" href="/storefront.css">
+  <script type="module" src="/storefront.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">✚ الصيدلية الحديثة</a>
+    <span class="header-note">متجر العملاء • طلبات غير نقدية حتى قبول الصيدلية</span>
+  </header>
+
+  <main class="page">
+    <section id="login-panel" class="panel login-panel">
+      <h1>دخول العملاء</h1>
+      <p>سجّل الدخول إلى حساب العميل المعتمد لعرض الفروع والمنتجات وطلبها.</p>
+      <form id="login-form">
+        <label for="identifier">رقم الهاتف أو البريد الإلكتروني</label>
+        <input id="identifier" name="identifier" autocomplete="username" required maxlength="200">
+        <label for="password">كلمة المرور</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200">
+        <button type="submit" class="primary">تسجيل الدخول</button>
+      </form>
+      <p class="muted">لا يوجد تسجيل ذاتي في هذه النسخة؛ تُنشأ حسابات العملاء من خلال إجراء معتمد لدى الصيدلية.</p>
+    </section>
+
+    <section id="account-panel" hidden>
+      <div class="account-bar panel">
+        <div>
+          <strong id="customer-name">العميل</strong>
+          <span id="customer-phone" class="muted"></span>
+        </div>
+        <button id="logout-button" class="secondary" type="button">تسجيل الخروج</button>
+      </div>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h1>تسوّق المنتجات</h1>
+            <p class="muted">اختر فرعاً يعرض متجره الإلكتروني، ثم أضف المنتجات إلى السلة.</p>
+          </div>
+        </div>
+        <label for="branch-select">فرع الاستلام أو التوصيل</label>
+        <select id="branch-select"></select>
+        <label for="product-search">البحث عن منتج</label>
+        <input id="product-search" type="search" placeholder="اسم المنتج أو المادة الفعالة">
+        <div id="products" class="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="panel">
+        <h2>سلة الطلب</h2>
+        <div id="cart-lines" class="cart-lines"></div>
+        <div id="quote-summary" class="quote-summary muted">أضف منتجاً للحصول على السعر والتوفر من الخادم.</div>
+        <div class="checkout-grid">
+          <div>
+            <label for="delivery-method">طريقة الاستلام</label>
+            <select id="delivery-method">
+              <option value="pickup">استلام من الفرع</option>
+              <option value="delivery">توصيل</option>
+            </select>
+          </div>
+          <div id="delivery-address-row" hidden>
+            <label for="delivery-address">عنوان التوصيل</label>
+            <textarea id="delivery-address" rows="2" maxlength="1000" placeholder="اكتب عنوان التوصيل بوضوح"></textarea>
+            <label for="saved-address">أو اختر عنواناً محفوظاً</label>
+            <select id="saved-address"></select>
+          </div>
+        </div>
+        <label for="delivery-notes">ملاحظات إضافية (اختياري)</label>
+        <textarea id="delivery-notes" rows="2" maxlength="500"></textarea>
+        <button id="submit-order" class="primary" type="button" disabled>إرسال الطلب للصيدلية</button>
+        <p class="notice">إرسال الطلب لا يعني إتمام البيع ولا يحجز المخزون. يبقى الطلب «مرسلاً» حتى يراجعه موظف الصيدلية ويقبله؛ عند القبول يُعاد التحقق من التوفر ويُنفذ الحجز.</p>
+      </section>
+
+      <section class="panel">
+        <h2>طلباتي السابقة</h2>
+        <div id="order-history" class="history-list"></div>
+      </section>
+
+      <section class="panel">
+        <h2>عناويني المحفوظة</h2>
+        <div id="saved-addresses" class="history-list"></div>
+      </section>
+    </section>
+
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
