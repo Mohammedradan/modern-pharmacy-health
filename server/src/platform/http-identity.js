@@ -18,7 +18,7 @@ function mapIdentityError(error, onError) {
   }
   onError(error);
   const message = String(error?.message || '');
-  if (/already assigned|does not exist|Self-assignment|Self-revocation|System Owner|Role is unavailable|not an active member|Branch is unavailable|Target user is unavailable|last active branch member|membership is unavailable/.test(message)) {
+  if (/already assigned|already an active member|does not exist|Self-assignment|Self-revocation|System Owner|Role is unavailable|not an active member|Branch is unavailable|Target user is unavailable|last active branch member|membership is unavailable/.test(message)) {
     return response(409, { error: 'IDENTITY_CHANGE_REJECTED', message: 'تعذر تنفيذ تغيير بيانات العضوية أو الدور.' });
   }
   return response(500, { error: 'INTERNAL_ERROR' });
