@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m2`  
 **Baseline:** M0 approved technical blueprint and M1 merged platform foundation.  
-**Status:** Authorization services and initial authentication primitives implemented; awaiting automated validation and further security hardening.  
+**Status:** Authorization and authentication services implemented; isolated v1 authentication HTTP entrypoint added; validation is ongoing.  
 **Scope:** New v1 platform only. No legacy application cutover.
 
 ## Implemented authorization slice
@@ -15,19 +15,37 @@
 - Bootstrap assigns the owner role globally and within the default branch.
 - Tests cover role grants, branch isolation, inactive membership, global scope, audit immutability and role assignment boundaries.
 
-## Implemented authentication primitives
+## Implemented authentication services
 
 - Migration `0003_authentication_controls.sql` adds idle session expiry, a CSRF token digest, persistent login-attempt storage and one-time credential-enrollment records.
-- `authentication.js` implements versioned scrypt password hashing/verification, one-time enrollment consumption, password authentication, opaque random session tokens stored as SHA-256 digests, session validation, CSRF token verification, and session revocation.
-- Tests cover password verification, enrollment single-use, indistinguishable public login failure codes, session token digest storage, expiry, CSRF verification and session revocation.
+- `authentication.js` implements versioned scrypt password hashing/verification, trusted-authorizer-gated enrollment issuance, one-time enrollment consumption, password authentication, opaque random session tokens stored as SHA-256 digests, session validation, CSRF token verification, and session revocation.
+- Enrollment tokens expire within a bounded 1–30 minute window, are stored only as SHA-256 digests, and are returned once to a trusted caller. Issuance is audited and a new issuance invalidates earlier unused tokens.
+- `http-auth.js` provides isolated `/api/v1/auth/login`, `/logout`, and `/session` handlers with exact Origin allowlisting, host-only HttpOnly SameSite=Lax cookies, CSRF validation on logout, HMAC-keyed persistent login throttling, generic credential errors, and authentication audit events.
+- `http-server.js` provides bounded JSON request parsing and baseline response security headers.
+- `platform-server.mjs` and `npm run platform:start` expose the new platform authentication service independently of the legacy storefront server. The new process requires explicit allowed origins and a high-entropy throttle secret; production cannot disable Secure cookies.
+- `setUserActive` disables/reactivates a user with audit logging and transactional revocation of all active sessions on deactivation.
 
-## Security boundaries and known gaps
+## Running the isolated platform authentication service
 
-- These are service primitives, not a complete HTTP authentication integration. No login/logout HTTP endpoints, cookie issuance, Origin enforcement, CSRF middleware, login throttling policy, recovery flow, or user activation/deactivation command is claimed complete.
-- Enrollment-token issuance is deliberately not exposed as an unauthenticated function or route. A separately authorized local setup operation must create and deliver a short-lived token; no default password or shared setup secret is permitted.
-- Session cookie policy remains: production HTTPS, `Secure; HttpOnly; SameSite=Lax; Path=/`, host-only cookie. Cookie and Origin enforcement must be implemented in the versioned HTTP layer.
-- The current session creation returns raw token and CSRF token once to its trusted caller. They must never be logged, persisted in plaintext, returned in ordinary API JSON, or placed in URLs.
-- Login-attempt storage exists, but throttling and account privacy controls still need implementation before exposure to untrusted clients.
+First migrate and bootstrap the v1 database using the documented platform commands. Then configure:
+
+- `PHARMACY_V1_DB`: path to the v1 platform database.
+- `PHARMACY_ALLOWED_ORIGINS`: exact comma-separated browser origins (scheme and host; no paths).
+- `PHARMACY_AUTH_THROTTLE_SECRET`: random secret of at least 32 characters; keep it outside source control.
+- `PHARMACY_PLATFORM_HOST` and `PHARMACY_PLATFORM_PORT`: listener configuration.
+- `NODE_ENV=production`: production mode, which requires Secure cookies.
+- `PHARMACY_SECURE_COOKIES=false`: local development only and only with a loopback bind address.
+
+Start with `npm run platform:start` from `server/`. The production listener must remain behind a trusted HTTPS reverse proxy and must not be exposed directly to the public internet. Do not reuse the legacy storefront database.
+
+## Security boundaries and remaining gaps
+
+- The new platform server is intentionally isolated; it does not replace or modify `server/server.mjs`, legacy storefront routes, or the legacy database.
+- The enrollment issuance primitive is implemented but not yet wired to an interactive local owner-setup CLI or authenticated administration endpoint. Do not expose it through a public unauthenticated route.
+- Logout enforces Origin and CSRF. Business mutation routes do not yet exist in this isolated server; when introduced, they must share authenticated-session, Origin, CSRF, branch-scope, permission, and resource-ownership middleware before being exposed.
+- No password recovery flow, MFA, user-management HTTP endpoints, customer ownership routes, courier assignment routes, or business API routes are claimed complete.
+- Session tokens and CSRF tokens must never be logged, persisted in plaintext, returned in ordinary API JSON, or placed in URLs. The CSRF token is returned only once at login and retained by the trusted client for logout and future protected mutations.
+- Login throttling uses HMAC-derived identifier/source keys. The HMAC secret must be stable across restarts and protected like an application secret.
 - Password scrypt parameters require benchmarking on supported server hardware before release.
 - Authorization functions expect user IDs derived from verified sessions, never request JSON.
 - Permission grants do not replace resource-level checks for customer ownership, prescriptions, order visibility or assigned courier deliveries.
@@ -36,15 +54,14 @@
 
 ## Validation
 
-GitHub Actions runs Node.js 24, the complete server test suite, and fresh database migration/idempotency checks. The new authentication slice is not accepted until the run associated with its latest commit completes successfully. No manual deployment or production security certification is claimed.
+GitHub Actions runs Node.js 24, the complete server test suite, and fresh database migration/idempotency checks. The authentication service and HTTP transport tests must pass on the latest branch head before M2 acceptance. No manual deployment or production security certification is claimed.
 
 ## Remaining M2 work
 
-1. Confirm CI results for migration 0003 and authentication tests; fix any failures.
-2. Benchmark and review scrypt parameters.
-3. Implement controlled enrollment-token issuance for initial owner setup.
-4. Implement HTTP login/logout/session middleware with secure cookies and Origin/CSRF checks.
-5. Implement persistent login throttling and security event auditing without logging secrets.
-6. Implement user deactivation/reactivation with transactional session revocation.
-7. Add resource-level policy interfaces and tests for customer-owned records and assigned deliveries.
-8. Integrate into versioned API routes only; keep legacy cutover separate.
+1. Add the trusted local owner-enrollment command and secure one-time token delivery.
+2. Add shared authentication/Origin/CSRF/branch/permission middleware for subsequent business routes.
+3. Add resource-level policy interfaces and tests for customer-owned records and assigned deliveries.
+4. Benchmark scrypt on target hardware and review operational throttling/secret rotation.
+5. Add password recovery and account lifecycle administration with auditable authorization.
+6. Validate the platform server behind HTTPS reverse proxy and test session expiry/rotation under realistic browser behavior.
+7. Integrate platform services into business APIs only after these controls; keep legacy cutover separate.
