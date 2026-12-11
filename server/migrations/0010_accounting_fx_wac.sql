@@ -207,6 +207,7 @@ CREATE TABLE inventory_cost_balances (
 
 CREATE TABLE inventory_cost_events (
   id TEXT PRIMARY KEY,
+  event_no INTEGER NOT NULL CHECK(event_no>0),
   branch_id TEXT NOT NULL REFERENCES branches(id),
   product_id TEXT NOT NULL REFERENCES products(id),
   source_type TEXT NOT NULL,
@@ -221,9 +222,10 @@ CREATE TABLE inventory_cost_events (
   occurred_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
   FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
+  UNIQUE(branch_id,product_id,event_no),
   UNIQUE(branch_id,source_type,source_id,event_type)
 ) STRICT;
-CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_id,product_id,occurred_at,id);
+CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_id,product_id,event_no);
 
 CREATE UNIQUE INDEX sale_issue_lines_id_branch ON sale_issue_lines(id,branch_id);
 
@@ -333,14 +335,15 @@ WITH batch_costs AS (
   WHERE ib.on_hand_base>0 AND sl.location_type='saleable' AND b.status='active'
   GROUP BY ib.branch_id,ib.product_id,b.id,b.original_unit_cost_scaled,gr.created_by,gr.received_at
 ), ordered_costs AS (
-  SELECT *,quantity_base*original_unit_cost_scaled AS value_delta_scaled,
+  SELECT *,ROW_NUMBER() OVER(PARTITION BY branch_id,product_id ORDER BY received_at,batch_id) AS event_no,
+    quantity_base*original_unit_cost_scaled AS value_delta_scaled,
     SUM(quantity_base) OVER(PARTITION BY branch_id,product_id ORDER BY received_at,batch_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_quantity_after,
     SUM(quantity_base*original_unit_cost_scaled) OVER(PARTITION BY branch_id,product_id ORDER BY received_at,batch_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_value_after
   FROM batch_costs
 )
-INSERT INTO inventory_cost_events(id,branch_id,product_id,source_type,source_id,event_type,quantity_delta_base,
+INSERT INTO inventory_cost_events(id,event_no,branch_id,product_id,source_type,source_id,event_type,quantity_delta_base,
   unit_cost_scaled,value_delta_scaled,balance_quantity_after,balance_value_after,wac_after_scaled,occurred_at,created_by)
-SELECT lower(hex(randomblob(16))),branch_id,product_id,'migration_opening',batch_id,'opening_balance',
+SELECT lower(hex(randomblob(16))),event_no,branch_id,product_id,'migration_opening',batch_id,'opening_balance',
   quantity_base,original_unit_cost_scaled,value_delta_scaled,balance_quantity_after,balance_value_after,
   CASE
     WHEN (2*(balance_value_after%balance_quantity_after))<balance_quantity_after THEN balance_value_after/balance_quantity_after
@@ -569,7 +572,8 @@ BEFORE DELETE ON inventory_issue_costs BEGIN SELECT RAISE(ABORT,'inventory issue
 
 CREATE TRIGGER inventory_cost_event_snapshot_guard
 BEFORE INSERT ON inventory_cost_events
-WHEN NEW.balance_quantity_after<>COALESCE((SELECT quantity_base FROM inventory_cost_balances
+WHEN NEW.event_no<>COALESCE((SELECT MAX(event_no) FROM inventory_cost_events WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)+1
+  OR NEW.balance_quantity_after<>COALESCE((SELECT quantity_base FROM inventory_cost_balances
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)+NEW.quantity_delta_base
   OR NEW.balance_value_after<>COALESCE((SELECT inventory_value_scaled FROM inventory_cost_balances
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)+NEW.value_delta_scaled
