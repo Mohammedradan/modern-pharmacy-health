@@ -29,8 +29,11 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
  const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'RET-GR-001',
   sourceType:'supplier',receivedAt:now,idempotencyKey:'return-receipt-01',now});
  const receiptLine=addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:product.id,
-  productUnitId:product.baseProductUnitId,quantityNumerator:10,batchNumber:'RET-LOT-1',expiryDate:'2027-01-01',
+  productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'RET-LOT-1',expiryDate:'2027-01-01',
   locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'return-line-01',now});
+ const receiptLine2=addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'RET-LOT-2',expiryDate:'2027-01-01',
+  locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'return-line-02',now});
  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,idempotencyKey:'return-post-01',now});
  const supplier=await handler({method:'POST',path:'/api/v1/suppliers',headers:{...headers,'idempotency-key':'return-supplier-01'},
   body:{code:'RET-SUP',name:'مورد المردودات'}});
@@ -39,14 +42,15 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
   body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'RET-INV-001',invoiceDate:'2026-06-01',currencyCode:'YER'}});
  assert.equal(invoice.status,201);const invoiceId=invoice.body.invoice.id;
  const available=await handler({method:'GET',path:'/api/v1/purchase-invoices/'+invoiceId+'/returnable-lines',headers:{cookie:headers.cookie}});
- assert.equal(available.status,200);assert.equal(available.body.lines[0].returnable_quantity_base,'10');
+ assert.equal(available.status,200);assert.equal(available.body.lines.length,2);
  const payload={invoiceId,returnNumber:'RET-CN-001',returnDate:'2026-06-01',reason:'عبوة تالفة عند الفحص',
-  lines:[{receiptLineId:receiptLine.id,locationId:location.id,quantityBase:'4'}]};
+  lines:[{receiptLineId:receiptLine.id,locationId:location.id,quantityBase:'2'},
+   {receiptLineId:receiptLine2.id,locationId:location.id,quantityBase:'2'}]};
  const result=await handler({method:'POST',path:'/api/v1/supplier-returns',headers:{...headers,'idempotency-key':'return-post-01'},body:payload});
  assert.equal(result.status,201);assert.equal(result.body.supplierReturn.totalMinor,'400');
  const replay=await handler({method:'POST',path:'/api/v1/supplier-returns',headers:{...headers,'idempotency-key':'return-post-01'},body:payload});
  assert.equal(replay.status,201);assert.equal(replay.body.supplierReturn.id,result.body.supplierReturn.id);
- const balance=db.prepare('SELECT CAST(on_hand_base AS TEXT) AS quantity FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=?')
+ const balance=db.prepare('SELECT CAST(SUM(on_hand_base) AS TEXT) AS quantity FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=?')
   .get(boot.branchId,location.id,product.id);
  assert.equal(balance.quantity,'6');
  const valuation=db.prepare('SELECT CAST(quantity_base AS TEXT) AS quantity,CAST(inventory_value_scaled AS TEXT) AS value FROM inventory_cost_balances WHERE branch_id=? AND product_id=?')
@@ -58,7 +62,7 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
  const movement=db.prepare("SELECT movement_type,status FROM stock_movements WHERE source_type='supplier_return' AND source_id=?").get(result.body.supplierReturn.id);
  assert.equal(movement.movement_type,'return_out');assert.equal(movement.status,'posted');
  const returnLines=db.prepare('SELECT COUNT(*) AS n FROM supplier_return_lines WHERE supplier_return_id=?').get(result.body.supplierReturn.id);
- assert.equal(returnLines.n,1);
+ assert.equal(returnLines.n,2);
  const ledger=db.prepare('SELECT entry_type,CAST(amount_minor AS TEXT) AS amount_minor FROM supplier_return_ledger_entries WHERE supplier_id=?').get(supplierId);
  assert.equal(ledger.entry_type,'return_debit');assert.equal(ledger.amount_minor,'400');
  const journal=db.prepare("SELECT id FROM journal_entries WHERE source_type='supplier_return' AND source_id=? AND posting_kind='credit_note'").get(result.body.supplierReturn.id);
@@ -71,7 +75,7 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
  assert.equal(excessivePayment.status,409);
  const excessiveReturn=await handler({method:'POST',path:'/api/v1/supplier-returns',headers:{...headers,'idempotency-key':'return-too-much-01'},
   body:{invoiceId,returnNumber:'RET-CN-002',returnDate:'2026-06-01',reason:'كمية زائدة',
-   lines:[{receiptLineId:receiptLine.id,locationId:location.id,quantityBase:'7'}]}});
+   lines:[{receiptLineId:receiptLine.id,locationId:location.id,quantityBase:'4'}]}});
  assert.equal(excessiveReturn.status,409);
  assert.throws(()=>db.prepare("UPDATE supplier_returns SET reason='changed' WHERE id=?").run(result.body.supplierReturn.id));
  assert.throws(()=>db.prepare("UPDATE supplier_return_ledger_entries SET amount_minor=1 WHERE supplier_id=?").run(supplierId));
