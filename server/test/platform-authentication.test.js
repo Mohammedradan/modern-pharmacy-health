@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes, createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import {
+  hashPassword, verifyPassword, consumeCredentialEnrollment, authenticatePassword,
+  createSession, authenticateSession, verifyCsrfToken, revokeSession,
+  revokeUserSessions, AuthenticationError
+} from '../src/platform/authentication.js';
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-auth-'));
+  const dbPath = join(dir, 'auth.sqlite');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  migrateDatabase({ dbPath });
+  const boot = bootstrapPlatform({ dbPath, ownerName: 'Owner', ownerEmail: 'owner@example.test' });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys = ON');
+  t.after(() => db.close());
+  return { db, ...boot };
+}
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+test('password verifier uses scrypt and never stores the plaintext password', async () => {
+  const password = 'correct horse battery staple 2026';
+  const encoded = await hashPassword(password);
+  assert.equal(await verifyPassword(password, encoded), true);
+  assert.equal(await verifyPassword('incorrect password', encoded), false);
+  assert.equal(encoded.includes(password), false);
+  assert.throws(() => hashPassword('short'));
+});
+
+test('one-time enrollment token creates a credential and cannot be reused', async t => {
+  const { db, userId } = setup(t);
+  const token = randomBytes(32).toString('base64url');
+  db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+    VALUES(?,?,?,?,?)`).run('enroll-1', userId, digest(token), '2026-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z');
+  await consumeCredentialEnrollment(db, { userId, enrollmentToken: token, password: 'a-long-secure-passphrase-2026', now: '2026-06-01T00:00:00.000Z' });
+  assert.equal((await authenticatePassword(db, { identifier: 'owner@example.test', password: 'a-long-secure-passphrase-2026' })).userId, userId);
+  await assert.rejects(
+    consumeCredentialEnrollment(db, { userId, enrollmentToken: token, password: 'another-long-secure-passphrase', now: '2026-06-01T00:00:01.000Z' }),
+    error => error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID'
+  );
+});
+
+test('login failures do not distinguish unknown users from incorrect passwords', async t => {
+  const { db, userId } = setup(t);
+  const encoded = await hashPassword('a-long-secure-passphrase-2026');
+  db.prepare(`INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at)
+    VALUES(?,?,?,?)`).run(userId, encoded, 'scrypt', '2026-01-01T00:00:00.000Z');
+  await assert.rejects(authenticatePassword(db, { identifier: 'missing@example.test', password: 'wrong-password' }),
+    e => e.code === 'INVALID_CREDENTIALS');
+  await assert.rejects(authenticatePassword(db, { identifier: 'owner@example.test', password: 'wrong-password' }),
+    e => e.code === 'INVALID_CREDENTIALS');
+});
+
+test('sessions store only token digests, enforce expiry, CSRF and revocation', t => {
+  const { db, userId } = setup(t);
+  const now = '2026-06-01T00:00:00.000Z';
+  const session = createSession(db, { userId, now, absoluteLifetimeMs: 60_000, idleLifetimeMs: 30_000 });
+  const stored = db.prepare('SELECT token_hash, csrf_token_hash FROM sessions WHERE id = ?').get(session.sessionId);
+  assert.equal(stored.token_hash, digest(session.token));
+  assert.notEqual(stored.token_hash, session.token);
+  assert.equal(verifyCsrfToken(db, { sessionId: session.sessionId, csrfToken: session.csrfToken }), true);
+  assert.equal(verifyCsrfToken(db, { sessionId: session.sessionId, csrfToken: 'invalid-csrf-token-value-000000000000' }), false);
+  assert.equal(authenticateSession(db, { token: session.token, now: '2026-06-01T00:00:10.000Z', touch: false }).userId, userId);
+  assert.throws(() => authenticateSession(db, { token: session.token, now: '2026-06-01T00:01:01.000Z' }),
+    e => e instanceof AuthenticationError && e.code === 'SESSION_INVALID');
+  assert.equal(revokeSession(db, { sessionId: session.sessionId, now }), true);
+  assert.throws(() => authenticateSession(db, { token: session.token, now }), e => e.code === 'SESSION_INVALID');
+});
+
+test('user-wide revocation invalidates all active sessions', t => {
+  const { db, userId } = setup(t);
+  const first = createSession(db, { userId });
+  const second = createSession(db, { userId });
+  assert.equal(revokeUserSessions(db, { userId }), 2);
+  assert.throws(() => authenticateSession(db, { token: first.token }), e => e.code === 'SESSION_INVALID');
+  assert.throws(() => authenticateSession(db, { token: second.token }), e => e.code === 'SESSION_INVALID');
+});
