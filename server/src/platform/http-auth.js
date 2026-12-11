@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
-  authenticatePassword, authenticateSession, createSession, revokeSession,
+  authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
   revokeUserSessions, rotateSession, verifyCsrfToken, AuthenticationError
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
@@ -97,6 +97,43 @@ export function createAuthHttpHandlers(db, {
   return async function handle({ method, path, headers = {}, body = {}, remoteAddress = 'unknown' }) {
     const now = nowIso();
     const reqId = requestId();
+    if (method === 'POST' && path === '/api/v1/auth/enroll') {
+      const rejected = requireOrigin(headers);
+      if (rejected) return rejected;
+      const userId = typeof body.userId === 'string' ? body.userId : '';
+      const enrollmentToken = typeof body.enrollmentToken === 'string' ? body.enrollmentToken : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!userId || !enrollmentToken || password.length < 12 || password.length > 1024) {
+        return response(400, { error: 'ENROLLMENT_INVALID', message: 'تعذر إكمال إعداد الحساب.' });
+      }
+      try {
+        await consumeCredentialEnrollment(db, { userId, enrollmentToken, password, now });
+        const session = createSession(db, {
+          userId, now, absoluteLifetimeMs: policy.absoluteLifetimeMs,
+          idleLifetimeMs: policy.idleLifetimeMs
+        });
+        appendAuditEvent(db, {
+          actorUserId: userId, action: 'auth.enrollment.complete',
+          entityType: 'session', entityId: session.sessionId,
+          requestId: reqId, occurredAt: now
+        });
+        const maxAge = Math.floor(policy.absoluteLifetimeMs / 1000);
+        const setCookie = `${cookieName}=${session.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
+        return response(201, {
+          authenticated: true, csrfToken: session.csrfToken,
+          expiresAt: session.expiresAt
+        }, { 'set-cookie': setCookie });
+      } catch (error) {
+        if (error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID') {
+          return response(400, { error: 'ENROLLMENT_INVALID', message: 'تعذر إكمال إعداد الحساب.' });
+        }
+        if (error instanceof TypeError) {
+          return response(400, { error: 'ENROLLMENT_INVALID', message: 'تعذر إكمال إعداد الحساب.' });
+        }
+        throw error;
+      }
+    }
+
     if (method === 'POST' && path === '/api/v1/auth/login') {
       const rejected = requireOrigin(headers);
       if (rejected) return rejected;
