@@ -250,8 +250,8 @@ test('M6 sales schema enforces branch-scoped source uniqueness and posted immuta
   db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m6-owner','Owner',stamp,stamp);
   db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     .run('m6-branch','M6','M6 branch',1,1,stamp,stamp);
-  const insert=db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,status,created_by,created_at,updated_at)
-    VALUES(?,?,?,'pos','YER','draft',?,?,?)`);
+  const insert=db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,currency_minor_scale,status,created_by,created_at,updated_at)
+    VALUES(?,?,?,'pos','YER',2,'draft',?,?,?)`);
   insert.run('m6-sale-1','m6-branch','SAL-000001','m6-owner',stamp,stamp);
   assert.throws(()=>insert.run('m6-sale-2','m6-branch','SAL-000001','m6-owner',stamp,stamp));
   assert.throws(()=>db.prepare("UPDATE sales SET status='delivered' WHERE id='m6-sale-1'").run(),/invalid sale status transition/);
