@@ -287,10 +287,12 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
     .run(line.quantityBase,at,movementId,branchId,line.locationId,line.productId,line.batchId,line.quantityBase);
    if(changed.changes!==1)throw new PurchasingConflictError('Stock changed while posting supplier return.');
   }
+  db.prepare(`UPDATE supplier_returns SET inventory_movement_id=? WHERE id=? AND branch_id=? AND status='pending'`)
+   .run(movementId,returnId,branchId);
   db.prepare(`UPDATE stock_movements SET status='posted',posted_at=?,posted_by=? WHERE id=? AND branch_id=? AND status='draft'`)
    .run(at,actorUserId,movementId,branchId);
-  db.prepare(`UPDATE supplier_returns SET inventory_movement_id=?,status='posted',posted_by=?,posted_at=?
-   WHERE id=? AND branch_id=? AND status='pending'`).run(movementId,actorUserId,at,returnId,branchId);
+  db.prepare(`UPDATE supplier_returns SET status='posted',posted_by=?,posted_at=?
+   WHERE id=? AND branch_id=? AND status='pending'`).run(actorUserId,at,returnId,branchId);
   db.prepare(`INSERT INTO supplier_return_ledger_entries(id,branch_id,supplier_id,supplier_return_id,entry_type,amount_minor,currency_code,actor_user_id,created_at)
    VALUES(?,?,?,?,'return_debit',?,?,?,?)`).run(randomUUID(),branchId,invoice.supplier_id,returnId,credit,base.code,actorUserId,at);
   audit(db,{actorUserId,branchId,action:'purchasing.supplier_return.posted',type:'supplier_return',id:returnId,
