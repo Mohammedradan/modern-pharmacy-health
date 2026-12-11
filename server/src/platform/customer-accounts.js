@@ -312,3 +312,43 @@ export function listCustomerSelfAddresses(db, { userId }) {
     WHERE customer_id=? AND is_active=1
     ORDER BY is_default DESC,updated_at DESC,id`).all(customer.id);
 }
+export function listBranchCustomersForAccountManagement(db, {
+  actorUserId, branchId, search = '', limit = 50, afterId = null
+}) {
+  assertPermission(db, {
+    userId: actorUserId, permissionCode: 'customers.account.link', branchId
+  });
+  if (typeof search !== 'string' || search.length > 128) {
+    throw new TypeError('search must be a string of at most 128 characters.');
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new RangeError('limit must be between 1 and 100.');
+  }
+  if (afterId !== null && (typeof afterId !== 'string' || afterId.length > 128)) {
+    throw new TypeError('afterId must be a valid customer cursor.');
+  }
+  const needle = search.trim().toLocaleLowerCase();
+  const rows = db.prepare(`SELECT c.id,c.display_name,c.phone_display,c.created_at,
+      CASE WHEN l.id IS NULL THEN 0 ELSE 1 END AS account_linked,
+      CASE WHEN l.id IS NOT NULL AND cr.user_id IS NOT NULL THEN 1 ELSE 0 END AS has_credentials
+    FROM customer_branch_access a
+    JOIN customers c ON c.id=a.customer_id
+    LEFT JOIN customer_user_links l ON l.customer_id=c.id AND l.revoked_at IS NULL
+    LEFT JOIN credentials cr ON cr.user_id=l.user_id
+    WHERE a.branch_id=? AND c.is_active=1
+      AND (?='' OR instr(lower(c.display_name),?)>0 OR instr(COALESCE(c.phone_normalized,''),?)>0)
+      AND (? IS NULL OR c.id>?)
+    ORDER BY c.id LIMIT ?`)
+    .all(branchId, needle, needle, needle, afterId, afterId, limit);
+  return {
+    customers: rows.map(row => ({
+      id: row.id, displayName: row.display_name, phone: row.phone_display,
+      createdAt: row.created_at,
+      accountLinked: row.account_linked === 1,
+      hasCredentials: row.has_credentials === 1,
+      needsActivation: row.account_linked === 1 && row.has_credentials !== 1
+    })),
+    nextCursor: rows.length === limit ? rows.at(-1).id : null
+  };
+}
+

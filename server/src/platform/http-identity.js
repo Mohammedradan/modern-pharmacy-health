@@ -3,7 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
 import { setUserActive, AuthenticationError } from './authentication.js';
-import { linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount, issueCustomerAccountEnrollment, CustomerAccountLinkError } from './customer-accounts.js';
+import { linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount, issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError } from './customer-accounts.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -51,7 +51,51 @@ export function createIdentityHttpHandlers(db, {
   }
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
-  return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+  return async function handleIdentity({ method, path, headers = {}, body = {}, query = {} }) {
+    if (path === '/api/v1/branches') {
+      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      try {
+        const rows = db.prepare('SELECT id,code,name,is_default FROM branches WHERE is_active=1 ORDER BY is_default DESC,name,code').all();
+        const branches = [];
+        for (const row of rows) {
+          try {
+            authorizePlatformRequest(db, {
+              method, headers, allowedOrigins, cookieName,
+              permissionCode: 'customers.account.link', requestedBranchId: row.id,
+              now: clock().toISOString()
+            });
+            branches.push({ id: row.id, code: row.code, name: row.name, isDefault: row.is_default === 1 });
+          } catch (error) {
+            if (!(error instanceof PlatformPolicyError) || error.status !== 403) throw error;
+          }
+        }
+        return response(200, { branches });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    const customerListParts = path.split('/');
+    const isBranchCustomerList = customerListParts.length === 6 &&
+      customerListParts[1] === 'api' && customerListParts[2] === 'v1' &&
+      customerListParts[3] === 'branches' && customerListParts[5] === 'customers';
+    if (isBranchCustomerList) {
+      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      try {
+        const branchId = decodeURIComponent(customerListParts[4]);
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = listBranchCustomersForAccountManagement(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          search: typeof query.search === 'string' ? query.search : '',
+          limit: query.limit === undefined ? 50 : Number(query.limit),
+          afterId: typeof query.afterId === 'string' ? query.afterId : null
+        });
+        return response(200, result);
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
     const identityPathParts = path.split('/');
     const isCustomerProvision = identityPathParts.length === 8 &&
       identityPathParts[1] === 'api' && identityPathParts[2] === 'v1' &&

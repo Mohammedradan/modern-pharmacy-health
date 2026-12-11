@@ -216,3 +216,10 @@ The branch-scoped `customers.account.link` permission now supports controlled ac
 - `/enroll.html` — the customer enters the account ID and one-time token supplied by the pharmacy, then sets a password of at least 12 characters. The token is hashed at rest, consumed once, and the user is signed in after successful activation.
 
 No public registration endpoint was added. Account creation requires the branch permission, an active customer record in that branch, an E.164-normalized customer phone, an in-person verification note, and rejection of any target account that is a branch staff account. Existing account phone formats are checked before creating a new account to avoid duplicate identities. If the customer already has credentials, the existing account is linked without issuing a new token. Enrollment tokens are returned only in no-store responses to authorized staff and must be handed to the customer in person; no SMS/email delivery provider is assumed or claimed.
+
+
+## 14. Staff customer-account management UI (M9.8 foundation)
+
+The controlled enrollment workflow now has a staff-facing page at `/customer-account-admin.html`. It uses the platform session and branch-scoped `customers.account.link` permission. `GET /api/v1/branches` returns only active branches where the signed-in operator has that permission; `GET /api/v1/branches/:branchId/customers` returns active branch customers with only the account-link/credential status needed for this task. It does not expose the linked user ID in the directory.
+
+The page supports customer search, in-person verification notes, account creation/linking, enrollment-token reissue, and one-time display/copy of the account ID and token. Enrollment secrets are not written to browser storage. Staff must hand the token and account ID to the customer in person; the customer completes activation at `/enroll.html`. This remains separate from the legacy admin UI and requires a platform staff session.
