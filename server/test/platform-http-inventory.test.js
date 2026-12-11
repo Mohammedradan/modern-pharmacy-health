@@ -36,6 +36,8 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   const {db,userId,branchId,handler,headers,errors}=setup(t);
   const anonymous=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{}});
   assert.equal(anonymous.status,401);
+  const directBalanceWrite=await handler({method:'PUT',path:'/api/v1/inventory/balances',headers,body:{onHandBase:999}});
+  assert.equal(directBalanceWrite.status,404);
   const noCsrf=await handler({method:'POST',path:'/api/v1/inventory/locations',
     headers:{origin:headers.origin,cookie:headers.cookie},body:{code:'MAIN',name:'المخزن'}});
   assert.equal(noCsrf.status,403);
