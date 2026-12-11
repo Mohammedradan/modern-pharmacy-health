@@ -223,3 +223,14 @@ No public registration endpoint was added. Account creation requires the branch 
 The controlled enrollment workflow now has a staff-facing page at `/customer-account-admin.html`. It uses the platform session and branch-scoped `customers.account.link` permission. `GET /api/v1/branches` returns only active branches where the signed-in operator has that permission; `GET /api/v1/branches/:branchId/customers` returns active branch customers with only the account-link/credential status needed for this task. It does not expose the linked user ID in the directory.
 
 The page supports customer search, in-person verification notes, account creation/linking, enrollment-token reissue, and one-time display/copy of the account ID and token. Enrollment secrets are not written to browser storage. Staff must hand the token and account ID to the customer in person; the customer completes activation at `/enroll.html`. This remains separate from the legacy admin UI and requires a platform staff session.
+
+
+## 14. Staff order operations web page (M9.8 partial)
+
+A separate `/operations.html` workspace now provides staff login, a branch-scoped order queue, order details, and explicit order lifecycle actions through the shared `platform-api.js` client:
+
+- `GET /api/v1/orders` and `GET /api/v1/orders/:id` for the authenticated staff member's authorized branch.
+- `POST /api/v1/orders/:id/review`, `/accept`, and `/reject` for review and acceptance/reservation workflows.
+- `POST /api/v1/fulfillments/:id/prepare`, `/ready`, and `/collect` for preparation and pickup completion.
+
+Every mutation carries a fresh idempotency key and the shared client supplies the CSRF token. The UI does not write inventory, sale, invoice, or payment records and does not use legacy APIs. Delivery dispatch is intentionally blocked in this page until the courier assignment workflow is integrated; a ready delivery order displays an explicit notice rather than allowing an unsafe state transition. Existing legacy administration screens remain untouched until equivalent behavior and regression coverage are complete.
