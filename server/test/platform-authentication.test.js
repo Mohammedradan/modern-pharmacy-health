@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
-  hashPassword, verifyPassword, consumeCredentialEnrollment, authenticatePassword,
+  hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, verifyCsrfToken, revokeSession,
   revokeUserSessions, AuthenticationError
 } from '../src/platform/authentication.js';
@@ -33,6 +33,27 @@ test('password verifier uses scrypt and never stores the plaintext password', as
   assert.equal(await verifyPassword('incorrect password', encoded), false);
   assert.equal(encoded.includes(password), false);
   await assert.rejects(hashPassword('short'), /12 and 1024 characters/);
+});
+
+test('enrollment issuance requires trusted authorization and stores only a digest', t => {
+  const { db, userId } = setup(t);
+  assert.throws(() => issueCredentialEnrollment(db, {
+    actorUserId: userId, userId, authorize: () => { throw new Error('FORBIDDEN'); }
+  }), /FORBIDDEN/);
+  const issued = issueCredentialEnrollment(db, {
+    actorUserId: userId, userId, authorize: context => {
+      assert.equal(context.permissionCode, 'platform.setup.manage');
+    },
+    now: '2026-06-01T00:00:00.000Z', requestId: 'enroll-issue'
+  });
+  assert.ok(issued.enrollmentToken.length >= 32);
+  const stored = db.prepare('SELECT token_hash,expires_at FROM credential_enrollments').get();
+  assert.notEqual(stored.token_hash, issued.enrollmentToken);
+  assert.equal(stored.expires_at, issued.expiresAt);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='auth.enrollment.issue'").get().n, 1);
+  assert.throws(() => issueCredentialEnrollment(db, {
+    actorUserId: userId, userId, authorize: () => true
+  }), error => error.code === 'CREDENTIAL_ALREADY_EXISTS' || error.code === 'USER_NOT_ENROLLABLE');
 });
 
 test('one-time enrollment token creates a credential and cannot be reused', async t => {
