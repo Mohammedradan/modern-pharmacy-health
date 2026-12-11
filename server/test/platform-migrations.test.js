@@ -239,3 +239,25 @@ test('M5 schema guards order transitions, branch ownership, courier uniqueness a
   assert.throws(()=>db.prepare("UPDATE delivery_events SET note='edited' WHERE id='m5-delivery-event'").run());
   assert.throws(()=>db.prepare("DELETE FROM orders WHERE id='m5-order'").run());
 });
+
+test('M6 sales schema enforces branch-scoped source uniqueness and posted immutability',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const stamp='2026-06-01T00:00:00.000Z';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m6-owner','Owner',stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m6-branch','M6','M6 branch',1,1,stamp,stamp);
+  const insert=db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,status,created_by,created_at,updated_at)
+    VALUES(?,?,?,'pos','YER','draft',?,?,?)`);
+  insert.run('m6-sale-1','m6-branch','SAL-000001','m6-owner',stamp,stamp);
+  assert.throws(()=>insert.run('m6-sale-2','m6-branch','SAL-000001','m6-owner',stamp,stamp));
+  assert.throws(()=>db.prepare("UPDATE sales SET status='delivered' WHERE id='m6-sale-1'").run(),/invalid sale status transition/);
+  db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=?")
+    .run('m6-owner',stamp,stamp,'m6-sale-1');
+  assert.throws(()=>db.prepare("UPDATE sales SET total_minor=1 WHERE id='m6-sale-1'").run(),/posted sales are immutable/);
+  assert.throws(()=>db.prepare("DELETE FROM sales WHERE id='m6-sale-1'").run(),/posted sales cannot be deleted/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='sales.sale.read'").get().n,1);
+});
