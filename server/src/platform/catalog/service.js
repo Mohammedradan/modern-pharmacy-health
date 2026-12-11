@@ -540,3 +540,55 @@ export function deactivateCatalogUnit(db, {
   }, { actorUserId, branchId, operation:'catalog.unit.deactivate', key:idempotencyKey,
     request:{ unitId, isActive:false }, resourceType:'unit', now });
 }
+
+
+export function updateCatalogCategory(db, {
+  actorUserId, branchId, categoryId, name, trackingPolicy,
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const current = db.prepare('SELECT id,code,name,tracking_policy,is_active FROM categories WHERE id=?').get(categoryId);
+    if (!current || current.is_active !== 1) throw new Error('Category is unavailable.');
+    const nextName = name === undefined ? current.name : requireText(name, 'category name', 128);
+    const nextPolicy = trackingPolicy === undefined ? current.tracking_policy : assertTrackingPolicy(trackingPolicy);
+    const rank = { not_tracked:0, batch_required_only:1, batch_expiry_required:2 };
+    const weaker = db.prepare('SELECT tracking_policy FROM products WHERE category_id=? AND is_active=1')
+      .all(categoryId).some(row => rank[row.tracking_policy] < rank[nextPolicy]) ||
+      db.prepare('SELECT tracking_policy FROM categories WHERE parent_id=? AND is_active=1')
+        .all(categoryId).some(row => rank[row.tracking_policy] < rank[nextPolicy]);
+    if (weaker) throw new Error('Category policy cannot be strengthened beyond active product or child requirements.');
+    db.prepare('UPDATE categories SET name=?,tracking_policy=?,updated_at=? WHERE id=?')
+      .run(nextName, nextPolicy, now, categoryId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.category.updated', entityType:'category',
+      entityId:categoryId, before:{name:current.name,trackingPolicy:current.tracking_policy},
+      after:{name:nextName,trackingPolicy:nextPolicy}, requestId, occurredAt:now
+    });
+    return { id:categoryId, name:nextName, trackingPolicy:nextPolicy };
+  }, { actorUserId, branchId, operation:'catalog.category.update', key:idempotencyKey,
+    request:{ categoryId, name, trackingPolicy }, resourceType:'category', now });
+}
+
+export function updateCatalogUnit(db, {
+  actorUserId, branchId, unitId, name, symbol,
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const current = db.prepare('SELECT id,code,name,symbol,is_active FROM units WHERE id=?').get(unitId);
+    if (!current || current.is_active !== 1) throw new Error('Unit is unavailable.');
+    const nextName = name === undefined ? current.name : requireText(name, 'unit name', 128);
+    const nextSymbol = symbol === undefined ? current.symbol :
+      (symbol === null ? null : requireText(symbol, 'unit symbol', 24));
+    db.prepare('UPDATE units SET name=?,symbol=?,updated_at=? WHERE id=?')
+      .run(nextName, nextSymbol, now, unitId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.unit.updated', entityType:'unit',
+      entityId:unitId, before:{name:current.name,symbol:current.symbol},
+      after:{name:nextName,symbol:nextSymbol}, requestId, occurredAt:now
+    });
+    return { id:unitId, name:nextName, symbol:nextSymbol };
+  }, { actorUserId, branchId, operation:'catalog.unit.update', key:idempotencyKey,
+    request:{ unitId, name, symbol }, resourceType:'unit', now });
+}
