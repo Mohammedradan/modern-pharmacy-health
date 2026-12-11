@@ -414,8 +414,7 @@ WHEN
   OR
   (SELECT currency_code FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)<>
   (SELECT currency_code FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
-  AND (NEW.invoice_fx_rate_id IS NULL OR NEW.payment_fx_rate_id IS NULL
-    OR NEW.realized_fx_base_minor IS NULL OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
+  AND (NEW.realized_fx_base_minor IS NULL OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
 BEGIN SELECT RAISE(ABORT,'payment allocation requires complete FX settlement snapshots'); END;
 
 CREATE UNIQUE INDEX one_journal_reversal_per_entry
