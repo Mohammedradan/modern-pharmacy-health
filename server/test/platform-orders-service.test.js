@@ -257,7 +257,7 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
-    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired stock reservation/);
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or posted sale issue/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
 });
