@@ -8,6 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { setBranchProductPrice } from '../src/platform/catalog/service.js';
+import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 
@@ -258,4 +259,20 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired stock reservation/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
+});
+
+test('order line preserves exact product-unit conversion snapshot',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-CONVERSION');
+  const carton=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-carton',
+    numerator:100,denominator:1,effectiveAt:now,now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل التحويل',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:carton.id,quantityNumerator:2,quantityDenominator:1}],
+    idempotencyKey:'m5-conversion-order-01',now});
+  const saved=getOrder(db,{branchId,orderId:created.id});
+  assert.equal(saved.lines[0].baseQuantity,'200');
+  assert.equal(saved.lines[0].conversionNumerator,'100');
+  assert.equal(saved.lines[0].conversionDenominator,'1');
+  assert.equal(saved.lines[0].enteredQuantityNumerator,'2');
 });
