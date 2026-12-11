@@ -12,6 +12,7 @@ WHERE (r.code IN ('owner','branch_manager') AND p.code IN ('purchasing.payment.r
 CREATE TABLE supplier_payments (
  id TEXT PRIMARY KEY,
  branch_id TEXT NOT NULL,
+ supplier_id TEXT NOT NULL,
  payment_method_id TEXT NOT NULL,
  currency_code TEXT NOT NULL REFERENCES currencies(code),
  currency_minor_scale INTEGER NOT NULL CHECK(currency_minor_scale BETWEEN 0 AND 6),
@@ -23,6 +24,7 @@ CREATE TABLE supplier_payments (
  paid_at TEXT NOT NULL,
  created_at TEXT NOT NULL,
  UNIQUE(id,branch_id),
+ FOREIGN KEY(supplier_id,branch_id) REFERENCES suppliers(id,branch_id),
  FOREIGN KEY(payment_method_id,branch_id) REFERENCES payment_methods(id,branch_id),
  FOREIGN KEY(cash_shift_id,branch_id) REFERENCES cash_shifts(id,branch_id),
  FOREIGN KEY(branch_id,paid_by) REFERENCES branch_users(branch_id,user_id),
