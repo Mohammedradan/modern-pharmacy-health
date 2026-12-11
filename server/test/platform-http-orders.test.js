@@ -115,6 +115,8 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const unassignedSession=createSession(db,{userId:'m5-unassigned-courier',now});
   const unassignedHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+unassignedSession.token,
     'x-csrf-token':unassignedSession.csrfToken,'idempotency-key':'m5-unassigned-key-01'};
+  const forbiddenRoster=await handler({method:'GET',path:'/api/v1/couriers',headers:{cookie:unassignedHeaders.cookie}});
+  assert.equal(forbiddenRoster.status,403);
   const courierSession=createSession(db,{userId:'m5-courier-user',now});
   const courierHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+courierSession.token,
     'x-csrf-token':courierSession.csrfToken,'idempotency-key':'m5-courier-key-0001'};
