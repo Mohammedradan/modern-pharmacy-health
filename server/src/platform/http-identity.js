@@ -3,6 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
 import { setUserActive } from './authentication.js';
+import { linkCustomerAccount, revokeCustomerAccountLink, CustomerAccountLinkError } from './customer-accounts.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -14,6 +15,10 @@ function response(status, body) {
  */
 
 function mapIdentityError(error, onError) {
+  if (error instanceof CustomerAccountLinkError) {
+    const status = error.code === 'ACTIVE_LINK_NOT_FOUND' ? 404 : 409;
+    return response(status, { error: error.code, message: error.message });
+  }
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error: error.code, message: error.message });
   }
