@@ -17,8 +17,8 @@ export function createPlatformHttpServer({
 
     try {
       const method = req.method || 'GET';
-      if (!['GET', 'POST'].includes(method)) {
-        res.writeHead(405, { allow: 'GET, POST' });
+      if (!['GET', 'POST', 'PATCH'].includes(method)) {
+        res.writeHead(405, { allow: 'GET, POST, PATCH' });
         res.end();
         return;
       }
@@ -30,7 +30,7 @@ export function createPlatformHttpServer({
       }
 
       let body = {};
-      if (method === 'POST') {
+      if (method !== 'GET') {
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
           res.writeHead(415, { 'content-type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'JSON_REQUIRED' }));
