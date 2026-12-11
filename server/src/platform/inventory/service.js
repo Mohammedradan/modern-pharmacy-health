@@ -321,7 +321,7 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
 }
 
 export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sourceId,lines,expiresAt,
-  idempotencyKey,now=new Date().toISOString()}) {
+  idempotencyKey,assertSourceAccess=null,now=new Date().toISOString()}) {
   const at=iso(now), expiry=iso(expiresAt,'expiresAt');
   if(expiry<=at) throw new TypeError('Reservation expiry must be in the future.');
   if(sourceType!=='order') throw new TypeError('M4 reservations must reference an order.');
@@ -332,6 +332,9 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
     permission(db,actorUserId,branchId,'orders.reservation.manage');
     expireReservationsTx(db,branchId,actorUserId,at);
     const source=text(sourceId,'sourceId');
+    if (assertSourceAccess && assertSourceAccess({db,action:'create',actorUserId,branchId,sourceType,sourceId:source}) !== true) {
+      const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
+    }
     const active=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type=? AND source_id=? AND status='active'")
       .get(branchId,sourceType,source);
     if(active) throw new Error('An active reservation already exists for this source.');
@@ -350,8 +353,9 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
           AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
           AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
           AND ib.on_hand_base>ib.reserved_base
-        ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.id`))
-        .all(branchId,line.productId,at.slice(0,10),product.tracking_policy);
+        ORDER BY CASE WHEN ?='batch_expiry_required' AND b.expiry_date IS NULL THEN 1 ELSE 0 END,
+          CASE WHEN ?='batch_expiry_required' THEN b.expiry_date END,b.received_at,b.id`))
+        .all(branchId,line.productId,at.slice(0,10),product.tracking_policy,product.tracking_policy,product.tracking_policy);
       for(const candidate of candidates) {
         if(remaining===0n) break;
         const available=BigInt(candidate.on_hand_base)-BigInt(candidate.reserved_base);
@@ -374,13 +378,18 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
   });
 }
 
-export function releaseStockReservation(db,{actorUserId,branchId,reservationId,idempotencyKey,now=new Date().toISOString()}) {
+export function releaseStockReservation(db,{actorUserId,branchId,reservationId,idempotencyKey,
+  assertSourceAccess=null,now=new Date().toISOString()}) {
   const at=iso(now);
   return tx(db,{actorUserId,branchId,operation:'inventory.reservation.release',key:idempotencyKey,request:{reservationId},now:at},()=>{
     permission(db,actorUserId,branchId,'orders.reservation.manage');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const reservation=db.prepare('SELECT status FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
+    const reservation=db.prepare('SELECT status,source_type,source_id FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
     if(!reservation) throw new Error('Reservation is unavailable.');
+    if (assertSourceAccess && assertSourceAccess({db,action:'release',actorUserId,branchId,
+      sourceType:reservation.source_type,sourceId:reservation.source_id,reservationId}) !== true) {
+      const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
+    }
     if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
     const lines=readBigStatement(db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?')).all(reservationId);
     for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,batchId:line.batch_id,
