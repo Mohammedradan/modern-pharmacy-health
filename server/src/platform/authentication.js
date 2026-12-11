@@ -304,6 +304,24 @@ export function setUserActive(db, {
     }
 
     if (!isActive) {
+      const activeBranches = db.prepare(`
+        SELECT bu.branch_id
+        FROM branch_users bu
+        JOIN branches b ON b.id=bu.branch_id
+        WHERE bu.user_id=? AND bu.is_active=1 AND b.is_active=1
+      `).all(userId);
+      for (const membership of activeBranches) {
+        const activeMembers = db.prepare(`
+          SELECT count(*) AS n
+          FROM branch_users bu
+          JOIN users u ON u.id=bu.user_id
+          WHERE bu.branch_id=? AND bu.is_active=1 AND u.is_active=1
+        `).get(membership.branch_id).n;
+        if (activeMembers <= 1) {
+          throw new AuthenticationError('LAST_ACTIVE_BRANCH_MEMBER');
+        }
+      }
+
       const isSystemOwner = db.prepare(`
         SELECT 1 FROM user_roles ur
         JOIN roles r ON r.id=ur.role_id
