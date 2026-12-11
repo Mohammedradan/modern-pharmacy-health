@@ -133,6 +133,7 @@ export function createCreditOverride(db,{actorUserId,branchId,saleId,accountId,a
 }
 export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],creditOverrideId=null,idempotencyKey,now=new Date().toISOString()}) {
  const at=iso(now);
+ if(creditOverrideId!==null) creditOverrideId=text(creditOverrideId,'creditOverrideId');
  if(!Array.isArray(payments)||payments.length>20) throw new TypeError('Payments must be an array with at most 20 entries.');
  const tenders=payments.map((p,i)=>({paymentMethodId:text(p.paymentMethodId,'paymentMethodId'),amountMinor:String(positive(p.amountMinor,'payments['+i+'].amountMinor')),
   externalReference:p.externalReference===undefined||p.externalReference===null?null:text(p.externalReference,'externalReference',120),
@@ -162,6 +163,7 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
   let account=null,override=null;
   if(sale.customer_id) account=db.prepare('SELECT id,CAST(credit_limit_minor AS TEXT) AS credit_limit_minor,CAST(balance_minor AS TEXT) AS balance_minor,is_active FROM customer_accounts WHERE branch_id=? AND customer_id=? AND currency_code=?')
     .get(branchId,sale.customer_id,sale.currency_code);
+  if(account&&account.is_active!==1) account=null;
   if(credit>0n) {
    if(!account||account.is_active!==1) throw new FinanceConflictError('Unpaid invoice balance requires an active customer credit account.');
    const projected=BigInt(account.balance_minor)+credit,limit=BigInt(account.credit_limit_minor);
