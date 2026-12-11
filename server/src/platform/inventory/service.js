@@ -114,7 +114,12 @@ function expireReservationsTx(db,branchId,actorUserId,now) {
 }
 function addMovement(db,{id,branchId,type,sourceType,sourceId,actorUserId,occurredAt,reason=null,reversalOfId=null}) {
   db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,occurred_at,posted_at,posted_by,reversal_of_id,reason)
-    VALUES(?,?,?,?,?,'posted',?,?,?,?,?)`).run(id,branchId,type,sourceType,sourceId,occurredAt,occurredAt,actorUserId,reversalOfId,reason);
+    VALUES(?,?,?,?,?,'draft',?,NULL,NULL,?,?)`).run(id,branchId,type,sourceType,sourceId,occurredAt,reversalOfId,reason);
+}
+function postMovement(db,{id,actorUserId,now}) {
+  const result=db.prepare("UPDATE stock_movements SET status='posted',posted_at=?,posted_by=? WHERE id=? AND status='draft'")
+    .run(now,actorUserId,id);
+  if(result.changes!==1) throw new Error('Stock movement could not be posted exactly once.');
 }
 function movementLine(db,{movementId,branchId,productId,batchId,fromLocationId=null,toLocationId=null,quantityBase,unitCostScaled,receiptLineId=null,now}) {
   const quantity=positive(quantityBase,'quantityBase');
@@ -246,6 +251,7 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
         changeBalance(db,{branchId,locationId:quarantine.id,productId:line.product_id,batchId,onHandDelta:rejected,movementId,now:at});
       }
     }
+    postMovement(db,{id:movementId,actorUserId,now:at});
     db.prepare("UPDATE goods_receipts SET status='posted',posted_at=?,posted_by=? WHERE id=? AND status='draft'")
       .run(at,actorUserId,receiptId);
     appendAudit(db,actorUserId,branchId,'inventory.receipt.posted','goods_receipt',receiptId,
@@ -276,6 +282,7 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'transfer',sourceType:'manual_transfer',sourceId:movementId,actorUserId,occurredAt:at,reason:why});
     movementLine(db,{movementId,branchId,productId,batchId,fromLocationId,toLocationId,quantityBase:qty,unitCostScaled:cost,now:at});
+    postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId:fromLocationId,productId,batchId,onHandDelta:-qty,movementId,now:at});
     changeBalance(db,{branchId,locationId:toLocationId,productId,batchId,onHandDelta:qty,movementId,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock.transferred','stock_movement',movementId,
@@ -301,6 +308,7 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
     movementLine(db,{movementId,branchId,productId,batchId,
       fromLocationId:direction==='loss'?locationId:null,toLocationId:direction==='gain'?locationId:null,
       quantityBase:qty,unitCostScaled:batch.original_unit_cost_scaled,now:at});
+    postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId,productId,batchId,onHandDelta:direction==='gain'?qty:-qty,movementId,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock.adjusted','stock_movement',movementId,
       {batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},at);
@@ -478,6 +486,7 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
       actorUserId,occurredAt:at,reason:why});
     movementLine(db,{movementId,branchId,productId,batchId,fromLocationId,toLocationId,
       quantityBase:qty,unitCostScaled:batch.original_unit_cost_scaled,now:at});
+    postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId:fromLocationId,productId,batchId,onHandDelta:-qty,movementId,now:at});
     changeBalance(db,{branchId,locationId:toLocationId,productId,batchId,onHandDelta:qty,movementId,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.quarantine.released','stock_movement',movementId,
@@ -532,6 +541,7 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
       if(toLocationId) changeBalance(db,{branchId,locationId:toLocationId,productId:line.product_id,batchId:line.batch_id,
         onHandDelta:BigInt(line.quantity_base),movementId:reversalId,now:at});
     }
+    postMovement(db,{id:reversalId,actorUserId,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock_movement.reversed','stock_movement',reversalId,
       {originalMovementId:movementId,reason:why},at);
     return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length};
