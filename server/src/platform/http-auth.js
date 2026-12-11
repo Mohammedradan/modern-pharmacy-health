@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
-  rotateSession, rotateCsrfToken, verifyCsrfToken, AuthenticationError
+  rotateSession, verifyCsrfToken, AuthenticationError
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -64,7 +64,14 @@ export function createAuthHttpHandlers(db, {
   const policy = { ...DEFAULT_LIMITS, ...limits };
   const nowIso = () => clock().toISOString();
   const nowMs = () => clock().getTime();
+  const csrfCookieName = secureCookies ? '__Host-pharmacy_csrf' : 'pharmacy_csrf';
   const cookieBase = `${cookieName}=; Path=/; HttpOnly; SameSite=Lax${secureCookies ? '; Secure' : ''}`;
+  const csrfCookieBase = `${csrfCookieName}=; Path=/; SameSite=Lax${secureCookies ? '; Secure' : ''}`;
+  const sessionCookies = (token, csrfToken, maxAge) => [
+    `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`,
+    `${csrfCookieName}=${csrfToken}; Path=/; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`
+  ];
+  const clearSessionCookies = () => [cookieBase + '; Max-Age=0', csrfCookieBase + '; Max-Age=0'];
 
   function requireOrigin(headers) {
     if (!validOrigin(headers.origin, origins)) {
@@ -118,11 +125,10 @@ export function createAuthHttpHandlers(db, {
           requestId: reqId, occurredAt: now
         });
         const maxAge = Math.floor(policy.absoluteLifetimeMs / 1000);
-        const setCookie = `${cookieName}=${session.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
         return response(201, {
           authenticated: true, csrfToken: session.csrfToken,
           expiresAt: session.expiresAt
-        }, { 'set-cookie': setCookie });
+        }, { 'set-cookie': sessionCookies(session.token, session.csrfToken, maxAge) });
       } catch (error) {
         if (error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID') {
           return response(400, { error: 'ENROLLMENT_INVALID', message: 'تعذر إكمال إعداد الحساب.' });
@@ -158,39 +164,15 @@ export function createAuthHttpHandlers(db, {
           entityId: session.sessionId, requestId: reqId, occurredAt: now
         });
         const maxAge = Math.floor(policy.absoluteLifetimeMs / 1000);
-        const setCookie = `${cookieName}=${session.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
         return response(200, {
           authenticated: true,
           csrfToken: session.csrfToken,
           expiresAt: session.expiresAt
-        }, { 'set-cookie': setCookie });
+        }, { 'set-cookie': sessionCookies(session.token, session.csrfToken, maxAge) });
       } catch (error) {
         if (!(error instanceof AuthenticationError) || error.code !== 'INVALID_CREDENTIALS') throw error;
         recordAttempt(identifierHash, sourceHash, false, now);
         return publicError();
-      }
-    }
-
-    if (method === 'POST' && path === '/api/v1/auth/csrf') {
-      const rejected = requireOrigin(headers);
-      if (rejected) return rejected;
-      const current = sessionFrom(headers, now, { touch: false });
-      if (!current) return response(401, { error: 'SESSION_INVALID' });
-      try {
-        const csrfToken = rotateCsrfToken(db, {
-          sessionId: current.identity.sessionId, now
-        });
-        appendAuditEvent(db, {
-          actorUserId: current.identity.userId, action: 'auth.csrf.rotate',
-          entityType: 'session', entityId: current.identity.sessionId,
-          requestId: reqId, occurredAt: now
-        });
-        return response(200, { authenticated: true, csrfToken });
-      } catch (error) {
-        if (error instanceof AuthenticationError && error.code === 'SESSION_INVALID') {
-          return response(401, { error: 'SESSION_INVALID' });
-        }
-        throw error;
       }
     }
 
@@ -214,18 +196,17 @@ export function createAuthHttpHandlers(db, {
         requestId: reqId, occurredAt: now
       });
       const maxAge = Math.max(0, Math.floor((Date.parse(rotated.expiresAt) - Date.parse(now)) / 1000));
-      const setCookie = `${cookieName}=${rotated.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
       return response(200, {
         authenticated: true, csrfToken: rotated.csrfToken,
         expiresAt: rotated.expiresAt
-      }, { 'set-cookie': setCookie });
+      }, { 'set-cookie': sessionCookies(rotated.token, rotated.csrfToken, maxAge) });
     }
 
     if (method === 'POST' && path === '/api/v1/auth/logout') {
       const rejected = requireOrigin(headers);
       if (rejected) return rejected;
       const current = sessionFrom(headers, now, { touch: false });
-      if (!current) return response(204, null, { 'set-cookie': cookieBase + '; Max-Age=0' });
+      if (!current) return response(204, null, { 'set-cookie': clearSessionCookies() });
       const csrf = headers['x-csrf-token'];
       if (!verifyCsrfToken(db, { sessionId: current.identity.sessionId, csrfToken: csrf })) {
         return response(403, { error: 'CSRF_REJECTED', message: 'رمز حماية الطلب غير صالح.' });
@@ -236,7 +217,7 @@ export function createAuthHttpHandlers(db, {
         entityType: 'session', entityId: current.identity.sessionId,
         requestId: reqId, occurredAt: now
       });
-      return response(204, null, { 'set-cookie': cookieBase + '; Max-Age=0' });
+      return response(204, null, { 'set-cookie': clearSessionCookies() });
     }
 
     if (method === 'GET' && path === '/api/v1/auth/session') {
