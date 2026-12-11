@@ -586,6 +586,7 @@ export function setBatchBlocked(db,{actorUserId,branchId,batchId,blocked,reason,
   return tx(db,{actorUserId,branchId,operation:'inventory.batch.block',key:idempotencyKey,
     request:{batchId,blocked,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
+    expireReservationsTx(db,branchId,actorUserId,at);
     const batch=db.prepare('SELECT status,expiry_date FROM batches WHERE id=? AND branch_id=?').get(batchId,branchId);
     if(!batch) throw new Error('Batch is unavailable.');
     const target=blocked?'blocked':'active';
