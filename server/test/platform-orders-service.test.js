@@ -12,6 +12,7 @@ import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
+import { createPaymentMethod,issueInvoiceForSale } from '../src/platform/finance/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -321,6 +322,9 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
   assert.equal(converted.status,'posted');
   assert.equal(converted.totalMinor,'1200');
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-order-bank-method',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:converted.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:converted.totalMinor}],
+    idempotencyKey:'m7-order-invoice',now});
   assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
@@ -478,6 +482,9 @@ test('delivery fulfillment can dispatch and complete after reservation has been 
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-prepare',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-ready',now});
   const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-convert',now});
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-delivery-bank-method',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:sale.totalMinor}],
+    idempotencyKey:'m7-delivery-invoice',now});
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m6-sale-courier',
     idempotencyKey:'m6-delivery-order-assign',now});
   const dispatched=dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
