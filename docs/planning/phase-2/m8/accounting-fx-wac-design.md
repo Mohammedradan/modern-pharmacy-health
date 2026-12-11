@@ -94,7 +94,7 @@ All journal lines are converted to base currency at the source event's stored ra
 ## 5. FX settlement arithmetic
 
 For invoice currency I and payment currency P:
-1. At invoice issue, snapshot I→base rate R_i and compute invoice base value using BigInt half-up rounding.
+1. At invoice issue, snapshot I→base rate R_i and compute invoice base value using BigInt half-even rounding.
 2. At payment receipt, snapshot P→base rate R_p.
 3. The command receives explicit invoice-currency allocation amount A_i.
 4. Compute tender equivalent A_p using A_i × (I→base rate) / (P→base rate), adjusted for currency minor scales and deterministic rounding.
@@ -115,7 +115,7 @@ Represent:
 For a receipt:
 - accepted quantity = received base quantity − rejected base quantity;
 - receipt value = accepted quantity × unit cost scaled;
-- new WAC = roundHalfUp((old value + receipt value) / (old quantity + accepted quantity)).
+- new WAC = roundHalfEven((old value + receipt value) / (old quantity + accepted quantity)).
 
 For an issue:
 - cost = issue quantity × current WAC;
@@ -123,7 +123,7 @@ For an issue:
 - new value = old value − cost;
 - WAC remains unchanged unless quantity becomes zero; last cost is retained for future approved gain adjustments.
 
-Use checked BigInt multiplication/division and reject values that cannot fit SQLite INTEGER after conversion. Deterministic half-up rounding is applied once at defined valuation boundaries.
+Use checked BigInt multiplication/division and reject values that cannot fit SQLite INTEGER after conversion. Deterministic half-even rounding is applied once at defined valuation boundaries.
 
 ## 7. Transaction boundaries
 
