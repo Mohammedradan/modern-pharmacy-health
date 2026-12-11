@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
-  rotateSession, verifyCsrfToken, AuthenticationError
+  rotateSession, rotateCsrfToken, verifyCsrfToken, AuthenticationError
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -168,6 +168,29 @@ export function createAuthHttpHandlers(db, {
         if (!(error instanceof AuthenticationError) || error.code !== 'INVALID_CREDENTIALS') throw error;
         recordAttempt(identifierHash, sourceHash, false, now);
         return publicError();
+      }
+    }
+
+    if (method === 'POST' && path === '/api/v1/auth/csrf') {
+      const rejected = requireOrigin(headers);
+      if (rejected) return rejected;
+      const current = sessionFrom(headers, now, { touch: false });
+      if (!current) return response(401, { error: 'SESSION_INVALID' });
+      try {
+        const csrfToken = rotateCsrfToken(db, {
+          sessionId: current.identity.sessionId, now
+        });
+        appendAuditEvent(db, {
+          actorUserId: current.identity.userId, action: 'auth.csrf.rotate',
+          entityType: 'session', entityId: current.identity.sessionId,
+          requestId: reqId, occurredAt: now
+        });
+        return response(200, { authenticated: true, csrfToken });
+      } catch (error) {
+        if (error instanceof AuthenticationError && error.code === 'SESSION_INVALID') {
+          return response(401, { error: 'SESSION_INVALID' });
+        }
+        throw error;
       }
     }
 
