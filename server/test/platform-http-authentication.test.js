@@ -28,7 +28,7 @@ async function fixture(t) {
     allowedOrigins: ['https://pharmacy.example.test'],
     throttleSecret: randomBytes(32).toString('hex'),
     clock: () => time,
-    limits: { identifierMax: 2, sourceMax: 4, windowMs: 900_000 }
+    limits: { identifierMax: 2, sourceMax: 4, windowMs: 900_000, idleLifetimeMs: 5 * 60_000 }
   });
   return {
     db, ...boot, password, handler,
@@ -67,6 +67,22 @@ test('HTTP login issues secure host-only cookie and session endpoint reveals onl
   assert.equal(session.body.user.id, userId);
   assert.equal('password' in session.body.user, false);
   assert.equal('csrfToken' in session.body, false);
+});
+
+test('HTTP session refresh uses the configured idle timeout', async t => {
+  const { db, password, handler, advance } = await fixture(t);
+  const login = await call(handler, 'POST', '/api/v1/auth/login', {
+    body: { identifier: 'owner@example.test', password }
+  });
+  const token = cookieToken(login.headers['set-cookie']);
+  advance(60_000);
+  const session = await handler({
+    method: 'GET', path: '/api/v1/auth/session',
+    headers: { cookie: `__Host-pharmacy_session=${token}` }
+  });
+  assert.equal(session.body.authenticated, true);
+  const row = db.prepare('SELECT idle_expires_at FROM sessions').get();
+  assert.equal(row.idle_expires_at, '2026-06-01T00:06:00.000Z');
 });
 
 test('login rejects foreign or missing Origin before credential work', async t => {
