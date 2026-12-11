@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m6-sales-pos`  
 **Baseline:** M0 sales transaction contract and merged M1–M5 platform, catalog, inventory and order foundations.  
-**Status:** implementation in progress; migration 0008, sale/POS service, inventory issue primitive, authenticated APIs and 131 automated tests are present; final review and acceptance remain.  
+**Status:** completed and merged to main via PR #10 on 2026-12-11; migration 0008 and POS/order conversion APIs are covered by 131 passing automated tests.  
 **Scope:** operational sale documents and exactly-once physical stock issue. M6 does not claim payment settlement or general-ledger posting.
 
 ## Objective
@@ -72,4 +72,4 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 4. Implement draft quote, direct POS posting and order-reservation conversion services.
 5. Add authenticated HTTP handlers and dispatcher integration.
 6. Add migration/service/HTTP/dispatcher/concurrency tests and run full CI.
-7. Open/maintain the M6 PR, complete final review and checks, then merge M6 before starting M7.
+7. M6 merged via PR #10 after final review and successful CI; M7 builds on this baseline.
