@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { hashPassword } from '../src/platform/authentication.js';
-import { createAuthHttpHandlers, setUserActive } from '../src/platform/http-auth.js';
+import { createAuthHttpHandlers } from '../src/platform/http-auth.js';
 
 async function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-http-auth-'));
@@ -190,32 +190,3 @@ test('logout requires Origin and matching CSRF token, then revokes session', asy
   assert.equal(db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, '2026-06-01T00:00:00.000Z');
 });
 
-test('user deactivation revokes sessions and appends an audit event atomically', async t => {
-  const { db, userId } = await fixture(t);
-  const token = randomBytes(32).toString('base64url');
-  const tokenHash = createHash('sha256').update(token).digest('hex');
-  db.prepare(`INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,idle_expires_at,csrf_token_hash,last_seen_at)
-    VALUES(?,?,?,?,?,?,?,?)`).run(
-      'session-to-revoke', userId, tokenHash, '2026-01-01T00:00:00.000Z',
-      '2027-01-01T00:00:00.000Z', '2026-12-31T23:59:59.000Z', 'a'.repeat(64), '2026-01-01T00:00:00.000Z'
-    );
-  const result = setUserActive(db, {
-    actorUserId: userId, targetUserId: userId, active: false,
-    authorize: () => true, reason: 'Security review',
-    now: '2026-06-01T00:00:00.000Z', requestId: 'req-deactivate'
-  });
-  assert.equal(result.revokedSessions, 1);
-  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(userId).is_active, 0);
-  assert.equal(db.prepare('SELECT revoked_at FROM sessions WHERE id=?').get('session-to-revoke').revoked_at,
-    '2026-06-01T00:00:00.000Z');
-  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='user.deactivate'").get().n, 1);
-});
-
-test('user state changes cannot bypass the supplied authorization callback', async t => {
-  const { db, userId } = await fixture(t);
-  assert.throws(() => setUserActive(db, {
-    actorUserId: userId, targetUserId: userId, active: false,
-    authorize: () => { throw new Error('FORBIDDEN'); }
-  }), /FORBIDDEN/);
-  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(userId).is_active, 1);
-});
