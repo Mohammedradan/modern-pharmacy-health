@@ -654,7 +654,7 @@ export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,s
       WHERE srl.reservation_id=? AND srl.branch_id=? ORDER BY srl.product_id,srl.id`)).all(reservationId,branchId);
     const heldByProduct=new Map();
     for(const item of held) {
-      if(item.batch_status!=='active'||(item.expiry_date&&item.expiry_date<=at.slice(0,10))||item.location_type!=='saleable'||item.is_active!==1) {
+      if(item.batch_status!=='active'||(item.expiry_date&&item.expiry_date<=at.slice(0,10))||item.location_type!=='saleable'||Number(item.is_active)!==1) {
         throw new Error('Reserved stock is no longer eligible for sale issue.');
       }
       const quantity=BigInt(item.quantity_base);
