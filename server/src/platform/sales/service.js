@@ -188,6 +188,22 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
   });
 }
 
+export function cancelSale(db,{actorUserId,branchId,saleId,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),why=text(reason,'reason',500);
+  return command(db,{actorUserId,branchId,operation:'sales.cancel',idempotencyKey,request:{saleId,reason:why},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'sales.sale.create',branchId});
+    const sale=db.prepare('SELECT status FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
+    if(!sale) throw new SaleConflictError('Sale is unavailable.');
+    if(sale.status==='cancelled') return {id:saleId,status:'cancelled',changed:false};
+    if(sale.status!=='draft') throw new SaleConflictError('Only draft sales can be cancelled.');
+    db.prepare("UPDATE sales SET status='cancelled',updated_at=? WHERE id=? AND branch_id=? AND status='draft'").run(at,saleId,branchId);
+    db.prepare('INSERT INTO sale_events(id,sale_id,branch_id,event_type,from_status,to_status,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),saleId,branchId,'cancelled','draft','cancelled',JSON.stringify({reason:why}),actorUserId,at);
+    audit(db,{actorUserId,branchId,action:'sales.sale.cancelled',entityType:'sale',entityId:saleId,after:{status:'cancelled',reason:why},now:at});
+    return {id:saleId,status:'cancelled',changed:true};
+  });
+}
+
 export function getSale(db,{branchId,saleId}) {
   const sale=db.prepare('SELECT * FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
   if(!sale) return null;
