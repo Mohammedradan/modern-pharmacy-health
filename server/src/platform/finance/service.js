@@ -97,6 +97,23 @@ export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor
    if(!why) throw new TypeError('A reason is required for non-zero cash variance.');
    db.prepare("INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
     .run(randomUUID(),branchId,shift.cashbox_id,shiftId,variance>0n?'variance_in':'variance_out',variance>0n?'in':'out',variance>0n?variance:-variance,'cash_shift',shiftId,actorUserId,at);
+   const box=db.prepare('SELECT currency_code FROM cashboxes WHERE id=? AND branch_id=?').get(shift.cashbox_id,branchId);
+   const varianceAmount=variance>0n?variance:-variance;
+   const valued=amountToBase(db,{branchId,amountMinor:varianceAmount,currencyCode:box.currency_code,at});
+   const baseAmount=valued.baseMinor,rate=valued.rate;
+   const cashLine={controlKey:'cash_on_hand',transactionCurrency:box.currency_code,transactionAmountMinor:varianceAmount,
+    fxRateId:rate.id,fxRateScaled:rate.id?rate.rateScaled:null,fxRateScale:rate.id?rate.rateScale:null};
+   const varianceLine={controlKey:'cash_over_short',transactionCurrency:box.currency_code,transactionAmountMinor:varianceAmount,
+    fxRateId:rate.id,fxRateScaled:rate.id?rate.rateScaled:null,fxRateScale:rate.id?rate.rateScale:null};
+   const lines=variance>0n?[
+    {...cashLine,debitBaseMinor:baseAmount,creditBaseMinor:0n},
+    {...varianceLine,debitBaseMinor:0n,creditBaseMinor:baseAmount}
+   ]:[
+    {...varianceLine,debitBaseMinor:baseAmount,creditBaseMinor:0n},
+    {...cashLine,debitBaseMinor:0n,creditBaseMinor:baseAmount}
+   ];
+   postJournalInTransaction(db,{actorUserId,branchId,sourceType:'cash_shift',sourceId:shiftId,postingKind:'variance',
+    postingDate:at.slice(0,10),description:'Cash shift over/short variance',now:at,lines});
   }
   db.prepare("UPDATE cash_shifts SET status='closed',closed_by=?,closed_at=?,expected_cash_minor=?,counted_cash_minor=?,variance_minor=?,close_reason=? WHERE id=? AND branch_id=? AND status='open'")
    .run(actorUserId,at,expected,counted,variance,why,shiftId,branchId);
