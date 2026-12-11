@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
+import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 
 const MAX=9_223_372_036_854_775_807n;
@@ -55,31 +56,60 @@ export function createExchangeRate(db,{actorUserId,branchId,fromCurrency,toCurre
   const rate=asBig(rateScaled,'rateScaled'),scale=Number(rateScale),at=text(now,'now'),effective=text(effectiveAt,'effectiveAt'),note=text(source,'source',240);
   if(rate===0n||fromCurrency===toCurrency||!Number.isInteger(scale)||scale<0||scale>12) throw new RangeError('Invalid FX rate direction, value or scale.');
   const key=text(idempotencyKey,'Idempotency-Key',128);
+  if(key.length<8) throw new TypeError('Idempotency-Key must contain at least 8 characters.');
+  const scope=actorUserId+':'+branchId,operation='finance.fx.rate.create';
+  const request={id,fromCurrency,toCurrency,rateScaled:String(rate),rateScale:scale,effectiveAt:effective,source:note};
+  const requestHash=createHash('sha256').update(JSON.stringify(request)).digest('hex');
   db.exec('BEGIN IMMEDIATE');
   try {
+    const prior=db.prepare('SELECT request_hash,status,response_json,expires_at FROM idempotency_keys WHERE client_scope=? AND operation=? AND idempotency_key=?').get(scope,operation,key);
+    if(prior&&prior.expires_at>at) {
+      if(prior.request_hash!==requestHash||prior.status!=='succeeded'||!prior.response_json) throw new Error('FX rate idempotency key conflicts with a different request.');
+      const result=JSON.parse(prior.response_json);db.exec('COMMIT');return {...result,replayed:true};
+    }
+    if(prior) db.prepare('DELETE FROM idempotency_keys WHERE client_scope=? AND operation=? AND idempotency_key=?').run(scope,operation,key);
     assertPermission(db,{userId:actorUserId,permissionCode:'finance.fx.rate.manage',branchId});
-    const prior=db.prepare('SELECT id,approval_status FROM exchange_rates WHERE branch_id=? AND id=?').get(branchId,id);
-    if(prior) { db.exec('COMMIT'); return {id,approvalStatus:prior.approval_status,replayed:true}; }
     currencyInfo(db,fromCurrency);currencyInfo(db,toCurrency);
     db.prepare("INSERT INTO exchange_rates(id,branch_id,from_currency,to_currency,rate_scaled,rate_scale,effective_at,source,approval_status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,'draft',?,?)")
       .run(id,branchId,fromCurrency,toCurrency,rate,scale,effective,note,actorUserId,at);
+    const result={id,approvalStatus:'draft',fromCurrency,toCurrency,rateScaled:String(rate),rateScale:scale,effectiveAt:effective};
     db.prepare("INSERT INTO idempotency_keys(id,actor_user_id,client_scope,operation,idempotency_key,request_hash,status,resource_type,resource_id,response_json,created_at,expires_at) VALUES(?,?,?,?,?,?,'succeeded','exchange_rate',?,?,?,?)")
-      .run(randomUUID(),actorUserId,actorUserId+':'+branchId,'finance.fx.rate.create',key,
-        fromCurrency+':'+toCurrency+':'+String(rate)+':'+scale+':'+effective,
-        id,JSON.stringify({id,approvalStatus:'draft'}),at,new Date(Date.parse(at)+30*86400000).toISOString());
-    db.exec('COMMIT'); return {id,approvalStatus:'draft',replayed:false};
-  } catch(error) { db.exec('ROLLBACK'); throw error; }
+      .run(randomUUID(),actorUserId,scope,operation,key,requestHash,id,JSON.stringify(result),at,new Date(Date.parse(at)+30*86400000).toISOString());
+    appendAuditEvent(db,{actorUserId,branchId,action:'finance.fx_rate.created',entityType:'exchange_rate',entityId:id,
+      after:{fromCurrency,toCurrency,rateScaled:String(rate),rateScale:scale,effectiveAt:effective,approvalStatus:'draft'},
+      requestId:randomUUID(),occurredAt:at});
+    db.exec('COMMIT');return {...result,replayed:false};
+  } catch(error) { db.exec('ROLLBACK');throw error; }
 }
-export function approveExchangeRate(db,{actorUserId,branchId,rateId,now=new Date().toISOString()}) {
-  const at=text(now,'now');
+export function approveExchangeRate(db,{actorUserId,branchId,rateId,idempotencyKey,now=new Date().toISOString()}) {
+  const at=text(now,'now'),key=text(idempotencyKey,'Idempotency-Key',128);
+  if(key.length<8) throw new TypeError('Idempotency-Key must contain at least 8 characters.');
+  const scope=actorUserId+':'+branchId,operation='finance.fx.rate.approve',requestHash=createHash('sha256').update(JSON.stringify({rateId})).digest('hex');
   db.exec('BEGIN IMMEDIATE');
   try {
+    const prior=db.prepare('SELECT request_hash,status,response_json,expires_at FROM idempotency_keys WHERE client_scope=? AND operation=? AND idempotency_key=?').get(scope,operation,key);
+    if(prior&&prior.expires_at>at) {
+      if(prior.request_hash!==requestHash||prior.status!=='succeeded'||!prior.response_json) throw new Error('FX approval idempotency conflict.');
+      const result=JSON.parse(prior.response_json);db.exec('COMMIT');return {...result,replayed:true};
+    }
     assertPermission(db,{userId:actorUserId,permissionCode:'finance.fx.rate.approve',branchId});
-    const rate=db.prepare("SELECT id,created_by,approval_status FROM exchange_rates WHERE id=? AND branch_id=?").get(rateId,branchId);
+    const rate=db.prepare("SELECT id,from_currency,to_currency,rate_scaled,rate_scale,effective_at,created_by,approval_status FROM exchange_rates WHERE id=? AND branch_id=?").get(rateId,branchId);
     if(!rate||rate.approval_status!=='draft') throw new Error('Draft FX rate is unavailable.');
     if(rate.created_by===actorUserId) throw new Error('FX rate maker cannot approve their own rate.');
     db.prepare("UPDATE exchange_rates SET approval_status='approved',approved_by=?,approved_at=? WHERE id=? AND branch_id=? AND approval_status='draft'")
       .run(actorUserId,at,rateId,branchId);
-    db.exec('COMMIT'); return {id:rateId,approvalStatus:'approved',approvedBy:actorUserId,approvedAt:at};
-  } catch(error) { db.exec('ROLLBACK'); throw error; }
+    const result={id:rateId,approvalStatus:'approved',approvedBy:actorUserId,approvedAt:at};
+    db.prepare("INSERT INTO idempotency_keys(id,actor_user_id,client_scope,operation,idempotency_key,request_hash,status,resource_type,resource_id,response_json,created_at,expires_at) VALUES(?,?,?,?,?,?,'succeeded','exchange_rate',?,?,?,?)")
+      .run(randomUUID(),actorUserId,scope,operation,key,requestHash,rateId,JSON.stringify(result),at,new Date(Date.parse(at)+30*86400000).toISOString());
+    appendAuditEvent(db,{actorUserId,branchId,action:'finance.fx_rate.approved',entityType:'exchange_rate',entityId:rateId,
+      after:{fromCurrency:rate.from_currency,toCurrency:rate.to_currency,rateScaled:String(rate.rate_scaled),rateScale:rate.rate_scale,
+        effectiveAt:rate.effective_at,approvalStatus:'approved'},requestId:randomUUID(),occurredAt:at});
+    db.exec('COMMIT');return {...result,replayed:false};
+  } catch(error) { db.exec('ROLLBACK');throw error; }
+}
+export function listExchangeRates(db,{branchId,fromCurrency=null,toCurrency=null}) {
+  const clauses=['branch_id=?'],args=[branchId];
+  if(fromCurrency){clauses.push('from_currency=?');args.push(fromCurrency);}
+  if(toCurrency){clauses.push('to_currency=?');args.push(toCurrency);}
+  return db.prepare('SELECT id,from_currency,to_currency,CAST(rate_scaled AS TEXT) AS rate_scaled,rate_scale,effective_at,source,approval_status,created_by,approved_by,approved_at FROM exchange_rates WHERE '+clauses.join(' AND ')+' ORDER BY effective_at DESC,id DESC').all(...args);
 }
