@@ -131,9 +131,11 @@ CREATE TRIGGER sale_issue_lines_match_posted_movement
 BEFORE INSERT ON sale_issue_lines
 WHEN NOT EXISTS (
   SELECT 1 FROM sale_issues si
+  JOIN stock_movements sm ON sm.id=si.stock_movement_id AND sm.branch_id=si.branch_id
   JOIN stock_movement_lines ml ON ml.id=NEW.stock_movement_line_id
   JOIN sale_lines sl ON sl.id=NEW.sale_line_id AND sl.branch_id=NEW.branch_id
-  WHERE si.id=NEW.sale_issue_id AND si.branch_id=NEW.branch_id
+  WHERE si.id=NEW.sale_issue_id AND si.branch_id=NEW.branch_id AND sm.status='posted'
+    AND sm.movement_type='issue' AND sm.source_type='sale' AND sm.source_id=si.sale_id
     AND ml.branch_id=NEW.branch_id AND ml.movement_id=si.stock_movement_id
     AND ml.product_id=NEW.product_id AND ml.batch_id=NEW.batch_id
     AND ml.from_location_id=NEW.location_id AND ml.to_location_id IS NULL
@@ -142,6 +144,29 @@ WHEN NOT EXISTS (
 )
 BEGIN
   SELECT RAISE(ABORT,'sale issue line must match its posted movement and sale line');
+END;
+
+CREATE TRIGGER sales_post_requires_complete_issue
+BEFORE UPDATE OF status ON sales
+WHEN NEW.status='posted' AND (
+  NOT EXISTS (SELECT 1 FROM sale_lines WHERE sale_id=NEW.id AND branch_id=NEW.branch_id) OR
+  NOT EXISTS (
+    SELECT 1 FROM sale_issues si JOIN stock_movements sm
+      ON sm.id=si.stock_movement_id AND sm.branch_id=si.branch_id
+    WHERE si.sale_id=NEW.id AND si.branch_id=NEW.branch_id AND si.status='posted'
+      AND sm.status='posted' AND sm.movement_type='issue' AND sm.source_type='sale' AND sm.source_id=NEW.id
+  ) OR
+  EXISTS (
+    SELECT 1 FROM sale_lines sl WHERE sl.sale_id=NEW.id AND sl.branch_id=NEW.branch_id
+      AND sl.base_quantity<>COALESCE((
+        SELECT SUM(sil.quantity_base) FROM sale_issue_lines sil
+        JOIN sale_issues si ON si.id=sil.sale_issue_id AND si.branch_id=sil.branch_id
+        WHERE si.sale_id=NEW.id AND si.branch_id=NEW.branch_id AND sil.sale_line_id=sl.id
+      ),0)
+  )
+)
+BEGIN
+  SELECT RAISE(ABORT,'sale posting requires one complete matching stock issue');
 END;
 
 CREATE TRIGGER sales_status_transition_guard
