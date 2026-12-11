@@ -167,3 +167,31 @@ test('trusted credential recovery resets the password once and revokes existing 
   }), error => error.code === 'ENROLLMENT_INVALID');
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('auth.credential_reset.issue','auth.credential.changed')").get().n, 2);
 });
+
+
+test('global account deactivation cannot orphan a branch with no other active member', t => {
+  const { db, userId } = setup(t);
+  const now = '2026-06-01T00:00:00.000Z';
+  const targetUserId = 'solo-branch-user';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run(targetUserId, 'Solo Branch User', now, now);
+  db.prepare(`INSERT INTO branches(id,code,name,created_at,updated_at)
+    VALUES(?,?,?,?,?)`).run('solo-branch','SOLO','Solo Branch',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run('solo-branch',targetUserId,now);
+
+  assert.throws(() => setUserActive(db, {
+    actorUserId: userId, userId: targetUserId, isActive: false, now
+  }), error => error instanceof AuthenticationError && error.code === 'LAST_ACTIVE_BRANCH_MEMBER');
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active,1);
+
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('second-branch-user','Second Branch User',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run('solo-branch','second-branch-user',now);
+  const result = setUserActive(db, {
+    actorUserId: userId, userId: targetUserId, isActive: false, now
+  });
+  assert.equal(result.changed,true);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active,0);
+});
