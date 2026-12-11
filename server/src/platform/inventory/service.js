@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
-import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction } from '../accounting/wac.js';
+import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction,applyMovementReversalWacInTransaction } from '../accounting/wac.js';
 
 const MAX = 9_223_372_036_854_775_807n;
 
