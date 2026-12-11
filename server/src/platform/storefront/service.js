@@ -63,7 +63,6 @@ function sellableUnits(db, { branchId, productId, currencyCode, at }) {
       AND pu.valid_from<=? AND (pu.valid_to IS NULL OR pu.valid_to>?)
     ORDER BY pu.is_base DESC,u.name,pu.id`).all(productId, at, at);
   return units.flatMap(unit => {
-    requestedBaseByProduct.set(productId,(requestedBaseByProduct.get(productId)??0n)+BigInt(baseQuantity));
     const price = resolveProductPrice(db, {
       branchId, productId, productUnitId: unit.productUnitId, currencyCode, at
     });
@@ -231,7 +230,7 @@ export function quoteStorefrontCart(db, {
   branchId, lines, now = new Date().toISOString()
 }) {
   const at = timestamp(now);
-  const settings = enabledSettings(db, branchId);
+  const settings = getEnabledStorefrontSettings(db, branchId);
   if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
   if (!Array.isArray(lines) || lines.length < 1 || lines.length > 50) {
     throw new TypeError('A quote must contain between 1 and 50 lines.');
@@ -267,6 +266,7 @@ export function quoteStorefrontCart(db, {
       conversionDenominator: row.conversion_denominator,
       precisionPolicy: row.precision_policy
     });
+    requestedBaseByProduct.set(productId,(requestedBaseByProduct.get(productId)??0n)+baseQuantity);
     const price = resolveProductPrice(db, {
       branchId, productId, productUnitId, currencyCode: settings.currencyCode, at
     });
