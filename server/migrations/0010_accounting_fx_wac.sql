@@ -257,6 +257,7 @@ FROM branches b CROSS JOIN (
   SELECT '4050','خصومات المبيعات','contra_income','debit','sales_discounts' UNION ALL
   SELECT '5000','تكلفة البضاعة المباعة','expense','debit','cost_of_goods_sold' UNION ALL
   SELECT '5100','فروقات المخزون','expense','debit','inventory_variance' UNION ALL
+    SELECT '5150','فروقات الصندوق','expense','debit','cash_over_short' UNION ALL
   SELECT '5200','أرباح فروقات العملة','income','credit','fx_gain' UNION ALL
   SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
   SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
@@ -282,6 +283,7 @@ BEGIN
     SELECT '4050','خصومات المبيعات','contra_income','debit','sales_discounts' UNION ALL
     SELECT '5000','تكلفة البضاعة المباعة','expense','debit','cost_of_goods_sold' UNION ALL
     SELECT '5100','فروقات المخزون','expense','debit','inventory_variance' UNION ALL
+    SELECT '5150','فروقات الصندوق','expense','debit','cash_over_short' UNION ALL
     SELECT '5200','أرباح فروقات العملة','income','credit','fx_gain' UNION ALL
     SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
     SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
