@@ -38,17 +38,12 @@ export function createOrdersHttpHandlers(db,{
   return async function handleOrders({method,path,headers={},body={},query={}}) {
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
     const customerSelfOrder=/^\/api\/v1\/customer\/orders\/([^/]+)$/.exec(path);
-    const branchCouriers=/^\/api\/v1\/branches\/([^/]+)\/couriers$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
     const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
     try {
-      if (branchCouriers && method === 'GET') {
-        const requestedBranchId = decodeURIComponent(branchCouriers[1]);
+      if (path === '/api/v1/couriers' && method === 'GET') {
         const { branch } = authorize(method, headers, 'fulfillment.dispatch');
-        if (branch.id !== requestedBranchId) {
-          return response(404, { error: 'BRANCH_NOT_FOUND' });
-        }
         const couriers = db.prepare(`SELECT DISTINCT u.id, u.display_name AS displayName, u.phone
           FROM branch_users bu
           JOIN users u ON u.id=bu.user_id AND u.is_active=1
