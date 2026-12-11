@@ -79,9 +79,10 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     return response(201,{invoice:postSupplierInvoice(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
-   const purchaseInvoice=/^\\/api\\/v1\\/purchase-invoices\\/([^/]+)$/.exec(path);
-   if(purchaseInvoice&&method==='GET') {
-    const invoiceId=decodeURIComponent(purchaseInvoice[1]);
+   const purchaseInvoicePrefix='/api/v1/purchase-invoices/';
+   const purchaseInvoiceId=path.startsWith(purchaseInvoicePrefix)?path.slice(purchaseInvoicePrefix.length):'';
+   if(purchaseInvoiceId&&!purchaseInvoiceId.includes('/')&&method==='GET') {
+    const invoiceId=decodeURIComponent(purchaseInvoiceId);
     const {branch}=authorize(method,headers,'purchasing.invoice.read',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM supplier_invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
     const invoice=getSupplierInvoice(db,{branchId:branch.id,invoiceId});
