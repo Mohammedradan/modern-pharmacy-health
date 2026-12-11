@@ -9,7 +9,8 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
   createCatalogCategory, createCatalogProduct, addProductUnitVersion,
   addProductBarcode, setGlobalProductPrice, setBranchProductPrice,
-  resolveProductPrice
+  resolveProductPrice, updateCatalogProduct, deactivateCatalogProduct,
+  deactivateCatalogCategory, deactivateCatalogUnit
 } from '../src/platform/catalog/service.js';
 
 function setup(t) {
@@ -130,4 +131,63 @@ test('barcodes map to one active product unit and price resolution prefers branc
     actorUserId:userId, branchId, productId:product.id,
     productUnitId:product.baseProductUnitId, code:'0001234567890', now
   }), /already assigned/);
+});
+
+
+test('updates product descriptive fields with policy checks and immutable SKU/base unit', t => {
+  const { db, userId, branchId } = setup(t);
+  const category = createCatalogCategory(db, {
+    actorUserId:userId, branchId, code:'RX', name:'أدوية بوصفة',
+    trackingPolicy:'batch_expiry_required', now
+  });
+  const product = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'RX-001', name:'اسم قديم',
+    categoryId:category.id, baseUnitId:'unit-tablet', now
+  });
+  const updated = updateCatalogProduct(db, {
+    actorUserId:userId, branchId, productId:product.id,
+    name:'اسم جديد', genericName:'مادة فعالة', manufacturer:'مصنع',
+    now:'2026-06-02T00:00:00.000Z'
+  });
+  assert.equal(updated.name,'اسم جديد');
+  assert.equal(updated.genericName,'مادة فعالة');
+  const stored = db.prepare('SELECT sku,name,search_name,base_unit_id FROM products WHERE id=?').get(product.id);
+  assert.equal(stored.sku,'RX-001');
+  assert.equal(stored.name,'اسم جديد');
+  assert.equal(stored.search_name,'اسم جديد');
+  assert.equal(stored.base_unit_id,'unit-tablet');
+  assert.throws(() => updateCatalogProduct(db, {
+    actorUserId:userId, branchId, productId:product.id,
+    trackingPolicy:'not_tracked', now:'2026-06-03T00:00:00.000Z'
+  }), /cannot weaken/);
+});
+
+test('prevents deactivating referenced categories and units, then permits safe deactivation', t => {
+  const { db, userId, branchId } = setup(t);
+  const category = createCatalogCategory(db, {
+    actorUserId:userId, branchId, code:'CAT-1', name:'تصنيف',
+    trackingPolicy:'batch_expiry_required', now
+  });
+  const product = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'CAT-001', name:'منتج',
+    categoryId:category.id, baseUnitId:'unit-tablet', now
+  });
+  assert.throws(() => deactivateCatalogCategory(db, {
+    actorUserId:userId, branchId, categoryId:category.id, now
+  }), /still assigned/);
+  assert.throws(() => deactivateCatalogUnit(db, {
+    actorUserId:userId, branchId, unitId:'unit-tablet', now
+  }), /still used/);
+  deactivateCatalogProduct(db, {
+    actorUserId:userId, branchId, productId:product.id,
+    now:'2026-06-02T00:00:00.000Z'
+  });
+  assert.equal(deactivateCatalogCategory(db, {
+    actorUserId:userId, branchId, categoryId:category.id,
+    now:'2026-06-03T00:00:00.000Z'
+  }).changed,true);
+  assert.equal(deactivateCatalogUnit(db, {
+    actorUserId:userId, branchId, unitId:'unit-tablet',
+    now:'2026-06-04T00:00:00.000Z'
+  }).changed,true);
 });
