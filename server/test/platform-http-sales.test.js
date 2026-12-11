@@ -50,6 +50,7 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   const read=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
   assert.equal(read.status,200);
   assert.equal(read.body.sale.total_minor,'250');
+  assert.equal(read.body.sale.currency_minor_scale,2);
   assert.equal(read.body.sale.lines[0].unit_price_minor,'125');
   const posted=await handler({method:'POST',path:'/api/v1/sales/'+draft.body.sale.id+'/post',
     headers:{...headers,'idempotency-key':'m6-http-post-sale-01'},body:{}});
