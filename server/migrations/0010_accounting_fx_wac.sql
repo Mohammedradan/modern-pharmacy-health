@@ -525,6 +525,16 @@ WHEN NEW.balance_quantity_after<>COALESCE((SELECT quantity_base FROM inventory_c
   OR NEW.balance_value_after<>COALESCE((SELECT inventory_value_scaled FROM inventory_cost_balances
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)+NEW.value_delta_scaled
   OR NEW.balance_quantity_after<0 OR NEW.balance_value_after<0
+  OR NEW.wac_after_scaled<>CASE
+    WHEN NEW.balance_quantity_after=0 THEN 0
+    WHEN NEW.event_type IN ('issue_out','adjustment_out') THEN COALESCE((SELECT wac_unit_cost_scaled
+      FROM inventory_cost_balances WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)
+    ELSE CASE
+      WHEN (2*(NEW.balance_value_after%NEW.balance_quantity_after))<NEW.balance_quantity_after THEN NEW.balance_value_after/NEW.balance_quantity_after
+      WHEN (2*(NEW.balance_value_after%NEW.balance_quantity_after))>NEW.balance_quantity_after THEN NEW.balance_value_after/NEW.balance_quantity_after+1
+      WHEN (NEW.balance_value_after/NEW.balance_quantity_after)%2=0 THEN NEW.balance_value_after/NEW.balance_quantity_after
+      ELSE NEW.balance_value_after/NEW.balance_quantity_after+1 END
+  END
 BEGIN SELECT RAISE(ABORT,'inventory cost event after-snapshot must continue the prior valuation balance'); END;
 
 CREATE TRIGGER inventory_cost_balance_insert_matches_ledger
@@ -533,13 +543,10 @@ WHEN NEW.quantity_base<>COALESCE((SELECT SUM(quantity_delta_base) FROM inventory
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)
   OR NEW.inventory_value_scaled<>COALESCE((SELECT SUM(value_delta_scaled) FROM inventory_cost_events
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)
-  OR NEW.wac_unit_cost_scaled<>CASE WHEN NEW.quantity_base=0 THEN 0
-    WHEN (2*(NEW.inventory_value_scaled%NEW.quantity_base))<NEW.quantity_base THEN NEW.inventory_value_scaled/NEW.quantity_base
-    WHEN (2*(NEW.inventory_value_scaled%NEW.quantity_base))>NEW.quantity_base THEN NEW.inventory_value_scaled/NEW.quantity_base+1
-    WHEN (NEW.inventory_value_scaled/NEW.quantity_base)%2=0 THEN NEW.inventory_value_scaled/NEW.quantity_base
-    ELSE NEW.inventory_value_scaled/NEW.quantity_base+1 END
+  
   OR NOT EXISTS(SELECT 1 FROM inventory_cost_events e WHERE e.id=NEW.last_cost_event_id
-    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled)
+    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled
+    AND e.wac_after_scaled=NEW.wac_unit_cost_scaled)
 BEGIN SELECT RAISE(ABORT,'inventory cost projection must match immutable cost events'); END;
 
 CREATE TRIGGER inventory_cost_balance_update_matches_ledger
@@ -549,13 +556,10 @@ WHEN NEW.branch_id<>OLD.branch_id OR NEW.product_id<>OLD.product_id
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)
   OR NEW.inventory_value_scaled<>COALESCE((SELECT SUM(value_delta_scaled) FROM inventory_cost_events
     WHERE branch_id=NEW.branch_id AND product_id=NEW.product_id),0)
-  OR NEW.wac_unit_cost_scaled<>CASE WHEN NEW.quantity_base=0 THEN 0
-    WHEN (2*(NEW.inventory_value_scaled%NEW.quantity_base))<NEW.quantity_base THEN NEW.inventory_value_scaled/NEW.quantity_base
-    WHEN (2*(NEW.inventory_value_scaled%NEW.quantity_base))>NEW.quantity_base THEN NEW.inventory_value_scaled/NEW.quantity_base+1
-    WHEN (NEW.inventory_value_scaled/NEW.quantity_base)%2=0 THEN NEW.inventory_value_scaled/NEW.quantity_base
-    ELSE NEW.inventory_value_scaled/NEW.quantity_base+1 END
+  
   OR NOT EXISTS(SELECT 1 FROM inventory_cost_events e WHERE e.id=NEW.last_cost_event_id
-    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled)
+    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled
+    AND e.wac_after_scaled=NEW.wac_unit_cost_scaled)
 BEGIN SELECT RAISE(ABORT,'inventory cost projection must match immutable cost events'); END;
 CREATE TRIGGER inventory_cost_balance_no_delete
 BEFORE DELETE ON inventory_cost_balances
