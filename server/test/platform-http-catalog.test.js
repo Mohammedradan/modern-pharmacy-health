@@ -19,9 +19,11 @@ function setup(t) {
   db.exec('PRAGMA foreign_keys=ON;');
   t.after(() => db.close());
   const session = createSession(db, { userId:boot.userId, now:'2026-06-01T00:00:00.000Z' });
+  const errors = [];
   const handler = createCatalogHttpHandlers(db, {
     allowedOrigins:['https://pharmacy.example.test'],
-    clock:() => new Date('2026-06-01T00:00:00.000Z')
+    clock:() => new Date('2026-06-01T00:00:00.000Z'),
+    onError:error => errors.push(error)
   });
   const headers = {
     origin:'https://pharmacy.example.test',
@@ -29,11 +31,11 @@ function setup(t) {
     'x-csrf-token':session.csrfToken,
     'idempotency-key':'catalog-test-key-0001'
   };
-  return { db, ...boot, handler, headers };
+  return { db, ...boot, handler, headers, errors };
 }
 
 test('catalog HTTP API requires session, Origin and CSRF and creates audited products', async t => {
-  const { db, handler, headers } = setup(t);
+  const { db, handler, headers, errors } = setup(t);
   const anonymous = await handler({
     method:'POST', path:'/api/v1/catalog/products',
     headers:{ origin:headers.origin }, body:{ sku:'A1',name:'دواء',baseUnitId:'unit-tablet' }
@@ -51,7 +53,7 @@ test('catalog HTTP API requires session, Origin and CSRF and creates audited pro
     method:'POST', path:'/api/v1/catalog/products', headers,
     body:{ sku:'A1',name:'دواء تجريبي',baseUnitId:'unit-tablet' }
   });
-  assert.equal(created.status,201);
+  assert.equal(created.status,201, errors.map(error => error.stack || error.message).join('\\n'));
   assert.equal(created.body.product.sku,'A1');
   const replay = await handler({
     method:'POST', path:'/api/v1/catalog/products', headers,
