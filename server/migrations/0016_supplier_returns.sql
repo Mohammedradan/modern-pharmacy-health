@@ -133,3 +133,30 @@ CREATE TRIGGER supplier_return_ledger_no_update BEFORE UPDATE ON supplier_return
 BEGIN SELECT RAISE(ABORT,'supplier return ledger entries are immutable'); END;
 CREATE TRIGGER supplier_return_ledger_no_delete BEFORE DELETE ON supplier_return_ledger_entries
 BEGIN SELECT RAISE(ABORT,'supplier return ledger entries cannot be deleted'); END;
+
+CREATE TRIGGER supplier_return_stock_movement_post_guard
+BEFORE UPDATE OF status ON stock_movements
+WHEN NEW.status='posted' AND NEW.movement_type='return_out' AND NEW.source_type='supplier_return'
+AND NOT EXISTS(
+ SELECT 1 FROM supplier_returns r
+ WHERE r.id=NEW.source_id AND r.branch_id=NEW.branch_id AND r.status='pending'
+ AND r.inventory_movement_id=NEW.id
+ AND (SELECT COUNT(*) FROM stock_movement_lines ml WHERE ml.movement_id=NEW.id AND ml.branch_id=NEW.branch_id)=
+     (SELECT COUNT(*) FROM supplier_return_lines rl WHERE rl.supplier_return_id=r.id AND rl.branch_id=r.branch_id)
+ AND NOT EXISTS(
+  SELECT 1 FROM supplier_return_lines rl
+  WHERE rl.supplier_return_id=r.id AND rl.branch_id=r.branch_id
+   AND NOT EXISTS(SELECT 1 FROM stock_movement_lines ml WHERE ml.movement_id=NEW.id AND ml.branch_id=NEW.branch_id
+    AND ml.receipt_line_id=rl.goods_receipt_line_id AND ml.product_id=rl.product_id AND ml.batch_id=rl.batch_id
+    AND ml.from_location_id=rl.location_id AND ml.to_location_id IS NULL AND ml.quantity_base=rl.quantity_base)
+ )
+)
+BEGIN SELECT RAISE(ABORT,'supplier return stock movement must exactly match its return lines'); END;
+
+CREATE TRIGGER supplier_returns_post_movement_guard
+BEFORE UPDATE OF status ON supplier_returns
+WHEN NEW.status='posted' AND NOT EXISTS(
+ SELECT 1 FROM stock_movements sm WHERE sm.id=NEW.inventory_movement_id AND sm.branch_id=NEW.branch_id
+ AND sm.source_type='supplier_return' AND sm.source_id=NEW.id AND sm.movement_type='return_out' AND sm.status='posted'
+)
+BEGIN SELECT RAISE(ABORT,'supplier return requires its posted inventory movement'); END;
