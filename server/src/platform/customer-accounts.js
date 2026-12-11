@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
-import { assertPermission } from './authorization.js';
+import { assertPermission, PlatformPolicyError } from './authorization.js';
 import { issueCredentialEnrollment, AuthenticationError } from './authentication.js';
 
 const ORDER_STATUSES = new Set([
@@ -179,6 +179,8 @@ export function provisionCustomerAccount(db, {
         (error instanceof CustomerAccountLinkError && error.code === 'CREDENTIAL_ALREADY_EXISTS')) {
       return { ...provisioned, credentialRequired: false, enrollmentIssued: false };
     }
+    if (error instanceof CustomerAccountLinkError || error instanceof AuthenticationError ||
+        error instanceof PlatformPolicyError) throw error;
     return { ...provisioned, enrollmentIssued: false, enrollmentPending: true };
   }
 }
