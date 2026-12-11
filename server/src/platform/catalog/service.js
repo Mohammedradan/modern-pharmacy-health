@@ -249,7 +249,7 @@ export function addProductBarcode(db, {
 
 function setPrice(db, {
   actorUserId, branchId = null, productId, productUnitId, currencyCode,
-  amountMinor, effectiveAt, requestId, now, branchScoped
+  amountMinor, effectiveAt, requestId = randomUUID(), now = new Date().toISOString(), branchScoped
 }) {
   const effective = timestamp(effectiveAt);
   const amount = typeof amountMinor === 'bigint' ? amountMinor :
