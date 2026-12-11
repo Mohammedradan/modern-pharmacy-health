@@ -12,6 +12,7 @@ import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
+import { createPaymentMethod,createCashbox,openCashShift,closeCashShift,createCustomerAccount,createCreditOverride,issueInvoiceForSale,getInvoice,getCashShift,getCustomerAccount } from '../src/platform/finance/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -39,6 +40,12 @@ function stock(db,userId,branchId,productId,unitId,{quantity=20,batch='M5-LOT-1'
 function product(db,userId,branchId,sku='M5-ORDER-001') {
   return createCatalogProduct(db,{actorUserId:userId,branchId,sku,name:'دواء طلبات',baseUnitId:'unit-tablet',
     trackingPolicy:'batch_expiry_required',now});
+}
+function issuePaidInvoice(db,userId,branchId,sale,key) {
+  const method=createPaymentMethod(db,{actorUserId:userId,branchId,code:'BANK-'+key.slice(-10),name:'تحويل بنكي',
+    methodType:'bank_transfer',idempotencyKey:key+'-method',now});
+  return issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,
+    payments:[{paymentMethodId:method.id,amountMinor:sale.totalMinor}],idempotencyKey:key+'-invoice',now});
 }
 function order(db,userId,branchId,p,{quantity=5,key='m5-order-create-001'}={}) {
   return createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',
@@ -148,10 +155,12 @@ test('expired reservation moves order to revalidation and a new acceptance creat
   assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
 });
 
-test('pickup fulfillment completes without a courier or physical stock issue',t=>{
+test('pickup collection requires a paid invoice and does not issue stock twice',t=>{
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-PICKUP-001');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'300',effectiveAt:now,idempotencyKey:'m7-pickup-price',now});
   const created=createOrder(db,{actorUserId:userId,branchId,channel:'counter',deliveryMethod:'pickup',currencyCode:'YER',
     contactName:'عميل الاستلام',contactPhone:'777123456',
     lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
@@ -160,17 +169,21 @@ test('pickup fulfillment completes without a courier or physical stock issue',t=
   const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-accept-01',now});
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-prepare-01',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-ready-01',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-pickup-sale-convert',now});
+  issuePaidInvoice(db,userId,branchId,sale,'m7-pickup-paid');
   const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
     idempotencyKey:'m5-pickup-collect-01',now});
   assert.equal(collected.status,'delivered');
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
-  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
 });
 
 test('failed delivery releases courier assignment and requires explicit revalidation before a new fulfillment revision',t=>{
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-DELIVERY-RETRY');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'350',effectiveAt:now,idempotencyKey:'m7-retry-price',now});
   db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
     .run('m5-retry-courier','Courier',now,now);
   db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
@@ -182,6 +195,8 @@ test('failed delivery releases courier assignment and requires explicit revalida
   const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-1',now});
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-prepare',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-ready',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-retry-sale-convert',now});
+  issuePaidInvoice(db,userId,branchId,sale,'m7-retry-paid');
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,courierUserId:'m5-retry-courier',
     idempotencyKey:'m5-retry-assign',now});
   dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-dispatch',now});
@@ -212,7 +227,7 @@ test('order quote snapshots are server-resolved and ignore client-supplied price
   assert.equal(saved.lines[0].baseQuantity,'2');
 });
 
-test('reservation expiry after dispatch cancels stale fulfillment and revokes courier access',t=>{
+test('expired ready fulfillment is cancelled and courier access revoked without permitting pre-invoice handover',t=>{
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-DISPATCH-EXPIRY');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
@@ -230,7 +245,7 @@ test('reservation expiry after dispatch cancels stale fulfillment and revokes co
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-ready',now});
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m5-expiry-courier',
     idempotencyKey:'m5-dispatch-expiry-assign',now});
-  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now});
+  assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-dispatch-expiry-dispatch',now}),/invoiced and settled posted sale is required/);
   releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
     idempotencyKey:'m5-dispatch-expiry-preexpired',now:'2026-06-01T00:01:00.000Z',
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
@@ -257,7 +272,7 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
-    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or posted sale issue/);
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/invoiced and settled posted sale is required/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
 });
@@ -321,6 +336,10 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
   assert.equal(converted.status,'posted');
   assert.equal(converted.totalMinor,'1200');
+  assert.throws(()=>completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m7-order-collect-before-invoice',now}),/invoiced and settled/);
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-order-bank-method',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:converted.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:converted.totalMinor}],
+    idempotencyKey:'m7-order-invoice',now});
   assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
@@ -478,6 +497,9 @@ test('delivery fulfillment can dispatch and complete after reservation has been 
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-prepare',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-ready',now});
   const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-convert',now});
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-delivery-bank-method',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:sale.totalMinor}],
+    idempotencyKey:'m7-delivery-invoice',now});
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m6-sale-courier',
     idempotencyKey:'m6-delivery-order-assign',now});
   const dispatched=dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
@@ -507,4 +529,96 @@ test('draft sale cancellation is audited and never changes inventory',t=>{
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='sales.sale.cancelled' AND entity_id=?").get(draft.id).n,1);
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'20');
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
+});
+
+test('cash invoice payment reconciles through cashier shift ledger',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M7-CASH-INVOICE');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'250',effectiveAt:now,idempotencyKey:'m7-cash-price',now});
+  const sale=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m7-cash-sale-create',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:sale.id,idempotencyKey:'m7-cash-sale-post',now});
+  const method=createPaymentMethod(db,{actorUserId:userId,branchId,code:'cash',name:'نقداً',methodType:'cash',
+    idempotencyKey:'m7-cash-method',now});
+  const box=createCashbox(db,{actorUserId:userId,branchId,code:'MAIN-CASH',name:'الصندوق الرئيسي',currencyCode:'YER',
+    idempotencyKey:'m7-cashbox',now});
+  const shift=openCashShift(db,{actorUserId:userId,branchId,cashboxId:box.id,openingFloatMinor:'1000',
+    idempotencyKey:'m7-cash-shift-open',now});
+  const issued=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,
+    payments:[{paymentMethodId:method.id,amountMinor:sale.totalMinor,cashShiftId:shift.id}],
+    idempotencyKey:'m7-cash-invoice',now});
+  assert.equal(issued.settlementStatus,'paid');
+  assert.equal(issued.totalMinor,'500');
+  const invoice=getInvoice(db,{branchId,invoiceId:issued.id});
+  assert.equal(invoice.status,'issued');
+  assert.equal(invoice.currency_minor_scale,2);
+  assert.equal(invoice.payments.length,1);
+  assert.equal(invoice.payments[0].status,'posted');
+  const cash=getCashShift(db,{branchId,shiftId:shift.id});
+  assert.equal(cash.reconciledCashMinor,'1500');
+  const closed=closeCashShift(db,{actorUserId:userId,branchId,shiftId:shift.id,countedCashMinor:'1500',
+    idempotencyKey:'m7-cash-shift-close',now});
+  assert.equal(closed.status,'closed');
+  assert.equal(closed.expectedCashMinor,'1500');
+  assert.equal(closed.varianceMinor,'0');
+  assert.equal(getCashShift(db,{branchId,shiftId:shift.id}).status,'closed');
+});
+
+test('customer receivable ledger enforces credit limit and consumes one-use manager override',t=>{
+  const {db,userId,branchId}=setup(t);
+  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل آجل',phone:'777222333',idempotencyKey:'m7-credit-customer',now});
+  const account=createCustomerAccount(db,{actorUserId:userId,branchId,customerId:customer.id,currencyCode:'YER',
+    creditLimitMinor:'500',idempotencyKey:'m7-credit-account',now});
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',
+    idempotencyKey:'m7-credit-bank-method',now});
+  const p=product(db,userId,branchId,'M7-CREDIT-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'200',effectiveAt:now,idempotencyKey:'m7-credit-price',now});
+  const first=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',customerId:customer.id,
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m7-credit-sale-1',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:first.id,idempotencyKey:'m7-credit-post-1',now});
+  const firstInvoice=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:first.id,
+    payments:[{paymentMethodId:bankMethod.id,amountMinor:'100'}],idempotencyKey:'m7-credit-invoice-1',now});
+  assert.equal(firstInvoice.settlementStatus,'credit');
+  assert.equal(firstInvoice.paidMinor,'100');
+  assert.equal(firstInvoice.creditMinor,'300');
+  assert.equal(getCustomerAccount(db,{branchId,accountId:account.id}).balanceMinor,'300');
+  const second=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',customerId:customer.id,
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m7-credit-sale-2',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:second.id,idempotencyKey:'m7-credit-post-2',now});
+  assert.throws(()=>issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:second.id,idempotencyKey:'m7-credit-invoice-denied',now}),
+    /credit limit would be exceeded/);
+  const override=createCreditOverride(db,{actorUserId:userId,branchId,saleId:second.id,accountId:account.id,
+    approvedAmountMinor:'400',reason:'موافقة مدير الفرع',idempotencyKey:'m7-credit-override',now});
+  const secondInvoice=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:second.id,creditOverrideId:override.id,
+    idempotencyKey:'m7-credit-invoice-approved',now});
+  assert.equal(secondInvoice.creditMinor,'400');
+  const saved=getCustomerAccount(db,{branchId,accountId:account.id});
+  assert.equal(saved.balanceMinor,'700');
+  assert.equal(saved.ledgerBalanceMinor,'700');
+  assert.equal(saved.reconciles,true);
+  assert.equal(db.prepare('SELECT used_at IS NOT NULL AS used FROM credit_limit_overrides WHERE id=?').get(override.id).used,1);
+});
+
+test('cash shift variance is explicit, manager-approved and reconciles to counted cash',t=>{
+  const {db,userId,branchId}=setup(t);
+  const box=createCashbox(db,{actorUserId:userId,branchId,code:'VARIANCE-BOX',name:'صندوق فرق',currencyCode:'YER',
+    idempotencyKey:'m7-variance-box',now});
+  const shift=openCashShift(db,{actorUserId:userId,branchId,cashboxId:box.id,openingFloatMinor:'1000',
+    idempotencyKey:'m7-variance-open',now});
+  const closed=closeCashShift(db,{actorUserId:userId,branchId,shiftId:shift.id,countedCashMinor:'900',
+    reason:'فرق جرد موثق',idempotencyKey:'m7-variance-close',now});
+  assert.equal(closed.expectedCashMinor,'1000');
+  assert.equal(closed.countedCashMinor,'900');
+  assert.equal(closed.varianceMinor,'-100');
+  const saved=getCashShift(db,{branchId,shiftId:shift.id});
+  assert.equal(saved.reconciledCashMinor,'900');
+  assert.equal(saved.movements.filter(m=>m.movement_type==='variance_out').length,1);
+  assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
 });
