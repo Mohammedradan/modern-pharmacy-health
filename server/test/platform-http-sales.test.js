@@ -23,6 +23,11 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   db.exec('PRAGMA foreign_keys=ON;');
   t.after(()=>db.close());
   const session=createSession(db,{userId:boot.userId,now});
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m6-no-sales-permission','No Sales Permission',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(boot.branchId,'m6-no-sales-permission',now,boot.userId);
+  const restrictedSession=createSession(db,{userId:'m6-no-sales-permission',now});
   const errors=[];
   const handler=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now),onError:e=>errors.push(e)});
   const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
@@ -31,6 +36,10 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   assert.equal(anonymous.status,401);
   const badCsrf=await handler({method:'POST',path:'/api/v1/sales',headers:{...headers,'x-csrf-token':'wrong'},body:{}});
   assert.equal(badCsrf.status,403);
+  const restricted=await handler({method:'POST',path:'/api/v1/sales',headers:{
+    origin:headers.origin,cookie:'__Host-pharmacy_session='+restrictedSession.token,
+    'x-csrf-token':restrictedSession.csrfToken,'idempotency-key':'m6-http-restricted-01'},body:{currencyCode:'YER',lines:[]}});
+  assert.equal(restricted.status,403);
   const p=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M6-HTTP-001',name:'دواء HTTP',
     baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
   setBranchProductPrice(db,{actorUserId:boot.userId,branchId:boot.branchId,productId:p.id,productUnitId:p.baseProductUnitId,
