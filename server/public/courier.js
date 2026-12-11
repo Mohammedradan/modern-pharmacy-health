@@ -37,6 +37,7 @@ async function loadAssignments(){
 async function complete(button){
  const id=button.dataset.id,action=button.dataset.action;
  if(state.busy.has(id))return;
+ if(action==='deliver'&&!window.confirm('هل تؤكد تسليم هذا الطلب للعميل؟'))return;
  let body={};
  if(action==='fail'){
    const reason=window.prompt('اذكر سبب تعذر التسليم:');
