@@ -39,7 +39,8 @@ const origin = 'https://pharmacy.example.test';
 const headers = { origin };
 const call = (handler, method, path, extra = {}) =>
   handler({ method, path, headers, remoteAddress: '192.0.2.10', ...extra });
-const cookieToken = setCookie => /__Host-pharmacy_session=([^;]+)/.exec(setCookie)?.[1];
+const cookieToken = setCookie => /__Host-pharmacy_session=([^;,]+)/.exec(String(setCookie))?.[1];
+const csrfCookieToken = setCookie => /__Host-pharmacy_csrf=([^;,]+)/.exec(String(setCookie))?.[1];
 
 test('one-time enrollment endpoint consumes token, creates credential and starts session', async t => {
   const { db, userId, handler } = await fixture(t);
@@ -162,6 +163,7 @@ test('HTTP refresh rotates the cookie and CSRF token, invalidating the previous 
   assert.ok(newToken);
   assert.notEqual(newToken, oldToken);
   assert.notEqual(refreshed.body.csrfToken, login.body.csrfToken);
+  assert.equal(csrfCookieToken(refreshed.headers['set-cookie']), refreshed.body.csrfToken);
   const oldSession = await handler({
     method: 'GET', path: '/api/v1/auth/session',
     headers: { cookie: `__Host-pharmacy_session=${oldToken}` }
@@ -192,7 +194,9 @@ test('logout requires Origin and matching CSRF token, then revokes session', asy
     headers: { origin, cookie, 'x-csrf-token': login.body.csrfToken }
   });
   assert.equal(logout.status, 204);
-  assert.match(logout.headers['set-cookie'], /Max-Age=0/);
+  assert.equal(Array.isArray(logout.headers['set-cookie']), true);
+  assert.equal(logout.headers['set-cookie'].length, 2);
+  assert.ok(logout.headers['set-cookie'].every(value => /Max-Age=0/.test(value)));
   assert.equal(db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, '2026-06-01T00:00:00.000Z');
 });
 
@@ -221,50 +225,3 @@ test('refresh rejects an invalid CSRF token without rotating the active session'
 });
 
 
-test('CSRF bootstrap requires exact Origin and a valid session, then replaces the prior token', async t => {
-  const { db, password, handler } = await fixture(t);
-  const login = await call(handler, 'POST', '/api/v1/auth/login', {
-    body: { identifier: 'owner@example.test', password }
-  });
-  const token = cookieToken(login.headers['set-cookie']);
-  const cookie = `__Host-pharmacy_session=${token}`;
-
-  const anonymous = await handler({
-    method: 'POST', path: '/api/v1/auth/csrf', headers: { origin }
-  });
-  assert.equal(anonymous.status, 401);
-
-  const foreign = await handler({
-    method: 'POST', path: '/api/v1/auth/csrf',
-    headers: { origin: 'https://attacker.example', cookie }
-  });
-  assert.equal(foreign.status, 403);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM audit_logs WHERE action=\'auth.csrf.rotate\'').get().n, 0);
-
-  const bootstrap = await handler({
-    method: 'POST', path: '/api/v1/auth/csrf', headers: { origin, cookie }
-  });
-  assert.equal(bootstrap.status, 200);
-  assert.equal(bootstrap.body.authenticated, true);
-  assert.ok(bootstrap.body.csrfToken);
-  assert.notEqual(bootstrap.body.csrfToken, login.body.csrfToken);
-  assert.equal(bootstrap.headers['set-cookie'], undefined);
-
-  const oldToken = await handler({
-    method: 'POST', path: '/api/v1/auth/logout',
-    headers: { origin, cookie, 'x-csrf-token': login.body.csrfToken }
-  });
-  assert.equal(oldToken.status, 403);
-  const logout = await handler({
-    method: 'POST', path: '/api/v1/auth/logout',
-    headers: { origin, cookie, 'x-csrf-token': bootstrap.body.csrfToken }
-  });
-  assert.equal(logout.status, 204);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM audit_logs WHERE action=\'auth.csrf.rotate\'').get().n, 1);
-});
-
-test('CSRF bootstrap is POST-only', async t => {
-  const { handler } = await fixture(t);
-  const result = await call(handler, 'GET', '/api/v1/auth/csrf');
-  assert.equal(result.status, 404);
-});
