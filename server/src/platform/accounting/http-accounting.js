@@ -2,7 +2,7 @@ import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.
 import { AuthorizationError } from '../authorization.js';
 import { AccountingConflictError,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
   closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
-  reconcileAccounting,reverseAccountingJournal } from './service.js';
+  reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation } from './service.js';
 import { getInventoryValuation,reconcileInventoryValuation } from './wac.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
@@ -110,6 +110,11 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
       if(path==='/api/v1/inventory/valuation'&&method==='GET') {
         const {branch}=authorize(method,headers,'inventory.cost.read');
         return response(200,{valuation:getInventoryValuation(db,{branchId:branch.id,productId:body.productId??null})});
+      }
+      if(path==='/api/v1/inventory/valuation/rebuild'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'inventory.valuation.rebuild');
+        return response(200,{result:rebuildInventoryValuation(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/inventory/valuation/reconciliation'&&method==='GET') {
         const {branch}=authorize(method,headers,'inventory.cost.reconcile');
