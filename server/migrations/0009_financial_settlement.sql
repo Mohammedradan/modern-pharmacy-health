@@ -161,6 +161,20 @@ CREATE TABLE cash_movements (
 ) STRICT;
 CREATE INDEX cash_movements_shift_time ON cash_movements(branch_id,cash_shift_id,occurred_at);
 
+CREATE TRIGGER invoices_insert_draft_only
+BEFORE INSERT ON invoices WHEN NEW.status<>'draft'
+BEGIN SELECT RAISE(ABORT,'invoices must be created as drafts'); END;
+CREATE TRIGGER invoices_status_transition_guard
+BEFORE UPDATE OF status ON invoices
+WHEN NOT (OLD.status='draft' AND NEW.status='issued')
+BEGIN SELECT RAISE(ABORT,'invalid invoice status transition'); END;
+CREATE TRIGGER payments_insert_pending_only
+BEFORE INSERT ON payments WHEN NEW.status<>'pending'
+BEGIN SELECT RAISE(ABORT,'payments must be created pending'); END;
+CREATE TRIGGER cash_shifts_insert_open_only
+BEFORE INSERT ON cash_shifts WHEN NEW.status<>'open'
+BEGIN SELECT RAISE(ABORT,'cash shifts must be created open'); END;
+
 CREATE TRIGGER invoice_lines_insert_draft_only BEFORE INSERT ON invoice_lines
 WHEN (SELECT status FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)<>'draft'
 BEGIN SELECT RAISE(ABORT,'invoice lines can only be added to draft invoices'); END;
@@ -174,6 +188,22 @@ WHEN NEW.subtotal_minor<>COALESCE((SELECT SUM(line_subtotal_minor) FROM invoice_
  OR NEW.tax_minor<>COALESCE((SELECT SUM(tax_minor) FROM invoice_lines WHERE invoice_id=NEW.id),0)
  OR NEW.total_minor<>COALESCE((SELECT SUM(line_total_minor) FROM invoice_lines WHERE invoice_id=NEW.id),0)
 BEGIN SELECT RAISE(ABORT,'invoice totals must match immutable invoice lines'); END;
+CREATE TRIGGER invoice_issue_settlement_matches_ledger
+BEFORE UPDATE OF status ON invoices
+WHEN NEW.status='issued' AND (
+  NEW.paid_minor<>COALESCE((
+    SELECT SUM(pa.amount_minor) FROM payment_allocations pa
+    JOIN payments p ON p.id=pa.payment_id AND p.branch_id=pa.branch_id
+    WHERE pa.invoice_id=NEW.id AND pa.branch_id=NEW.branch_id AND p.status='posted'
+  ),0)
+  OR (NEW.credit_minor>0 AND (
+    NEW.customer_id IS NULL OR
+    NOT EXISTS(SELECT 1 FROM customer_accounts ca WHERE ca.branch_id=NEW.branch_id AND ca.customer_id=NEW.customer_id AND ca.currency_code=NEW.currency_code AND ca.is_active=1) OR
+    NOT EXISTS(SELECT 1 FROM customer_ledger_entries cle WHERE cle.invoice_id=NEW.id AND cle.branch_id=NEW.branch_id AND cle.entry_type='invoice_debit')
+  ))
+)
+BEGIN SELECT RAISE(ABORT,'invoice settlement must match posted payments and approved customer credit ledger'); END;
+
 CREATE TRIGGER invoice_issue_requires_sale BEFORE UPDATE OF status ON invoices
 WHEN NEW.status='issued' AND NOT EXISTS (
  SELECT 1 FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id
