@@ -372,6 +372,86 @@ CREATE TRIGGER journal_sources_no_update
 BEFORE UPDATE ON journal_sources BEGIN SELECT RAISE(ABORT,'journal sources are immutable'); END;
 CREATE TRIGGER journal_sources_no_delete
 BEFORE DELETE ON journal_sources BEGIN SELECT RAISE(ABORT,'journal sources are immutable'); END;
+-- Convert any pre-M8 saleable stock valuation into one balanced opening journal per branch.
+-- WAC is stored at six decimals; GL opening value is rounded half-even to base minor units.
+WITH branch_values AS (
+  SELECT branch_id,SUM(inventory_value_scaled) AS value_scaled
+  FROM inventory_cost_balances GROUP BY branch_id
+), base_scale AS (
+  SELECT code,minor_unit_scale,
+    CASE minor_unit_scale WHEN 0 THEN 1000000 WHEN 1 THEN 100000 WHEN 2 THEN 10000
+      WHEN 3 THEN 1000 WHEN 4 THEN 100 WHEN 5 THEN 10 ELSE 1 END AS divisor
+  FROM currencies WHERE is_base=1 AND is_active=1
+), rounded AS (
+  SELECT v.branch_id,b.code,
+    CASE
+      WHEN (2*(v.value_scaled%b.divisor))<b.divisor THEN v.value_scaled/b.divisor
+      WHEN (2*(v.value_scaled%b.divisor))>b.divisor THEN v.value_scaled/b.divisor+1
+      WHEN (v.value_scaled/b.divisor)%2=0 THEN v.value_scaled/b.divisor
+      ELSE v.value_scaled/b.divisor+1
+    END AS amount_minor
+  FROM branch_values v CROSS JOIN base_scale b
+)
+INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,
+  status,description,created_by,created_at)
+SELECT lower(hex(randomblob(16))),r.branch_id,p.id,'JRN-OPEN-'||r.branch_id,date('now'),
+  'migration_opening',r.branch_id,'inventory_opening','draft','M8 opening inventory valuation',
+  (SELECT bu.user_id FROM branch_users bu WHERE bu.branch_id=r.branch_id ORDER BY bu.assigned_at,bu.user_id LIMIT 1),
+  strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM rounded r JOIN accounting_periods p ON p.branch_id=r.branch_id AND p.period_code='OPENING-2000-2099'
+WHERE r.amount_minor>0;
+
+INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,
+  transaction_amount_minor,debit_base_minor,credit_base_minor,memo,created_at)
+SELECT lower(hex(randomblob(16))),je.branch_id,je.id,1,a.id,c.code,je_amount.amount_minor,
+  je_amount.amount_minor,0,'Opening inventory valuation',strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM journal_entries je
+JOIN accounts a ON a.branch_id=je.branch_id AND a.control_key='inventory'
+JOIN currencies c ON c.is_base=1
+JOIN (
+  SELECT v.branch_id,
+    CASE
+      WHEN (2*(v.value_scaled%b.divisor))<b.divisor THEN v.value_scaled/b.divisor
+      WHEN (2*(v.value_scaled%b.divisor))>b.divisor THEN v.value_scaled/b.divisor+1
+      WHEN (v.value_scaled/b.divisor)%2=0 THEN v.value_scaled/b.divisor
+      ELSE v.value_scaled/b.divisor+1
+    END AS amount_minor
+  FROM (SELECT branch_id,SUM(inventory_value_scaled) AS value_scaled FROM inventory_cost_balances GROUP BY branch_id) v
+  CROSS JOIN (SELECT CASE minor_unit_scale WHEN 0 THEN 1000000 WHEN 1 THEN 100000 WHEN 2 THEN 10000
+    WHEN 3 THEN 1000 WHEN 4 THEN 100 WHEN 5 THEN 10 ELSE 1 END AS divisor FROM currencies WHERE is_base=1 AND is_active=1) b
+) je_amount ON je_amount.branch_id=je.branch_id
+WHERE je.source_type='migration_opening' AND je.posting_kind='inventory_opening';
+
+INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,
+  transaction_amount_minor,debit_base_minor,credit_base_minor,memo,created_at)
+SELECT lower(hex(randomblob(16))),je.branch_id,je.id,2,a.id,c.code,je_amount.amount_minor,
+  0,je_amount.amount_minor,'Opening balance clearing',strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM journal_entries je
+JOIN accounts a ON a.branch_id=je.branch_id AND a.control_key='opening_balance_clearing'
+JOIN currencies c ON c.is_base=1
+JOIN (
+  SELECT v.branch_id,
+    CASE
+      WHEN (2*(v.value_scaled%b.divisor))<b.divisor THEN v.value_scaled/b.divisor
+      WHEN (2*(v.value_scaled%b.divisor))>b.divisor THEN v.value_scaled/b.divisor+1
+      WHEN (v.value_scaled/b.divisor)%2=0 THEN v.value_scaled/b.divisor
+      ELSE v.value_scaled/b.divisor+1
+    END AS amount_minor
+  FROM (SELECT branch_id,SUM(inventory_value_scaled) AS value_scaled FROM inventory_cost_balances GROUP BY branch_id) v
+  CROSS JOIN (SELECT CASE minor_unit_scale WHEN 0 THEN 1000000 WHEN 1 THEN 100000 WHEN 2 THEN 10000
+    WHEN 3 THEN 1000 WHEN 4 THEN 100 WHEN 5 THEN 10 ELSE 1 END AS divisor FROM currencies WHERE is_base=1 AND is_active=1) b
+) je_amount ON je_amount.branch_id=je.branch_id
+WHERE je.source_type='migration_opening' AND je.posting_kind='inventory_opening';
+
+INSERT INTO journal_sources(id,branch_id,journal_entry_id,source_type,source_id,posting_kind,created_at)
+SELECT lower(hex(randomblob(16))),branch_id,id,'migration_opening',source_id,posting_kind,
+  strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM journal_entries WHERE source_type='migration_opening' AND posting_kind='inventory_opening';
+
+UPDATE journal_entries SET status='posted',posted_by=created_by,posted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE source_type='migration_opening' AND posting_kind='inventory_opening';
+
+
 
 CREATE TRIGGER inventory_cost_events_no_update
 BEFORE UPDATE ON inventory_cost_events BEGIN SELECT RAISE(ABORT,'inventory cost events are immutable'); END;
