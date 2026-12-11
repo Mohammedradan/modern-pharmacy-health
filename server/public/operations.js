@@ -2,7 +2,7 @@ import { createPlatformApi } from './platform-api.js';
 
 const api = createPlatformApi();
 const $ = selector => document.querySelector(selector);
-const state = { user: null, orders: [], selectedId: null, detail: null, busy: false };
+const state = { user: null, orders: [], selectedId: null, detail: null, busy: false, couriers: [] };
 const labels = {
   submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول',
   preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل',
@@ -52,8 +52,16 @@ function renderDetail() {
   if(order.status==='accepted' && f?.status==='pending') actions=actionButton('بدء التجهيز','prepare');
   if(order.status==='preparing' && f?.status==='preparing') actions=actionButton('تأكيد الجاهزية','ready');
   if(order.status==='ready' && f?.deliveryMethod==='pickup') actions=actionButton('تأكيد استلام العميل','collect');
-  const deliveryNotice=order.status==='ready'&&f?.deliveryMethod==='delivery'
-    ? '<p class="notice">الطلب جاهز للتوصيل. تعيين المندوب وإطلاق التوصيل غير متاحين في هذه الشاشة بعد؛ لا يمكن تجاوز خطوة التعيين.</p>' : '';
+  let deliveryControls='';
+  if(order.status==='ready'&&f?.deliveryMethod==='delivery') {
+    if(f.courierUserId) {
+      deliveryControls=`<p class="notice">المندوب المسند: <strong>${escapeHtml(f.courierName || f.courierUserId)}</strong></p>${actionButton('إطلاق التوصيل','dispatch')}`;
+    } else if(state.couriers.length) {
+      deliveryControls=`<div class="courier-assignment"><label for="courier-select">مندوب التوصيل</label><select id="courier-select"><option value="">اختر المندوب</option>${state.couriers.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.displayName || c.phone || c.id)}</option>`).join('')}</select>${actionButton('إسناد المندوب','assign-courier')}</div>`;
+    } else {
+      deliveryControls='<p class="notice">لا توجد قائمة مناديب متاحة لحسابك، أو لا تملك صلاحية الإسناد.</p>';
+    }
+  }
   root.innerHTML=`
     <div class="detail-grid">
       <div class="detail-cell"><small>رقم الطلب</small><strong>${escapeHtml(order.order_number || order.id)}</strong></div>
@@ -65,7 +73,7 @@ function renderDetail() {
     </div>
     <h3>الأصناف</h3>
     <table class="line-table"><thead><tr><th>الصنف</th><th>الرمز</th><th>الكمية</th><th>العملة</th></tr></thead><tbody>${lines || '<tr><td colspan="4">لا توجد أصناف</td></tr>'}</tbody></table>
-    ${deliveryNotice}
+    ${deliveryControls}
     <div class="action-row">${actions}</div>
     <p class="muted">كل تغيير حالة يمر عبر صلاحيات الخادم والتحقق من المخزون. عرض هذه الأزرار لا يمنح أي صلاحية إضافية.</p>`;
   root.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>perform(button.dataset.action,button)));
@@ -83,6 +91,10 @@ async function loadDetail(id) {
   try {
     const data=await api.request('/orders/'+encodeURIComponent(id));
     state.detail=data.order;
+    state.couriers=[];
+    if(state.detail?.status==='ready'&&state.detail?.fulfillment?.deliveryMethod==='delivery'&&!state.detail.fulfillment.courierUserId) {
+      try { const roster=await api.request('/couriers'); state.couriers=roster.couriers||[]; } catch { state.couriers=[]; }
+    }
     renderOrders();renderDetail();
   } catch(error) { message(error.message,true); }
 }
@@ -100,6 +112,11 @@ async function perform(action,button) {
   } else {
     if(!fulfillment?.id){message('لا يوجد سجل تنفيذ مرتبط بالطلب.',true);return;}
     path='/fulfillments/'+encodeURIComponent(fulfillment.id)+'/'+action;
+    if(action==='assign-courier') {
+      const courierUserId=$('#courier-select')?.value;
+      if(!courierUserId){message('اختر مندوب التوصيل أولاً.',true);return;}
+      body.courierUserId=courierUserId;
+    }
   }
   state.busy=true;button.disabled=true;
   try {

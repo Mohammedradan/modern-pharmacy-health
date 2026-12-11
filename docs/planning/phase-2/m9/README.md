@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.6 customer storefront, M9.7 controlled account activation and M9.8 staff order operations merged; M9.9 courier delivery workspace is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
+**Status:** M9.6 customer storefront, M9.7 controlled account activation, M9.8 staff order operations and M9.9 courier delivery workspace merged; M9.10 staff courier assignment/dispatch is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,4 +112,4 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Continue M9.9 by adding end-to-end courier assignment/dispatch regression and then migrate the remaining admin catalog/inventory and finance screens one bounded workflow at a time. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+Continue M9.10 by validating courier assignment and dispatch in the browser workflow, then migrate remaining admin catalog/inventory and finance screens one bounded workflow at a time. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.

@@ -42,6 +42,19 @@ export function createOrdersHttpHandlers(db,{
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
     const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
     try {
+      if (path === '/api/v1/couriers' && method === 'GET') {
+        const { branch } = authorize(method, headers, 'fulfillment.dispatch');
+        const couriers = db.prepare(`SELECT DISTINCT u.id, u.display_name AS displayName, u.phone
+          FROM branch_users bu
+          JOIN users u ON u.id=bu.user_id AND u.is_active=1
+          JOIN user_roles ur ON ur.user_id=u.id AND (ur.branch_id=bu.branch_id OR ur.branch_id IS NULL)
+          JOIN roles r ON r.id=ur.role_id AND r.is_active=1 AND r.code='courier'
+          JOIN role_permissions rp ON rp.role_id=r.id
+          JOIN permissions p ON p.id=rp.permission_id AND p.code='fulfillment.deliver.assigned'
+          WHERE bu.branch_id=? AND bu.is_active=1
+          ORDER BY u.display_name,u.id LIMIT 100`).all(branch.id);
+        return response(200, { couriers });
+      }
       if (path === '/api/v1/customer/me' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
         const customer = getLinkedCustomerForUser(db, { userId: identity.userId });

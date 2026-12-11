@@ -109,9 +109,14 @@ test('courier can see and update only an assigned delivery after dispatch',async
     .run(branchId,'m5-unassigned-courier',now,userId);
   db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
     .run('m5-unassigned-courier-role','m5-unassigned-courier','role-courier',branchId,now,userId);
+  const courierRoster=await handler({method:'GET',path:'/api/v1/couriers',headers});
+  assert.equal(courierRoster.status,200);
+  assert.deepEqual(courierRoster.body.couriers.map(c=>c.id).sort(),['m5-courier-user','m5-unassigned-courier']);
   const unassignedSession=createSession(db,{userId:'m5-unassigned-courier',now});
   const unassignedHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+unassignedSession.token,
     'x-csrf-token':unassignedSession.csrfToken,'idempotency-key':'m5-unassigned-key-01'};
+  const forbiddenRoster=await handler({method:'GET',path:'/api/v1/couriers',headers:{cookie:unassignedHeaders.cookie}});
+  assert.equal(forbiddenRoster.status,403);
   const courierSession=createSession(db,{userId:'m5-courier-user',now});
   const courierHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+courierSession.token,
     'x-csrf-token':courierSession.csrfToken,'idempotency-key':'m5-courier-key-0001'};
@@ -130,6 +135,9 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const assigned=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/assign-courier',
     headers:{...headers,'idempotency-key':'m5-courier-assign-01'},body:{courierUserId:'m5-courier-user'}});
   assert.equal(assigned.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  const detailWithCourier=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
+  assert.equal(detailWithCourier.body.order.fulfillment.courierUserId,'m5-courier-user');
+  assert.equal(detailWithCourier.body.order.fulfillment.courierName,'Courier');
   const assignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
   assert.equal(assignments.status,200,JSON.stringify({body:assignments.body,errors:errors.map(e=>e.stack||e.message)}));
   assert.equal(assignments.body.assignments.length,1);
