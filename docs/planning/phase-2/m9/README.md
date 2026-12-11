@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.6 customer storefront, M9.7 controlled account activation, M9.8 staff order operations, M9.9 courier delivery, M9.10 courier assignment/dispatch, M9.11 read-only inventory monitor and M9.12 Android network hardening merged; M9.13 automated Android APK build is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
+**Status:** M9.6 customer storefront, M9.7 controlled account activation, M9.8 staff order operations, M9.9 courier delivery, M9.10 courier assignment/dispatch, M9.11 read-only inventory monitor, M9.12 Android network hardening and M9.13 automated Android APK build merged; M9.14 read-only catalog browser is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,4 +112,4 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Continue M9.13 by verifying both Android APK variants build in CI, then add trusted-LAN device regression and controlled goods receipt, transfer and adjustment workflows with complete permission, idempotency and ledger validation. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+Continue M9.14 with catalog product detail, barcode and price visibility, then add controlled goods receipt, transfer and adjustment workflows with complete permission, idempotency and ledger validation. Physical-device Android/LAN regression remains outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
