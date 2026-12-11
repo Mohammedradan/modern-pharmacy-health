@@ -31,6 +31,23 @@ CREATE TABLE customer_addresses (
 ) STRICT;
 CREATE INDEX customer_addresses_customer ON customer_addresses(customer_id,is_active,is_default);
 
+CREATE TABLE customer_branch_access (
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  first_seen_at TEXT NOT NULL,
+  first_seen_by TEXT NOT NULL REFERENCES users(id),
+  PRIMARY KEY(customer_id,branch_id)
+) STRICT;
+CREATE INDEX customer_branch_access_branch ON customer_branch_access(branch_id,customer_id);
+CREATE TRIGGER customer_branch_access_no_update
+BEFORE UPDATE ON customer_branch_access BEGIN
+  SELECT RAISE(ABORT,'customer branch access history is immutable');
+END;
+CREATE TRIGGER customer_branch_access_no_delete
+BEFORE DELETE ON customer_branch_access BEGIN
+  SELECT RAISE(ABORT,'customer branch access history cannot be deleted');
+END;
+
 CREATE TABLE document_sequences (
   branch_id TEXT NOT NULL REFERENCES branches(id),
   document_type TEXT NOT NULL,
@@ -67,6 +84,7 @@ CREATE TABLE orders (
   updated_at TEXT NOT NULL,
   UNIQUE(id,branch_id),
   UNIQUE(branch_id,order_number),
+  FOREIGN KEY(customer_id,branch_id) REFERENCES customer_branch_access(customer_id,branch_id),
   CHECK (delivery_method<>'delivery' OR (length(trim(contact_name))>0 AND length(trim(contact_phone))>0 AND length(trim(COALESCE(delivery_address,'')))>0))
 ) STRICT;
 CREATE UNIQUE INDEX orders_external_reference_unique
