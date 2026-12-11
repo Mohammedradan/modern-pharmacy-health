@@ -355,3 +355,68 @@ WHEN NEW.balance_quantity_after<0 OR NEW.balance_value_after<0 OR
   (NEW.event_type IN ('issue_out','adjustment_out') AND NEW.quantity_delta_base>=0) OR
   (NEW.event_type IN ('receipt_in','adjustment_in','return_in','opening_balance') AND NEW.quantity_delta_base<=0)
 BEGIN SELECT RAISE(ABORT,'invalid inventory cost event direction or balance'); END;
+
+
+-- M7 assumed tender currency equals invoice currency. M8 stores both amounts and
+-- requires the tender-equivalent sum to match the immutable payment amount.
+DROP TRIGGER IF EXISTS payment_allocation_amount_guard;
+CREATE TRIGGER payment_allocation_amount_guard
+BEFORE INSERT ON payment_allocations
+WHEN NEW.tender_equivalent_minor IS NULL OR NEW.tender_equivalent_minor<=0
+  OR COALESCE((SELECT SUM(tender_equivalent_minor) FROM payment_allocations WHERE payment_id=NEW.payment_id AND branch_id=NEW.branch_id),0)+NEW.tender_equivalent_minor>
+    (SELECT amount_minor FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)
+  OR COALESCE((SELECT SUM(amount_minor) FROM payment_allocations WHERE invoice_id=NEW.invoice_id AND branch_id=NEW.branch_id),0)+NEW.amount_minor>
+    (SELECT total_minor FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+BEGIN SELECT RAISE(ABORT,'payment allocation exceeds tender or invoice amount'); END;
+
+DROP TRIGGER IF EXISTS payment_post_requires_full_allocation;
+CREATE TRIGGER payment_post_requires_full_allocation
+BEFORE UPDATE OF status ON payments
+WHEN NEW.status='posted' AND COALESCE((SELECT SUM(tender_equivalent_minor) FROM payment_allocations
+  WHERE payment_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.amount_minor
+BEGIN SELECT RAISE(ABORT,'posted payment must be fully allocated in tender currency'); END;
+
+CREATE TRIGGER invoice_fx_snapshot_guard
+BEFORE UPDATE OF status ON invoices
+WHEN NEW.status='issued' AND (
+  NEW.total_base_minor IS NULL OR NEW.invoice_fx_rate_scaled IS NULL OR NEW.invoice_fx_rate_scale IS NULL
+  OR (NEW.currency_code=(SELECT code FROM currencies WHERE is_base=1)
+      AND (NEW.invoice_fx_rate_id IS NOT NULL OR NEW.invoice_fx_rate_scaled<>1 OR NEW.invoice_fx_rate_scale<>0 OR NEW.total_base_minor<>NEW.total_minor))
+  OR (NEW.currency_code<>(SELECT code FROM currencies WHERE is_base=1)
+      AND NOT EXISTS(SELECT 1 FROM exchange_rates r WHERE r.id=NEW.invoice_fx_rate_id AND r.branch_id=NEW.branch_id
+        AND r.from_currency=NEW.currency_code AND r.to_currency=NEW.base_currency AND r.approval_status='approved'
+        AND r.rate_scaled=NEW.invoice_fx_rate_scaled AND r.rate_scale=NEW.invoice_fx_rate_scale
+        AND r.effective_at=NEW.invoice_fx_effective_at))
+)
+BEGIN SELECT RAISE(ABORT,'issued invoice requires a valid immutable base-currency FX snapshot'); END;
+
+CREATE TRIGGER payment_fx_snapshot_guard
+BEFORE UPDATE OF status ON payments
+WHEN NEW.status='posted' AND (
+  NEW.amount_base_minor IS NULL OR NEW.payment_fx_rate_scaled IS NULL OR NEW.payment_fx_rate_scale IS NULL
+  OR (NEW.currency_code=(SELECT code FROM currencies WHERE is_base=1)
+      AND (NEW.payment_fx_rate_id IS NOT NULL OR NEW.payment_fx_rate_scaled<>1 OR NEW.payment_fx_rate_scale<>0 OR NEW.amount_base_minor<>NEW.amount_minor))
+  OR (NEW.currency_code<>(SELECT code FROM currencies WHERE is_base=1)
+      AND NOT EXISTS(SELECT 1 FROM exchange_rates r WHERE r.id=NEW.payment_fx_rate_id AND r.branch_id=NEW.branch_id
+        AND r.from_currency=NEW.currency_code AND r.to_currency=(SELECT code FROM currencies WHERE is_base=1)
+        AND r.approval_status='approved' AND r.rate_scaled=NEW.payment_fx_rate_scaled
+        AND r.rate_scale=NEW.payment_fx_rate_scale AND r.effective_at=NEW.payment_fx_effective_at))
+)
+BEGIN SELECT RAISE(ABORT,'posted payment requires a valid immutable base-currency FX snapshot'); END;
+
+CREATE TRIGGER payment_allocation_fx_snapshot_guard
+BEFORE INSERT ON payment_allocations
+WHEN
+  (SELECT currency_code FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)=
+  (SELECT currency_code FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+  AND (NEW.tender_equivalent_minor<>NEW.amount_minor OR NEW.realized_fx_base_minor IS NULL
+    OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
+  OR
+  (SELECT currency_code FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)<>
+  (SELECT currency_code FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+  AND (NEW.invoice_fx_rate_id IS NULL OR NEW.payment_fx_rate_id IS NULL
+    OR NEW.realized_fx_base_minor IS NULL OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
+BEGIN SELECT RAISE(ABORT,'payment allocation requires complete FX settlement snapshots'); END;
+
+CREATE UNIQUE INDEX one_journal_reversal_per_entry
+ON journal_entries(branch_id,reversal_of_id) WHERE reversal_of_id IS NOT NULL;
