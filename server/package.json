@@ -13,6 +13,7 @@
     "backup": "node backup.mjs",
     "test": "node --test",
     "platform:start": "node platform-server.mjs",
-    "platform:enroll-owner": "node enroll-owner.mjs"
+    "platform:enroll-owner": "node enroll-owner.mjs",
+    "platform:reset-credential": "node reset-credential.mjs"
   }
 }
