@@ -23,7 +23,7 @@ export function createPlatformHttpServer({
         return;
       }
       const url = new URL(req.url || '/', 'http://platform.local');
-      if (!url.pathname.startsWith('/api/v1/auth/')) {
+      if (!url.pathname.startsWith('/api/v1/')) {
         res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'NOT_FOUND' }));
         return;
