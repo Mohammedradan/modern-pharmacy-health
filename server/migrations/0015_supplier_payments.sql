@@ -18,7 +18,7 @@ CREATE TABLE supplier_payments (
  currency_minor_scale INTEGER NOT NULL CHECK(currency_minor_scale BETWEEN 0 AND 6),
  amount_minor INTEGER NOT NULL CHECK(amount_minor>0),
  external_reference TEXT,
- status TEXT NOT NULL DEFAULT 'posted' CHECK(status='posted'),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','posted')),
  cash_shift_id TEXT,
  paid_by TEXT NOT NULL,
  paid_at TEXT NOT NULL,
@@ -76,7 +76,17 @@ ALTER TABLE cash_movements ADD COLUMN supplier_payment_id TEXT
 CREATE UNIQUE INDEX cash_movements_supplier_payment
  ON cash_movements(supplier_payment_id) WHERE supplier_payment_id IS NOT NULL;
 
+CREATE TRIGGER supplier_payments_insert_pending_only BEFORE INSERT ON supplier_payments
+WHEN NEW.status<>'pending'
+BEGIN SELECT RAISE(ABORT,'supplier payments must be created pending'); END;
+CREATE TRIGGER supplier_payments_post_guard BEFORE UPDATE OF status ON supplier_payments
+WHEN NEW.status='posted' AND (
+ OLD.status<>'pending' OR
+ COALESCE((SELECT SUM(amount_minor) FROM supplier_payment_allocations WHERE supplier_payment_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.amount_minor
+)
+BEGIN SELECT RAISE(ABORT,'supplier payment must be fully allocated before posting'); END;
 CREATE TRIGGER supplier_payments_no_update BEFORE UPDATE ON supplier_payments
+WHEN OLD.status='posted'
 BEGIN SELECT RAISE(ABORT,'posted supplier payments are immutable'); END;
 CREATE TRIGGER supplier_payments_no_delete BEFORE DELETE ON supplier_payments
 BEGIN SELECT RAISE(ABORT,'posted supplier payments cannot be deleted'); END;
@@ -95,10 +105,18 @@ WHEN NOT EXISTS(
  SELECT 1 FROM supplier_payments p
  JOIN supplier_invoices i ON i.id=NEW.supplier_invoice_id AND i.branch_id=NEW.branch_id
  WHERE p.id=NEW.supplier_payment_id AND p.branch_id=NEW.branch_id
- AND p.status='posted' AND p.currency_code=NEW.currency_code
+ AND p.status='pending' AND p.currency_code=NEW.currency_code
  AND i.currency_code=NEW.currency_code AND i.supplier_id=NEW.supplier_id
 )
 BEGIN SELECT RAISE(ABORT,'supplier payment allocation must match payment and invoice'); END;
+
+CREATE TRIGGER supplier_payment_allocation_amount_guard
+BEFORE INSERT ON supplier_payment_allocations
+WHEN COALESCE((SELECT SUM(amount_minor) FROM supplier_payment_allocations WHERE supplier_payment_id=NEW.supplier_payment_id AND branch_id=NEW.branch_id),0)+NEW.amount_minor>
+ (SELECT amount_minor FROM supplier_payments WHERE id=NEW.supplier_payment_id AND branch_id=NEW.branch_id)
+ OR COALESCE((SELECT SUM(amount_minor) FROM supplier_payment_allocations WHERE supplier_invoice_id=NEW.supplier_invoice_id AND branch_id=NEW.branch_id),0)+NEW.amount_minor>
+ (SELECT total_minor FROM supplier_invoices WHERE id=NEW.supplier_invoice_id AND branch_id=NEW.branch_id)
+BEGIN SELECT RAISE(ABORT,'supplier payment allocation exceeds payment or invoice balance'); END;
 
 CREATE TRIGGER supplier_payment_ledger_matches_allocation
 BEFORE INSERT ON supplier_payment_ledger_entries
