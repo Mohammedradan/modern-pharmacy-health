@@ -28,6 +28,17 @@ function transaction(db, work) {
   }
 }
 
+function normalizeStoredPhone(value) {
+  const compact = String(value ?? '').trim().replace(/[^\\d+]/g, '');
+  let normalized = compact;
+  if (compact.startsWith('+')) normalized = compact;
+  else if (compact.startsWith('00')) normalized = '+' + compact.slice(2);
+  else if (compact.startsWith('967')) normalized = '+' + compact;
+  else if (compact.startsWith('0')) normalized = '+967' + compact.slice(1);
+  else normalized = '+967' + compact;
+  return /^\\+[1-9]\\d{7,14}$/.test(normalized) ? normalized : null;
+}
+
 function requiredNote(value, field = 'verificationNote') {
   if (typeof value !== 'string' || value.trim().length < 8 || value.trim().length > 500) {
     throw new TypeError(field + ' must contain between 8 and 500 characters.');
@@ -120,7 +131,14 @@ export function provisionCustomerAccount(db, {
     if (!customer || !customer.phone_normalized) {
       throw new CustomerAccountLinkError('CUSTOMER_OR_USER_UNAVAILABLE');
     }
-    let user = db.prepare('SELECT id,is_active FROM users WHERE phone=?').get(customer.phone_normalized);
+    const matchingUsers = db.prepare('SELECT id,phone,is_active FROM users WHERE phone IS NOT NULL').all()
+      .filter(candidate => normalizeStoredPhone(candidate.phone) === customer.phone_normalized);
+    if (matchingUsers.length > 1) throw new CustomerAccountLinkError('PHONE_MATCHES_MULTIPLE_ACCOUNTS');
+    let user = matchingUsers[0] ?? null;
+    if (user && user.phone !== customer.phone_normalized) {
+      throw new CustomerAccountLinkError('USER_PHONE_NORMALIZATION_REQUIRED',
+        'An existing account uses this phone in a non-normalized format; correct it before linking.');
+    }
     let createdUser = false;
     if (!user) {
       const userId = randomUUID();
@@ -166,9 +184,10 @@ export function issueCustomerAccountEnrollment(db, {
   assertPermission(db, {
     userId: actorUserId, permissionCode: 'customers.account.link', branchId
   });
-  const activeLink = db.prepare(`SELECT 1 FROM customer_user_links
-    WHERE customer_id=? AND user_id=? AND linked_branch_id=? AND revoked_at IS NULL`)
-    .get(customerId, userId, branchId);
+  const activeLink = db.prepare(`SELECT 1 FROM customer_user_links l
+    JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
+    WHERE l.customer_id=? AND l.user_id=? AND l.revoked_at IS NULL`)
+    .get(branchId, customerId, userId);
   if (!activeLink) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
   if (db.prepare('SELECT 1 FROM credentials WHERE user_id=?').get(userId)) {
     throw new CustomerAccountLinkError('CREDENTIAL_ALREADY_EXISTS');
