@@ -226,6 +226,18 @@ test('staff provisions a customer account with a one-time enrollment token that 
   assert.notEqual(storedEnrollment.token_hash, result.enrollmentToken);
   assert.equal(storedEnrollment.consumed_at, null);
 
+  const reissued = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/credential-enrollment`,
+    headers: staffHeaders, body: {}
+  });
+  assert.equal(reissued.status, 201);
+  assert.notEqual(reissued.body.result.enrollmentToken, result.enrollmentToken);
+  assert.notEqual(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE token_hash=?')
+    .get(expectedHash).consumed_at, null);
+  const activeToken = reissued.body.result.enrollmentToken;
+  const activeHash = createHash('sha256').update(activeToken).digest('hex');
+
   const auth = createAuthHttpHandlers(db, {
     allowedOrigins: [origin], throttleSecret: 'customer-enrollment-test-secret-'.padEnd(48, 'x'),
     clock: () => new Date('2026-06-01T00:02:00.000Z')
@@ -233,7 +245,7 @@ test('staff provisions a customer account with a one-time enrollment token that 
   const activated = await auth({
     method: 'POST', path: '/api/v1/auth/enroll', headers: { origin },
     body: {
-      userId: result.userId, enrollmentToken: result.enrollmentToken,
+      userId: result.userId, enrollmentToken: activeToken,
       password: 'SecureCustomerPassphrase!2026'
     }
   });
@@ -254,6 +266,16 @@ test('staff provisions a customer account with a one-time enrollment token that 
     }
   });
   assert.equal(replay.status, 400);
+  assert.equal(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE token_hash=?')
+    .get(activeHash).consumed_at !== null, true);
+
+  const afterActivation = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/credential-enrollment`,
+    headers: staffHeaders, body: {}
+  });
+  assert.equal(afterActivation.status, 409);
+  assert.equal(afterActivation.body.error, 'CREDENTIAL_ALREADY_EXISTS');
 
   const repeatedProvision = await identity({
     method: 'POST', path, headers: staffHeaders,
