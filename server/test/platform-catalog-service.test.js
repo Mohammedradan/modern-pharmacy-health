@@ -10,7 +10,7 @@ import {
   createCatalogCategory, createCatalogProduct, addProductUnitVersion,
   addProductBarcode, setGlobalProductPrice, setBranchProductPrice,
   resolveProductPrice, updateCatalogProduct, deactivateCatalogProduct,
-  deactivateCatalogCategory, deactivateCatalogUnit, updateCatalogCategory, updateCatalogUnit
+  deactivateCatalogCategory, deactivateCatalogUnit, updateCatalogCategory, updateCatalogUnit, listCatalogProducts
 } from '../src/platform/catalog/service.js';
 
 function setup(t) {
@@ -219,4 +219,16 @@ test('updates category and unit metadata while preserving stable codes and preci
   assert.equal(updatedUnit.name,'حبة');
   assert.equal(db.prepare('SELECT code,precision_policy FROM units WHERE id=?').get('unit-tablet').precision_policy,'integer');
   assert.equal(db.prepare('SELECT count(*) AS n FROM products WHERE id=?').get(product.id).n,1);
+});
+
+
+test('searches catalog by Arabic generic name as well as display name and SKU', t => {
+  const { db, userId, branchId } = setup(t);
+  createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'GEN-001', name:'اسم تجاري',
+    genericName:'باراسيتامول', baseUnitId:'unit-tablet', now
+  });
+  const results = listCatalogProducts(db, { search:'باراسيتامول' });
+  assert.equal(results.length,1);
+  assert.equal(results[0].sku,'GEN-001');
 });
