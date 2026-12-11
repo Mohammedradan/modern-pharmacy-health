@@ -11,6 +11,7 @@ INSERT INTO permissions(id,code,description,scope) VALUES
  ('accounting.journal.post','accounting.journal.post','Post accounting journals','branch'),
  ('accounting.journal.reverse','accounting.journal.reverse','Reverse posted journals','branch'),
  ('accounting.reconcile','accounting.reconcile','Run financial and inventory valuation reconciliation','branch'),
+ ('finance.payment.post','finance.payment.post','Post invoice balance payments','branch'),
  ('finance.fx.rate.read','finance.fx.rate.read','Read branch FX rates','branch'),
  ('finance.fx.rate.manage','finance.fx.rate.manage','Create branch FX rates','branch'),
  ('finance.fx.rate.approve','finance.fx.rate.approve','Approve branch FX rates','branch'),
@@ -30,6 +31,9 @@ WHERE r.code='branch_manager';
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
 WHERE r.code='owner';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='finance.payment.post'
+WHERE r.code IN ('owner','branch_manager','cashier');
 
 CREATE TABLE accounts (
   id TEXT PRIMARY KEY,
