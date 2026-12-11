@@ -3,6 +3,7 @@ import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInv
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
+import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -14,7 +15,8 @@ function mapError(error,onError) {
  onError(error);
  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
  if(error instanceof AuthorizationError) return response(403,{error:error.code,message:error.message});
- if(error instanceof FinanceIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+ if(error instanceof FinanceIdempotencyError||error instanceof PurchasingIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+ if(error instanceof PurchasingConflictError) return response(409,{error:'PURCHASING_CONFLICT',message:error.message});
  if(error instanceof FinanceConflictError) return response(409,{error:'FINANCE_CONFLICT',message:error.message});
  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_FINANCE_REQUEST',message:error.message});
  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'FINANCE_CONFLICT'});
@@ -49,6 +51,41 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
     return response(201,{payment:postInvoicePayment(db,{...body,actorUserId:identity.userId,branchId:branch.id,invoiceId,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(path==='/api/v1/suppliers'&&method==='GET') {
+    const {branch}=authorize(method,headers,'purchasing.supplier.read');
+    return response(200,{suppliers:listSuppliers(db,{branchId:branch.id,includeInactive:body.includeInactive===true})});
+   }
+   if(path==='/api/v1/suppliers'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    return response(201,{supplier:createSupplier(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(path==='/api/v1/purchase-receipts'&&method==='GET') {
+    const {branch}=authorize(method,headers,'inventory.read');
+    const receipts=db.prepare(`SELECT gr.id,gr.receipt_number AS receiptNumber,gr.received_at AS receivedAt,
+      COUNT(l.id) AS lineCount FROM goods_receipts gr JOIN goods_receipt_lines l ON l.receipt_id=gr.id AND l.branch_id=gr.branch_id
+      WHERE gr.branch_id=? AND gr.status='posted' AND gr.source_type='supplier'
+      AND NOT EXISTS(SELECT 1 FROM supplier_invoices si WHERE si.branch_id=gr.branch_id AND si.goods_receipt_id=gr.id)
+      GROUP BY gr.id ORDER BY gr.received_at DESC,gr.receipt_number`).all(branch.id);
+    return response(200,{receipts});
+   }
+   if(path==='/api/v1/purchase-invoices'&&method==='GET') {
+    const {branch}=authorize(method,headers,'purchasing.invoice.read');
+    return response(200,{invoices:listSupplierInvoices(db,{branchId:branch.id})});
+   }
+   if(path==='/api/v1/purchase-invoices'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'purchasing.invoice.post');
+    return response(201,{invoice:postSupplierInvoice(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   const purchaseInvoice=/^\\/api\\/v1\\/purchase-invoices\\/([^/]+)$/.exec(path);
+   if(purchaseInvoice&&method==='GET') {
+    const invoiceId=decodeURIComponent(purchaseInvoice[1]);
+    const {branch}=authorize(method,headers,'purchasing.invoice.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM supplier_invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
+    const invoice=getSupplierInvoice(db,{branchId:branch.id,invoiceId});
+    return invoice?response(200,{invoice}):response(404,{error:'PURCHASE_INVOICE_NOT_FOUND'});
    }
    if(path==='/api/v1/finance/fx-rates'&&method==='GET') {
     const {branch}=authorize(method,headers,'finance.fx.rate.read');
