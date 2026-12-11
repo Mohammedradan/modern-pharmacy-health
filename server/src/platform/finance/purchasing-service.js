@@ -126,6 +126,9 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
    shift=db.prepare('SELECT cs.id,cs.cashbox_id,cs.cashier_user_id,cs.status,cb.currency_code FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id WHERE cs.id=? AND cs.branch_id=?').get(shiftId,branchId);
    if(!shift||shift.status!=='open'||shift.cashier_user_id!==actorUserId)
     throw new PurchasingConflictError('Cash supplier payment must use the actor own open shift in this branch.');
+   const cashBalance=db.prepare("SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) AS TEXT) AS balance_minor FROM cash_movements WHERE cash_shift_id=? AND branch_id=?")
+    .get(shiftId,branchId);
+   if(BigInt(cashBalance.balance_minor)<amount)throw new PurchasingConflictError('Cash shift has insufficient available cash for this supplier payment.');
   }
   const base=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
   if(!base)throw new PurchasingConflictError('An active base currency is required.');
