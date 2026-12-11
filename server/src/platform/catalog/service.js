@@ -305,3 +305,50 @@ export function resolveProductPrice(db, {
   if (!global) return null;
   return { amountMinor: String(global.amount_minor), source: 'global' };
 }
+
+
+export function listCatalogProducts(db, { search = '', limit = 50, afterSku = null } = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new RangeError('limit must be an integer between 1 and 100.');
+  }
+  const query = search ? normalizeSearchText(search, 'search') : '';
+  const escaped = query.replace(/[\\\\%_]/g, character => `\\\\${character}`);
+  const cursor = afterSku === null ? null : normalizeLookupCode(afterSku, 'afterSku');
+  const rows = db.prepare(`
+    SELECT p.id,p.sku,p.name,p.generic_name,p.category_id,p.base_unit_id,
+      p.tracking_policy,p.is_splittable,p.is_active,p.created_at,p.updated_at
+    FROM products p
+    WHERE (? = '' OR p.search_name LIKE ? ESCAPE '\\\\'
+      OR p.normalized_sku LIKE ? ESCAPE '\\\\')
+      AND (? IS NULL OR p.normalized_sku > ?)
+    ORDER BY p.normalized_sku,p.id
+    LIMIT ?
+  `).all(query, `%${escaped}%`, `%${escaped}%`, cursor, cursor, limit);
+  return rows.map(row => ({
+    id: row.id, sku: row.sku, name: row.name, genericName: row.generic_name,
+    categoryId: row.category_id, baseUnitId: row.base_unit_id,
+    trackingPolicy: row.tracking_policy, isSplittable: row.is_splittable === 1,
+    isActive: row.is_active === 1, createdAt: row.created_at, updatedAt: row.updated_at
+  }));
+}
+
+export function deactivateCatalogProduct(db, {
+  actorUserId, branchId, productId, requestId = randomUUID(),
+  now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const product = db.prepare('SELECT id,sku,name,is_active FROM products WHERE id=?').get(productId);
+    if (!product) throw new Error('Product is unavailable.');
+    if (product.is_active === 0) return { id: productId, isActive: false, changed: false };
+    db.prepare('UPDATE products SET is_active=0,updated_by=?,updated_at=? WHERE id=?')
+      .run(actorUserId, now, productId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.product.deactivated',
+      entityType: 'product', entityId: productId,
+      before: { isActive: true }, after: { isActive: false, sku: product.sku },
+      requestId, occurredAt: now
+    });
+    return { id: productId, isActive: false, changed: true };
+  });
+}
