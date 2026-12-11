@@ -7,6 +7,8 @@ const script = readFileSync(new URL('../public/storefront.js', import.meta.url),
 const styles = readFileSync(new URL('../public/storefront.css', import.meta.url), 'utf8');
 const enrollHtml = readFileSync(new URL('../public/enroll.html', import.meta.url), 'utf8');
 const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url), 'utf8');
+const accountAdminHtml = readFileSync(new URL('../public/customer-account-admin.html', import.meta.url), 'utf8');
+const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
 
 test('customer storefront page is a standalone platform-API page with no legacy API fallback', () => {
   assert.match(html, /href="\/storefront\.css"/);
@@ -34,4 +36,17 @@ test('customer enrollment page redeems a one-time token without public registrat
   assert.match(enrollScript, /window\.location\.replace\('\/storefront\.html'\)/);
   assert.doesNotMatch(enrollScript, /localStorage|sessionStorage/);
   assert.doesNotMatch(enrollHtml, /name="email".*register|\/register/);
+});
+
+
+test('staff account provisioning page uses branch-scoped platform APIs and does not persist enrollment secrets', () => {
+  assert.match(accountAdminHtml, /id="login-form"/);
+  assert.match(accountAdminHtml, /id="branch-select"/);
+  assert.match(accountAdminHtml, /id="verification-note"/);
+  assert.match(accountAdminHtml, /id="enrollment-token"/);
+  assert.match(accountAdminScript, /api\.request\('\/branches'/);
+  assert.match(accountAdminScript, /account-provision/);
+  assert.match(accountAdminScript, /credential-enrollment/);
+  assert.match(accountAdminScript, /navigator\.clipboard\.writeText/);
+  assert.doesNotMatch(accountAdminScript, /localStorage|sessionStorage|innerHTML/);
 });
