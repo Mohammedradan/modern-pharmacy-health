@@ -291,9 +291,9 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
   const at=iso(now),ttl=Number(reservationTtlMs);
   if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>24*60*60*1000) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const request={orderId,reservationTtlMs:ttl};
+  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
   const begun=beginResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at});
   if(begun.replay) return begun.replay;
-  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
   const order=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) throw new OrderConflictError('Order is unavailable.');
   if(order.status==='accepted') {
@@ -334,9 +334,9 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
 
 export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now),why=text(reason,'reason',500),request={orderId,reason:why};
+  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
   const begun=beginResumableCommand(db,{actorUserId,branchId,operation:'order.cancel',idempotencyKey,request,now:at});
   if(begun.replay) return begun.replay;
-  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
   const order=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) throw new OrderConflictError('Order is unavailable.');
   if(!['submitted','under_review','accepted','preparing','ready','delivery_failed'].includes(order.status)) throw new OrderConflictError('This order cannot be cancelled from its current state.');
