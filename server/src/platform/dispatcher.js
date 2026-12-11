@@ -9,7 +9,7 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
   return request => {
     if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
     if (request.path.startsWith('/api/v1/sales/') || request.path === '/api/v1/sales' ||
-        /^\\/api\\/v1\\/orders\\/[^/]+\\/convert-to-sale$/.test(request.path)) {
+        request.path.endsWith('/convert-to-sale')) {
       return typeof salesHandler === 'function' ? salesHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/inventory/')) return inventoryHandler(request);
