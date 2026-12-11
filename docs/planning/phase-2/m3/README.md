@@ -58,14 +58,15 @@ Implement the shared product master and exact product-unit model without introdu
 Implemented on this branch:
 - Migration 0005 for units, categories, products, versioned product units, versioned barcodes, global prices and branch overrides.
 - Exact BigInt rational conversion and Arabic/search normalization primitives.
-- Transactional product/category/unit creation, conversion versioning, barcode mapping, price resolution and product deactivation services.
+- Transactional product/category/unit creation, conversion versioning, barcode remapping, price resolution and product deactivation services.
+- Idempotency-key replay for catalog mutations (same key/body returns the original result; same key with a different body returns 409; 30-day key retention).
 - Secured catalog HTTP handlers mounted on the isolated v1 platform server.
 - Initial migration, service and HTTP tests.
 
 Still required before M3 acceptance:
-- Finish idempotency-key replay for catalog mutations.
+- Complete finer-grained product/category/unit update and deactivation policy coverage.
 - Complete product/category/unit update and deactivation policy coverage.
 - Expand migration tests for all interval and foreign-key constraints.
 - Complete API authorization and branch-isolation coverage.
-- Full GitHub Actions validation passes on commit d0e77f5: 72 tests passed, 0 failed; fresh migration and idempotent rerun both passed.
+- Full GitHub Actions validation passes on commit 3ed60bf: 72 tests passed, 0 failed; fresh migration and idempotent rerun both passed.
 - Review M2 dependency and merge sequencing; this branch is not ready to merge into main.
