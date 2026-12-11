@@ -346,3 +346,27 @@ test('POS post failure rolls back sale status, issue and inventory projection',t
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'3');
 });
+
+test('direct POS FEFO allocation handles repeated product lines without double-allocating a batch',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-FEFO-MULTILINE');
+  const location=stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:5,batch:'M6-LATE-LOT'});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M6-EARLY-GR',sourceType:'opening',
+    receivedAt:now,idempotencyKey:'m6-fefo-receipt-02',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,productUnitId:p.baseProductUnitId,
+    quantityNumerator:5,batchNumber:'M6-EARLY-LOT',expiryDate:'2026-12-01',locationId:location.id,
+    unitCostScaled:'1700000',idempotencyKey:'m6-fefo-line-02',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m6-fefo-post-02',now});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-fefo-price-02',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:3},
+      {productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-fefo-sale-create',now});
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-fefo-sale-post',now});
+  const early=db.prepare("SELECT id FROM batches WHERE branch_id=? AND product_id=? AND batch_number='M6-EARLY-LOT'").get(branchId,p.id).id;
+  const late=db.prepare("SELECT id FROM batches WHERE branch_id=? AND product_id=? AND batch_number='M6-LATE-LOT'").get(branchId,p.id).id;
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=? AND batch_id=?').get(posted.issueId,early).n,5);
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=? AND batch_id=?').get(posted.issueId,late).n,2);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now}).reduce((sum,row)=>sum+Number(row.on_hand_base),0),3);
+});
