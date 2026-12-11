@@ -218,7 +218,7 @@ export function reconcileAccounting(db,{branchId}) {
   const wac=reconcileInventoryValuation(db,{branchId});
   const unbalanced=readBig(db.prepare("SELECT COUNT(*) AS n FROM (SELECT je.id FROM journal_entries je JOIN journal_lines jl ON jl.journal_entry_id=je.id AND jl.branch_id=je.branch_id WHERE je.branch_id=? AND je.status='posted' GROUP BY je.id HAVING SUM(jl.debit_base_minor)<>SUM(jl.credit_base_minor))")).get(branchId).n;
   const scale=baseScale(db),inventoryScaled=readBig(db.prepare('SELECT COALESCE(SUM(inventory_value_scaled),0) AS value FROM inventory_cost_balances WHERE branch_id=?')).get(branchId).value;
-  const cogsScaled=readBig(db.prepare('SELECT COALESCE(SUM(cogs_value_scaled),0) AS value FROM inventory_issue_costs WHERE branch_id=?')).get(branchId).value;
+  const cogsScaled=readBig(db.prepare('SELECT COALESCE((SELECT SUM(cogs_value_scaled) FROM inventory_issue_costs WHERE branch_id=?),0)-COALESCE((SELECT SUM(cogs_value_scaled) FROM inventory_issue_cost_reversals WHERE branch_id=?),0) AS value')).get(branchId,branchId).value;
   const inventoryExpected=scaledToMinor(inventoryScaled,scale),cogsExpected=scaledToMinor(cogsScaled,scale);
   const inventoryActual=accountBalance(db,branchId,'inventory'),cogsActual=accountBalance(db,branchId,'cost_of_goods_sold');
   const arRow=readBig(db.prepare(`SELECT COALESCE(SUM(i.total_base_minor),0)-COALESCE((
