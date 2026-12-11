@@ -470,7 +470,8 @@ export function dispatchFulfillment(db,{actorUserId,branchId,fulfillmentId,idemp
     if(!row) throw new OrderConflictError('Fulfillment is unavailable.');
     if(row.status==='dispatched') return {id:fulfillmentId,status:'dispatched',changed:false};
     if(row.status!=='ready'||row.order_status!=='ready') throw new OrderConflictError('Fulfillment is not ready for dispatch.');
-    if(row.delivery_method==='delivery'&&!db.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND revoked_at IS NULL').get(fulfillmentId,branchId)) {
+    if(row.delivery_method!=='delivery') throw new OrderConflictError('Pickup orders must use the collection workflow.');
+    if(!db.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND revoked_at IS NULL').get(fulfillmentId,branchId)) {
       throw new OrderConflictError('A delivery courier must be assigned before dispatch.');
     }
     db.prepare("UPDATE fulfillments SET status='dispatched',dispatched_at=?,updated_at=? WHERE id=?").run(at,at,fulfillmentId);
@@ -481,13 +482,35 @@ export function dispatchFulfillment(db,{actorUserId,branchId,fulfillmentId,idemp
     return {id:fulfillmentId,status:'dispatched',changed:true};
   });
 }
+export function completePickup(db,{actorUserId,branchId,fulfillmentId,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now);
+  return commandTx(db,{actorUserId,branchId,operation:'fulfillment.collect',idempotencyKey,request:{fulfillmentId},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'fulfillment.dispatch',branchId});
+    const row=db.prepare('SELECT f.status,f.delivery_method,o.id AS order_id,o.status AS order_status FROM fulfillments f JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id WHERE f.id=? AND f.branch_id=?')
+      .get(fulfillmentId,branchId);
+    if(!row||row.delivery_method!=='pickup'||row.status!=='ready'||row.order_status!=='ready') {
+      throw new OrderConflictError('Only ready pickup fulfillments can be collected.');
+    }
+    db.prepare("UPDATE fulfillments SET status='dispatched',dispatched_at=?,updated_at=? WHERE id=?").run(at,at,fulfillmentId);
+    db.prepare("UPDATE orders SET status='dispatched',updated_by=?,updated_at=? WHERE id=?").run(actorUserId,at,row.order_id);
+    orderEvent(db,{orderId:row.order_id,branchId,actorUserId,eventType:'pickup_collected',fromStatus:'ready',toStatus:'dispatched',event:{fulfillmentId},now:at});
+    deliveryEvent(db,{fulfillmentId,branchId,actorUserId,eventType:'pickup_collected',fromStatus:'ready',toStatus:'dispatched',now:at});
+    db.prepare("UPDATE fulfillments SET status='delivered',delivered_at=?,updated_at=? WHERE id=?").run(at,at,fulfillmentId);
+    db.prepare("UPDATE orders SET status='delivered',updated_by=?,updated_at=? WHERE id=?").run(actorUserId,at,row.order_id);
+    orderEvent(db,{orderId:row.order_id,branchId,actorUserId,eventType:'delivered',fromStatus:'dispatched',toStatus:'delivered',event:{fulfillmentId},now:at});
+    deliveryEvent(db,{fulfillmentId,branchId,actorUserId,eventType:'delivered',fromStatus:'dispatched',toStatus:'delivered',now:at});
+    audit(db,{actorUserId,branchId,action:'fulfillment.pickup_collected',type:'fulfillment',id:fulfillmentId,after:{orderId:row.order_id},now:at});
+    return {id:fulfillmentId,status:'delivered',changed:true};
+  });
+}
+
 export function recordCourierOutcome(db,{actorUserId,branchId,fulfillmentId,outcome,reason=null,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now),failureReason=outcome==='delivery_failed'?text(reason,'reason',500):null;
   if(!['delivered','delivery_failed'].includes(outcome)) throw new TypeError('Invalid courier outcome.');
   return commandTx(db,{actorUserId,branchId,operation:'fulfillment.'+outcome,idempotencyKey,request:{fulfillmentId,outcome,reason:failureReason},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'fulfillment.deliver.assigned',branchId});
-    const row=db.prepare('SELECT f.status,o.id AS order_id,o.status AS order_status FROM fulfillments f JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id WHERE f.id=? AND f.branch_id=?').get(fulfillmentId,branchId);
-    if(!row||row.status!=='dispatched'||row.order_status!=='dispatched') throw new OrderConflictError('Dispatched fulfillment is unavailable.');
+    const row=db.prepare('SELECT f.status,f.delivery_method,o.id AS order_id,o.status AS order_status FROM fulfillments f JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id WHERE f.id=? AND f.branch_id=?').get(fulfillmentId,branchId);
+    if(!row||row.delivery_method!=='delivery'||row.status!=='dispatched'||row.order_status!=='dispatched') throw new OrderConflictError('Dispatched delivery fulfillment is unavailable.');
     const assignment=db.prepare('SELECT id FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND courier_user_id=? AND revoked_at IS NULL')
       .get(fulfillmentId,branchId,actorUserId);
     if(!assignment) throw new OrderConflictError('Courier is not assigned to this fulfillment.');
