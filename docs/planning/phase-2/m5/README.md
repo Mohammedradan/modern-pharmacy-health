@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m5-orders-v2`  
 **Baseline:** M0 approved order/fulfillment state machines and merged M1–M4 platform, catalog and inventory foundations.  
-**Status:** migration 0007 schema and state-transition guards are being validated; order/customer/fulfillment services and APIs remain to be implemented.  
+**Status:** migration 0007, core customer/order/fulfillment services, authenticated APIs and baseline regression tests are implemented; final edge-case review and acceptance remain in progress.  
 **Scope:** branch-scoped order workflow and fulfillment tracking. No POS sale, invoice, payment or revenue is created in M5.
 
 ## Objective
@@ -11,7 +11,7 @@ Add a first-class order workflow that connects storefront/manual order requests 
 
 ## Included
 
-1. Global customer contact records and customer addresses with restricted access.
+1. Global customer contact records and customer addresses with immutable branch-access links and restricted reads/writes.
 2. Branch-scoped orders and immutable order-line quantity/unit snapshots.
 3. Order state machine: submitted, under review, accepted, preparing, ready, dispatched, delivered, rejected, cancelled, delivery failed and needs revalidation.
 4. Server-calculated order price quote snapshots (non-posting; not an invoice).
@@ -65,11 +65,11 @@ Add a first-class order workflow that connects storefront/manual order requests 
 
 ## Implementation sequence
 
-1. Migration 0007: customers, addresses, orders, order lines, events, fulfillment, assignments and delivery events.
-2. Permission additions and immutable state-transition/audit guards.
-3. Customer/contact normalization and secure order read model.
-4. Order create/submit/review/accept/reject/cancel service.
-5. FEFO reservation integration and expiry reconciliation.
-6. Fulfillment prepare/ready/dispatch/deliver/failure commands with courier assignment checks.
-7. Authenticated v1 APIs, idempotency and comprehensive tests.
+1. Migration 0007: customers, branch access, addresses, orders, order lines, events, fulfillment, assignments and delivery events — implemented.
+2. Permission additions and immutable state-transition/audit guards — implemented.
+3. Customer/contact normalization and branch-scoped address read model — implemented.
+4. Order create/submit/review/accept/reject/cancel/revalidate services — implemented.
+5. FEFO reservation integration and explicit expiry/revalidation service — implemented; scheduler integration remains to be wired.
+6. Fulfillment prepare/ready/assign/dispatch/deliver/failure commands with courier assignment checks — implemented.
+7. Authenticated v1 APIs, idempotency and baseline service/HTTP/migration tests — implemented; final edge-case coverage remains in progress.
 8. PR, CI, review and merge before M6 sale/POS conversion.
