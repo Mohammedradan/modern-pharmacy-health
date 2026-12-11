@@ -276,25 +276,54 @@ BEGIN
   ) a;
 END;
 
--- Seed WAC opening values from the current saleable batch balances. This is a one-time baseline.
+-- Seed one opening cost event per batch, aggregated across all saleable locations.
+-- Cumulative snapshots are ordered by receipt timestamp and batch ID for deterministic replay.
+WITH batch_costs AS (
+  SELECT ib.branch_id,ib.product_id,b.id AS batch_id,b.original_unit_cost_scaled,
+    gr.created_by,gr.received_at,SUM(ib.on_hand_base) AS quantity_base
+  FROM inventory_balances ib
+  JOIN batches b ON b.id=ib.batch_id AND b.branch_id=ib.branch_id AND b.product_id=ib.product_id
+  JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+  JOIN goods_receipt_lines grl ON grl.id=b.receipt_line_id
+  JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
+  WHERE ib.on_hand_base>0 AND sl.location_type='saleable' AND b.status='active'
+  GROUP BY ib.branch_id,ib.product_id,b.id,b.original_unit_cost_scaled,gr.created_by,gr.received_at
+), ordered_costs AS (
+  SELECT *,quantity_base*original_unit_cost_scaled AS value_delta_scaled,
+    SUM(quantity_base) OVER(PARTITION BY branch_id,product_id ORDER BY received_at,batch_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_quantity_after,
+    SUM(quantity_base*original_unit_cost_scaled) OVER(PARTITION BY branch_id,product_id ORDER BY received_at,batch_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balance_value_after
+  FROM batch_costs
+)
 INSERT INTO inventory_cost_events(id,branch_id,product_id,source_type,source_id,event_type,quantity_delta_base,
   unit_cost_scaled,value_delta_scaled,balance_quantity_after,balance_value_after,wac_after_scaled,occurred_at,created_by)
-SELECT lower(hex(randomblob(16))),ib.branch_id,ib.product_id,'migration_opening',ib.batch_id,'opening_balance',
-  ib.on_hand_base,b.original_unit_cost_scaled,ib.on_hand_base*b.original_unit_cost_scaled,
-  ib.on_hand_base,ib.on_hand_base*b.original_unit_cost_scaled,b.original_unit_cost_scaled,
-  strftime('%Y-%m-%dT%H:%M:%fZ','now'),gr.created_by
-FROM inventory_balances ib
-JOIN batches b ON b.id=ib.batch_id AND b.branch_id=ib.branch_id AND b.product_id=ib.product_id
-JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
-JOIN goods_receipt_lines grl ON grl.id=b.receipt_line_id
-JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
-WHERE ib.on_hand_base>0 AND sl.location_type='saleable' AND b.status='active';
+SELECT lower(hex(randomblob(16))),branch_id,product_id,'migration_opening',batch_id,'opening_balance',
+  quantity_base,original_unit_cost_scaled,value_delta_scaled,balance_quantity_after,balance_value_after,
+  CASE
+    WHEN (2*(balance_value_after%balance_quantity_after))<balance_quantity_after THEN balance_value_after/balance_quantity_after
+    WHEN (2*(balance_value_after%balance_quantity_after))>balance_quantity_after THEN balance_value_after/balance_quantity_after+1
+    WHEN (balance_value_after/balance_quantity_after)%2=0 THEN balance_value_after/balance_quantity_after
+    ELSE balance_value_after/balance_quantity_after+1
+  END,
+  received_at,created_by
+FROM ordered_costs;
 
-INSERT INTO inventory_cost_balances(branch_id,product_id,quantity_base,inventory_value_scaled,wac_unit_cost_scaled,last_unit_cost_scaled,updated_at)
-SELECT branch_id,product_id,SUM(quantity_delta_base),SUM(value_delta_scaled),
-  CASE WHEN SUM(quantity_delta_base)=0 THEN 0 ELSE (SUM(value_delta_scaled)+SUM(quantity_delta_base)/2)/SUM(quantity_delta_base) END,
-  MAX(unit_cost_scaled),strftime('%Y-%m-%dT%H:%M:%fZ','now')
-FROM inventory_cost_events GROUP BY branch_id,product_id;
+INSERT INTO inventory_cost_balances(branch_id,product_id,quantity_base,inventory_value_scaled,wac_unit_cost_scaled,last_unit_cost_scaled,updated_at,last_cost_event_id)
+SELECT e.branch_id,e.product_id,SUM(e.quantity_delta_base),SUM(e.value_delta_scaled),
+  CASE
+    WHEN (2*(SUM(e.value_delta_scaled)%SUM(e.quantity_delta_base)))<SUM(e.quantity_delta_base) THEN SUM(e.value_delta_scaled)/SUM(e.quantity_delta_base)
+    WHEN (2*(SUM(e.value_delta_scaled)%SUM(e.quantity_delta_base)))>SUM(e.quantity_delta_base) THEN SUM(e.value_delta_scaled)/SUM(e.quantity_delta_base)+1
+    WHEN (SUM(e.value_delta_scaled)/SUM(e.quantity_delta_base))%2=0 THEN SUM(e.value_delta_scaled)/SUM(e.quantity_delta_base)
+    ELSE SUM(e.value_delta_scaled)/SUM(e.quantity_delta_base)+1
+  END,
+  (SELECT latest.unit_cost_scaled FROM inventory_cost_events latest
+    WHERE latest.branch_id=e.branch_id AND latest.product_id=e.product_id
+    ORDER BY latest.occurred_at DESC,latest.source_id DESC LIMIT 1),
+  strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  (SELECT latest.id FROM inventory_cost_events latest
+    WHERE latest.branch_id=e.branch_id AND latest.product_id=e.product_id
+    ORDER BY latest.occurred_at DESC,latest.source_id DESC LIMIT 1)
+FROM inventory_cost_events e
+GROUP BY e.branch_id,e.product_id;
 
 CREATE TRIGGER accounting_periods_no_overlap_insert
 BEFORE INSERT ON accounting_periods
