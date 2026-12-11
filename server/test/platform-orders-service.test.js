@@ -660,17 +660,25 @@ test('M8 maker-checker FX and cross-currency invoice collection post balanced jo
   const bank=createPaymentMethod(db,{actorUserId:userId,branchId,code:'M8-FX-BANK',name:'تحويل بنكي',
     methodType:'bank_transfer',idempotencyKey:'m8-fx-method',now});
   const payment=postInvoicePayment(db,{actorUserId:userId,branchId,invoiceId:invoice.id,paymentMethodId:bank.id,
-    tenderCurrency:'SAR',amountMinor:'4167',allocatedInvoiceMinor:'1000',
-    idempotencyKey:'m8-fx-collect',now});
-  assert.equal(payment.outstandingMinor,'0');
-  assert.equal(payment.realizedFxBaseMinor,'200');
+    tenderCurrency:'SAR',amountMinor:'2083',allocatedInvoiceMinor:'500',
+    idempotencyKey:'m8-fx-collect-part-1',now});
+  assert.equal(payment.outstandingMinor,'500');
+  assert.equal(payment.realizedFxBaseMinor,'-200');
+  assert.equal(getInvoice(db,{branchId,invoiceId:invoice.id}).settlement_status,'credit');
+  const accountId=db.prepare('SELECT id FROM customer_accounts WHERE customer_id=? AND branch_id=?').get(customer.id,branchId).id;
+  assert.equal(getCustomerAccount(db,{branchId,accountId}).balanceMinor,'500');
+  const secondPayment=postInvoicePayment(db,{actorUserId:userId,branchId,invoiceId:invoice.id,paymentMethodId:bank.id,
+    tenderCurrency:'SAR',amountMinor:'2083',allocatedInvoiceMinor:'500',
+    idempotencyKey:'m8-fx-collect-part-2',now});
+  assert.equal(secondPayment.outstandingMinor,'0');
+  assert.equal(secondPayment.realizedFxBaseMinor,'-200');
   assert.equal(getInvoice(db,{branchId,invoiceId:invoice.id}).settlement_status,'paid');
-  assert.equal(getCustomerAccount(db,{branchId,accountId:db.prepare('SELECT id FROM customer_accounts WHERE customer_id=? AND branch_id=?').get(customer.id,branchId).id}).balanceMinor,'0');
+  assert.equal(getCustomerAccount(db,{branchId,accountId}).balanceMinor,'0');
   const savedPayment=getPayment(db,{branchId,paymentId:payment.id});
-  assert.equal(savedPayment.amount_base_minor,'2500200');
-  assert.equal(savedPayment.allocations[0].realized_fx_base_minor,'200');
+  assert.equal(savedPayment.amount_base_minor,'1249800');
+  assert.equal(savedPayment.allocations[0].realized_fx_base_minor,'-200');
   const journals=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type IN ('invoice','payment') AND status='posted' ORDER BY created_at").all(branchId);
-  assert.equal(journals.length,2);
+  assert.equal(journals.length,3);
   for(const journal of journals) {
     const totals=db.prepare('SELECT SUM(debit_base_minor) AS debit,SUM(credit_base_minor) AS credit FROM journal_lines WHERE journal_entry_id=?').get(journal.id);
     assert.equal(totals.debit,totals.credit);
