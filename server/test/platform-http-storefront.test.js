@@ -298,5 +298,18 @@ test('customer checkout rejects hidden or unavailable stock and disabled fulfill
     }
   });
   assert.equal(outOfStock.status, 409);
+
+  const aggregateOverstock = await handler({
+    method: 'POST', path: '/api/v1/storefront/orders',
+    headers: { ...customerHeaders, 'idempotency-key': 'customer-checkout-aggregate-01' },
+    body: {
+      branchId, deliveryMethod: 'pickup',
+      lines: [
+        { productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 12 },
+        { productId: availableProduct.id, productUnitId: availableProduct.baseProductUnitId, quantityNumerator: 12 }
+      ]
+    }
+  });
+  assert.equal(aggregateOverstock.status, 409);
   assert.equal(db.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
 });
