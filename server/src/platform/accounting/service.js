@@ -121,10 +121,10 @@ export function updateAccount(db,{actorUserId,branchId,accountId,expectedVersion
     if(active===0&&db.prepare('SELECT 1 FROM accounts WHERE parent_id=? AND branch_id=? AND is_active=1 LIMIT 1').get(id,branchId))
       throw new AccountingConflictError('An account with active child accounts cannot be deactivated.');
     const version=old.version_no+1;
-    db.prepare('UPDATE accounts SET account_code=?,account_name=?,account_type=?,normal_balance=?,control_key=?,parent_id=?,is_active=?,version_no=?,updated_at=? WHERE id=? AND branch_id=? AND version_no=?')
-      .run(code,name,type,normal,control,parent,active,version,at,id,branchId,expectedVersion);
     db.prepare('INSERT INTO account_versions(id,branch_id,account_id,version_no,account_code,account_name,account_type,normal_balance,control_key,parent_id,is_active,changed_by,changed_at,change_reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),branchId,id,version,code,name,type,normal,control,parent,active,actorUserId,at,why);
+    db.prepare('UPDATE accounts SET account_code=?,account_name=?,account_type=?,normal_balance=?,control_key=?,parent_id=?,is_active=?,version_no=?,updated_at=? WHERE id=? AND branch_id=? AND version_no=?')
+      .run(code,name,type,normal,control,parent,active,version,at,id,branchId,expectedVersion);
     audit(db,{actorUserId,branchId,action:'accounting.account.updated',entityType:'account',entityId:id,
       after:{versionNo:version,accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId:parent,isActive:Boolean(active),reason:why},now:at});
     return {id,versionNo:version,accountCode:code,accountName:name,accountType:type,normalBalance:normal,controlKey:control,parentId:parent,isActive:Boolean(active)};
