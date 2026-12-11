@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
+import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction } from '../accounting/wac.js';
 
 const MAX = 9_223_372_036_854_775_807n;
 
@@ -259,6 +260,7 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
     postMovement(db,{id:movementId,actorUserId,now:at});
     db.prepare("UPDATE goods_receipts SET status='posted',posted_at=?,posted_by=? WHERE id=? AND status='draft'")
       .run(at,actorUserId,receiptId);
+    applyReceiptWacInTransaction(db,{actorUserId,branchId,receiptId,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.receipt.posted','goods_receipt',receiptId,
       {movementId,lineCount:lines.length,status:'posted'},at);
     return {id:receiptId,movementId,status:'posted',lineCount:lines.length};
@@ -316,6 +318,7 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
       quantityBase:qty,unitCostScaled:batch.original_unit_cost_scaled,now:at});
     postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId,productId,batchId,onHandDelta:direction==='gain'?qty:-qty,movementId,now:at});
+    if(location.location_type==='saleable') applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase:qty,direction,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock.adjusted','stock_movement',movementId,
       {batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},at);
     return {id:movementId,movementType:direction==='gain'?'adjustment_gain':'adjustment_loss',quantityBase:qty.toString()};

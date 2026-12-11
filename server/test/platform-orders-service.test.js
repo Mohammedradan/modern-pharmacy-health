@@ -12,7 +12,9 @@ import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
-import { createPaymentMethod,createCashbox,openCashShift,closeCashShift,createCustomerAccount,createCreditOverride,issueInvoiceForSale,getInvoice,getCashShift,getCustomerAccount } from '../src/platform/finance/service.js';
+import { createExchangeRate,approveExchangeRate } from '../src/platform/accounting/fx.js';
+import { getJournal } from '../src/platform/accounting/journal.js';
+import { createPaymentMethod,createCashbox,openCashShift,closeCashShift,createCustomerAccount,createCreditOverride,issueInvoiceForSale,postInvoicePayment,getInvoice,getCashShift,getCustomerAccount,getPayment } from '../src/platform/finance/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -631,4 +633,57 @@ test('cash shift variance is explicit, manager-approved and reconciles to counte
   assert.equal(saved.reconciledCashMinor,'900');
   assert.equal(saved.movements.filter(m=>m.movement_type==='variance_out').length,1);
   assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
+});
+
+test('M8 maker-checker FX and cross-currency invoice collection post balanced journals and realized FX',t=>{
+  const {db,userId,branchId}=setup(t);
+  const approver='m8-fx-approver';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(approver,'FX Approver',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run(branchId,approver,now,userId);
+  const ownerRole=db.prepare("SELECT id FROM roles WHERE code='owner'").get().id;
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m8-fx-approver-role',approver,ownerRole,branchId,now,userId);
+  db.prepare("INSERT INTO currencies(code,name,minor_unit_scale,is_base,is_active) VALUES('USD','US Dollar',2,0,1)").run();
+  db.prepare("INSERT INTO currencies(code,name,minor_unit_scale,is_base,is_active) VALUES('SAR','Saudi Riyal',2,0,1)").run();
+  const usdRate=createExchangeRate(db,{actorUserId:userId,branchId,fromCurrency:'USD',toCurrency:'YER',
+    rateScaled:'2500',rateScale:0,effectiveAt:now,source:'Approved test quote',idempotencyKey:'m8-fx-usd-create',now});
+  const sarRate=createExchangeRate(db,{actorUserId:userId,branchId,fromCurrency:'SAR',toCurrency:'YER',
+    rateScaled:'600',rateScale:0,effectiveAt:now,source:'Approved test quote',idempotencyKey:'m8-fx-sar-create',now});
+  assert.throws(()=>approveExchangeRate(db,{actorUserId:userId,branchId,rateId:usdRate.id,idempotencyKey:'m8-fx-self-approve',now}),/cannot approve their own rate/);
+  assert.equal(approveExchangeRate(db,{actorUserId:approver,branchId,rateId:usdRate.id,idempotencyKey:'m8-fx-usd-approve',now}).approvalStatus,'approved');
+  assert.equal(approveExchangeRate(db,{actorUserId:approver,branchId,rateId:sarRate.id,idempotencyKey:'m8-fx-sar-approve',now}).approvalStatus,'approved');
+  const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل متعدد العملات',phone:'777456789',
+    idempotencyKey:'m8-fx-customer',now});
+  createCustomerAccount(db,{actorUserId:userId,branchId,customerId:customer.id,currencyCode:'USD',
+    creditLimitMinor:'5000',idempotencyKey:'m8-fx-account',now});
+  const p=product(db,userId,branchId,'M8-FX-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'USD',amountMinor:'1000',effectiveAt:now,idempotencyKey:'m8-fx-price',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,customerId:customer.id,currencyCode:'USD',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:1}],
+    idempotencyKey:'m8-fx-sale-create',now});
+  const sale=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m8-fx-sale-post',now});
+  const invoice=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[],
+    idempotencyKey:'m8-fx-invoice-issue',now});
+  assert.equal(invoice.totalBaseMinor,'2500000');
+  const bank=createPaymentMethod(db,{actorUserId:userId,branchId,code:'M8-FX-BANK',name:'تحويل بنكي',
+    methodType:'bank_transfer',idempotencyKey:'m8-fx-method',now});
+  const payment=postInvoicePayment(db,{actorUserId:userId,branchId,invoiceId:invoice.id,paymentMethodId:bank.id,
+    tenderCurrency:'SAR',amountMinor:'4167',allocatedInvoiceMinor:'1000',
+    idempotencyKey:'m8-fx-collect',now});
+  assert.equal(payment.outstandingMinor,'0');
+  assert.equal(payment.realizedFxBaseMinor,'200');
+  assert.equal(getInvoice(db,{branchId,invoiceId:invoice.id}).settlement_status,'paid');
+  assert.equal(getCustomerAccount(db,{branchId,accountId:db.prepare('SELECT id FROM customer_accounts WHERE customer_id=? AND branch_id=?').get(customer.id,branchId).id}).balanceMinor,'0');
+  const savedPayment=getPayment(db,{branchId,paymentId:payment.id});
+  assert.equal(savedPayment.amount_base_minor,'2500200');
+  assert.equal(savedPayment.allocations[0].realized_fx_base_minor,'200');
+  const journals=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type IN ('invoice','payment') AND status='posted' ORDER BY created_at").all(branchId);
+  assert.equal(journals.length,2);
+  for(const journal of journals) {
+    const totals=db.prepare('SELECT SUM(debit_base_minor) AS debit,SUM(credit_base_minor) AS credit FROM journal_lines WHERE journal_entry_id=?').get(journal.id);
+    assert.equal(totals.debit,totals.credit);
+    assert.ok(getJournal(db,{branchId,journalId:journal.id}));
+  }
 });

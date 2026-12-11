@@ -1,0 +1,459 @@
+-- M8 / 0010: double-entry journals, FX snapshots and moving weighted-average inventory costing.
+
+INSERT INTO permissions(id,code,description,scope) VALUES
+ ('accounting.account.read','accounting.account.read','Read chart of accounts','branch'),
+ ('accounting.account.manage','accounting.account.manage','Manage chart of accounts','branch'),
+ ('accounting.period.read','accounting.period.read','Read accounting periods','branch'),
+ ('accounting.period.manage','accounting.period.manage','Manage accounting periods','branch'),
+ ('accounting.period.close','accounting.period.close','Close accounting periods','branch'),
+ ('accounting.period.reopen','accounting.period.reopen','Reopen accounting periods','branch'),
+ ('accounting.journal.read','accounting.journal.read','Read posted journals','branch'),
+ ('accounting.journal.post','accounting.journal.post','Post accounting journals','branch'),
+ ('accounting.journal.reverse','accounting.journal.reverse','Reverse posted journals','branch'),
+ ('accounting.reconcile','accounting.reconcile','Run financial and inventory valuation reconciliation','branch'),
+ ('finance.payment.post','finance.payment.post','Post invoice balance payments','branch'),
+ ('finance.fx.rate.read','finance.fx.rate.read','Read branch FX rates','branch'),
+ ('finance.fx.rate.manage','finance.fx.rate.manage','Create branch FX rates','branch'),
+ ('finance.fx.rate.approve','finance.fx.rate.approve','Approve branch FX rates','branch'),
+ ('inventory.cost.read','inventory.cost.read','Read inventory WAC valuation','branch'),
+ ('inventory.cost.reconcile','inventory.cost.reconcile','Reconcile inventory cost ledger','branch'),
+ ('inventory.valuation.rebuild','inventory.valuation.rebuild','Rebuild inventory valuation projection','branch')
+ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
+
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN (
+ 'accounting.account.read','accounting.period.read','accounting.journal.read',
+ 'accounting.reconcile','inventory.cost.read','inventory.cost.reconcile','finance.fx.rate.read'
+) WHERE r.code='accountant';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+WHERE r.code='branch_manager';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.scope='branch'
+WHERE r.code='owner';
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='finance.payment.post'
+WHERE r.code IN ('owner','branch_manager','cashier');
+
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  account_code TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  account_type TEXT NOT NULL CHECK(account_type IN ('asset','liability','equity','income','expense','contra_asset','contra_income','clearing')),
+  normal_balance TEXT NOT NULL CHECK(normal_balance IN ('debit','credit')),
+  control_key TEXT,
+  parent_id TEXT,
+  is_system INTEGER NOT NULL DEFAULT 0 CHECK(is_system IN (0,1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+  version_no INTEGER NOT NULL DEFAULT 1 CHECK(version_no>0),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(id,branch_id),
+  UNIQUE(branch_id,account_code),
+  UNIQUE(branch_id,control_key),
+  FOREIGN KEY(parent_id,branch_id) REFERENCES accounts(id,branch_id)
+) STRICT;
+CREATE INDEX accounts_branch_type ON accounts(branch_id,account_type,is_active);
+
+CREATE TABLE accounting_periods (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  period_code TEXT NOT NULL,
+  starts_on TEXT NOT NULL,
+  ends_on TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closing','closed')),
+  closed_by TEXT REFERENCES users(id),
+  closed_at TEXT,
+  reopened_by TEXT REFERENCES users(id),
+  reopened_at TEXT,
+  close_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(id,branch_id),
+  UNIQUE(branch_id,period_code),
+  CHECK(starts_on<=ends_on),
+  CHECK((status='closed' AND closed_by IS NOT NULL AND closed_at IS NOT NULL) OR status<>'closed')
+) STRICT;
+CREATE INDEX accounting_periods_branch_dates ON accounting_periods(branch_id,starts_on,ends_on,status);
+
+CREATE TABLE exchange_rates (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  from_currency TEXT NOT NULL REFERENCES currencies(code),
+  to_currency TEXT NOT NULL REFERENCES currencies(code),
+  rate_scaled INTEGER NOT NULL CHECK(rate_scaled>0),
+  rate_scale INTEGER NOT NULL CHECK(rate_scale BETWEEN 0 AND 12),
+  effective_at TEXT NOT NULL,
+  source TEXT NOT NULL CHECK(length(trim(source))>0),
+  approval_status TEXT NOT NULL DEFAULT 'approved' CHECK(approval_status IN ('draft','approved','revoked')),
+  created_by TEXT NOT NULL REFERENCES users(id),
+  approved_by TEXT REFERENCES users(id),
+  approved_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE(id,branch_id),
+  UNIQUE(branch_id,from_currency,to_currency,effective_at),
+  CHECK(from_currency<>to_currency),
+  CHECK((approval_status='approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR approval_status<>'approved')
+) STRICT;
+CREATE INDEX exchange_rates_effective ON exchange_rates(branch_id,from_currency,to_currency,approval_status,effective_at DESC);
+
+CREATE TABLE journal_entries (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  period_id TEXT NOT NULL,
+  journal_number TEXT NOT NULL,
+  posting_date TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  posting_kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','posted','reversed')),
+  description TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  posted_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  posted_at TEXT,
+  reversal_of_id TEXT,
+  FOREIGN KEY(period_id,branch_id) REFERENCES accounting_periods(id,branch_id),
+  FOREIGN KEY(reversal_of_id,branch_id) REFERENCES journal_entries(id,branch_id),
+  UNIQUE(id,branch_id),
+  UNIQUE(branch_id,journal_number),
+  UNIQUE(branch_id,source_type,source_id,posting_kind),
+  CHECK((status='posted' AND posted_by IS NOT NULL AND posted_at IS NOT NULL) OR
+        (status<>'posted' AND posted_by IS NULL AND posted_at IS NULL))
+) STRICT;
+CREATE INDEX journal_entries_branch_date ON journal_entries(branch_id,posting_date,status);
+CREATE INDEX journal_entries_source ON journal_entries(branch_id,source_type,source_id);
+
+CREATE TABLE journal_lines (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  journal_entry_id TEXT NOT NULL,
+  line_no INTEGER NOT NULL CHECK(line_no>0),
+  account_id TEXT NOT NULL,
+  transaction_currency TEXT NOT NULL REFERENCES currencies(code),
+  transaction_amount_minor INTEGER NOT NULL CHECK(transaction_amount_minor>=0),
+  fx_rate_id TEXT,
+  fx_rate_scaled INTEGER,
+  fx_rate_scale INTEGER,
+  debit_base_minor INTEGER NOT NULL DEFAULT 0 CHECK(debit_base_minor>=0),
+  credit_base_minor INTEGER NOT NULL DEFAULT 0 CHECK(credit_base_minor>=0),
+  memo TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(journal_entry_id,branch_id) REFERENCES journal_entries(id,branch_id),
+  FOREIGN KEY(account_id,branch_id) REFERENCES accounts(id,branch_id),
+  FOREIGN KEY(fx_rate_id,branch_id) REFERENCES exchange_rates(id,branch_id),
+  UNIQUE(journal_entry_id,line_no),
+  CHECK((debit_base_minor>0 AND credit_base_minor=0) OR (credit_base_minor>0 AND debit_base_minor=0)),
+  CHECK((fx_rate_id IS NULL AND fx_rate_scaled IS NULL AND fx_rate_scale IS NULL) OR
+        (fx_rate_id IS NOT NULL AND fx_rate_scaled>0 AND fx_rate_scale BETWEEN 0 AND 12))
+) STRICT;
+CREATE INDEX journal_lines_account ON journal_lines(branch_id,account_id,journal_entry_id);
+
+CREATE TABLE journal_sources (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  journal_entry_id TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  posting_kind TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(journal_entry_id,branch_id) REFERENCES journal_entries(id,branch_id),
+  UNIQUE(branch_id,source_type,source_id,posting_kind)
+) STRICT;
+
+CREATE TABLE inventory_cost_balances (
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  quantity_base INTEGER NOT NULL DEFAULT 0 CHECK(quantity_base>=0),
+  inventory_value_scaled INTEGER NOT NULL DEFAULT 0 CHECK(inventory_value_scaled>=0),
+  wac_unit_cost_scaled INTEGER NOT NULL DEFAULT 0 CHECK(wac_unit_cost_scaled>=0),
+  last_unit_cost_scaled INTEGER NOT NULL DEFAULT 0 CHECK(last_unit_cost_scaled>=0),
+  updated_at TEXT NOT NULL,
+  last_cost_event_id TEXT,
+  PRIMARY KEY(branch_id,product_id)
+) STRICT;
+
+CREATE TABLE inventory_cost_events (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  event_type TEXT NOT NULL CHECK(event_type IN ('opening_balance','receipt_in','issue_out','adjustment_in','adjustment_out','return_in','reversal')),
+  quantity_delta_base INTEGER NOT NULL CHECK(quantity_delta_base<>0),
+  unit_cost_scaled INTEGER NOT NULL CHECK(unit_cost_scaled>=0),
+  value_delta_scaled INTEGER NOT NULL,
+  balance_quantity_after INTEGER NOT NULL CHECK(balance_quantity_after>=0),
+  balance_value_after INTEGER NOT NULL CHECK(balance_value_after>=0),
+  wac_after_scaled INTEGER NOT NULL CHECK(wac_after_scaled>=0),
+  occurred_at TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  UNIQUE(branch_id,source_type,source_id,event_type)
+) STRICT;
+CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_id,product_id,occurred_at,id);
+
+CREATE TABLE inventory_issue_costs (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  sale_issue_line_id TEXT NOT NULL UNIQUE REFERENCES sale_issue_lines(id),
+  product_id TEXT NOT NULL REFERENCES products(id),
+  quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
+  wac_unit_cost_scaled INTEGER NOT NULL CHECK(wac_unit_cost_scaled>=0),
+  cogs_value_scaled INTEGER NOT NULL CHECK(cogs_value_scaled>=0),
+  created_at TEXT NOT NULL
+) STRICT;
+
+-- FX snapshots are attached to the immutable M7 business documents by M8.
+ALTER TABLE invoices ADD COLUMN base_currency TEXT NOT NULL DEFAULT 'YER' REFERENCES currencies(code);
+ALTER TABLE invoices ADD COLUMN invoice_fx_rate_id TEXT;
+ALTER TABLE invoices ADD COLUMN invoice_fx_rate_scaled INTEGER;
+ALTER TABLE invoices ADD COLUMN invoice_fx_rate_scale INTEGER;
+ALTER TABLE invoices ADD COLUMN invoice_fx_effective_at TEXT;
+ALTER TABLE invoices ADD COLUMN total_base_minor INTEGER;
+ALTER TABLE payments ADD COLUMN payment_fx_rate_id TEXT;
+ALTER TABLE payments ADD COLUMN payment_fx_rate_scaled INTEGER;
+ALTER TABLE payments ADD COLUMN payment_fx_rate_scale INTEGER;
+ALTER TABLE payments ADD COLUMN payment_fx_effective_at TEXT;
+ALTER TABLE payments ADD COLUMN amount_base_minor INTEGER;
+ALTER TABLE payment_allocations ADD COLUMN tender_equivalent_minor INTEGER;
+ALTER TABLE payment_allocations ADD COLUMN base_cash_minor INTEGER;
+ALTER TABLE payment_allocations ADD COLUMN base_receivable_minor INTEGER;
+ALTER TABLE payment_allocations ADD COLUMN realized_fx_base_minor INTEGER;
+ALTER TABLE payment_allocations ADD COLUMN invoice_fx_rate_id TEXT;
+ALTER TABLE payment_allocations ADD COLUMN payment_fx_rate_id TEXT;
+
+-- Default accounting period and a minimal system chart for every existing branch.
+INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,status,created_at,updated_at)
+SELECT lower(hex(randomblob(16))),id,'OPENING-2000-2099','2000-01-01','2099-12-31','open',
+       strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM branches;
+
+INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,is_system,created_at,updated_at)
+SELECT lower(hex(randomblob(16))),b.id,a.code,a.name,a.type,a.normal,a.control,1,
+       strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM branches b CROSS JOIN (
+  SELECT '1000' code,'الصندوق النقدي' name,'asset' type,'debit' normal,'cash_on_hand' control UNION ALL
+  SELECT '1010','البنك والتحويلات','asset','debit','bank_clearing' UNION ALL
+  SELECT '1100','ذمم العملاء','asset','debit','accounts_receivable' UNION ALL
+  SELECT '1200','المخزون','asset','debit','inventory' UNION ALL
+  SELECT '2000','بضاعة مستلمة غير مفوترة','liability','credit','grni' UNION ALL
+  SELECT '2100','ضرائب مستحقة','liability','credit','tax_payable' UNION ALL
+  SELECT '3000','رأس المال','equity','credit','owner_equity' UNION ALL
+  SELECT '3100','أرباح مبقاة','equity','credit','retained_earnings' UNION ALL
+  SELECT '4000','إيرادات المبيعات','income','credit','sales_revenue' UNION ALL
+  SELECT '4050','خصومات المبيعات','contra_income','debit','sales_discounts' UNION ALL
+  SELECT '5000','تكلفة البضاعة المباعة','expense','debit','cost_of_goods_sold' UNION ALL
+  SELECT '5100','فروقات المخزون','expense','debit','inventory_variance' UNION ALL
+  SELECT '5200','أرباح فروقات العملة','income','credit','fx_gain' UNION ALL
+  SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
+  SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
+) a;
+
+CREATE TRIGGER branches_seed_accounting_setup
+AFTER INSERT ON branches
+BEGIN
+  INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,status,created_at,updated_at)
+  VALUES(lower(hex(randomblob(16))),NEW.id,'OPENING-2000-2099','2000-01-01','2099-12-31','open',NEW.created_at,NEW.created_at);
+  INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,is_system,created_at,updated_at)
+  SELECT lower(hex(randomblob(16))),NEW.id,a.code,a.name,a.type,a.normal,a.control,1,NEW.created_at,NEW.created_at
+  FROM (
+    SELECT '1000' code,'الصندوق النقدي' name,'asset' type,'debit' normal,'cash_on_hand' control UNION ALL
+    SELECT '1010','البنك والتحويلات','asset','debit','bank_clearing' UNION ALL
+    SELECT '1100','ذمم العملاء','asset','debit','accounts_receivable' UNION ALL
+    SELECT '1200','المخزون','asset','debit','inventory' UNION ALL
+    SELECT '2000','بضاعة مستلمة غير مفوترة','liability','credit','grni' UNION ALL
+    SELECT '2100','ضرائب مستحقة','liability','credit','tax_payable' UNION ALL
+    SELECT '3000','رأس المال','equity','credit','owner_equity' UNION ALL
+    SELECT '3100','أرباح مبقاة','equity','credit','retained_earnings' UNION ALL
+    SELECT '4000','إيرادات المبيعات','income','credit','sales_revenue' UNION ALL
+    SELECT '4050','خصومات المبيعات','contra_income','debit','sales_discounts' UNION ALL
+    SELECT '5000','تكلفة البضاعة المباعة','expense','debit','cost_of_goods_sold' UNION ALL
+    SELECT '5100','فروقات المخزون','expense','debit','inventory_variance' UNION ALL
+    SELECT '5200','أرباح فروقات العملة','income','credit','fx_gain' UNION ALL
+    SELECT '5210','خسائر فروقات العملة','expense','debit','fx_loss' UNION ALL
+    SELECT '6000','تسوية الأرصدة الافتتاحية','clearing','credit','opening_balance_clearing'
+  ) a;
+END;
+
+-- Seed WAC opening values from the current saleable batch balances. This is a one-time baseline.
+INSERT INTO inventory_cost_events(id,branch_id,product_id,source_type,source_id,event_type,quantity_delta_base,
+  unit_cost_scaled,value_delta_scaled,balance_quantity_after,balance_value_after,wac_after_scaled,occurred_at,created_by)
+SELECT lower(hex(randomblob(16))),ib.branch_id,ib.product_id,'migration_opening',ib.batch_id,'opening_balance',
+  ib.on_hand_base,b.original_unit_cost_scaled,ib.on_hand_base*b.original_unit_cost_scaled,
+  ib.on_hand_base,ib.on_hand_base*b.original_unit_cost_scaled,b.original_unit_cost_scaled,
+  strftime('%Y-%m-%dT%H:%M:%fZ','now'),gr.created_by
+FROM inventory_balances ib
+JOIN batches b ON b.id=ib.batch_id AND b.branch_id=ib.branch_id AND b.product_id=ib.product_id
+JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+JOIN goods_receipt_lines grl ON grl.id=b.receipt_line_id
+JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
+WHERE ib.on_hand_base>0 AND sl.location_type='saleable' AND b.status='active';
+
+INSERT INTO inventory_cost_balances(branch_id,product_id,quantity_base,inventory_value_scaled,wac_unit_cost_scaled,last_unit_cost_scaled,updated_at)
+SELECT branch_id,product_id,SUM(quantity_delta_base),SUM(value_delta_scaled),
+  CASE WHEN SUM(quantity_delta_base)=0 THEN 0 ELSE (SUM(value_delta_scaled)+SUM(quantity_delta_base)/2)/SUM(quantity_delta_base) END,
+  MAX(unit_cost_scaled),strftime('%Y-%m-%dT%H:%M:%fZ','now')
+FROM inventory_cost_events GROUP BY branch_id,product_id;
+
+CREATE TRIGGER accounting_periods_no_overlap_insert
+BEFORE INSERT ON accounting_periods
+WHEN EXISTS(SELECT 1 FROM accounting_periods p WHERE p.branch_id=NEW.branch_id
+  AND NEW.starts_on<=p.ends_on AND NEW.ends_on>=p.starts_on)
+BEGIN SELECT RAISE(ABORT,'accounting periods cannot overlap'); END;
+
+CREATE TRIGGER exchange_rates_immutable
+BEFORE UPDATE ON exchange_rates
+WHEN OLD.approval_status='approved'
+BEGIN SELECT RAISE(ABORT,'approved exchange rates are immutable'); END;
+CREATE TRIGGER exchange_rates_no_delete
+BEFORE DELETE ON exchange_rates
+BEGIN SELECT RAISE(ABORT,'exchange rates cannot be deleted'); END;
+
+CREATE TRIGGER journal_entries_insert_draft
+BEFORE INSERT ON journal_entries WHEN NEW.status<>'draft'
+BEGIN SELECT RAISE(ABORT,'journals must be created as drafts'); END;
+CREATE TRIGGER journal_entries_post_guard
+BEFORE UPDATE OF status ON journal_entries
+WHEN NEW.status='posted' AND (
+  OLD.status<>'draft'
+  OR NOT EXISTS(SELECT 1 FROM accounting_periods p WHERE p.id=NEW.period_id AND p.branch_id=NEW.branch_id
+    AND p.status='open' AND NEW.posting_date BETWEEN p.starts_on AND p.ends_on)
+  OR (SELECT COUNT(*) FROM journal_lines l WHERE l.journal_entry_id=NEW.id AND l.branch_id=NEW.branch_id)<2
+  OR COALESCE((SELECT SUM(debit_base_minor-credit_base_minor) FROM journal_lines l
+      WHERE l.journal_entry_id=NEW.id AND l.branch_id=NEW.branch_id),0)<>0
+)
+BEGIN SELECT RAISE(ABORT,'journal must balance and post in an open period'); END;
+CREATE TRIGGER journal_entries_posted_immutable
+BEFORE UPDATE ON journal_entries WHEN OLD.status='posted'
+BEGIN SELECT RAISE(ABORT,'posted journals are immutable'); END;
+CREATE TRIGGER journal_entries_no_delete
+BEFORE DELETE ON journal_entries BEGIN SELECT RAISE(ABORT,'journals cannot be deleted'); END;
+
+CREATE TRIGGER journal_lines_draft_only
+BEFORE INSERT ON journal_lines
+WHEN (SELECT status FROM journal_entries WHERE id=NEW.journal_entry_id AND branch_id=NEW.branch_id)<>'draft'
+BEGIN SELECT RAISE(ABORT,'journal lines can only be added to draft journals'); END;
+CREATE TRIGGER journal_lines_no_update
+BEFORE UPDATE ON journal_lines BEGIN SELECT RAISE(ABORT,'journal lines are immutable'); END;
+CREATE TRIGGER journal_lines_no_delete
+BEFORE DELETE ON journal_lines BEGIN SELECT RAISE(ABORT,'journal lines are immutable'); END;
+
+CREATE TRIGGER journal_sources_no_update
+BEFORE UPDATE ON journal_sources BEGIN SELECT RAISE(ABORT,'journal sources are immutable'); END;
+CREATE TRIGGER journal_sources_no_delete
+BEFORE DELETE ON journal_sources BEGIN SELECT RAISE(ABORT,'journal sources are immutable'); END;
+
+CREATE TRIGGER inventory_cost_events_no_update
+BEFORE UPDATE ON inventory_cost_events BEGIN SELECT RAISE(ABORT,'inventory cost events are immutable'); END;
+CREATE TRIGGER inventory_cost_events_no_delete
+BEFORE DELETE ON inventory_cost_events BEGIN SELECT RAISE(ABORT,'inventory cost events are immutable'); END;
+CREATE TRIGGER inventory_issue_costs_no_update
+BEFORE UPDATE ON inventory_issue_costs BEGIN SELECT RAISE(ABORT,'inventory issue costs are immutable'); END;
+CREATE TRIGGER inventory_issue_costs_no_delete
+BEFORE DELETE ON inventory_issue_costs BEGIN SELECT RAISE(ABORT,'inventory issue costs are immutable'); END;
+
+CREATE TRIGGER inventory_cost_event_nonnegative
+BEFORE INSERT ON inventory_cost_events
+WHEN NEW.balance_quantity_after<0 OR NEW.balance_value_after<0 OR
+  (NEW.event_type IN ('issue_out','adjustment_out') AND NEW.quantity_delta_base>=0) OR
+  (NEW.event_type IN ('receipt_in','adjustment_in','return_in','opening_balance') AND NEW.quantity_delta_base<=0)
+BEGIN SELECT RAISE(ABORT,'invalid inventory cost event direction or balance'); END;
+
+
+-- M8 replaces M7's same-currency/draft-invoice allocation rule with issued-invoice settlement.
+-- Cross-currency collection is permitted only after the FX snapshots and exact tender allocation
+-- are validated by the new M8 triggers below.
+DROP TRIGGER IF EXISTS payment_allocation_matches_currency;
+
+-- M7 assumed tender currency equals invoice currency. M8 stores both amounts and
+-- requires the tender-equivalent sum to match the immutable payment amount.
+DROP TRIGGER IF EXISTS payment_allocation_amount_guard;
+CREATE TRIGGER payment_allocation_amount_guard
+BEFORE INSERT ON payment_allocations
+WHEN NEW.tender_equivalent_minor IS NULL OR NEW.tender_equivalent_minor<=0
+  OR COALESCE((SELECT SUM(tender_equivalent_minor) FROM payment_allocations WHERE payment_id=NEW.payment_id AND branch_id=NEW.branch_id),0)+NEW.tender_equivalent_minor>
+    (SELECT amount_minor FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)
+  OR COALESCE((SELECT SUM(amount_minor) FROM payment_allocations WHERE invoice_id=NEW.invoice_id AND branch_id=NEW.branch_id),0)+NEW.amount_minor>
+    (SELECT total_minor FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+BEGIN SELECT RAISE(ABORT,'payment allocation exceeds tender or invoice amount'); END;
+
+DROP TRIGGER IF EXISTS payment_post_requires_full_allocation;
+CREATE TRIGGER payment_post_requires_full_allocation
+BEFORE UPDATE OF status ON payments
+WHEN NEW.status='posted' AND COALESCE((SELECT SUM(tender_equivalent_minor) FROM payment_allocations
+  WHERE payment_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.amount_minor
+BEGIN SELECT RAISE(ABORT,'posted payment must be fully allocated in tender currency'); END;
+
+CREATE TRIGGER invoice_fx_snapshot_guard
+BEFORE UPDATE OF status ON invoices
+WHEN NEW.status='issued' AND (
+  NEW.total_base_minor IS NULL OR NEW.invoice_fx_rate_scaled IS NULL OR NEW.invoice_fx_rate_scale IS NULL
+  OR (NEW.currency_code=(SELECT code FROM currencies WHERE is_base=1)
+      AND (NEW.invoice_fx_rate_id IS NOT NULL OR NEW.invoice_fx_rate_scaled<>1 OR NEW.invoice_fx_rate_scale<>0 OR NEW.total_base_minor<>NEW.total_minor))
+  OR (NEW.currency_code<>(SELECT code FROM currencies WHERE is_base=1)
+      AND NOT EXISTS(SELECT 1 FROM exchange_rates r WHERE r.id=NEW.invoice_fx_rate_id AND r.branch_id=NEW.branch_id
+        AND r.from_currency=NEW.currency_code AND r.to_currency=NEW.base_currency AND r.approval_status='approved'
+        AND r.rate_scaled=NEW.invoice_fx_rate_scaled AND r.rate_scale=NEW.invoice_fx_rate_scale
+        AND r.effective_at=NEW.invoice_fx_effective_at))
+)
+BEGIN SELECT RAISE(ABORT,'issued invoice requires a valid immutable base-currency FX snapshot'); END;
+
+CREATE TRIGGER payment_fx_snapshot_guard
+BEFORE UPDATE OF status ON payments
+WHEN NEW.status='posted' AND (
+  NEW.amount_base_minor IS NULL OR NEW.payment_fx_rate_scaled IS NULL OR NEW.payment_fx_rate_scale IS NULL
+  OR (NEW.currency_code=(SELECT code FROM currencies WHERE is_base=1)
+      AND (NEW.payment_fx_rate_id IS NOT NULL OR NEW.payment_fx_rate_scaled<>1 OR NEW.payment_fx_rate_scale<>0 OR NEW.amount_base_minor<>NEW.amount_minor))
+  OR (NEW.currency_code<>(SELECT code FROM currencies WHERE is_base=1)
+      AND NOT EXISTS(SELECT 1 FROM exchange_rates r WHERE r.id=NEW.payment_fx_rate_id AND r.branch_id=NEW.branch_id
+        AND r.from_currency=NEW.currency_code AND r.to_currency=(SELECT code FROM currencies WHERE is_base=1)
+        AND r.approval_status='approved' AND r.rate_scaled=NEW.payment_fx_rate_scaled
+        AND r.rate_scale=NEW.payment_fx_rate_scale AND r.effective_at=NEW.payment_fx_effective_at))
+)
+BEGIN SELECT RAISE(ABORT,'posted payment requires a valid immutable base-currency FX snapshot'); END;
+
+CREATE TRIGGER payment_allocation_fx_snapshot_guard
+BEFORE INSERT ON payment_allocations
+WHEN
+  (SELECT currency_code FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)=
+  (SELECT currency_code FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+  AND (NEW.tender_equivalent_minor<>NEW.amount_minor OR NEW.realized_fx_base_minor IS NULL
+    OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
+  OR
+  (SELECT currency_code FROM payments WHERE id=NEW.payment_id AND branch_id=NEW.branch_id)<>
+  (SELECT currency_code FROM invoices WHERE id=NEW.invoice_id AND branch_id=NEW.branch_id)
+  AND (NEW.realized_fx_base_minor IS NULL OR NEW.base_cash_minor IS NULL OR NEW.base_receivable_minor IS NULL)
+BEGIN SELECT RAISE(ABORT,'payment allocation requires complete FX settlement snapshots'); END;
+
+CREATE UNIQUE INDEX one_journal_reversal_per_entry
+ON journal_entries(branch_id,reversal_of_id) WHERE reversal_of_id IS NOT NULL;
+
+
+DROP TRIGGER IF EXISTS invoices_issued_immutable;
+CREATE TRIGGER invoices_issued_immutable
+BEFORE UPDATE ON invoices
+WHEN OLD.status='issued' AND (
+  NEW.status<>OLD.status OR NEW.id<>OLD.id OR NEW.branch_id<>OLD.branch_id OR NEW.invoice_number<>OLD.invoice_number
+  OR NEW.sale_id<>OLD.sale_id OR NEW.customer_id IS NOT OLD.customer_id OR NEW.currency_code<>OLD.currency_code
+  OR NEW.currency_minor_scale<>OLD.currency_minor_scale OR NEW.subtotal_minor<>OLD.subtotal_minor
+  OR NEW.discount_minor<>OLD.discount_minor OR NEW.tax_minor<>OLD.tax_minor OR NEW.total_minor<>OLD.total_minor
+  OR NEW.credit_override_id IS NOT OLD.credit_override_id OR NEW.issued_by IS NOT OLD.issued_by OR NEW.issued_at IS NOT OLD.issued_at
+  OR NEW.base_currency<>OLD.base_currency OR NEW.invoice_fx_rate_id IS NOT OLD.invoice_fx_rate_id
+  OR NEW.invoice_fx_rate_scaled IS NOT OLD.invoice_fx_rate_scaled OR NEW.invoice_fx_rate_scale IS NOT OLD.invoice_fx_rate_scale
+  OR NEW.invoice_fx_effective_at IS NOT OLD.invoice_fx_effective_at OR NEW.total_base_minor IS NOT OLD.total_base_minor
+  OR NEW.paid_minor<OLD.paid_minor OR NEW.credit_minor>OLD.credit_minor
+)
+BEGIN SELECT RAISE(ABORT,'issued invoice snapshots are immutable; only monotonic settlement fields may change'); END;
+
+CREATE TRIGGER invoice_settlement_update_guard
+BEFORE UPDATE OF paid_minor,credit_minor,settlement_status ON invoices
+WHEN OLD.status='issued' AND (
+  NEW.paid_minor+NEW.credit_minor<>NEW.total_minor
+  OR NEW.paid_minor<>COALESCE((SELECT SUM(amount_minor) FROM payment_allocations WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)
+  OR NEW.settlement_status<>CASE WHEN NEW.credit_minor=0 THEN 'paid' ELSE 'credit' END
+  OR (NEW.customer_id IS NOT NULL AND NEW.credit_minor>0 AND
+    (COALESCE((SELECT SUM(CASE WHEN entry_type='invoice_debit' THEN amount_minor WHEN entry_type='payment_credit' THEN -amount_minor ELSE 0 END)
+      FROM customer_ledger_entries WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.credit_minor))
+)
+BEGIN SELECT RAISE(ABORT,'invoice settlement must reconcile to allocations and customer ledger'); END;

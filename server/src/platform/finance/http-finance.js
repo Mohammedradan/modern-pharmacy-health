@@ -1,7 +1,8 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
-  openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment } from './service.js';
+  openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
+import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -13,7 +14,6 @@ function mapError(error,onError) {
  onError(error);
  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
  if(error instanceof AuthorizationError) return response(403,{error:error.code,message:error.message});
- if(error instanceof AuthorizationError) return response(403,{error:'FORBIDDEN',message:error.message});
  if(error instanceof FinanceIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
  if(error instanceof FinanceConflictError) return response(409,{error:'FINANCE_CONFLICT',message:error.message});
  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_FINANCE_REQUEST',message:error.message});
@@ -29,6 +29,8 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
  return async function handleFinance({method,path,headers={},body={}}) {
   const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
   const invoiceItem=/^\/api\/v1\/invoices\/([^/]+)$/.exec(path);
+  const invoicePayments=/^\/api\/v1\/invoices\/([^/]+)\/payments$/.exec(path);
+  const fxApprove=/^\/api\/v1\/finance\/fx-rates\/([^/]+)\/approve$/.exec(path);
   const paymentItem=/^\/api\/v1\/payments\/([^/]+)$/.exec(path);
   const shiftItem=/^\/api\/v1\/cash-shifts\/([^/]+)$/.exec(path);
   const shiftClose=/^\/api\/v1\/cash-shifts\/([^/]+)\/close$/.exec(path);
@@ -40,6 +42,29 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId)));
     return response(201,{invoice:issueInvoiceForSale(db,{actorUserId:identity.userId,branchId:branch.id,saleId,
       payments:body.payments??[],creditOverrideId:body.creditOverrideId??null,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(invoicePayments&&method==='POST') {
+    const invoiceId=decodeURIComponent(invoicePayments[1]);
+    const {identity,branch}=authorize(method,headers,'finance.payment.post',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
+    return response(201,{payment:postInvoicePayment(db,{...body,actorUserId:identity.userId,branchId:branch.id,invoiceId,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(path==='/api/v1/finance/fx-rates'&&method==='GET') {
+    const {branch}=authorize(method,headers,'finance.fx.rate.read');
+    return response(200,{rates:listExchangeRates(db,{branchId:branch.id,fromCurrency:body.fromCurrency??null,toCurrency:body.toCurrency??null})});
+   }
+   if(path==='/api/v1/finance/fx-rates'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'finance.fx.rate.manage');
+    return response(201,{rate:createExchangeRate(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(fxApprove&&method==='POST') {
+    const rateId=decodeURIComponent(fxApprove[1]);
+    const {identity,branch}=authorize(method,headers,'finance.fx.rate.approve',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM exchange_rates WHERE id=? AND branch_id=?').get(rateId,branchId)));
+    return response(200,{rate:approveExchangeRate(db,{actorUserId:identity.userId,branchId:branch.id,rateId,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(paymentItem&&method==='GET') {
     const paymentId=decodeURIComponent(paymentItem[1]);

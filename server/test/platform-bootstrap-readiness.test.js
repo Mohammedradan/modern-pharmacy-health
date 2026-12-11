@@ -56,5 +56,5 @@ test('verified backup opens cleanly and preserves migration metadata', async t =
   const result = await createVerifiedBackup({ dbPath, backupPath });
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyErrors, 0);
-  assert.equal(result.migrationCount, 9);
+  assert.equal(result.migrationCount, 10);
 });

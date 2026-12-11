@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
+import { createSale,postSale } from '../src/platform/sales/service.js';
+import { getInventoryValuation,reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createCatalogProduct, addProductUnitVersion } from '../src/platform/catalog/service.js';
+import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
@@ -316,4 +318,38 @@ test('non-expiry-tracked batches use FIFO even when a newer batch has an earlier
     lines:[{productId:p.id,quantityBase:'1'}],expiresAt:'2026-06-01T01:00:00.000Z',
     idempotencyKey:'reserve-fifo-policy-01',now});
   assert.equal(reservation.allocations[0].expiryDate,'2027-12-01');
+});
+
+test('M8 WAC values receipts and sale issues independently of FEFO batch cost',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'WAC-MAIN','saleable','m8-wac-location');
+  const {product:p}=product(db,userId,branchId,'M8-WAC-001');
+  const receiveAtCost=(number,batch,cost,key)=>{
+    const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:number,sourceType:'opening',
+      receivedAt:now,idempotencyKey:key+'-create',now});
+    addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,
+      productUnitId:p.baseProductUnitId,quantityNumerator:10,batchNumber:batch,expiryDate:'2027-01-01',
+      locationId:saleable.id,unitCostScaled:String(cost),idempotencyKey:key+'-line',now});
+    postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:key+'-post',now});
+  };
+  receiveAtCost('M8-WAC-GR-1','M8-WAC-LOT-1','100000000','m8-wac-receipt-1');
+  receiveAtCost('M8-WAC-GR-2','M8-WAC-LOT-2','200000000','m8-wac-receipt-2');
+  let valuation=getInventoryValuation(db,{branchId,productId:p.id})[0];
+  assert.equal(valuation.quantity_base,'20');
+  assert.equal(valuation.inventory_value_scaled,'3000000000');
+  assert.equal(valuation.wac_unit_cost_scaled,'150000000');
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'2500',effectiveAt:now,idempotencyKey:'m8-wac-price',now});
+  const sale=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:5}],
+    idempotencyKey:'m8-wac-sale-create',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:sale.id,idempotencyKey:'m8-wac-sale-post',now});
+  valuation=getInventoryValuation(db,{branchId,productId:p.id})[0];
+  assert.equal(valuation.quantity_base,'15');
+  assert.equal(valuation.inventory_value_scaled,'2250000000');
+  assert.equal(valuation.wac_unit_cost_scaled,'150000000');
+  const issueCost=db.prepare('SELECT CAST(SUM(cogs_value_scaled) AS TEXT) AS value FROM inventory_issue_costs WHERE branch_id=? AND product_id=?').get(branchId,p.id);
+  assert.equal(issueCost.value,'750000000');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM journal_entries WHERE source_type='sale_issue' AND posting_kind='cogs' AND status='posted'").get().n,1);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
 });
