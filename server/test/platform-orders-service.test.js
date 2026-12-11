@@ -12,7 +12,7 @@ import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
-import { createExchangeRate,approveExchangeRate } from '../src/platform/accounting/fx.js';
+import { createExchangeRate,approveExchangeRate,roundHalfEven,convertMinor } from '../src/platform/accounting/fx.js';
 import { getJournal } from '../src/platform/accounting/journal.js';
 import { createPaymentMethod,createCashbox,openCashShift,closeCashShift,createCustomerAccount,createCreditOverride,issueInvoiceForSale,postInvoicePayment,getInvoice,getCashShift,getCustomerAccount,getPayment } from '../src/platform/finance/service.js';
 
@@ -625,6 +625,15 @@ test('cash shift variance is explicit, manager-approved and reconciles to counte
   assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
 });
 
+test('M8 currency conversion uses approved half-even rounding at exact ties',()=>{
+  assert.equal(roundHalfEven(5n,2n),2n);
+  assert.equal(roundHalfEven(7n,2n),4n);
+  assert.equal(roundHalfEven(9n,2n),4n);
+  assert.equal(roundHalfEven(11n,2n),6n);
+  assert.equal(convertMinor('1',0,0,'5',1),0n);
+  assert.equal(convertMinor('3',0,0,'5',1),2n);
+});
+
 test('M8 maker-checker FX and cross-currency invoice collection post balanced journals and realized FX',t=>{
   const {db,userId,branchId}=setup(t);
   const approver='m8-fx-approver';
@@ -637,6 +646,10 @@ test('M8 maker-checker FX and cross-currency invoice collection post balanced jo
   db.prepare("INSERT INTO currencies(code,name,minor_unit_scale,is_base,is_active) VALUES('SAR','Saudi Riyal',2,0,1)").run();
   const usdRate=createExchangeRate(db,{actorUserId:userId,branchId,fromCurrency:'USD',toCurrency:'YER',
     rateScaled:'2500',rateScale:0,effectiveAt:now,source:'Approved test quote',idempotencyKey:'m8-fx-usd-create',now});
+  const usdRetry=createExchangeRate(db,{actorUserId:userId,branchId,fromCurrency:'USD',toCurrency:'YER',
+    rateScaled:'2500',rateScale:0,effectiveAt:now,source:'Approved test quote',idempotencyKey:'m8-fx-usd-create',now});
+  assert.equal(usdRetry.id,usdRate.id);
+  assert.equal(usdRetry.replayed,true);
   const sarRate=createExchangeRate(db,{actorUserId:userId,branchId,fromCurrency:'SAR',toCurrency:'YER',
     rateScaled:'600',rateScale:0,effectiveAt:now,source:'Approved test quote',idempotencyKey:'m8-fx-sar-create',now});
   assert.throws(()=>approveExchangeRate(db,{actorUserId:userId,branchId,rateId:usdRate.id,idempotencyKey:'m8-fx-self-approve',now}),/cannot approve their own rate/);
