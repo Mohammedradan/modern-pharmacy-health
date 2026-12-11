@@ -41,6 +41,31 @@ const call = (handler, method, path, extra = {}) =>
   handler({ method, path, headers, remoteAddress: '192.0.2.10', ...extra });
 const cookieToken = setCookie => /__Host-pharmacy_session=([^;]+)/.exec(setCookie)?.[1];
 
+test('one-time enrollment endpoint consumes token, creates credential and starts session', async t => {
+  const { db, userId, handler } = await fixture(t);
+  db.prepare('DELETE FROM credentials WHERE user_id = ?').run(userId);
+  const enrollmentToken = randomBytes(32).toString('base64url');
+  db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+    VALUES(?,?,?,?,?)`).run(
+      'owner-enrollment', userId,
+      createHash('sha256').update(enrollmentToken).digest('hex'),
+      '2026-06-01T00:00:00.000Z', '2026-06-01T00:15:00.000Z'
+    );
+  const enrolled = await call(handler, 'POST', '/api/v1/auth/enroll', {
+    body: { userId, enrollmentToken, password: 'new-owner-secure-passphrase-2026' }
+  });
+  assert.equal(enrolled.status, 201);
+  assert.equal(enrolled.body.authenticated, true);
+  assert.ok(cookieToken(enrolled.headers['set-cookie']));
+  assert.equal(db.prepare('SELECT consumed_at FROM credential_enrollments WHERE id=?')
+    .get('owner-enrollment').consumed_at, '2026-06-01T00:00:00.000Z');
+  const login = await call(handler, 'POST', '/api/v1/auth/login', {
+    body: { identifier: 'owner@example.test', password: 'new-owner-secure-passphrase-2026' }
+  });
+  assert.equal(login.status, 200);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='auth.enrollment.complete'").get().n, 1);
+});
+
 test('HTTP login issues secure host-only cookie and session endpoint reveals only safe user data', async t => {
   const { db, userId, password, handler } = await fixture(t);
   const login = await call(handler, 'POST', '/api/v1/auth/login', {
