@@ -76,7 +76,8 @@ All mutations require `Idempotency-Key`, session/CSRF/Origin validation, branch 
 - `POST /api/v1/fulfillments/:id/prepare`
 - `POST /api/v1/fulfillments/:id/ready`
 - `POST /api/v1/fulfillments/:id/assign-courier`
-- `POST /api/v1/fulfillments/:id/dispatch`
+- `POST /api/v1/fulfillments/:id/dispatch` (delivery orders only)
+- `POST /api/v1/fulfillments/:id/collect` (pickup completion without courier assignment)
 - `POST /api/v1/fulfillments/:id/deliver`
 - `POST /api/v1/fulfillments/:id/fail`
 - `GET /api/v1/courier/assignments`
