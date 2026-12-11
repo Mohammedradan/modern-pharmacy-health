@@ -66,6 +66,10 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
     headers:{...headers,'idempotency-key':'http-receipt-post-1'},body:{}});
   assert.equal(posted.status,200);
+  const movement=await handler({method:'GET',path:`/api/v1/inventory/movements/${posted.body.result.movementId}`,headers:{cookie:headers.cookie}});
+  assert.equal(movement.status,200);
+  assert.equal(movement.body.lines[0].quantity_base,'10');
+  assert.equal(movement.body.lines[0].unit_cost_scaled,'1500000');
   const balances=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
   assert.equal(balances.status,200);
   assert.equal(balances.body.balances[0].on_hand_base,'10');
