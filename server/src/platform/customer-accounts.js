@@ -149,7 +149,7 @@ export function provisionCustomerAccount(db, {
   if (!provisioned.credentialRequired) return { ...provisioned, enrollmentIssued: false };
   try {
     const enrollment = issueCustomerAccountEnrollment(db, {
-      actorUserId, branchId, customerId, userId: provisioned.userId, now
+      actorUserId, branchId, customerId, userId: provisioned.userId, requestId, now
     });
     return { ...provisioned, enrollmentIssued: true, ...enrollment };
   } catch (error) {
@@ -161,7 +161,7 @@ export function provisionCustomerAccount(db, {
 }
 
 export function issueCustomerAccountEnrollment(db, {
-  actorUserId, branchId, customerId, userId, now = new Date().toISOString()
+  actorUserId, branchId, customerId, userId, requestId = randomUUID(), now = new Date().toISOString()
 }) {
   assertPermission(db, {
     userId: actorUserId, permissionCode: 'customers.account.link', branchId
@@ -174,7 +174,7 @@ export function issueCustomerAccountEnrollment(db, {
     throw new CustomerAccountLinkError('CREDENTIAL_ALREADY_EXISTS');
   }
   const enrollment = issueCredentialEnrollment(db, {
-    actorUserId, userId, now,
+    actorUserId, userId, requestId, now,
     authorize: ({ actorUserId: operatorId }) => assertPermission(db, {
       userId: operatorId, permissionCode: 'customers.account.link', branchId
     })
