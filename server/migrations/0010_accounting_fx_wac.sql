@@ -139,7 +139,7 @@ CREATE TABLE journal_lines (
   line_no INTEGER NOT NULL CHECK(line_no>0),
   account_id TEXT NOT NULL,
   transaction_currency TEXT NOT NULL REFERENCES currencies(code),
-  transaction_amount_minor INTEGER NOT NULL CHECK(transaction_amount_minor>=0),
+  transaction_amount_minor INTEGER NOT NULL CHECK(transaction_amount_minor>0),
   fx_rate_id TEXT,
   fx_rate_scaled INTEGER,
   fx_rate_scale INTEGER,
@@ -166,7 +166,8 @@ CREATE TABLE journal_sources (
   posting_kind TEXT NOT NULL,
   created_at TEXT NOT NULL,
   FOREIGN KEY(journal_entry_id,branch_id) REFERENCES journal_entries(id,branch_id),
-  UNIQUE(branch_id,source_type,source_id,posting_kind)
+  UNIQUE(branch_id,source_type,source_id,posting_kind),
+  UNIQUE(journal_entry_id)
 ) STRICT;
 
 CREATE TABLE inventory_cost_balances (
@@ -200,6 +201,8 @@ CREATE TABLE inventory_cost_events (
   UNIQUE(branch_id,source_type,source_id,event_type)
 ) STRICT;
 CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_id,product_id,occurred_at,id);
+
+CREATE UNIQUE INDEX sale_issue_lines_id_branch ON sale_issue_lines(id,branch_id);
 
 CREATE TABLE inventory_issue_costs (
   id TEXT PRIMARY KEY,
