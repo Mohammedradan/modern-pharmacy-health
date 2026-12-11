@@ -1,4 +1,5 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
+import { AuthorizationError } from '../authorization.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment } from './service.js';
 import { assertPermission } from '../authorization.js';
@@ -12,6 +13,7 @@ function idempotency(headers) {
 function mapError(error,onError) {
  onError(error);
  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+ if(error instanceof AuthorizationError) return response(403,{error:'FORBIDDEN',message:error.message});
  if(error instanceof FinanceIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
  if(error instanceof FinanceConflictError) return response(409,{error:'FINANCE_CONFLICT',message:error.message});
  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_FINANCE_REQUEST',message:error.message});
