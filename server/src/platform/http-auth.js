@@ -174,9 +174,9 @@ export function setUserActive(db, {
   if (typeof active !== 'boolean' || !actorUserId || !targetUserId || typeof authorize !== 'function') {
     throw new TypeError('Actor, target, boolean active state and authorization callback are required.');
   }
-  authorize({ actorUserId, targetUserId, action: active ? 'activate' : 'deactivate' });
   db.exec('BEGIN IMMEDIATE');
   try {
+    authorize({ actorUserId, targetUserId, action: active ? 'activate' : 'deactivate' });
     const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(targetUserId);
     if (!target) throw new AuthenticationError('USER_NOT_FOUND', 'User does not exist.');
     db.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?')
