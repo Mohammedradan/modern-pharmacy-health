@@ -24,9 +24,10 @@ function timestamp(value) {
 
 export function getEnabledStorefrontSettings(db, branchId) {
   return db.prepare(`SELECT b.id AS branchId,b.code AS branchCode,b.name AS branchName,
-      s.default_currency_code AS currencyCode,s.allow_pickup AS allowPickup,
+      s.default_currency_code AS currencyCode,c.minor_unit_scale AS minorUnitScale,s.allow_pickup AS allowPickup,
       s.allow_delivery AS allowDelivery
     FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
+    JOIN currencies c ON c.code=s.default_currency_code
     WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1`).get(branchId) ?? null;
 }
 
@@ -172,12 +173,13 @@ export function setStorefrontProductVisibility(db, {
 
 export function listStorefrontBranches(db) {
   return db.prepare(`SELECT b.id,b.code,b.name,s.default_currency_code AS currencyCode,
-      s.allow_pickup AS allowPickup,s.allow_delivery AS allowDelivery
+      c.minor_unit_scale AS minorUnitScale,s.allow_pickup AS allowPickup,s.allow_delivery AS allowDelivery
     FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
+    JOIN currencies c ON c.code=s.default_currency_code
     WHERE b.is_active=1 AND s.is_enabled=1 ORDER BY b.is_default DESC,b.name,b.code`)
     .all().map(row => ({
       id: row.id, code: row.code, name: row.name, currencyCode: row.currencyCode,
-      allowPickup: row.allowPickup === 1, allowDelivery: row.allowDelivery === 1
+      minorUnitScale: row.minorUnitScale, allowPickup: row.allowPickup === 1, allowDelivery: row.allowDelivery === 1
     }));
 }
 
@@ -218,8 +220,8 @@ export function listStorefrontProducts(db, {
   return {
     branch: {
       id: settings.branchId, code: settings.branchCode, name: settings.branchName,
-      currencyCode: settings.currencyCode, allowPickup: settings.allowPickup === 1,
-      allowDelivery: settings.allowDelivery === 1
+      currencyCode: settings.currencyCode, minorUnitScale: settings.minorUnitScale,
+      allowPickup: settings.allowPickup === 1, allowDelivery: settings.allowDelivery === 1
     },
     products,
     nextCursor: rows.length === limit ? rows.at(-1).normalized_sku : null
@@ -289,7 +291,7 @@ export function quoteStorefrontCart(db, {
     [productId,getStorefrontAvailableBase(db,branchId,productId,at)>=requestedBase]));
   const allAvailable = [...availability.values()].every(Boolean);
   return {
-    branchId, currencyCode: settings.currencyCode, quotedAt: at,
+    branchId, currencyCode: settings.currencyCode, minorUnitScale: settings.minorUnitScale, quotedAt: at,
     lines: quotedLines.map(line => ({ ...line, available: availability.get(line.productId) })),
     totalMinor: totalMinor.toString(), allAvailable
   };
