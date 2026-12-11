@@ -3,6 +3,7 @@
 ## Ownership
 
 - Customers and saved addresses are global contact records. They do not imply a login or credit account.
+- A `customer_branch_access` link records which branches have legitimately encountered a customer; orders and saved-address reads/writes require that link. A matching phone number may link a global contact to the current branch, but does not expose other branches' orders.
 - Orders, order lines, fulfillment records, courier assignments and delivery events are branch-scoped.
 - Each order stores immutable contact/delivery snapshots so later address edits do not rewrite an existing delivery.
 - Customer identity is optional for guest orders. A phone number is a contact method, not an authentication credential.
