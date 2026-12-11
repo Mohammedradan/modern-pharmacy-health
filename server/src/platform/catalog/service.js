@@ -178,7 +178,7 @@ export function addProductUnitVersion(db, {
       id,product_id,unit_id,version_no,to_base_numerator,to_base_denominator,is_base,
       can_purchase,can_sell,valid_from,supersedes_id,created_by,created_at
     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-      id, productId, unitId, versionNo, Number(ratio.numerator), Number(ratio.denominator),
+      id, productId, unitId, versionNo, ratio.numerator, ratio.denominator,
       isBase ? 1 : 0, canPurchase ? 1 : 0, canSell ? 1 : 0,
       effective, current?.id ?? null, actorUserId, now
     );
@@ -262,12 +262,12 @@ function setPrice(db, {
       db.prepare(`INSERT INTO branch_prices(
         id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
       ) VALUES(?,?,?,?,?,?,?,?,?)`).run(id, branchId, productId, productUnitId, currencyCode,
-        Number(amount), effective, actorUserId, now);
+        amount, effective, actorUserId, now);
     } else {
       db.prepare(`INSERT INTO product_prices(
         id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
       ) VALUES(?,?,?,?,?,?,?,?)`).run(id, productId, productUnitId, currencyCode,
-        Number(amount), effective, actorUserId, now);
+        amount, effective, actorUserId, now);
     }
     appendAuditEvent(db, {
       actorUserId, branchId, action: branchScoped ? 'catalog.branch_price.created' : 'catalog.product_price.created',
@@ -293,12 +293,12 @@ export function resolveProductPrice(db, {
   branchId, productId, productUnitId, currencyCode, at = new Date().toISOString()
 }) {
   const when = timestamp(at, 'at');
-  const branch = branchId ? db.prepare(`SELECT id,amount_minor FROM branch_prices
+  const branch = branchId ? db.prepare(`SELECT id,CAST(amount_minor AS TEXT) AS amount_minor FROM branch_prices
     WHERE branch_id=? AND product_id=? AND product_unit_id=? AND currency_code=?
       AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)`)
     .get(branchId, productId, productUnitId, currencyCode, when, when) : null;
   if (branch) return { amountMinor: String(branch.amount_minor), source: 'branch' };
-  const global = db.prepare(`SELECT id,amount_minor FROM product_prices
+  const global = db.prepare(`SELECT id,CAST(amount_minor AS TEXT) AS amount_minor FROM product_prices
     WHERE product_id=? AND product_unit_id=? AND currency_code=?
       AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)`)
     .get(productId, productUnitId, currencyCode, when, when);
