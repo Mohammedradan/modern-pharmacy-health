@@ -71,7 +71,9 @@ function linkCustomerAccountInTransaction(db, {
     throw new CustomerAccountLinkError('VERIFIED_PHONE_MISMATCH',
       'Customer and account must have the same normalized verified phone number.');
   }
-  if (db.prepare('SELECT 1 FROM branch_users WHERE user_id=? AND is_active=1 LIMIT 1').get(userId)) {
+  if (db.prepare('SELECT 1 FROM branch_users WHERE user_id=? AND is_active=1 LIMIT 1').get(userId) ||
+      db.prepare(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+        WHERE ur.user_id=? AND ur.branch_id IS NULL AND r.is_active=1 AND r.code<>'customer' LIMIT 1`).get(userId)) {
     throw new CustomerAccountLinkError('STAFF_ACCOUNT_CANNOT_BE_CUSTOMER');
   }
 
@@ -187,6 +189,7 @@ export function issueCustomerAccountEnrollment(db, {
   });
   const activeLink = db.prepare(`SELECT 1 FROM customer_user_links l
     JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
+    JOIN customers c ON c.id=l.customer_id AND c.is_active=1
     WHERE l.customer_id=? AND l.user_id=? AND l.revoked_at IS NULL`)
     .get(branchId, customerId, userId);
   if (!activeLink) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
