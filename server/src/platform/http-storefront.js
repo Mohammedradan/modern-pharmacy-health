@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
+import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from './orders/service.js';
 import {
   StorefrontError, setStorefrontSettings, setStorefrontProductVisibility,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
@@ -10,6 +11,9 @@ function response(status, body) {
 }
 
 function mapError(error, onError) {
+  if (error instanceof OrderConflictError || error instanceof OrderIdempotencyConflictError) {
+    return response(409, { error: error.code || 'ORDER_CONFLICT', message: error.message });
+  }
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error: error.code, message: error.message });
   }
@@ -62,6 +66,23 @@ export function createStorefrontHttpHandlers(db, {
           now: clock().toISOString()
         });
         return response(200, result);
+      }
+      if (path === '/api/v1/storefront/orders') {
+        if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity } = authorize(method, headers, 'customer.self.order');
+        if (typeof body.branchId !== 'string' || !body.branchId.trim()) {
+          return response(400, { error: 'INVALID_BRANCH_ID' });
+        }
+        const order = createStorefrontOrder(db, {
+          actorUserId: identity.userId, branchId: body.branchId,
+          deliveryMethod: body.deliveryMethod,
+          deliveryAddress: body.deliveryAddress,
+          deliveryNotes: body.deliveryNotes,
+          lines: body.lines,
+          idempotencyKey: headers['idempotency-key'],
+          now: clock().toISOString()
+        });
+        return response(201, { order });
       }
       if (path === '/api/v1/storefront/quote') {
         if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
