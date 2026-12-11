@@ -30,7 +30,7 @@ test('resolves the default branch only when the user is an active member', t => 
 test('does not allow a client-selected branch without active membership', t => {
   const { db, userId } = setup(t);
   db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
-    VALUES('other','OTHER','Other',0,1,?,?,?)`).run('2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+    VALUES('other','OTHER','Other',0,1,?,?)`).run('2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
   assert.throws(
     () => resolveBranchContext(db, { userId, requestedBranchId: 'other' }),
     error => error instanceof BranchAccessError && error.code === 'BRANCH_FORBIDDEN'
