@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, createSession, revokeSession,
-  revokeUserSessions, verifyCsrfToken, AuthenticationError
+  revokeUserSessions, rotateSession, verifyCsrfToken, AuthenticationError
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -72,11 +72,11 @@ export function createAuthHttpHandlers(db, {
     }
     return null;
   }
-  function sessionFrom(headers, now) {
+  function sessionFrom(headers, now, { touch = true } = {}) {
     const token = cookieValue(headers.cookie, cookieName);
     if (!token) return null;
     try {
-      return { token, identity: authenticateSession(db, { token, now, idleLifetimeMs: policy.idleLifetimeMs }) };
+      return { token, identity: authenticateSession(db, { token, now, touch, idleLifetimeMs: policy.idleLifetimeMs }) };
     } catch { return null; }
   }
   function throttleState(identifierHash, sourceHash, now) {
@@ -134,10 +134,37 @@ export function createAuthHttpHandlers(db, {
       }
     }
 
+    if (method === 'POST' && path === '/api/v1/auth/refresh') {
+      const rejected = requireOrigin(headers);
+      if (rejected) return rejected;
+      const current = sessionFrom(headers, now, { touch: false });
+      if (!current) return response(401, { error: 'SESSION_INVALID' });
+      if (!verifyCsrfToken(db, {
+        sessionId: current.identity.sessionId,
+        csrfToken: headers['x-csrf-token']
+      })) {
+        return response(403, { error: 'CSRF_REJECTED', message: 'رمز حماية الطلب غير صالح.' });
+      }
+      const rotated = rotateSession(db, {
+        token: current.token, now, idleLifetimeMs: policy.idleLifetimeMs
+      });
+      appendAuditEvent(db, {
+        actorUserId: rotated.userId, action: 'auth.session.rotate',
+        entityType: 'session', entityId: rotated.sessionId,
+        requestId: reqId, occurredAt: now
+      });
+      const maxAge = Math.max(0, Math.floor((Date.parse(rotated.expiresAt) - Date.parse(now)) / 1000));
+      const setCookie = `${cookieName}=${rotated.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureCookies ? '; Secure' : ''}`;
+      return response(200, {
+        authenticated: true, csrfToken: rotated.csrfToken,
+        expiresAt: rotated.expiresAt
+      }, { 'set-cookie': setCookie });
+    }
+
     if (method === 'POST' && path === '/api/v1/auth/logout') {
       const rejected = requireOrigin(headers);
       if (rejected) return rejected;
-      const current = sessionFrom(headers, now);
+      const current = sessionFrom(headers, now, { touch: false });
       if (!current) return response(204, null, { 'set-cookie': cookieBase + '; Max-Age=0' });
       const csrf = headers['x-csrf-token'];
       if (!verifyCsrfToken(db, { sessionId: current.identity.sessionId, csrfToken: csrf })) {
