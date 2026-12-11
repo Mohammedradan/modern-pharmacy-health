@@ -137,7 +137,7 @@ function activeReservation(db,branchId,orderId) {
   const row=db.prepare("SELECT id,status,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'")
     .get(branchId,orderId);
   if(!row) return null;
-  const lines=db.prepare('SELECT product_id,batch_id,location_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=? ORDER BY id')
+  const lines=db.prepare('SELECT product_id,batch_id,location_id,CAST(quantity_base AS TEXT) AS quantity_base FROM stock_reservation_lines WHERE reservation_id=? ORDER BY id')
     .all(row.id).map(x=>({...x,quantityBase:String(x.quantity_base)}));
   return {id:row.id,status:row.status,expiresAt:row.expires_at,allocations:lines};
 }
@@ -232,7 +232,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       const amount=price?BigInt(price.amountMinor):null;
       if(amount!==null&&amount>MAX) throw new RangeError('Quoted price exceeds SQLite integer range.');
       insertLine.run(randomUUID(),orderId,branchId,index+1,line.productId,line.productUnitId,product.version_no,
-        product.to_base_numerator,product.to_base_denominator,BigInt(line.quantityNumerator),BigInt(line.quantityDenominator),
+        BigInt(product.to_base_numerator),BigInt(product.to_base_denominator),BigInt(line.quantityNumerator),BigInt(line.quantityDenominator),
         base,product.sku,product.name,amount,currencyCode,price?.source??null,price?at:null,at);
       savedLines.push({productId:line.productId,productUnitId:line.productUnitId,baseQuantity:String(base),
         quotedUnitPriceMinor:amount===null?null:amount.toString(),priceSource:price?.source??null});
@@ -298,7 +298,7 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
   if(!order) throw new OrderConflictError('Order is unavailable.');
   if(order.status==='accepted') {
     const current=activeReservation(db,branchId,orderId);
-    if(!current) throw new OrderConflictError('Accepted order has no active reservation.');
+    if(!current||Date.parse(current.expiresAt)<=Date.parse(at)) throw new OrderConflictError('Accepted order reservation has expired and requires revalidation.');
     return finishResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},
       ()=>({id:orderId,status:'accepted',reservation:current,alreadyAccepted:true}));
   }
@@ -306,6 +306,9 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
   const lines=orderLinesForReservation(db,orderId);
   const reservation=reserveStockFefo(db,{actorUserId,branchId,sourceType:'order',sourceId:orderId,lines,
     expiresAt:new Date(Date.parse(at)+ttl).toISOString(),idempotencyKey:key(idempotencyKey),now:at,assertSourceAccess:sourceAccess});
+  if(!reservation?.expiresAt||Date.parse(reservation.expiresAt)<=Date.parse(at)) {
+    throw new OrderConflictError('Reservation expired before order acceptance could complete.');
+  }
   try {
     return finishResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},()=>{
       const current=db.prepare('SELECT status,delivery_method FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
