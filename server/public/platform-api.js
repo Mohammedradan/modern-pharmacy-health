@@ -1,0 +1,133 @@
+export class PlatformApiError extends Error {
+  constructor(message, { status = 0, code = 'API_ERROR', details = null, cause } = {}) {
+    super(message, cause ? { cause } : undefined);
+    this.name = 'PlatformApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function csrfCookie(cookieString) {
+  for (const part of String(cookieString || '').split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    const name = part.slice(0, separator).trim();
+    if (name !== '__Host-pharmacy_csrf' && name !== 'pharmacy_csrf') continue;
+    const value = part.slice(separator + 1).trim();
+    if (!value) return null;
+    try { return decodeURIComponent(value); } catch { return value; }
+  }
+  return null;
+}
+
+function endpointPath(path, basePath) {
+  if (typeof path !== 'string' || !path.trim() || path.length > 2048 ||
+      /^[a-z][a-z\d+.-]*:/i.test(path) || path.startsWith('//')) {
+    throw new TypeError('A relative platform API path is required.');
+  }
+  const suffix = path.startsWith('/') ? path : '/' + path;
+  if (/(^|\/)\.\.?($|\/)/.test(suffix) || suffix.startsWith(basePath)) {
+    throw new TypeError('The platform API path is invalid.');
+  }
+  const url = new URL(basePath + suffix, 'http://same-origin.invalid');
+  if (url.origin !== 'http://same-origin.invalid' || !url.pathname.startsWith(basePath + '/')) {
+    throw new TypeError('The platform API path is invalid.');
+  }
+  return url.pathname + url.search;
+}
+
+/**
+ * Same-origin browser client for the versioned platform API.
+ * It never retries writes and reads the shared CSRF cookie at request time so tabs stay in sync.
+ */
+export function createPlatformApi({
+  fetchImpl = globalThis.fetch,
+  cookieReader = () => globalThis.document?.cookie || '',
+  basePath = '/api/v1'
+} = {}) {
+  if (typeof fetchImpl !== 'function' || typeof cookieReader !== 'function' ||
+      typeof basePath !== 'string' || !/^\/[a-z0-9/_-]+$/.test(basePath) || basePath.endsWith('/')) {
+    throw new TypeError('A fetch implementation, cookie reader and valid API base path are required.');
+  }
+
+  async function request(path, {
+    method = 'GET', body, idempotencyKey, signal
+  } = {}) {
+    const verb = String(method).toUpperCase();
+    if (!['GET', 'POST', 'PATCH'].includes(verb)) {
+      throw new TypeError('Only GET, POST and PATCH are supported.');
+    }
+    const url = endpointPath(path, basePath);
+    const headers = { Accept: 'application/json' };
+    const options = {
+      method: verb,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      ...(signal ? { signal } : {})
+    };
+
+    if (body !== undefined) {
+      if (verb === 'GET') throw new TypeError('GET requests cannot include a body.');
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+
+    if (verb !== 'GET') {
+      const token = csrfCookie(cookieReader());
+      if (!token) {
+        throw new PlatformApiError('انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.', {
+          status: 0, code: 'CSRF_TOKEN_MISSING'
+        });
+      }
+      headers['X-CSRF-Token'] = token;
+      if (idempotencyKey !== undefined) {
+        if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
+          throw new TypeError('Idempotency-Key must contain between 8 and 128 characters.');
+        }
+        headers['Idempotency-Key'] = idempotencyKey;
+      }
+    }
+
+    let response;
+    try {
+      response = await fetchImpl(url, options);
+    } catch (cause) {
+      throw new PlatformApiError('تعذر الاتصال بخادم الصيدلية. تحقق من الاتصال وحاول مجددًا.', {
+        status: 0, code: 'NETWORK_ERROR', cause
+      });
+    }
+
+    if (response.status === 204) return null;
+    let data;
+    try {
+      data = await response.json();
+    } catch (cause) {
+      throw new PlatformApiError('استجابة الخادم غير صالحة.', {
+        status: response.status, code: 'INVALID_RESPONSE', cause
+      });
+    }
+    if (!response.ok) {
+      throw new PlatformApiError(
+        typeof data?.message === 'string' ? data.message :
+          (typeof data?.error === 'string' ? data.error : 'تعذر تنفيذ الطلب.'),
+        { status: response.status, code: data?.error || 'API_ERROR', details: data }
+      );
+    }
+    return data;
+  }
+
+  return Object.freeze({
+    request,
+    session: () => request('/auth/session'),
+    login: (identifier, password) => request('/auth/login', {
+      method: 'POST', body: { identifier, password }
+    }),
+    refresh: () => request('/auth/refresh', { method: 'POST', body: {} }),
+    logout: () => request('/auth/logout', { method: 'POST', body: {} })
+  });
+}
+
+export { csrfCookie as readPlatformCsrfCookie };
