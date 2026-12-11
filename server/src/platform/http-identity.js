@@ -13,7 +13,9 @@ function response(status, body) {
 export function createIdentityHttpHandlers(db, {
   allowedOrigins,
   secureCookies = true,
-  requestId = () => randomUUID()
+  clock = () => new Date(),
+  requestId = () => randomUUID(),
+  onError = () => {}
 }) {
   if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new TypeError('Database and explicit allowedOrigins are required.');
