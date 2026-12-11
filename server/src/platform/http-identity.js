@@ -1,0 +1,149 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
+import { assignBranchRole, revokeBranchRole } from './roles.js';
+import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
+import { setUserActive } from './authentication.js';
+
+function response(status, body) {
+  return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
+}
+
+/**
+ * Minimal branch-scoped identity administration API.
+ * Role changes always pass through session, Origin, CSRF, branch-membership and permission checks.
+ */
+
+function mapIdentityError(error, onError) {
+  if (error instanceof PlatformPolicyError) {
+    return response(error.status, { error: error.code, message: error.message });
+  }
+  if (error?.code === 'LAST_ACTIVE_SYSTEM_OWNER') return response(409, { error: error.code, message: 'لا يمكن تعطيل آخر مالك نشط للنظام.' });
+  if (error?.code === 'LAST_ACTIVE_BRANCH_MEMBER') return response(409, { error: error.code, message: 'لا يمكن تعطيل آخر مستخدم نشط في الفرع.' });
+  if (error?.code === 'USER_NOT_FOUND') return response(404, { error: error.code });
+  onError(error);
+  const message = String(error?.message || '');
+  if (/already assigned|already an active member|does not exist|Self-assignment|Self-revocation|System Owner|Role is unavailable|not an active member|Branch is unavailable|Target user is unavailable|last active branch member|membership is unavailable/.test(message)) {
+    return response(409, { error: 'IDENTITY_CHANGE_REJECTED', message: 'تعذر تنفيذ تغيير بيانات العضوية أو الدور.' });
+  }
+  return response(500, { error: 'INTERNAL_ERROR' });
+}
+
+export function createIdentityHttpHandlers(db, {
+  allowedOrigins,
+  secureCookies = true,
+  clock = () => new Date(),
+  requestId = () => randomUUID(),
+  onError = () => {}
+}) {
+  if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('Database and explicit allowedOrigins are required.');
+  }
+  const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
+
+  return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+    let accountMatch = /^\/api\/v1\/users\/([^/]+)\/status$/.exec(path);
+    if (accountMatch) {
+      if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let userId;
+      try { userId = decodeURIComponent(accountMatch[1]); }
+      catch { return response(400, { error: 'INVALID_USER_ID' }); }
+      if (typeof body.isActive !== 'boolean') return response(400, { error: 'INVALID_ACCOUNT_STATUS' });
+      try {
+        const { identity } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'users.account.manage',
+          now: clock().toISOString()
+        });
+        const result = setUserActive(db, {
+          actorUserId: identity.userId, userId,
+          isActive: body.isActive, requestId: requestId(),
+          now: clock().toISOString()
+        });
+        return response(200, { success: true, result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+    let match = /^\/api\/v1\/branches\/([^/]+)\/users$/.exec(path);
+    if (match) {
+      let branchId;
+      try { branchId = decodeURIComponent(match[1]); }
+      catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
+      try {
+        if (method === 'GET') {
+          const { identity, branch } = authorizePlatformRequest(db, {
+            method, headers, allowedOrigins, cookieName,
+            permissionCode: 'users.read', requestedBranchId: branchId,
+            now: clock().toISOString()
+          });
+          return response(200, { success: true,
+            users: listBranchMembers(db, { actorUserId: identity.userId, branchId: branch.id }) });
+        }
+        if (method === 'POST') {
+          const { identity, branch } = authorizePlatformRequest(db, {
+            method, headers, allowedOrigins, cookieName,
+            permissionCode: 'users.manage', requestedBranchId: branchId,
+            now: clock().toISOString()
+          });
+          if (typeof body.userId !== 'string' || !body.userId.trim()) {
+            return response(400, { error: 'INVALID_USER_ID' });
+          }
+          const result = addBranchMember(db, {
+            actorUserId: identity.userId, branchId: branch.id,
+            targetUserId: body.userId.trim(), requestId: requestId(), now: clock().toISOString()
+          });
+          return response(200, { success: true, result });
+        }
+        return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    match = /^\/api\/v1\/branches\/([^/]+)\/users\/([^/]+)\/status$/.exec(path);
+    if (match) {
+      if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, targetUserId;
+      try {
+        branchId = decodeURIComponent(match[1]);
+        targetUserId = decodeURIComponent(match[2]);
+      } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      if (typeof body.isActive !== 'boolean') return response(400, { error: 'INVALID_MEMBER_STATUS' });
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'users.manage', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = setBranchMemberActive(db, {
+          actorUserId: identity.userId, branchId: branch.id, targetUserId,
+          isActive: body.isActive, requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { success: true, result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    match = /^\/api\/v1\/branches\/([^/]+)\/users\/([^/]+)\/roles$/.exec(path);
+    if (!match) return response(404, { error: 'NOT_FOUND' });
+    if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+    let branchId, targetUserId;
+    try {
+      branchId = decodeURIComponent(match[1]);
+      targetUserId = decodeURIComponent(match[2]);
+    } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+    const roleCode = typeof body.roleCode === 'string' ? body.roleCode.trim() : '';
+    const action = body.action;
+    if (!branchId || !targetUserId || !roleCode || !['assign', 'revoke'].includes(action)) {
+      return response(400, { error: 'INVALID_ROLE_REQUEST' });
+    }
+    try {
+      const { identity, branch } = authorizePlatformRequest(db, {
+        method, headers, allowedOrigins, cookieName,
+        permissionCode: 'roles.assign', requestedBranchId: branchId,
+        now: clock().toISOString()
+      });
+      const input = {
+        actorUserId: identity.userId, targetUserId, roleCode,
+        branchId: branch.id, requestId: requestId(), now: clock().toISOString()
+      };
+      const result = action === 'assign' ? assignBranchRole(db, input) : revokeBranchRole(db, input);
+      return response(200, { success: true, result });
+    } catch (error) { return mapIdentityError(error, onError); }
+  };
+}

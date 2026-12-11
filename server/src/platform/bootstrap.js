@@ -23,7 +23,6 @@ export function bootstrapPlatform({ dbPath, ownerName, ownerPhone = null, ownerE
 
     const branchId = randomUUID();
     const userId = randomUUID();
-    const roleId = randomUUID();
     const requestId = randomUUID();
 
     db.exec('BEGIN IMMEDIATE');
@@ -36,10 +35,21 @@ export function bootstrapPlatform({ dbPath, ownerName, ownerPhone = null, ownerE
         (id, display_name, phone, email, is_active, created_at, updated_at)
         VALUES (?, ?, ?, ?, 1, ?, ?)`)
         .run(userId, ownerName.trim(), ownerPhone, ownerEmail, now, now);
-      db.prepare(`INSERT INTO roles(id, code, name, is_system, is_active)
-        VALUES (?, 'owner', 'Owner', 1, 1)`).run(roleId);
+
+      let ownerRole = db.prepare("SELECT id FROM roles WHERE code = 'owner'").get();
+      if (!ownerRole) {
+        const roleId = randomUUID();
+        db.prepare(`INSERT INTO roles(id, code, name, is_system, is_active)
+          VALUES (?, 'owner', 'System Owner', 1, 1)`).run(roleId);
+        ownerRole = { id: roleId };
+      }
+      const roleId = ownerRole.id;
+
       db.prepare(`INSERT INTO branch_users(branch_id, user_id, is_active, assigned_at, assigned_by)
         VALUES (?, ?, 1, ?, ?)`).run(branchId, userId, now, userId);
+      // The global assignment grants only explicit global-scope permissions.
+      db.prepare(`INSERT INTO user_roles(id, user_id, role_id, branch_id, assigned_at, assigned_by)
+        VALUES (?, ?, ?, NULL, ?, ?)`).run(randomUUID(), userId, roleId, now, userId);
       db.prepare(`INSERT INTO user_roles(id, user_id, role_id, branch_id, assigned_at, assigned_by)
         VALUES (?, ?, ?, ?, ?, ?)`).run(randomUUID(), userId, roleId, branchId, now, userId);
       db.prepare(`INSERT INTO audit_logs
@@ -47,11 +57,11 @@ export function bootstrapPlatform({ dbPath, ownerName, ownerPhone = null, ownerE
         VALUES (?, ?, ?, 'platform.bootstrap', 'platform', ?, ?, 'Initial platform bootstrap', ?, ?)`)
         .run(randomUUID(), userId, branchId, userId, JSON.stringify({ branchId, userId, roleId }), requestId, now);
       db.exec('COMMIT');
+      return { branchId, userId, roleId, defaultBranchCreated: true, credentialCreated: false };
     } catch (error) {
       db.exec('ROLLBACK');
       throw error;
     }
-    return { branchId, userId, roleId, defaultBranchCreated: true, credentialCreated: false };
   } finally {
     db.close();
   }

@@ -1,0 +1,57 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createAuthHttpHandlers } from './src/platform/http-auth.js';
+import { createPlatformHttpServer } from './src/platform/http-server.js';
+import { createIdentityHttpHandlers } from './src/platform/http-identity.js';
+import { createPlatformApiHandler } from './src/platform/dispatcher.js';
+import { assertDatabaseReady } from './src/platform/readiness.js';
+
+const serverDir = fileURLToPath(new URL('.', import.meta.url));
+const dbPath = resolve(process.env.PHARMACY_V1_DB || join(serverDir, 'data', 'modern-pharmacy-v1.sqlite'));
+const host = process.env.PHARMACY_PLATFORM_HOST || '127.0.0.1';
+const port = Number(process.env.PHARMACY_PLATFORM_PORT || 3211);
+const production = process.env.NODE_ENV === 'production';
+const secureCookies = process.env.PHARMACY_SECURE_COOKIES !== 'false';
+const allowedOrigins = String(process.env.PHARMACY_ALLOWED_ORIGINS || '')
+  .split(',').map(value => value.trim()).filter(Boolean);
+const throttleSecret = process.env.PHARMACY_AUTH_THROTTLE_SECRET || '';
+const trustedProxyAddresses = String(process.env.PHARMACY_TRUSTED_PROXY_ADDRESSES || '')
+  .split(',').map(value => value.trim()).filter(Boolean);
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PHARMACY_PLATFORM_PORT must be between 1 and 65535.');
+if (allowedOrigins.length === 0) throw new Error('Set PHARMACY_ALLOWED_ORIGINS to an explicit comma-separated origin allowlist.');
+if (throttleSecret.length < 32) throw new Error('Set PHARMACY_AUTH_THROTTLE_SECRET to a random secret of at least 32 characters.');
+if (production && !secureCookies) throw new Error('Secure cookies cannot be disabled in production.');
+if (!secureCookies && !['127.0.0.1', 'localhost', '::1'].includes(host)) {
+  throw new Error('Insecure development cookies are allowed only on loopback hosts.');
+}
+
+const db = new DatabaseSync(dbPath);
+db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+assertDatabaseReady(db);
+const authHandler = createAuthHttpHandlers(db, {
+  allowedOrigins, throttleSecret, secureCookies
+});
+const identityHandler = createIdentityHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, identityHandler });
+const server = createPlatformHttpServer({
+  handler: apiHandler,
+  trustedProxyAddresses,
+  logger: error => console.error('Platform HTTP request failed:', error.message)
+});
+
+server.listen(port, host, () => {
+  console.log(`Platform v1 API listening on http://${host}:${server.address().port}`);
+  console.log(`Database: ${dbPath}`);
+  if (production) console.log('Production mode: terminate HTTPS at a trusted reverse proxy; never expose this listener directly to the public internet.');
+});
+
+function shutdown() {
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
