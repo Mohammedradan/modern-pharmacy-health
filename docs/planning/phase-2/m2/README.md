@@ -22,6 +22,7 @@
 - Enrollment tokens expire within a bounded 1–30 minute window, are stored only as SHA-256 digests, and are returned once to a trusted caller. Issuance is audited and a new issuance invalidates earlier unused tokens.
 - `http-auth.js` provides isolated `/api/v1/auth/enroll`, `/login`, `/logout`, `/refresh`, and `/session` handlers with exact Origin allowlisting, host-only HttpOnly SameSite=Lax cookies, CSRF validation on logout and refresh, atomic session/CSRF token rotation, HMAC-keyed persistent login throttling, generic credential errors, and authentication audit events.
 - `http-server.js` provides bounded JSON request parsing and baseline response security headers.
+- `request-policy.js` provides the shared policy gate for future business APIs: verified session identity, active branch resolution, permission checks, Origin/CSRF checks for mutations, and mandatory opt-in resource-level checks for individual records.
 - `platform-server.mjs` and `npm run platform:start` expose the new platform authentication service independently of the legacy storefront server.
 - `enroll-owner.mjs` and `npm run platform:enroll-owner` provide a trusted interactive local-terminal operation to issue the initial System Owner enrollment token; it requires the bootstrapped owner ID and verifies the global setup permission. The new process requires explicit allowed origins and a high-entropy throttle secret; production cannot disable Secure cookies.
 - `setUserActive` disables/reactivates a user with audit logging and transactional revocation of all active sessions on deactivation.
@@ -55,7 +56,7 @@ Start with `npm run platform:start` from `server/`. The production listener must
 
 ## Validation
 
-GitHub Actions runs Node.js 24, the complete server test suite, and fresh database migration/idempotency checks. The authentication service and HTTP transport tests must pass on the latest branch head before M2 acceptance. No manual deployment or production security certification is claimed.
+GitHub Actions runs Node.js 24, the complete server test suite (including shared request-policy tests), and fresh database migration/idempotency checks. The authentication service and HTTP transport tests must pass on the latest branch head before M2 acceptance. No manual deployment or production security certification is claimed.
 
 ## Remaining M2 work
 
