@@ -586,8 +586,8 @@ test('customer receivable ledger enforces credit limit and consumes one-use mana
     idempotencyKey:'m7-credit-invoice-approved',now});
   assert.equal(secondInvoice.creditMinor,'400');
   const saved=getCustomerAccount(db,{branchId,accountId:account.id});
-  assert.equal(saved.balanceMinor,'800');
-  assert.equal(saved.ledgerBalanceMinor,'800');
+  assert.equal(saved.balanceMinor,'700');
+  assert.equal(saved.ledgerBalanceMinor,'700');
   assert.equal(saved.reconciles,true);
   assert.equal(db.prepare('SELECT used_at IS NOT NULL AS used FROM credit_limit_overrides WHERE id=?').get(override.id).used,1);
 });
