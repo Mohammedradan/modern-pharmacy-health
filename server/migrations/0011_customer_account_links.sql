@@ -34,7 +34,7 @@ BEFORE DELETE ON customer_user_links BEGIN
 END;
 
 INSERT INTO permissions(id,code,description,scope) VALUES
-  ('customer-self-read','customer.self.read','Read the authenticated customer's own profile, orders and addresses','global'),
+  ('customer-self-read','customer.self.read','Read the authenticated customer''s own profile, orders and addresses','global'),
   ('customers-account-link','customers.account.link','Create or revoke a verified customer account link','branch')
 ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
 
