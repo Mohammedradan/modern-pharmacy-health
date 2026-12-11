@@ -10,7 +10,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
   hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
-  revokeUserSessions, issueCredentialReset, AuthenticationError
+  revokeUserSessions, issueCredentialReset, setUserActive, AuthenticationError
 } from '../src/platform/authentication.js';
 
 function setup(t) {
