@@ -152,3 +152,21 @@ The current web shell is served by the legacy `server/server.mjs`, while the v1 
 #### Local LAN development configuration
 
 For the current Android/LAN test mode, keep the platform listener bound to loopback (`PHARMACY_PLATFORM_HOST=127.0.0.1`) and let the web server be the only LAN-facing process. Configure `PHARMACY_PLATFORM_PROXY_URL=http://127.0.0.1:3211`, `PHARMACY_TRUSTED_PROXY_ADDRESSES=127.0.0.1`, and `PHARMACY_ALLOWED_ORIGINS` to the exact browser origin (scheme, LAN host and web-server port). Because local LAN HTTP cannot use `Secure` cookies, set `PHARMACY_SECURE_COOKIES=false` only for this loopback-bound synthetic development setup; the platform server already rejects insecure cookies when its own bind host is not loopback. Production must use HTTPS, secure cookies and an explicit trusted-proxy list appropriate to its deployment.
+
+
+## 9. Customer identity isolation slice (M9.3 foundation)
+
+Migration `0011_customer_account_links.sql` introduces `customer_user_links` with one active customer per user and one active user per customer. Link identity fields are immutable and history cannot be deleted; revocation is recorded with actor, timestamp and reason. The `customer` role receives only the global `customer.self.read` permission. The branch-scoped `customers.account.link` permission is granted to System Owner and Branch Manager.
+
+A trusted staff member links an already-provisioned platform account through `POST /api/v1/branches/:branchId/customers/:customerId/account-link`. The customer must already be linked to that branch, the account must be active and not a branch staff account, and the account's normalized phone must exactly match the customer's normalized phone. The current verification method is deliberately `in_person`; the staff member must record a short verification note without entering sensitive identity-document numbers. Revoke through `POST /api/v1/branches/:branchId/customers/:customerId/account-link/revoke`. Account creation/enrollment and phone OTP delivery remain separate controlled workflows; this API does not create a user or expose enrollment tokens.
+
+Customer sessions now have dedicated global self-read routes:
+
+- `GET /api/v1/customer/me`
+- `GET /api/v1/customer/orders`
+- `GET /api/v1/customer/orders/:orderId`
+- `GET /api/v1/customer/addresses`
+
+These routes derive the customer ID exclusively from the authenticated session's active link. Order history is filtered by that customer ID across branches; order detail checks the same ownership relation and returns a sanitized customer DTO without internal event/audit actor details. The legacy staff routes `/api/v1/orders` and `/api/v1/customers/:id/addresses` remain branch-scoped and are not customer routes. The customer role is not granted `orders.read`, `catalog.product.read`, or any staff permission.
+
+**Still blocked:** customer catalog visibility, storefront branch discovery, quote/availability, customer self-service order submission, prescription upload, support migration and customer account provisioning/OTP. Do not expose the legacy UI customer screens until the remaining storefront and account enrollment contracts are implemented.
