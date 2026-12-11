@@ -125,8 +125,17 @@ export async function consumeCredentialEnrollment(db, { userId, enrollmentToken,
       WHERE id = ? AND consumed_at IS NULL
     `).run(now, enrollment.id);
     if (changed.changes !== 1) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
+    const revokedSessions = db.prepare(
+      'UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL'
+    ).run(now, userId).changes;
+    appendAuditEvent(db, {
+      actorUserId: userId, action: 'auth.credential.changed',
+      entityType: 'user', entityId: userId,
+      after: { credentialUpdated: true, revokedSessions },
+      requestId: randomUUID(), occurredAt: now
+    });
     db.exec('COMMIT');
-    return { userId, credentialCreated: true };
+    return { userId, credentialCreated: true, revokedSessions };
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
@@ -334,4 +343,45 @@ export function setUserActive(db, {
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+
+/**
+ * Issues a one-time password-reset token to a trusted administrator.
+ * The plaintext token must be delivered out-of-band; only its digest is stored.
+ */
+export function issueCredentialReset(db, {
+  actorUserId, userId, authorize, requestId = randomUUID(),
+  now = new Date().toISOString(), lifetimeMs = 15 * 60 * 1000
+}) {
+  if (!actorUserId || !userId || typeof authorize !== 'function' ||
+      !Number.isSafeInteger(lifetimeMs) || lifetimeMs < 60_000 || lifetimeMs > 30 * 60 * 1000) {
+    throw new TypeError('Actor, target, authorization callback and a 1-30 minute lifetime are required.');
+  }
+  const token = randomBytes(TOKEN_BYTES).toString('base64url');
+  const id = randomUUID();
+  const expiresAt = isoAfter(now, lifetimeMs);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    authorize({ actorUserId, userId, permissionCode: 'users.account.manage' });
+    const target = db.prepare('SELECT id,is_active FROM users WHERE id=?').get(userId);
+    if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
+    if (!db.prepare('SELECT 1 FROM credentials WHERE user_id=?').get(userId)) {
+      throw new AuthenticationError('CREDENTIAL_NOT_FOUND');
+    }
+    db.prepare(`UPDATE credential_enrollments SET consumed_at=?
+      WHERE user_id=? AND consumed_at IS NULL`).run(now, userId);
+    db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+      VALUES(?,?,?,?,?)`).run(id, userId, sha256(token), now, expiresAt);
+    appendAuditEvent(db, {
+      actorUserId, action: 'auth.credential_reset.issue',
+      entityType: 'user', entityId: userId,
+      after: { resetId: id, expiresAt }, requestId, occurredAt: now
+    });
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return { resetToken: token, expiresAt };
 }
