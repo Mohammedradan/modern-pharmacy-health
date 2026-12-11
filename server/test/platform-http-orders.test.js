@@ -8,6 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
 import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
 import { convertOrderToSale } from '../src/platform/sales/service.js';
@@ -93,6 +94,8 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const {db,userId,branchId,handler,headers,errors}=setup(t);
   const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-COURIER-001',name:'دواء توصيل',
     baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'400',effectiveAt:now,idempotencyKey:'m7-http-courier-price',now});
   addStock(db,userId,branchId,p);
   db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
     .run('m5-courier-user','Courier',now,now);
