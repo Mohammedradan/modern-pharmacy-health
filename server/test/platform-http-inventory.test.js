@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { createInventoryHttpHandlers } from '../src/platform/inventory/http-inventory.js';
+
+const now='2026-06-01T00:00:00.000Z';
+function setup(t) {
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m4-http-'));
+  const dbPath=join(dir,'inventory-http.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const session=createSession(db,{userId:boot.userId,now});
+  const errors=[];
+  const handler=createInventoryHttpHandlers(db,{
+    allowedOrigins:['https://pharmacy.example.test'],
+    clock:()=>new Date(now),
+    onError:error=>errors.push(error)
+  });
+  const headers={origin:'https://pharmacy.example.test',cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken,'idempotency-key':'inventory-http-test-001'};
+  return {db,...boot,handler,headers,errors};
+}
+
+test('inventory HTTP API posts receipts and exposes balances without direct balance writes',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const anonymous=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{}});
+  assert.equal(anonymous.status,401);
+  const noCsrf=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{origin:headers.origin,cookie:headers.cookie},body:{code:'MAIN',name:'المخزن'}});
+  assert.equal(noCsrf.status,403);
+  const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M4-HTTP-1',
+    name:'دواء المخزون',baseUnitId:'unit-tablet',now});
+  const location=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-location-001'},
+    body:{code:'MAIN',name:'المخزن الرئيسي',locationType:'saleable'}});
+  assert.equal(location.status,201,errors.map(e=>e.stack||e.message).join('\n'));
+  const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',
+    headers:{...headers,'idempotency-key':'http-receipt-001'},
+    body:{receiptNumber:'HTTP-GR-1',sourceType:'opening',receivedAt:now}});
+  assert.equal(receipt.status,201);
+  const line=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/lines`,
+    headers:{...headers,'idempotency-key':'http-receipt-line-1'},
+    body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:10,
+      batchNumber:'HTTP-LOT-1',expiryDate:'2027-01-01',locationId:location.body.location.id,unitCostScaled:'1500000'}});
+  assert.equal(line.status,201);
+  const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
+    headers:{...headers,'idempotency-key':'http-receipt-post-1'},body:{}});
+  assert.equal(posted.status,200);
+  const balances=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  assert.equal(balances.status,200);
+  assert.equal(balances.body.balances[0].on_hand_base,'10');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM inventory_balances').get().n,1);
+});
+
+test('inventory HTTP reservation endpoints use FEFO and do not change on-hand quantity',async t=>{
+  const {db,userId,branchId,handler,headers}=setup(t);
+  const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M4-HTTP-2',
+    name:'دواء الحجز',baseUnitId:'unit-tablet',now});
+  const location=await handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':'http-location-002'},
+    body:{code:'MAIN',name:'المخزن الرئيسي',locationType:'saleable'}});
+  const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',
+    headers:{...headers,'idempotency-key':'http-receipt-002'},
+    body:{receiptNumber:'HTTP-GR-2',sourceType:'opening',receivedAt:now}});
+  await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/lines`,
+    headers:{...headers,'idempotency-key':'http-receipt-line-2'},
+    body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:20,
+      batchNumber:'HTTP-LOT-2',expiryDate:'2027-01-01',locationId:location.body.location.id,unitCostScaled:'100'}});
+  const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
+    headers:{...headers,'idempotency-key':'http-receipt-post-2'},body:{}});
+  assert.equal(posted.status,200);
+  const reservation=await handler({method:'POST',path:'/api/v1/inventory/reservations',
+    headers:{...headers,'idempotency-key':'http-reserve-0001'},
+    body:{sourceType:'order',sourceId:'ORDER-HTTP-1',lines:[{productId:product.id,quantityBase:'8'}],
+      expiresAt:'2026-06-01T01:00:00.000Z'}});
+  assert.equal(reservation.status,201);
+  const beforeRelease=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  assert.equal(beforeRelease.body.balances[0].on_hand_base,'20');
+  assert.equal(beforeRelease.body.balances[0].reserved_base,'8');
+  const released=await handler({method:'POST',path:`/api/v1/inventory/reservations/${reservation.body.reservation.id}/release`,
+    headers:{...headers,'idempotency-key':'http-release-0001'},body:{}});
+  assert.equal(released.status,200);
+  const afterRelease=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  assert.equal(afterRelease.body.balances[0].on_hand_base,'20');
+  assert.equal(afterRelease.body.balances[0].reserved_base,'0');
+});
