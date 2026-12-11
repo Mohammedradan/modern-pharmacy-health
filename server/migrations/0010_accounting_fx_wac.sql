@@ -482,7 +482,14 @@ WHEN OLD.status='issued' AND (
   OR NEW.paid_minor<>COALESCE((SELECT SUM(amount_minor) FROM payment_allocations WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)
   OR NEW.settlement_status<>CASE WHEN NEW.credit_minor=0 THEN 'paid' ELSE 'credit' END
   OR (NEW.customer_id IS NOT NULL AND NEW.credit_minor>0 AND
-    (COALESCE((SELECT SUM(CASE WHEN entry_type='invoice_debit' THEN amount_minor WHEN entry_type='payment_credit' THEN -amount_minor ELSE 0 END)
-      FROM customer_ledger_entries WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.credit_minor))
+    (COALESCE((
+      SELECT SUM(CASE WHEN cle.entry_type='invoice_debit' THEN cle.amount_minor ELSE -cle.amount_minor END)
+      FROM customer_ledger_entries cle
+      LEFT JOIN payment_allocations pa ON pa.payment_id=cle.payment_id AND pa.branch_id=cle.branch_id
+      WHERE cle.branch_id=NEW.branch_id
+        AND cle.account_id=(SELECT ca.id FROM customer_accounts ca WHERE ca.branch_id=NEW.branch_id
+          AND ca.customer_id=NEW.customer_id AND ca.currency_code=NEW.currency_code)
+        AND (cle.invoice_id=NEW.id OR (cle.entry_type='payment_credit' AND pa.invoice_id=NEW.id))
+    ),0)<>NEW.credit_minor))
 )
 BEGIN SELECT RAISE(ABORT,'invoice settlement must reconcile to allocations and customer ledger'); END;
