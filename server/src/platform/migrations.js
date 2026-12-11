@@ -22,7 +22,7 @@ export function migrateDatabase({ dbPath, migrationsDir = defaultMigrationsDir }
     ) STRICT`);
 
     const files = readdirSync(migrationsDir)
-      .filter(name => /^\\d{4}_[a-z0-9_-]+\\.sql$/.test(name))
+      .filter(name => /^\d{4}_[a-z0-9_-]+\.sql$/.test(name))
       .sort();
 
     for (const name of files) {
