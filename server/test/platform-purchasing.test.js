@@ -56,9 +56,15 @@ test('supplier invoices reconcile posted supplier receipts, GRNI and accounts pa
   headers:{...headers,'idempotency-key':'purchasing-invoice-02'},
   body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-002',invoiceDate:'2026-06-01',currencyCode:'YER'}});
  assert.equal(duplicate.status,409);
+ const receipt2=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'PUR-GR-002',
+  sourceType:'supplier',receivedAt:now,idempotencyKey:'purchasing-receipt-02',now});
+ addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'PUR-LOT-2',expiryDate:'2027-01-01',
+  locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'purchasing-line-02',now});
+ postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt2.id,idempotencyKey:'purchasing-post-02',now});
  const wrongCurrency=await handler({method:'POST',path:'/api/v1/purchase-invoices',
   headers:{...headers,'idempotency-key':'purchasing-invoice-03'},
-  body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-003',invoiceDate:'2026-06-01',currencyCode:'USD'}});
+  body:{supplierId,goodsReceiptId:receipt2.id,invoiceNumber:'SUP-INV-003',invoiceDate:'2026-06-01',currencyCode:'USD'}});
  assert.equal(wrongCurrency.status,400);
 });
 
