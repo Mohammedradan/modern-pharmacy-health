@@ -329,6 +329,7 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(converted.id).n,1);
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM order_events WHERE order_id=? AND event_type='sale_converted'").get(created.id).n,1);
   assert.deepEqual(convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now}),converted);
 });
 
