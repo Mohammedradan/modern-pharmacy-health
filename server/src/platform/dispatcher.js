@@ -11,7 +11,7 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
     if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payment-methods') ||
         request.path.startsWith('/api/v1/cashboxes') || request.path.startsWith('/api/v1/cash-shifts') ||
         request.path.startsWith('/api/v1/customer-accounts') || request.path === '/api/v1/credit-overrides' ||
-        /\\/api\\/v1\\/sales\\/[^/]+\\/invoice$/.test(request.path)) {
+        (request.path.startsWith('/api/v1/sales/') && request.path.endsWith('/invoice'))) {
       return typeof financeHandler === 'function' ? financeHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/sales/') || request.path === '/api/v1/sales' ||
