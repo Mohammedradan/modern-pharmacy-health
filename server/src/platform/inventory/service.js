@@ -634,13 +634,14 @@ export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,s
   if(!Array.isArray(saleLines)||saleLines.length===0||saleLines.length>100) throw new TypeError('Sale lines are required.');
   const lines=saleLines.map(line=>({saleLineId:text(line.saleLineId,'saleLineId'),productId:text(line.productId,'productId'),
     baseQuantity:positive(line.baseQuantity,'baseQuantity')}));
-  const sale=db.prepare('SELECT id,status FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
+  const sale=db.prepare('SELECT id,status,source_order_id FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new Error('A draft sale is required before stock issue.');
+  expireReservationsTx(db,branchId,actorUserId,at);
   let reservation=null;
   if(reservationId) {
     reservation=db.prepare('SELECT id,status,source_type,source_id,expires_at FROM stock_reservations WHERE id=? AND branch_id=?')
       .get(reservationId,branchId);
-    if(!reservation||reservation.status!=='active'||reservation.source_type!=='order'||Date.parse(reservation.expires_at)<=Date.parse(at)) {
+    if(!reservation||reservation.status!=='active'||reservation.source_type!=='order'||reservation.source_id!==sale.source_order_id||Date.parse(reservation.expires_at)<=Date.parse(at)) {
       throw new Error('An active unexpired order reservation is required for conversion.');
     }
   }
