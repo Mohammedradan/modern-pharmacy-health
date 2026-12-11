@@ -567,9 +567,9 @@ export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().
     const result=commandTx(db,{actorUserId,branchId,operation:'order.reservation.expire',idempotencyKey:childKey(row.reservation_id,'order-revalidate'),
       request:{orderId:row.order_id,reservationId:row.reservation_id},now:at},()=>{
       const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(row.order_id,branchId);
-      if(!current||!['accepted','preparing','ready'].includes(current.status)) return {id:row.order_id,status:current?.status??'missing',changed:false};
+      if(!current||!['accepted','preparing','ready','dispatched','delivery_failed'].includes(current.status)) return {id:row.order_id,status:current?.status??'missing',changed:false};
       db.prepare("UPDATE orders SET status='needs_revalidation',updated_by=?,updated_at=? WHERE id=?").run(actorUserId,at,row.order_id);
-      const oldFulfillments=db.prepare("SELECT id,status FROM fulfillments WHERE order_id=? AND status IN ('pending','preparing','ready','delivery_failed')").all(row.order_id);
+      const oldFulfillments=db.prepare("SELECT id,status FROM fulfillments WHERE order_id=? AND status IN ('pending','preparing','ready','dispatched','delivery_failed')").all(row.order_id);
       for(const fulfillment of oldFulfillments) {
         db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE id=?").run(at,fulfillment.id);
         db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id=? AND revoked_at IS NULL")
