@@ -19,7 +19,7 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
  const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');t.after(()=>db.close());
  const session=createSession(db,{userId:boot.userId,now});
- const handler=createFinanceHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+ let capturedError=null;const handler=createFinanceHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now),onError:error=>{capturedError=error;}});
  const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
   'x-csrf-token':session.csrfToken,'idempotency-key':'supplier-return-test-01'};
  const product=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'RET-001',name:'صنف مردود',
@@ -47,7 +47,7 @@ test('supplier return posts exact stock outflow, WAC valuation, credit note and 
   lines:[{receiptLineId:receiptLine.id,locationId:location.id,quantityBase:'2'},
    {receiptLineId:receiptLine2.id,locationId:location.id,quantityBase:'2'}]};
  const result=await handler({method:'POST',path:'/api/v1/supplier-returns',headers:{...headers,'idempotency-key':'return-post-01'},body:payload});
- assert.equal(result.status,201);assert.equal(result.body.supplierReturn.totalMinor,'400');
+ assert.equal(result.status,201,capturedError?.stack||JSON.stringify(result.body));assert.equal(result.body.supplierReturn.totalMinor,'400');
  const replay=await handler({method:'POST',path:'/api/v1/supplier-returns',headers:{...headers,'idempotency-key':'return-post-01'},body:payload});
  assert.equal(replay.status,201);assert.equal(replay.body.supplierReturn.id,result.body.supplierReturn.id);
  const balance=db.prepare('SELECT CAST(SUM(on_hand_base) AS TEXT) AS quantity FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=?')
