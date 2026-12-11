@@ -16,6 +16,6 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/trackingPolicy/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements/);
  assert.doesNotMatch(script,/method:\s*'POST'|method:\s*'PATCH'/);
- assert.match(styles,/\\.product-grid/);
- assert.match(home,/href="\\/catalog-browser\\.html"/);
+ assert.match(styles,/\.product-grid/);
+ assert.match(home,/href="\/catalog-browser\.html"/);
 });
