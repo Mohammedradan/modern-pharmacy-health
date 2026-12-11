@@ -15,7 +15,7 @@ ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.
 
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
-WHERE (r.code='owner' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.close','customer.account.read','customer.account.manage'))
+WHERE (r.code='owner' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','customer.account.read','customer.account.manage'))
 OR (r.code='branch_manager' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','customer.account.read','customer.account.manage'))
 OR (r.code='cashier' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','cash.shift.open','cash.shift.read','cash.shift.close'))
 OR (r.code='accountant' AND p.code IN ('finance.invoice.read','finance.payment.read','cash.shift.read','cash.shift.read.any','customer.account.read','customer.account.manage'));
