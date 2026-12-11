@@ -46,7 +46,7 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {} }) {
-    const customerLinkMatch = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customers\\/([^/]+)\\/account-link(\\/revoke)?$/.exec(path);
+    const customerLinkMatch = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/account-link(\/revoke)?$/.exec(path);
     if (customerLinkMatch) {
       if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       let branchId, customerId;
