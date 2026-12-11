@@ -59,6 +59,7 @@ CREATE TABLE supplier_return_lines (
  UNIQUE(supplier_return_id,goods_receipt_line_id)
 ) STRICT;
 CREATE INDEX supplier_return_lines_receipt_line ON supplier_return_lines(goods_receipt_line_id);
+ALTER TABLE stock_movement_lines ADD COLUMN supplier_return_line_id TEXT REFERENCES supplier_return_lines(id);
 
 CREATE TABLE supplier_return_ledger_entries (
  id TEXT PRIMARY KEY,
@@ -161,7 +162,7 @@ AND NOT EXISTS(
   SELECT 1 FROM supplier_return_lines rl
   WHERE rl.supplier_return_id=r.id AND rl.branch_id=r.branch_id
    AND NOT EXISTS(SELECT 1 FROM stock_movement_lines ml WHERE ml.movement_id=NEW.id AND ml.branch_id=NEW.branch_id
-    AND ml.receipt_line_id=rl.goods_receipt_line_id AND ml.product_id=rl.product_id AND ml.batch_id=rl.batch_id
+    AND ml.supplier_return_line_id=rl.id AND ml.product_id=rl.product_id AND ml.batch_id=rl.batch_id
     AND ml.from_location_id=rl.location_id AND ml.to_location_id IS NULL AND ml.quantity_base=rl.quantity_base)
  )
 )
@@ -174,3 +175,17 @@ WHEN NEW.status='posted' AND NOT EXISTS(
  AND sm.source_type='supplier_return' AND sm.source_id=NEW.id AND sm.movement_type='return_out' AND sm.status='posted'
 )
 BEGIN SELECT RAISE(ABORT,'supplier return requires its posted inventory movement'); END;
+
+CREATE TRIGGER stock_movement_supplier_return_line_guard
+BEFORE INSERT ON stock_movement_lines
+WHEN NEW.supplier_return_line_id IS NOT NULL AND NOT EXISTS(
+ SELECT 1 FROM supplier_return_lines rl
+ JOIN supplier_returns r ON r.id=rl.supplier_return_id AND r.branch_id=rl.branch_id
+ JOIN stock_movements sm ON sm.id=NEW.movement_id AND sm.branch_id=NEW.branch_id
+ WHERE rl.id=NEW.supplier_return_line_id AND rl.branch_id=NEW.branch_id
+ AND sm.source_type='supplier_return' AND sm.source_id=r.id AND sm.movement_type='return_out'
+ AND r.inventory_movement_id=sm.id AND rl.product_id=NEW.product_id AND rl.batch_id=NEW.batch_id
+ AND rl.location_id=NEW.from_location_id AND NEW.to_location_id IS NULL
+ AND rl.quantity_base=NEW.quantity_base
+)
+BEGIN SELECT RAISE(ABORT,'stock movement line must match its supplier return line'); END;
