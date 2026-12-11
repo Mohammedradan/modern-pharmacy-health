@@ -106,6 +106,9 @@ function validateSaleBeforePost(db,sale,lines,now) {
         throw new SaleConflictError('The quoted price is no longer effective; refresh the sale draft.');
       }
     }
+    const exactBase=convertToBase({quantityNumerator:line.entered_quantity_numerator,quantityDenominator:line.entered_quantity_denominator,
+      conversionNumerator:line.conversion_numerator,conversionDenominator:line.conversion_denominator,precisionPolicy:product.precision_policy});
+    if(exactBase.toString()!==line.base_quantity) throw new SaleConflictError('Sale line base quantity does not match its exact unit snapshot.');
     const subtotal=BigInt(line.line_subtotal_minor),discount=BigInt(line.discount_minor),tax=BigInt(line.tax_minor),total=BigInt(line.line_total_minor);
     if(subtotal-discount+tax!==total||discount>subtotal) throw new SaleConflictError('Sale line totals are inconsistent.');
     calculatedTotal+=total;
@@ -115,11 +118,13 @@ function validateSaleBeforePost(db,sale,lines,now) {
 }
 
 function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=null,now}) {
-  const sale=db.prepare("SELECT id,status,source_order_id,source_type,currency_code,subtotal_minor,discount_minor,tax_minor,total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
+  const sale=db.prepare("SELECT id,status,source_order_id,source_type,currency_code,CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new SaleConflictError('Only a draft sale can be posted.');
   const lineStatement=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,
     CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
-    CAST(base_quantity AS TEXT) AS base_quantity,CAST(line_total_minor AS TEXT) AS line_total_minor,
+    CAST(entered_quantity_numerator AS TEXT) AS entered_quantity_numerator,
+    CAST(entered_quantity_denominator AS TEXT) AS entered_quantity_denominator,CAST(base_quantity AS TEXT) AS base_quantity,
+    CAST(line_total_minor AS TEXT) AS line_total_minor,
     CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
     CAST(tax_minor AS TEXT) AS tax_minor,CAST(unit_price_minor AS TEXT) AS unit_price_minor,currency_code,price_source,price_id
     FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`);
