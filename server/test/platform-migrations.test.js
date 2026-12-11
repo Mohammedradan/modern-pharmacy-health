@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0007_orders_fulfillment.sql');
+  assert.equal(second.currentVersion, '0008_sales_pos.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
@@ -238,4 +238,27 @@ test('M5 schema guards order transitions, branch ownership, courier uniqueness a
     VALUES(?,?,?,?,?,?)`).run('m5-delivery-event','m5-main','m5-fulfillment','created','m5-owner',stamp);
   assert.throws(()=>db.prepare("UPDATE delivery_events SET note='edited' WHERE id='m5-delivery-event'").run());
   assert.throws(()=>db.prepare("DELETE FROM orders WHERE id='m5-order'").run());
+});
+
+test('M6 sales schema enforces branch-scoped source uniqueness and posted immutability',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const stamp='2026-06-01T00:00:00.000Z';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m6-owner','Owner',stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m6-branch','M6','M6 branch',1,1,stamp,stamp);
+  const insert=db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,currency_minor_scale,status,created_by,created_at,updated_at)
+    VALUES(?,?,?,'pos','YER',2,'draft',?,?,?)`);
+  insert.run('m6-sale-1','m6-branch','SAL-000001','m6-owner',stamp,stamp);
+  assert.throws(()=>insert.run('m6-sale-2','m6-branch','SAL-000001','m6-owner',stamp,stamp));
+  assert.throws(()=>db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,currency_code,currency_minor_scale,status,created_by,created_at,updated_at) VALUES(?,?,?,'pos','YER',3,'draft',?,?,?)`)
+    .run('m6-bad-scale','m6-branch','SAL-000002','m6-owner',stamp,stamp),/sale currency scale must match configured currency/);
+  assert.throws(()=>db.prepare("UPDATE sales SET status='delivered' WHERE id='m6-sale-1'").run(),/invalid sale status transition/);
+  assert.throws(()=>db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=?")
+    .run('m6-owner',stamp,stamp,'m6-sale-1'),/sale posting requires one complete matching stock issue/);
+  assert.equal(db.prepare("SELECT status FROM sales WHERE id='m6-sale-1'").get().status,'draft');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='sales.sale.read'").get().n,1);
 });

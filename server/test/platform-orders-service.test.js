@@ -11,6 +11,7 @@ import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { addProductUnitVersion } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
+import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -256,7 +257,7 @@ test('dispatch is blocked when the reservation expired before fulfillment leaves
     idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
     assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
   assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
-    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired stock reservation/);
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired reservation or posted sale issue/);
   const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
   assert.equal(result[0].status,'needs_revalidation');
 });
@@ -275,4 +276,235 @@ test('order line preserves exact product-unit conversion snapshot',t=>{
   assert.equal(saved.lines[0].conversionNumerator,'100');
   assert.equal(saved.lines[0].conversionDenominator,'1');
   assert.equal(saved.lines[0].enteredQuantityNumerator,'2');
+});
+
+test('direct POS sale posts one immutable FEFO issue and replays idempotently',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-POS-001');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'250',effectiveAt:now,idempotencyKey:'m6-pos-price-001',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:5}],
+    idempotencyKey:'m6-pos-create-001',now});
+  assert.equal(draft.status,'draft');
+  assert.equal(draft.totalMinor,'1250');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'20');
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-pos-post-001',now});
+  assert.equal(posted.status,'posted');
+  assert.equal(posted.totalMinor,'1250');
+  assert.equal(db.prepare("SELECT movement_type FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).movement_type,'issue');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sale_issues WHERE sale_id=?').get(draft.id).n,1);
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=?').get(posted.issueId).n,5);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'15');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
+  assert.deepEqual(postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-pos-post-001',now}),posted);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,1);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'posted');
+  assert.throws(()=>db.prepare("UPDATE sales SET total_minor=1 WHERE id=?").run(draft.id),/posted sales are immutable/);
+});
+
+test('order conversion consumes the exact reservation and pickup does not issue stock twice',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-ORDER-CONVERT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'300',effectiveAt:now,idempotencyKey:'m6-order-price-001',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل التحويل',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-order-create-001',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-review-001',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-accept-001',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-prepare-001',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-ready-001',now});
+  const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
+  assert.equal(converted.status,'posted');
+  assert.equal(converted.totalMinor,'1200');
+  assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
+  const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-order-collect-001',now});
+  assert.equal(collected.status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(converted.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM order_events WHERE order_id=? AND event_type='sale_converted'").get(created.id).n,1);
+  assert.deepEqual(convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now}),converted);
+});
+
+test('POS post failure rolls back sale status, issue and inventory projection',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-POS-ROLLBACK');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:3});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-rollback-price-001',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:5}],
+    idempotencyKey:'m6-rollback-create-001',now});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-rollback-post-001',now}),/Insufficient eligible stock/);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'draft');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'3');
+});
+
+test('direct POS FEFO allocation handles repeated product lines without double-allocating a batch',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-FEFO-MULTILINE');
+  const location=stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:5,batch:'M6-LATE-LOT'});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M6-EARLY-GR',sourceType:'opening',
+    receivedAt:now,idempotencyKey:'m6-fefo-receipt-02',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,productUnitId:p.baseProductUnitId,
+    quantityNumerator:5,batchNumber:'M6-EARLY-LOT',expiryDate:'2026-12-01',locationId:location.id,
+    unitCostScaled:'1700000',idempotencyKey:'m6-fefo-line-02',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m6-fefo-post-02',now});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-fefo-price-02',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:3},
+      {productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-fefo-sale-create',now});
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-fefo-sale-post',now});
+  const early=db.prepare("SELECT id FROM batches WHERE branch_id=? AND product_id=? AND batch_number='M6-EARLY-LOT'").get(branchId,p.id).id;
+  const late=db.prepare("SELECT id FROM batches WHERE branch_id=? AND product_id=? AND batch_number='M6-LATE-LOT'").get(branchId,p.id).id;
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=? AND batch_id=?').get(posted.issueId,early).n,5);
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=? AND batch_id=?').get(posted.issueId,late).n,2);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now}).reduce((sum,row)=>sum+Number(row.on_hand_base),0),3);
+});
+
+test('POS draft refuses posting after its effective price snapshot has expired',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-STALE-PRICE');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-stale-price-01',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-stale-sale-create',now});
+  const later='2026-06-01T00:01:00.000Z';
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'125',effectiveAt:later,idempotencyKey:'m6-stale-price-02',now:later});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-stale-sale-post',now:later}),
+    /quoted price is no longer effective/);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'draft');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now:later})[0].on_hand_base,'20');
+});
+
+test('two POS drafts competing for the final units cannot oversell stock',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-COMPETE');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:5});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-compete-price',now});
+  const first=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-compete-sale-1',now});
+  const second=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-compete-sale-2',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:first.id,idempotencyKey:'m6-compete-post-1',now});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:second.id,idempotencyKey:'m6-compete-post-2',now}),
+    /Insufficient eligible stock/);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'1');
+  assert.equal(getSale(db,{branchId,saleId:second.id}).status,'draft');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale'").get().n,1);
+});
+
+test('expired order reservation cannot convert to a sale and is later reconciled to revalidation',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-EXPIRED-CONVERSION');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'200',effectiveAt:now,idempotencyKey:'m6-expire-price',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل الحجز',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-expire-order',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-expire-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-expire-ready',now});
+  const later='2026-06-01T00:02:00.000Z';
+  assert.throws(()=>convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-convert',now:later}),
+    /active unexpired reservation/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sales WHERE source_order_id=?').get(created.id).n,0);
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:later});
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now:later})[0].reserved_base,'0');
+});
+
+test('POS preserves exact carton-style unit snapshots and leaves the expected base-unit remainder',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-UNIT-SNAPSHOT');
+  const strip=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-strip',
+    numerator:10,denominator:1,canPurchase:true,canSell:true,effectiveAt:now,idempotencyKey:'m6-unit-strip-version',now});
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:1000,batch:'M6-UNIT-LOT'});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:strip.id,
+    currencyCode:'YER',amountMinor:'1000',effectiveAt:now,idempotencyKey:'m6-unit-strip-price',now});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'120',effectiveAt:now,idempotencyKey:'m6-unit-tablet-price',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:strip.id,quantityNumerator:2},
+      {productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:1}],
+    idempotencyKey:'m6-unit-sale-create',now});
+  assert.equal(draft.lines[0].baseQuantity,'20');
+  assert.equal(draft.lines[1].baseQuantity,'1');
+  assert.equal(draft.totalMinor,'2120');
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-unit-sale-post',now});
+  assert.equal(posted.status,'posted');
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=?').get(posted.issueId).n,21);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'979');
+  const saved=getSale(db,{branchId,saleId:draft.id});
+  assert.equal(saved.lines[0].entered_quantity_numerator,'2');
+  assert.equal(saved.lines[0].conversion_numerator,'10');
+  assert.equal(saved.lines[0].base_quantity,'20');
+});
+
+test('delivery fulfillment can dispatch and complete after reservation has been converted to a posted sale',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-DELIVERY-CONVERT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'450',effectiveAt:now,idempotencyKey:'m6-delivery-price',now});
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m6-sale-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m6-sale-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m6-sale-courier-role','m6-sale-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:3,key:'m6-delivery-order-create'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-accept',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-ready',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-convert',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m6-sale-courier',
+    idempotencyKey:'m6-delivery-order-assign',now});
+  const dispatched=dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m6-delivery-order-dispatch',now});
+  assert.equal(dispatched.status,'dispatched');
+  const delivered=recordCourierOutcome(db,{actorUserId:'m6-sale-courier',branchId,fulfillmentId:accepted.fulfillmentId,
+    outcome:'delivered',idempotencyKey:'m6-delivery-order-delivered',now});
+  assert.equal(delivered.status,'delivered');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'17');
+});
+
+test('draft sale cancellation is audited and never changes inventory',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-CANCEL-DRAFT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'150',effectiveAt:now,idempotencyKey:'m6-cancel-price',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-cancel-create',now});
+  const cancelled=cancelSale(db,{actorUserId:userId,branchId,saleId:draft.id,reason:'ألغى العميل الطلب',
+    idempotencyKey:'m6-cancel-command',now});
+  assert.equal(cancelled.status,'cancelled');
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'cancelled');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='sales.sale.cancelled' AND entity_id=?").get(draft.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'20');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(draft.id).n,0);
 });
