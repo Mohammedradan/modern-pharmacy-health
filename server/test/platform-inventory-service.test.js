@@ -411,8 +411,22 @@ test('M8 migration values pre-existing saleable stock once per batch and posts o
   addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:p.id,
     productUnitId:p.baseProductUnitId,quantityNumerator:10,batchNumber:'M8-OPENING-LOT',expiryDate:'2027-01-01',
     locationId:saleable.id,unitCostScaled:'100000000',idempotencyKey:'m8-opening-line',now});
-  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,
-    idempotencyKey:'m8-opening-post',now});
+  const receiptLine=db.prepare('SELECT id FROM goods_receipt_lines WHERE receipt_id=?').get(receipt.id).id;
+  const batchId='m8-opening-batch',movementId='m8-opening-movement';
+  db.prepare("INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,occurred_at) VALUES(?,?,'receipt','goods_receipt',?,'draft',?)")
+    .run(movementId,boot.branchId,receipt.id,now);
+  db.prepare(`INSERT INTO batches(id,branch_id,product_id,receipt_line_id,batch_number,expiry_date,manufactured_date,status,
+    original_unit_cost_scaled,received_at,created_at) VALUES(?,?,?,?,?,?,NULL,'active',?,?,?)`)
+    .run(batchId,boot.branchId,p.id,receiptLine,'M8-OPENING-LOT','2027-01-01','100000000',now,now);
+  db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
+    quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at) VALUES(?,?,?,?,?,NULL,?,?,?,?,?,?)`)
+    .run('m8-opening-stock-line',movementId,boot.branchId,p.id,batchId,saleable.id,10,'100000000','1000000000',receiptLine,now);
+  db.prepare('INSERT INTO inventory_balances(branch_id,location_id,product_id,batch_id,on_hand_base,reserved_base,updated_at,last_movement_id) VALUES(?,?,?,?,?,0,?,?)')
+    .run(boot.branchId,saleable.id,p.id,batchId,10,now,movementId);
+  db.prepare("UPDATE stock_movements SET status='posted',posted_at=?,posted_by=? WHERE id=? AND status='draft'")
+    .run(now,boot.userId,movementId);
+  db.prepare("UPDATE goods_receipts SET status='posted',posted_at=?,posted_by=? WHERE id=? AND status='draft'")
+    .run(now,boot.userId,receipt.id);
   db.close();db=null;
   migrateDatabase({dbPath});
   db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');
