@@ -84,16 +84,22 @@ CREATE TABLE barcodes (
   product_id TEXT NOT NULL,
   product_unit_id TEXT NOT NULL,
   code TEXT NOT NULL,
-  normalized_code TEXT NOT NULL UNIQUE,
+  normalized_code TEXT NOT NULL,
   is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0,1)),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  valid_from TEXT NOT NULL,
+  valid_to TEXT,
+  supersedes_id TEXT REFERENCES barcodes(id),
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL,
-  FOREIGN KEY(product_unit_id,product_id) REFERENCES product_units(id,product_id)
+  FOREIGN KEY(product_unit_id,product_id) REFERENCES product_units(id,product_id),
+  CHECK (valid_to IS NULL OR valid_to > valid_from)
 ) STRICT;
+CREATE UNIQUE INDEX one_current_active_barcode_code
+  ON barcodes(normalized_code) WHERE is_active=1 AND valid_to IS NULL;
 CREATE UNIQUE INDEX one_active_primary_barcode_per_unit
-  ON barcodes(product_unit_id) WHERE is_primary=1 AND is_active=1;
-CREATE INDEX barcodes_product ON barcodes(product_id,is_active);
+  ON barcodes(product_unit_id) WHERE is_primary=1 AND is_active=1 AND valid_to IS NULL;
+CREATE INDEX barcodes_product ON barcodes(product_id,is_active,valid_from);
 
 CREATE TABLE product_prices (
   id TEXT PRIMARY KEY,
@@ -207,6 +213,33 @@ WHEN EXISTS (
 )
 BEGIN
   SELECT RAISE(ABORT,'overlapping branch product price interval');
+END;
+
+CREATE TRIGGER barcodes_no_overlap_insert
+BEFORE INSERT ON barcodes
+WHEN EXISTS (
+  SELECT 1 FROM barcodes old
+  WHERE old.normalized_code=NEW.normalized_code AND old.is_active=1
+    AND old.valid_from < COALESCE(NEW.valid_to,'9999-12-31T23:59:59.999Z')
+    AND COALESCE(old.valid_to,'9999-12-31T23:59:59.999Z') > NEW.valid_from
+)
+BEGIN
+  SELECT RAISE(ABORT,'overlapping barcode validity interval');
+END;
+CREATE TRIGGER barcodes_mapping_immutable
+BEFORE UPDATE OF product_id,product_unit_id,code,normalized_code,is_primary,valid_from,supersedes_id,created_by,created_at
+ON barcodes BEGIN
+  SELECT RAISE(ABORT,'barcode mapping versions are immutable');
+END;
+CREATE TRIGGER barcodes_valid_to_once
+BEFORE UPDATE OF valid_to ON barcodes
+WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
+BEGIN
+  SELECT RAISE(ABORT,'barcode validity can only be closed once');
+END;
+CREATE TRIGGER barcodes_no_delete
+BEFORE DELETE ON barcodes BEGIN
+  SELECT RAISE(ABORT,'barcode mapping versions cannot be deleted');
 END;
 
 CREATE TRIGGER product_prices_amount_immutable
