@@ -83,11 +83,47 @@ function insertSaleLine(db,{saleId,branchId,lineNo,snapshot,currencyCode,quantit
   return {id,productId:snapshot.product.id,baseQuantity:String(snapshot.base),unitPriceMinor:String(snapshot.unitPrice),
     lineTotalMinor:String(snapshot.subtotal)};
 }
+function validateSaleBeforePost(db,sale,lines,now) {
+  let calculatedTotal=0n;
+  for(const line of lines) {
+    if(line.currency_code!==sale.currency_code) throw new SaleConflictError('Sale line currency does not match its sale.');
+    const product=db.prepare(`SELECT p.is_active,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_sell,
+      pu.valid_from,pu.valid_to,u.is_active AS unit_active,u.precision_policy
+      FROM products p JOIN product_units pu ON pu.id=? AND pu.product_id=p.id
+      JOIN units u ON u.id=pu.unit_id WHERE p.id=?`).get(line.product_unit_id,line.product_id);
+    if(!product||product.is_active!==1) throw new SaleConflictError('Sale product is no longer active.');
+    if(sale.source_type==='pos') {
+      if(product.unit_active!==1||product.can_sell!==1||product.valid_from>now||(product.valid_to!==null&&product.valid_to<=now)||
+        Number(product.version_no)!==Number(line.unit_version_no)||
+        BigInt(product.to_base_numerator)!==BigInt(line.conversion_numerator)||
+        BigInt(product.to_base_denominator)!==BigInt(line.conversion_denominator)) {
+        throw new SaleConflictError('The product unit changed or is no longer sellable; refresh the draft.');
+      }
+      const table=line.price_source==='branch'?'branch_prices':'product_prices';
+      const price=line.price_source==='branch'
+        ?db.prepare('SELECT amount_minor,valid_from,valid_to FROM branch_prices WHERE id=? AND branch_id=?').get(line.price_id,sale.branch_id)
+        :db.prepare('SELECT amount_minor,valid_from,valid_to FROM product_prices WHERE id=?').get(line.price_id);
+      if(!price||price.valid_from>now||(price.valid_to!==null&&price.valid_to<=now)||BigInt(price.amount_minor)!==BigInt(line.unit_price_minor)) {
+        throw new SaleConflictError('The quoted price is no longer effective; refresh the sale draft.');
+      }
+    }
+    const subtotal=BigInt(line.line_subtotal_minor),discount=BigInt(line.discount_minor),tax=BigInt(line.tax_minor),total=BigInt(line.line_total_minor);
+    if(subtotal-discount+tax!==total||discount>subtotal) throw new SaleConflictError('Sale line totals are inconsistent.');
+    calculatedTotal+=total;
+    if(calculatedTotal>MAX) throw new RangeError('Sale total exceeds SQLite integer range.');
+  }
+  if(calculatedTotal!==BigInt(sale.total_minor)) throw new SaleConflictError('Sale header total does not match its immutable lines.');
+}
+
 function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=null,now}) {
   const sale=db.prepare("SELECT id,status,source_order_id,subtotal_minor,discount_minor,tax_minor,total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new SaleConflictError('Only a draft sale can be posted.');
-  const lines=db.prepare('SELECT id AS sale_line_id,product_id,base_quantity,line_total_minor FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no').all(saleId,branchId);
+  const lines=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,
+    base_quantity,line_total_minor,line_subtotal_minor,discount_minor,tax_minor,unit_price_minor,currency_code,price_source,price_id
+    FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`).all(saleId,branchId);
   if(!lines.length) throw new SaleConflictError('A sale must contain at least one line.');
+  validateSaleBeforePost(db,{...sale,currency_code:db.prepare('SELECT currency_code,source_type FROM sales WHERE id=?').get(saleId).currency_code,
+    source_type:db.prepare('SELECT source_type FROM sales WHERE id=?').get(saleId).source_type},lines,now);
   const issue=postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,saleLines:lines.map(x=>({
     saleLineId:x.sale_line_id,productId:x.product_id,baseQuantity:String(x.base_quantity)})),reservationId,now});
   const issueId=randomUUID();
