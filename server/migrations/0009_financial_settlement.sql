@@ -168,6 +168,8 @@ CREATE TABLE cash_movements (
  UNIQUE(source_type,source_id,movement_type), UNIQUE(payment_id)
 ) STRICT;
 CREATE INDEX cash_movements_shift_time ON cash_movements(branch_id,cash_shift_id,occurred_at);
+CREATE UNIQUE INDEX one_variance_movement_per_shift ON cash_movements(branch_id,cash_shift_id)
+ WHERE movement_type IN ('variance_in','variance_out');
 
 CREATE TRIGGER invoices_insert_draft_only
 BEFORE INSERT ON invoices WHEN NEW.status<>'draft'
@@ -357,6 +359,11 @@ WHEN NEW.status='issued' AND (
 )
 BEGIN SELECT RAISE(ABORT,'invoice credit and customer ledger must exactly reconcile'); END;
 
+CREATE TRIGGER cash_movement_shift_must_be_open
+BEFORE INSERT ON cash_movements
+WHEN NOT EXISTS(SELECT 1 FROM cash_shifts cs WHERE cs.id=NEW.cash_shift_id AND cs.branch_id=NEW.branch_id AND cs.status='open')
+BEGIN SELECT RAISE(ABORT,'cash movements can only be posted to an open shift'); END;
+
 CREATE TRIGGER cash_movement_opening_float_guard
 BEFORE INSERT ON cash_movements
 WHEN NEW.movement_type='opening_float' AND NOT EXISTS(
@@ -365,6 +372,13 @@ WHEN NEW.movement_type='opening_float' AND NOT EXISTS(
     AND NEW.direction='in' AND NEW.source_type='cash_shift' AND NEW.source_id=cs.id
 )
 BEGIN SELECT RAISE(ABORT,'opening float must match the shift opening snapshot'); END;
+CREATE TRIGGER cash_shift_close_amount_reconciles
+BEFORE UPDATE OF status ON cash_shifts
+WHEN NEW.status='closed' AND NEW.expected_cash_minor+NEW.variance_minor<>
+  COALESCE((SELECT SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END)
+    FROM cash_movements WHERE cash_shift_id=NEW.id AND branch_id=NEW.branch_id),0)
+BEGIN SELECT RAISE(ABORT,'cash shift close amounts must reconcile to immutable movements'); END;
+
 CREATE TRIGGER cash_shift_close_variance_guard
 BEFORE UPDATE OF status ON cash_shifts
 WHEN NEW.status='closed' AND NEW.variance_minor<>0 AND NOT EXISTS(
