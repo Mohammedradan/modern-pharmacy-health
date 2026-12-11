@@ -19,10 +19,10 @@ function mapError(error,onError) {
   onError(error);
   if(error?.code==='IDEMPOTENCY_CONFLICT') return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
-  if(/Insufficient|unavailable|already exists|already been reversed|Expired|expiry|quarantine location|inspection release|cannot bypass|blocked or quarantined|cannot enter saleable|negative|cannot be posted/i.test(String(error?.message||''))) {
+  if(/Insufficient|unavailable|already exists|already been reversed|Release active reservations|cannot be reactivated|Expired|expiry|quarantine location|inspection release|cannot bypass|blocked or quarantined|cannot enter saleable|negative|cannot be posted/i.test(String(error?.message||''))) {
     return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع حالة المخزون الحالية.'});
   }
-  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_INVENTORY_REQUEST',message:'بيانات المخزون غير صالحة.'});
+  if(error instanceof TypeError||error instanceof RangeError || /required by product tracking policy|batch number is required|expiry date is required|Manufactured date|cannot be received|must contain at least one line|must be in the future|must differ/i.test(String(error?.message||''))) return response(400,{error:'INVALID_INVENTORY_REQUEST',message:'بيانات المخزون غير صالحة.'});
   if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) {
     return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع بيانات مخزنية موجودة.'});
   }
