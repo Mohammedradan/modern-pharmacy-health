@@ -1,0 +1,149 @@
+# M9.1 — Existing Screen to Platform API Contract
+
+**Baseline inspected:** `main` at M8 merge commit `d911b4e24ff85d0ad77ed409d245f0f0efbaf7cc`.  
+**Client source:** `server/public/app.js`, `catalog.js`, `index.html`, Android `MainActivity.java`.  
+**Platform source:** `server/src/platform/dispatcher.js` and the versioned HTTP handlers.
+
+## 1. Current client behavior (legacy contract)
+
+The current web client calls the unversioned API through a small helper:
+
+| Current client call | Current purpose | M9 disposition |
+|---|---|---|
+| `GET /api/me` | Restore legacy user | Replace with platform session bootstrap plus an explicit identity/context response |
+| `POST /api/demo` | Enter demo role without normal authentication | Remove from platform-backed client; use enrolled synthetic users and real login |
+| `POST /api/login`, `POST /api/register`, `POST /api/logout` | Legacy authentication | Replace with versioned auth endpoints; self-registration is not currently part of platform auth |
+| `GET /api/products` | Legacy product list | Replace with `GET /api/v1/catalog/products`; adapt product/category/unit/price fields |
+| `GET /api/orders`, `POST /api/orders`, `PATCH /api/orders/:id` | Combined legacy order list, create and arbitrary state update | Replace with explicit order commands and fulfillment transitions; never send generic state patches |
+| `GET /api/admin` | Aggregate admin dashboard data | No equivalent aggregate endpoint currently exists; build read models or make separate authorized reads |
+| `POST/PATCH /api/products` | Product data and stock edited together | Split catalog product/price management from inventory receipt/adjustment commands |
+| `POST /api/agents` | Create courier through legacy admin endpoint | Use identity/branch membership/role workflows; no one-call courier provisioning endpoint currently exists |
+| `GET /api/orders/:id/image` | Legacy prescription image | No equivalent platform prescription-upload/read API was found; keep unavailable until secure upload/storage contract exists |
+
+These are behavioral incompatibilities, not URL-only substitutions. The old client expects one combined order status and direct product stock fields, while the platform intentionally separates orders, reservations, sales, inventory issues, fulfillment, invoices and payments.
+
+## 2. Versioned endpoints verified in source
+
+| Capability | Verified endpoint(s) | Notes |
+|---|---|---|
+| Authentication | `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/session` | Login/refresh issue HttpOnly session cookie and CSRF token; mutations require Origin and CSRF validation. Enrollment exists but is controlled bootstrap, not public registration. |
+| Catalog reads | `GET /api/v1/catalog/products`, `GET /api/v1/catalog/categories`, `GET /api/v1/catalog/units`, `GET /api/v1/catalog/barcodes/:code` | Product list is paginated/searchable. Do not assume legacy `name/english/price/stock` shape. |
+| Catalog writes | `POST /api/v1/catalog/products`, `PATCH /api/v1/catalog/products/:id`, `POST /api/v1/catalog/products/:id/prices`, `POST /api/v1/branches/:branchId/catalog/products/:productId/prices` plus unit/barcode/category routes | All writes are permission-checked and idempotent where required. Price is not stock. |
+| Inventory | `GET /api/v1/inventory/balances`, `GET /api/v1/inventory/batches`, `GET/POST /api/v1/inventory/locations`, `POST /api/v1/inventory/receipts`, `POST /api/v1/inventory/receipts/:id/lines`, `POST /api/v1/inventory/receipts/:id/post`, `POST /api/v1/inventory/reservations`, `POST /api/v1/inventory/reservations/:id/release`, `POST /api/v1/inventory/transfers`, `POST /api/v1/inventory/adjustments`, `POST /api/v1/inventory/quarantine/release`, `POST /api/v1/inventory/reconcile` | Stock changes only through explicit inventory commands; quantities are exact base units. |
+| Customer/order | `POST /api/v1/customers`, `GET/POST /api/v1/customers/:id/addresses`, `GET/POST /api/v1/orders`, `GET /api/v1/orders/:id`, `POST /api/v1/orders/:id/(review|accept|reject|cancel|revalidate)` | Customer ownership/resource policy must be verified in service and tests; order submission is not a sale. |
+| Fulfillment/courier | `POST /api/v1/fulfillments/:id/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)`, `GET /api/v1/courier/assignments` | Courier delivery/failure commands check the active assignment for the authenticated courier. |
+| Sales | `POST /api/v1/sales`, `GET /api/v1/sales/:id`, `POST /api/v1/sales/:id/(post|cancel)`, `POST /api/v1/orders/:id/convert-to-sale` | Sale posting is distinct from order acceptance and fulfillment. |
+| Finance | `POST /api/v1/sales/:id/invoice`, `GET /api/v1/invoices/:id`, `POST /api/v1/invoices/:id/payments`, `GET /api/v1/payments/:id`, `POST /api/v1/payment-methods`, cashbox/shift routes, customer-account routes, FX rate routes | M8 invoice/payment operations require explicit permissions and idempotency keys. |
+| Identity | Branch member and role assignment routes in `http-identity.js` | Must inspect exact route shapes and permissions before wiring admin account management. |
+
+The dispatcher routes only known prefixes to their handlers. Unknown or unimplemented paths return 404; clients must not silently fall back to the legacy API.
+
+## 3. Screen/action mapping
+
+| Existing screen/action | Platform path | Status |
+|---|---|---|
+| Customer catalog/search | Catalog products/categories | Available; response adapter and public/customer read policy need validation |
+| Customer cart and price display | Catalog product + branch price data | Partial; quote/availability endpoint and exact price response need contract decision |
+| Customer checkout/order submit | `POST /api/v1/orders` | Available for non-posting order creation; client payload mapping required |
+| Customer order history | None | **Blocked:** `GET /api/v1/orders` is branch-wide; it does not filter by authenticated customer. Do not expose it to customer sessions |
+| Prescription upload/view | None | Blocked pending secure upload/storage API |
+| Admin order list/review/accept/reject | Orders list + explicit order actions | Available; response adaptation required |
+| Admin courier assignment | Fulfillment assign-courier | Available; courier identity provisioning/listing gap |
+| Courier assigned deliveries | `GET /api/v1/courier/assignments` | Available |
+| Courier start/complete delivery | Fulfillment dispatch/deliver | Available with lifecycle mapping; current UI's direct state patch is forbidden |
+| Admin product editing | Catalog product/category/price | Partial; replace combined product+stock form |
+| Admin inventory editing | Inventory receipt/adjustment/transfer | Available as explicit commands; UI workflows required |
+| Admin customer list | No verified list endpoint | Gap; add branch-scoped customer read model if required |
+| Admin dashboard aggregate | No verified endpoint | Gap; add permission-scoped read model or compose reads |
+| POS/sale/invoice/payment | Sales and finance endpoints | Available in services; not represented by current legacy UI |
+| Support UI | None | **Blocked:** legacy support endpoints have no v1 dispatcher/handler equivalents; keep support on legacy only until a dedicated scoped support API is designed and tested |
+
+## 4. Android security observations
+
+The existing Android shell:
+- Restricts HTTP origins to private IPv4 addresses and permits HTTPS.
+- Rejects userinfo, query, fragment and non-root paths in the configured origin.
+- Disables file access and mixed content, disables third-party cookies, and opens only same-origin navigation inside the WebView.
+- Provides a constrained image picker for JPEG/PNG.
+
+Before M9 cutover:
+- Verify manifest cleartext/network security policy matches the runtime private-LAN HTTP rule.
+- Verify session cookie persistence and CSRF handling between WebView and platform API.
+- Add WebView lifecycle/session expiry/reconnect tests.
+- Ensure upload flows are disabled until a platform upload endpoint is implemented; the native picker alone does not establish safe server storage.
+
+## 5. M9.1 blockers before UI implementation
+
+1. The current `GET /api/v1/catalog/products` requires `catalog.product.read`; customer/public catalog access must be explicitly designed rather than granting staff permissions to customers.
+2. The current platform authentication surface has no public `demo` login or self-registration; test users must be provisioned through controlled enrollment.
+3. **Confirmed security blocker:** `listOrders()` filters only by `branch_id` and optional status; `GET /api/v1/orders` authorizes `orders.read` and returns the branch list. `GET /api/v1/orders/:id` likewise checks branch membership/resource existence only. Neither endpoint enforces customer ownership. The `customers` table has no `user_id` relation, and customer creation currently requires staff `orders.create`. Do not grant customers `orders.read` or call these endpoints from customer history.
+4. The platform has no prescription upload/read API; the legacy image endpoint cannot be reused.
+5. Admin dashboard/customer list/courier account provisioning have no verified complete read/provisioning endpoint. Identity routes only add an already-existing user to a branch, manage branch role/status, or change account status; they do not create/enroll the account.
+6. Support is a separate migration blocker: `support-ui.js` calls `support`, `support/chat`, `support/tickets`, `support/settings`, ticket draft/reply and `support/ai`. These endpoints are absent from the v1 dispatcher. Customer ticket ownership, staff visibility, order references, AI context and deputy settings need separate authorization contracts; do not proxy these calls into legacy routes during customer cutover.
+7. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally. `createOrder()` already snapshots the server-resolved catalog price at submission, but there is no standalone quote endpoint and no pre-submit availability quote; stock reservation/availability is enforced later in the acceptance flow.
+8. Product edit form currently mutates stock and price together; split catalog pricing from inventory commands.
+9. The old `PATCH /api/orders/:id` allows a generic state payload; platform commands must be action-specific.
+
+## 6. Exit criteria for M9.1
+
+- [x] Enumerate current web API calls and their legacy assumptions.
+- [x] Identify existing platform endpoint families and route shapes.
+- [x] Inspect Android origin validation, WebView settings and file picker.
+- [x] Inspect customer resource-level filtering: confirmed branch-wide exposure risk; customer ownership model is absent. Customer-facing endpoint remains blocked until a dedicated ownership contract and isolation tests exist.
+- [ ] Implement and test a server-derived customer identity mapping and customer-scoped order reads.
+- [ ] Define a storefront catalog policy that does not grant staff catalog permissions to customer accounts.
+- [x] Inspect exact identity route shapes and support UI dependencies; account provisioning and support API are confirmed gaps.
+- [ ] Agree/implement missing quote, customer-read, courier-provisioning and prescription decisions before UI cutover.
+
+**Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
+
+## 7. Confirmed customer identity and authorization findings
+
+The schema and handlers were inspected directly:
+
+- `users` and `customers` are separate entities; no verified foreign key or mapping connects a login to a customer.
+- `createCustomer()` is a staff workflow guarded by `orders.create`. It can reuse a customer by normalized phone and link that customer to a branch; it is not a customer self-registration flow.
+- `POST /api/v1/orders` accepts a `customerId` in the request body and verifies only that the customer is active and linked to the selected branch. This is appropriate for an authorized staff order-entry workflow, but is not a safe customer self-service contract.
+- `GET /api/v1/orders` calls `listOrders()` which filters by branch and status only. The detail endpoint checks branch membership only. Customer-facing history must not use either route.
+- `GET /api/v1/customers/:id/addresses` also checks branch access, not authenticated customer ownership. It is a staff/branch operation, not a customer self-service endpoint.
+- `GET /api/v1/catalog/products`, categories and units require the staff permission `catalog.product.read`; there is no verified storefront/public catalog visibility policy.
+
+### Required design before customer UI integration
+
+1. Add a server-owned, auditable user-to-customer association with uniqueness and lifecycle rules. The association must be created only through a trusted, verified account-linking workflow; never accept `customerId` as proof of identity.
+2. Add dedicated customer-self endpoints. The authenticated session resolves the customer ID on the server. Customer order list/detail and addresses must filter through that mapping and return not-found for another customer's resources.
+3. Keep staff order-entry routes separate. Staff may create an order for a branch-linked customer under `orders.create`; customer self-service order creation must derive its customer ID from the session and validate the selected active storefront branch server-side.
+4. Add a storefront catalog read policy that explicitly controls product visibility, sellable units, branch prices and availability. Do not assign `catalog.product.read` to customers merely to make the current route work.
+5. Add a server-side quote operation that calculates current price and availability from authoritative catalog/inventory data. The browser cart is display state only; submitted client totals are never authoritative.
+6. Add tests for two customers and two branches: customer A cannot list, read, or access addresses/orders belonging to B; changing IDs or branch values cannot widen access; staff branch permissions continue to work.
+
+The exact association verification process, storefront branch-selection policy and customer account enrollment policy remain business/security design decisions. Keep the customer integration blocked until those rules are specified and covered by tests.
+
+## 8. Additional integration gaps confirmed
+
+### Support
+
+The existing `support-ui.js` depends on legacy reads and commands for support state, chat, tickets, staff settings, ticket drafts/replies and AI readiness. The platform dispatcher currently routes only auth, finance, sales, inventory, orders/customers/fulfillment/courier, catalog and identity; there is no support handler. This is not a URL rewrite. A future support API must separately enforce customer ticket ownership, staff branch/role visibility, order-reference authorization, restricted deputy-setting permissions and safe AI context handling. Do not migrate support UI or preserve silent legacy fallback until these contracts and tests exist.
+
+### Identity and courier provisioning
+
+The identity handler supports branch membership listing/addition, branch member activation, role assignment/revocation and global account activation/deactivation. It does not create user records, issue credential-enrollment tokens or provide a complete courier onboarding workflow. Courier provisioning must therefore remain an explicitly controlled multi-step admin workflow until a dedicated audited orchestration endpoint is specified. Never expose enrollment tokens through the ordinary browser API response or logs.
+
+### Android cleartext policy
+
+`AndroidManifest.xml` currently sets `usesCleartextTraffic="true"` at application scope, while `MainActivity` validates configured origins at runtime. Runtime URL validation is useful but does not narrow the manifest's app-wide cleartext allowance for other networking code. Treat HTTP as synthetic local-LAN development only; before production distribution, tighten the network security policy and require HTTPS for remote use. Do not silently change this setting until the local-LAN connectivity design has a tested compatible policy.
+
+**Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
+
+### Browser-to-platform network boundary
+
+The current web shell is served by the legacy `server/server.mjs`, while the v1 API runs as a separate `server/platform-server.mjs` process (default loopback port `3211`). The platform HTTP server accepts only `/api/v1/*`, does not serve the web assets, and currently has no CORS/preflight handling. A browser module cannot safely assume it can call the platform process directly from the legacy web origin: cross-origin JSON mutations require a deliberate credentialed CORS policy and preflight support, which do not currently exist.
+
+**Integration default:** use a same-origin `/api/v1/*` reverse-proxy route from the web origin to the loopback platform server, preserving the browser `Origin`, session `Cookie`, `X-CSRF-Token`, content type and response `Set-Cookie` headers. Trust forwarded client IP only when the proxy peer is explicitly configured as trusted and overwrites the forwarding header. Do not enable wildcard CORS or expose the platform listener publicly as a shortcut. Add proxy tests for cookie round-trip, CSRF/Origin preservation, request size limits, client-IP trust and upstream failure handling before connecting the browser client.
+
+
+### Session and CSRF token lifecycle
+
+`GET /api/v1/auth/session` returns only `{ authenticated, user }`; it does not return the raw CSRF token because only its hash is stored server-side. The login and refresh handlers return the CSRF token in JSON. A memory-only browser client would lose it on reload, and a one-token-per-session rotation endpoint would create cross-tab races by invalidating another tab's token.
+
+**Implemented browser contract:** issue a separate `__Host-pharmacy_csrf` cookie alongside the HttpOnly session cookie on enrollment/login/refresh. The CSRF cookie is `Secure` in secure-cookie mode, host-only, `Path=/`, `SameSite=Lax`, and deliberately not `HttpOnly` so same-origin JavaScript can read it and echo it in `X-CSRF-Token`. The opaque session cookie remains `HttpOnly`. Because the cookie is shared across tabs, refresh updates the token for all tabs without keeping a stale per-tab token in memory. Logout clears both cookies. The server continues to verify the echoed token against the session's stored hash and still requires an exact allowlisted `Origin` for mutations. The browser API client must read the CSRF cookie at request time; it must not store the session token in JavaScript-accessible storage.

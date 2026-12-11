@@ -223,3 +223,5 @@ test('expired enrollment token is rejected at its expiry boundary', async t => {
   }), error => error instanceof AuthenticationError && error.code === 'ENROLLMENT_INVALID');
   assert.equal(db.prepare('SELECT count(*) AS n FROM credentials WHERE user_id=?').get(userId).n, 0);
 });
+
+

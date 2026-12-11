@@ -39,7 +39,8 @@ const origin = 'https://pharmacy.example.test';
 const headers = { origin };
 const call = (handler, method, path, extra = {}) =>
   handler({ method, path, headers, remoteAddress: '192.0.2.10', ...extra });
-const cookieToken = setCookie => /__Host-pharmacy_session=([^;]+)/.exec(setCookie)?.[1];
+const cookieToken = setCookie => /__Host-pharmacy_session=([^;,]+)/.exec(String(setCookie))?.[1];
+const csrfCookieToken = setCookie => /__Host-pharmacy_csrf=([^;,]+)/.exec(String(setCookie))?.[1];
 
 test('one-time enrollment endpoint consumes token, creates credential and starts session', async t => {
   const { db, userId, handler } = await fixture(t);
@@ -74,11 +75,19 @@ test('HTTP login issues secure host-only cookie and session endpoint reveals onl
   assert.equal(login.status, 200);
   assert.equal(login.body.authenticated, true);
   assert.ok(login.body.csrfToken);
-  assert.match(login.headers['set-cookie'], /Secure/);
-  assert.match(login.headers['set-cookie'], /HttpOnly/);
-  assert.match(login.headers['set-cookie'], /SameSite=Lax/);
-  assert.match(login.headers['set-cookie'], /Path=\//);
-  assert.doesNotMatch(login.headers['set-cookie'], /Domain=/);
+  const setCookies = login.headers['set-cookie'];
+  assert.equal(Array.isArray(setCookies), true);
+  const sessionCookie = setCookies.find(value => value.startsWith('__Host-pharmacy_session='));
+  const csrfCookie = setCookies.find(value => value.startsWith('__Host-pharmacy_csrf='));
+  assert.match(sessionCookie, /Secure/);
+  assert.match(sessionCookie, /HttpOnly/);
+  assert.match(sessionCookie, /SameSite=Lax/);
+  assert.match(sessionCookie, /Path=\//);
+  assert.doesNotMatch(sessionCookie, /Domain=/);
+  assert.match(csrfCookie, /Secure/);
+  assert.match(csrfCookie, /SameSite=Lax/);
+  assert.doesNotMatch(csrfCookie, /HttpOnly/);
+  assert.equal(csrfCookieToken(setCookies), login.body.csrfToken);
   const token = cookieToken(login.headers['set-cookie']);
   assert.ok(token);
   assert.equal(db.prepare('SELECT token_hash FROM sessions').get().token_hash,
@@ -162,6 +171,8 @@ test('HTTP refresh rotates the cookie and CSRF token, invalidating the previous 
   assert.ok(newToken);
   assert.notEqual(newToken, oldToken);
   assert.notEqual(refreshed.body.csrfToken, login.body.csrfToken);
+  assert.equal(csrfCookieToken(refreshed.headers['set-cookie']), refreshed.body.csrfToken);
+  assert.equal(csrfCookieToken(refreshed.headers['set-cookie']), refreshed.body.csrfToken);
   const oldSession = await handler({
     method: 'GET', path: '/api/v1/auth/session',
     headers: { cookie: `__Host-pharmacy_session=${oldToken}` }
@@ -192,7 +203,9 @@ test('logout requires Origin and matching CSRF token, then revokes session', asy
     headers: { origin, cookie, 'x-csrf-token': login.body.csrfToken }
   });
   assert.equal(logout.status, 204);
-  assert.match(logout.headers['set-cookie'], /Max-Age=0/);
+  assert.equal(Array.isArray(logout.headers['set-cookie']), true);
+  assert.equal(logout.headers['set-cookie'].length, 2);
+  assert.ok(logout.headers['set-cookie'].every(value => /Max-Age=0/.test(value)));
   assert.equal(db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, '2026-06-01T00:00:00.000Z');
 });
 
@@ -219,3 +232,5 @@ test('refresh rejects an invalid CSRF token without rotating the active session'
   });
   assert.equal(session.body.authenticated, true);
 });
+
+
