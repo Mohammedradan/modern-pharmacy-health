@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
+import { convertMinor,currencyInfo } from './fx.js';
 
 const MAX=9_223_372_036_854_775_807n;
 function amount(value,name) {
@@ -36,19 +37,34 @@ export function postJournalInTransaction(db,{
   const period=db.prepare("SELECT id FROM accounting_periods WHERE branch_id=? AND status='open' AND starts_on<=? AND ends_on>=? ORDER BY starts_on DESC LIMIT 1")
     .get(branchId,date,date);
   if(!period) throw new Error('No open accounting period covers the posting date.');
+  const base=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+  if(!base) throw new Error('Active base accounting currency is required.');
   const normalized=lines.map((line,index)=>{
     const debit=amount(line.debitBaseMinor??0,'debitBaseMinor');
     const credit=amount(line.creditBaseMinor??0,'creditBaseMinor');
     if((debit>0n)===(credit>0n)) throw new TypeError('Each journal line must have exactly one positive debit or credit.');
     const transactionAmount=amount(line.transactionAmountMinor??0,'transactionAmountMinor');
-    const currency=required(line.transactionCurrency,'transactionCurrency',3);
+    if(transactionAmount===0n) throw new TypeError('Journal transaction amount must be positive.');
+    const currency=required(line.transactionCurrency,'transactionCurrency',3),currencyRow=currencyInfo(db,currency);
     const control=required(line.controlKey,'controlKey',80);
     const account=db.prepare('SELECT id FROM accounts WHERE branch_id=? AND control_key=? AND is_active=1').get(branchId,control);
     if(!account) throw new Error('Active chart account is missing for control key '+control+'.');
-    if(!db.prepare('SELECT 1 FROM currencies WHERE code=? AND is_active=1').get(currency)) throw new Error('Journal transaction currency is inactive.');
+    const fxRateId=line.fxRateId??null,fxRateScaled=line.fxRateScaled??null,fxRateScale=line.fxRateScale??null;
+    const baseLine=debit+credit;
+    if(currency===base.code) {
+      if(fxRateId!==null||fxRateScaled!==null||fxRateScale!==null||transactionAmount!==baseLine)
+        throw new Error('Base-currency journal line must have no FX snapshot and equal base amount.');
+    } else {
+      if(!fxRateId||fxRateScaled===null||fxRateScale===null) throw new Error('Foreign-currency journal line requires its approved FX snapshot.');
+      const rate=db.prepare("SELECT CAST(rate_scaled AS TEXT) AS rate_scaled,rate_scale FROM exchange_rates WHERE id=? AND branch_id=? AND from_currency=? AND to_currency=? AND approval_status='approved'")
+        .get(fxRateId,branchId,currency,base.code);
+      if(!rate||BigInt(rate.rate_scaled)!==BigInt(fxRateScaled)||rate.rate_scale!==fxRateScale)
+        throw new Error('Journal FX snapshot does not match an approved directional rate.');
+      const expected=convertMinor(transactionAmount,currencyRow.minor_unit_scale,base.minor_unit_scale,BigInt(fxRateScaled),fxRateScale);
+      if(expected!==baseLine) throw new Error('Journal base amount does not match the stored FX snapshot.');
+    }
     return {lineNo:index+1,accountId:account.id,currency,transactionAmount,debit,credit,
-      fxRateId:line.fxRateId??null,fxRateScaled:line.fxRateScaled??null,fxRateScale:line.fxRateScale??null,
-      memo:line.memo===undefined?null:String(line.memo).slice(0,300)};
+      fxRateId,fxRateScaled,fxRateScale,memo:line.memo===undefined?null:String(line.memo).slice(0,300)};
   });
   const debits=normalized.reduce((sum,line)=>sum+line.debit,0n);
   const credits=normalized.reduce((sum,line)=>sum+line.credit,0n);
