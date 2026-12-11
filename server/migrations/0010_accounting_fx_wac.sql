@@ -241,6 +241,38 @@ CREATE TABLE inventory_issue_costs (
   FOREIGN KEY(sale_issue_line_id,branch_id) REFERENCES sale_issue_lines(id,branch_id)
 ) STRICT;
 
+CREATE UNIQUE INDEX stock_movements_id_branch ON stock_movements(id,branch_id);
+CREATE TABLE inventory_issue_cost_reversals (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL REFERENCES branches(id),
+  reversal_movement_id TEXT NOT NULL,
+  sale_issue_line_id TEXT NOT NULL,
+  quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
+  cogs_value_scaled INTEGER NOT NULL CHECK(cogs_value_scaled>=0),
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(reversal_movement_id,branch_id) REFERENCES stock_movements(id,branch_id),
+  FOREIGN KEY(sale_issue_line_id,branch_id) REFERENCES sale_issue_lines(id,branch_id),
+  FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
+  UNIQUE(branch_id,reversal_movement_id,sale_issue_line_id)
+) STRICT;
+CREATE INDEX inventory_issue_cost_reversals_line ON inventory_issue_cost_reversals(branch_id,sale_issue_line_id);
+CREATE TRIGGER inventory_issue_cost_reversals_amount_guard
+BEFORE INSERT ON inventory_issue_cost_reversals
+WHEN
+  COALESCE((SELECT SUM(quantity_base) FROM inventory_issue_cost_reversals r
+    WHERE r.branch_id=NEW.branch_id AND r.sale_issue_line_id=NEW.sale_issue_line_id),0)+NEW.quantity_base>
+    (SELECT quantity_base FROM inventory_issue_costs c WHERE c.branch_id=NEW.branch_id AND c.sale_issue_line_id=NEW.sale_issue_line_id)
+  OR
+  COALESCE((SELECT SUM(cogs_value_scaled) FROM inventory_issue_cost_reversals r
+    WHERE r.branch_id=NEW.branch_id AND r.sale_issue_line_id=NEW.sale_issue_line_id),0)+NEW.cogs_value_scaled>
+    (SELECT cogs_value_scaled FROM inventory_issue_costs c WHERE c.branch_id=NEW.branch_id AND c.sale_issue_line_id=NEW.sale_issue_line_id)
+BEGIN SELECT RAISE(ABORT,'sale issue cost reversal exceeds its original WAC snapshot'); END;
+CREATE TRIGGER inventory_issue_cost_reversals_no_update
+BEFORE UPDATE ON inventory_issue_cost_reversals BEGIN SELECT RAISE(ABORT,'issue cost reversals are immutable'); END;
+CREATE TRIGGER inventory_issue_cost_reversals_no_delete
+BEFORE DELETE ON inventory_issue_cost_reversals BEGIN SELECT RAISE(ABORT,'issue cost reversals cannot be deleted'); END;
+
 -- FX snapshots are attached to the immutable M7 business documents by M8.
 ALTER TABLE invoices ADD COLUMN base_currency TEXT NOT NULL DEFAULT 'YER' REFERENCES currencies(code);
 ALTER TABLE invoices ADD COLUMN invoice_fx_rate_id TEXT;
