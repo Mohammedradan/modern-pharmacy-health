@@ -10,7 +10,8 @@ import { createCatalogProduct, addProductUnitVersion } from '../src/platform/cat
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
-  listInventoryBalances, reconcileInventoryBalances, adjustStock
+  listInventoryBalances, reconcileInventoryBalances, adjustStock,
+  releaseQuarantinedStock, reverseStockMovement
 } from '../src/platform/inventory/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
@@ -140,4 +141,43 @@ test('reconciliation rebuilds a corrupted balance projection from the immutable 
   reconcileInventoryBalances(db,{actorUserId:userId,branchId,idempotencyKey:'reconcile-0001',now});
   const balance=bigGet(db,'SELECT on_hand_base FROM inventory_balances WHERE branch_id=?',branchId);
   assert.equal(balance.on_hand_base,10n);
+});
+
+
+test('quarantine stock cannot move to saleable storage without an explicit inspection release',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0008');
+  const quarantine=location(db,userId,branchId,'QUARANTINE','quarantine','loc-create-0009');
+  const {product:p,unit}=product(db,userId,branchId);
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-Q1',qty:1,expiry:'2027-01-01',
+    batch:'LOT-Q1',rejected:10,key:'q001'});
+  const batch=db.prepare('SELECT id FROM batches').get().id;
+  assert.throws(()=>transferStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,
+    fromLocationId:quarantine.id,toLocationId:saleable.id,quantityBase:1,reason:'move',
+    idempotencyKey:'quarantine-transfer-01',now}),/inspection release/);
+  const released=releaseQuarantinedStock(db,{actorUserId:userId,branchId,batchId:batch,productId:p.id,
+    fromLocationId:quarantine.id,toLocationId:saleable.id,quantityBase:3,
+    inspectionDecision:'saleable',reason:'فحص الجودة مكتمل',
+    idempotencyKey:'quarantine-release-01',now});
+  assert.equal(released.inspectionDecision,'saleable');
+  const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(balances.find(x=>x.location_id===saleable.id).on_hand_base,'3');
+  assert.equal(balances.find(x=>x.location_id===quarantine.id).on_hand_base,'7');
+});
+
+test('posted movement reversal creates a compensating ledger entry and cannot be repeated',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0010');
+  const {product:p,unit}=product(db,userId,branchId);
+  const received=receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-REV',qty:1,
+    expiry:'2027-01-01',batch:'LOT-REV',key:'rev01'});
+  const original=received.posted.movementId;
+  const reversed=reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
+    reason:'إلغاء استلام مكرر',idempotencyKey:'reverse-movement-01',now});
+  assert.equal(reversed.reversalOfId,original);
+  const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),0n);
+  assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
+    reason:'محاولة ثانية',idempotencyKey:'reverse-movement-02',now}),/already been reversed/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE movement_type='reversal'").get().n,1);
 });
