@@ -206,6 +206,11 @@ test('M5 schema guards order transitions, branch ownership, courier uniqueness a
     .run('m5-other','M5B','Other',0,1,stamp,stamp);
   db.prepare('INSERT INTO customers(id,display_name,phone_display,phone_normalized,created_at,updated_at) VALUES(?,?,?,?,?,?)')
     .run('m5-customer','Customer','+967700000010','+967700000010',stamp,stamp);
+  db.prepare('INSERT INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
+    .run('m5-customer','m5-main',stamp,'m5-owner');
+  assert.throws(()=>db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,customer_id,delivery_method,currency_code,contact_name,contact_phone,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run('m5-cross-customer','m5-other','M5-X','manual','m5-customer','pickup','YER','Customer','+967700000010',stamp,'m5-owner','m5-owner',stamp,stamp));
+  assert.throws(()=>db.prepare('UPDATE customer_branch_access SET first_seen_at=? WHERE customer_id=? AND branch_id=?').run(stamp,'m5-customer','m5-main'));
   const order=db.prepare(`INSERT INTO orders(
     id,branch_id,order_number,channel,customer_id,status,delivery_method,currency_code,
     contact_name,contact_phone,submitted_at,created_by,updated_by,created_at,updated_at
