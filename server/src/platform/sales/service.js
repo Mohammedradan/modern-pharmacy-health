@@ -3,7 +3,7 @@ import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
-import { postSaleIssueWithinTransaction } from '../inventory/service.js';
+import { postSaleIssueWithinTransaction } from '../inventory/sale-issue.js';
 
 const MAX=9_223_372_036_854_775_807n;
 export class SaleConflictError extends Error { constructor(message='Sale state conflicts with this command.') { super(message); this.code='SALE_CONFLICT'; } }
