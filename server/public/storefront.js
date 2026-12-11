@@ -1,0 +1,558 @@
+import { createPlatformApi, PlatformApiError } from './platform-api.js';
+
+const api = createPlatformApi();
+const $ = selector => document.querySelector(selector);
+const state = {
+  user: null, customer: null, branches: [], branchId: '', products: [],
+  addresses: [], cart: new Map(), quote: null, checkoutKey: null,
+  quoteVersion: 0, searchTimer: null
+};
+
+function showMessage(message, isError = false) {
+  const box = $('#message');
+  box.textContent = message;
+  box.className = 'message visible' + (isError ? ' error' : '');
+  clearTimeout(showMessage.timer);
+  showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000);
+}
+
+function showLogin(message = '') {
+  $('#login-panel').hidden = false;
+  $('#account-panel').hidden = true;
+  if (message) showMessage(message, true);
+}
+
+function showAccount() {
+  $('#login-panel').hidden = true;
+  $('#account-panel').hidden = false;
+}
+
+function formatMinor(value, scale = 2, currency = 'YER') {
+  try {
+    const amount = BigInt(value);
+    const divisor = 10n ** BigInt(scale);
+    const whole = amount / divisor;
+    const fraction = (amount % divisor).toString().padStart(scale, '0');
+    return (scale ? whole.toString() + '.' + fraction : whole.toString()) + ' ' + currency;
+  } catch {
+    return String(value) + ' ' + currency;
+  }
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) :
+    new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
+function rationalize(value) {
+  const input = String(value).trim();
+  if (!/^\d+(?:\.\d{1,6})?$/.test(input) || Number(input) <= 0) {
+    throw new TypeError('أدخل كمية موجبة وبحد أقصى ست منازل عشرية.');
+  }
+  const [whole, fraction = ''] = input.split('.');
+  let denominator = 10n ** BigInt(fraction.length);
+  let numerator = BigInt(whole) * denominator + BigInt(fraction || '0');
+  let a = numerator, b = denominator;
+  while (b !== 0n) { const remainder = a % b; a = b; b = remainder; }
+  const divisor = a || 1n;
+  numerator /= divisor;
+  denominator /= divisor;
+  return { quantityNumerator: numerator.toString(), quantityDenominator: denominator.toString() };
+}
+
+function lineKey(productId, productUnitId) {
+  return productId + ':' + productUnitId;
+}
+
+function invalidateQuote() {
+  state.quote = null;
+  state.checkoutKey = null;
+  state.quoteVersion++;
+}
+
+function currentBranch() {
+  return state.branches.find(branch => branch.id === state.branchId) || null;
+}
+
+function updateFulfillmentOptions() {
+  const branch = currentBranch();
+  const select = $('#delivery-method');
+  const pickup = select.querySelector('option[value="pickup"]');
+  const delivery = select.querySelector('option[value="delivery"]');
+  pickup.disabled = !branch?.allowPickup;
+  delivery.disabled = !branch?.allowDelivery;
+  if (select.value === 'pickup' && pickup.disabled && !delivery.disabled) select.value = 'delivery';
+  if (select.value === 'delivery' && delivery.disabled && !pickup.disabled) select.value = 'pickup';
+  $('#delivery-address-row').hidden = select.value !== 'delivery';
+}
+
+async function loadBranches() {
+  const result = await api.request('/storefront/branches');
+  state.branches = result.branches || [];
+  const select = $('#branch-select');
+  select.replaceChildren();
+  for (const branch of state.branches) {
+    const option = document.createElement('option');
+    option.value = branch.id;
+    option.textContent = branch.name + ' — ' + branch.code;
+    select.append(option);
+  }
+  if (!state.branches.length) {
+    state.branchId = '';
+    $('#products').textContent = 'لا توجد فروع فعّلت متجرها الإلكتروني حالياً.';
+    return;
+  }
+  state.branchId = state.branches[0].id;
+  select.value = state.branchId;
+  updateFulfillmentOptions();
+  await loadCatalog();
+}
+
+async function loadCatalog(search = '') {
+  if (!state.branchId) return;
+  const query = search.trim() ? '?search=' + encodeURIComponent(search.trim()) + '&limit=100' : '?limit=100';
+  const result = await api.request('/storefront/branches/' + encodeURIComponent(state.branchId) + '/products' + query);
+  state.products = result.products || [];
+  renderProducts();
+}
+
+function renderProducts() {
+  const container = $('#products');
+  container.replaceChildren();
+  if (!state.products.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'لا توجد منتجات منشورة تطابق البحث في هذا الفرع.';
+    container.append(empty);
+    return;
+  }
+  for (const product of state.products) {
+    const card = document.createElement('article');
+    card.className = 'product-card';
+    const title = document.createElement('h3');
+    title.textContent = product.name;
+    card.append(title);
+    if (product.genericName) {
+      const generic = document.createElement('p');
+      generic.className = 'muted';
+      generic.textContent = product.genericName;
+      card.append(generic);
+    }
+    if (product.categoryName) {
+      const category = document.createElement('small');
+      category.className = 'muted';
+      category.textContent = product.categoryName;
+      card.append(category);
+    }
+    const unitSelect = document.createElement('select');
+    for (const unit of product.units) {
+      const option = document.createElement('option');
+      option.value = unit.productUnitId;
+      option.textContent = unit.name + (unit.symbol ? ' (' + unit.symbol + ')' : '') +
+        ' — ' + formatMinor(unit.price.amountMinor, currentBranch()?.minorUnitScale ?? 2, unit.price.currencyCode);
+      option.disabled = !unit.isAvailable;
+      unitSelect.append(option);
+    }
+    const firstAvailable = product.units.find(unit => unit.isAvailable);
+    if (firstAvailable) unitSelect.value = firstAvailable.productUnitId;
+    card.append(unitSelect);
+    const availability = document.createElement('p');
+    availability.className = 'availability';
+    availability.textContent = product.units.some(unit => unit.isAvailable) ? 'متوفر حالياً' : 'غير متوفر حالياً';
+    card.append(availability);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'primary';
+    add.textContent = 'إضافة إلى السلة';
+    add.disabled = !product.units.some(unit => unit.isAvailable);
+    add.addEventListener('click', () => {
+      const unit = product.units.find(item => item.productUnitId === unitSelect.value);
+      if (!unit || !unit.isAvailable) return;
+      const key = lineKey(product.id, unit.productUnitId);
+      const existing = state.cart.get(key);
+      state.cart.set(key, {
+        productId: product.id, productUnitId: unit.productUnitId,
+        productName: product.name, unitName: unit.name,
+        precisionPolicy: unit.precisionPolicy,
+        quantity: existing ? String(Number(existing.quantity) + 1) : '1'
+      });
+      invalidateQuote();
+      renderCart();
+      refreshQuote();
+    });
+    card.append(add);
+    container.append(card);
+  }
+}
+
+function quoteLineMap() {
+  return new Map((state.quote?.lines || []).map(line => [
+    lineKey(line.productId, line.productUnitId), line
+  ]));
+}
+
+function renderCart() {
+  const container = $('#cart-lines');
+  container.replaceChildren();
+  if (!state.cart.size) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'السلة فارغة.';
+    container.append(empty);
+  }
+  const quoteLines = quoteLineMap();
+  for (const [key, line] of state.cart) {
+    const row = document.createElement('div');
+    row.className = 'cart-line';
+    const description = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = line.productName;
+    const unit = document.createElement('div');
+    unit.className = 'muted';
+    unit.textContent = line.unitName;
+    description.append(name, unit);
+    const quantity = document.createElement('div');
+    quantity.className = 'quantity';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0.000001';
+    input.step = line.precisionPolicy === 'integer' ? '1' : 'any';
+    input.value = line.quantity;
+    input.setAttribute('aria-label', 'الكمية: ' + line.productName);
+    input.className = 'quantity-input';
+    input.addEventListener('change', () => {
+      const value = input.value.trim();
+      if (!value || Number(value) <= 0) state.cart.delete(key);
+      else state.cart.set(key, { ...line, quantity: value });
+      invalidateQuote();
+      renderCart();
+      refreshQuote();
+    });
+    quantity.append(input);
+    const quoteLine = quoteLines.get(key);
+    const amount = document.createElement('span');
+    amount.className = 'muted';
+    amount.textContent = quoteLine
+      ? formatMinor(quoteLine.lineTotalMinor, state.quote.minorUnitScale, state.quote.currencyCode)
+      : '—';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = 'حذف';
+    remove.addEventListener('click', () => {
+      state.cart.delete(key);
+      invalidateQuote();
+      renderCart();
+      refreshQuote();
+    });
+    row.append(description, quantity, amount, remove);
+    container.append(row);
+  }
+  renderQuoteSummary();
+}
+
+function renderQuoteSummary() {
+  const box = $('#quote-summary');
+  box.replaceChildren();
+  const quote = state.quote;
+  if (!state.cart.size) {
+    box.textContent = 'أضف منتجاً للحصول على السعر والتوفر من الخادم.';
+  } else if (!quote) {
+    box.textContent = 'جارٍ التحقق من الأسعار والتوفر من الخادم…';
+  } else {
+    for (const line of quote.lines) {
+      const row = document.createElement('div');
+      row.className = 'quote-line';
+      const label = document.createElement('span');
+      label.textContent = line.productName + (line.available ? '' : ' — غير متوفر بالكمية المطلوبة');
+      const value = document.createElement('strong');
+      value.textContent = formatMinor(line.lineTotalMinor, quote.minorUnitScale, quote.currencyCode);
+      row.append(label, value);
+      box.append(row);
+    }
+    const total = document.createElement('div');
+    total.className = 'quote-total';
+    total.textContent = 'الإجمالي التقديري: ' +
+      formatMinor(quote.totalMinor, quote.minorUnitScale, quote.currencyCode);
+    box.append(total);
+    if (!quote.allAvailable) {
+      const unavailable = document.createElement('p');
+      unavailable.className = 'muted';
+      unavailable.textContent = 'بعض الكميات غير متوفرة حالياً. عدّل السلة قبل الإرسال.';
+      box.append(unavailable);
+    }
+  }
+  const deliveryValid = $('#delivery-method').value !== 'delivery' || $('#delivery-address').value.trim().length > 0;
+  $('#submit-order').disabled = !state.cart.size || !quote || !quote.allAvailable || !deliveryValid;
+}
+
+async function refreshQuote() {
+  const version = ++state.quoteVersion;
+  if (!state.cart.size || !state.branchId) {
+    state.quote = null;
+    renderCart();
+    return;
+  }
+  renderQuoteSummary();
+  try {
+    const lines = [...state.cart.values()].map(line => ({
+      productId: line.productId, productUnitId: line.productUnitId,
+      ...rationalize(line.quantity)
+    }));
+    const result = await api.request('/storefront/quote', {
+      method: 'POST', body: { branchId: state.branchId, lines }
+    });
+    if (version !== state.quoteVersion) return;
+    state.quote = result.quote;
+    renderCart();
+  } catch (error) {
+    if (version !== state.quoteVersion) return;
+    state.quote = null;
+    renderQuoteSummary();
+    showMessage(error.message || 'تعذر تحديث عرض السعر.', true);
+  }
+}
+
+function renderAddresses() {
+  const list = $('#saved-addresses');
+  const select = $('#saved-address');
+  list.replaceChildren();
+  select.replaceChildren();
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'اختر عنواناً محفوظاً (اختياري)';
+  select.append(placeholder);
+  if (!state.addresses.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'لا توجد عناوين محفوظة بعد؛ يمكنك كتابة عنوان التوصيل عند الطلب.';
+    list.append(empty);
+    return;
+  }
+  for (const address of state.addresses) {
+    const option = document.createElement('option');
+    option.value = address.id;
+    option.textContent = (address.label || address.contactName) + ' — ' + address.addressText;
+    select.append(option);
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const strong = document.createElement('strong');
+    strong.textContent = address.label || address.contactName;
+    const detail = document.createElement('p');
+    detail.textContent = address.addressText + (address.city ? '، ' + address.city : '');
+    item.append(strong, detail);
+    list.append(item);
+  }
+}
+
+async function loadAddresses() {
+  const result = await api.request('/customer/addresses');
+  state.addresses = result.addresses || [];
+  renderAddresses();
+}
+
+const statusLabels = {
+  submitted: 'مرسل للصيدلية', under_review: 'قيد المراجعة', accepted: 'مقبول',
+  preparing: 'قيد التجهيز', ready: 'جاهز للاستلام', dispatched: 'خرج للتوصيل',
+  delivered: 'تم التسليم', rejected: 'مرفوض', cancelled: 'ملغي',
+  delivery_failed: 'تعذر التوصيل', needs_revalidation: 'يحتاج إعادة تحقق'
+};
+
+async function showOrderDetails(orderId, target) {
+  try {
+    const result = await api.request('/customer/orders/' + encodeURIComponent(orderId));
+    const order = result.order;
+    const details = document.createElement('div');
+    for (const line of order.lines) {
+      const item = document.createElement('p');
+      item.textContent = line.name + ' — ' + line.quantityNumerator +
+        (line.quantityDenominator === '1' ? '' : '/' + line.quantityDenominator);
+      details.append(item);
+    }
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'حالة الطلب: ' + (statusLabels[order.status] || order.status) +
+      '. لم يتم الحجز أو البيع عند الإرسال.';
+    details.append(note);
+    target.replaceChildren(details);
+  } catch (error) {
+    showMessage(error.message || 'تعذر عرض تفاصيل الطلب.', true);
+  }
+}
+
+async function loadOrders() {
+  const result = await api.request('/customer/orders');
+  const list = $('#order-history');
+  list.replaceChildren();
+  const orders = result.orders || [];
+  if (!orders.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'لا توجد طلبات سابقة.';
+    list.append(empty);
+    return;
+  }
+  for (const order of orders) {
+    const details = document.createElement('details');
+    details.className = 'history-item';
+    const summary = document.createElement('summary');
+    summary.textContent = order.orderNumber + ' — ' +
+      (statusLabels[order.status] || order.status);
+    const meta = document.createElement('p');
+    meta.className = 'muted';
+    meta.textContent = order.branchName + ' • ' + formatDate(order.submittedAt);
+    const content = document.createElement('div');
+    details.append(summary, meta, content);
+    details.addEventListener('toggle', () => {
+      if (details.open && !content.dataset.loaded) {
+        content.dataset.loaded = 'true';
+        showOrderDetails(order.id, content);
+      }
+    });
+    list.append(details);
+  }
+}
+
+async function activateCustomer(user) {
+  state.user = user;
+  const result = await api.request('/customer/me');
+  state.customer = result.customer;
+  $('#customer-name').textContent = state.customer.displayName || user.displayName || 'العميل';
+  $('#customer-phone').textContent = state.customer.phone || '';
+  showAccount();
+  await loadBranches();
+  await Promise.all([loadOrders(), loadAddresses()]);
+}
+
+async function startSession() {
+  try {
+    const session = await api.session();
+    if (!session?.authenticated || !session.user) {
+      showLogin();
+      return;
+    }
+    await activateCustomer(session.user);
+  } catch (error) {
+    showLogin(error.status === 403 || error.status === 404
+      ? 'هذا الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.'
+      : '');
+  }
+}
+
+$('#login-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await api.login(String(form.get('identifier') || '').trim(), String(form.get('password') || ''));
+    const session = await api.session();
+    if (!session?.authenticated || !session.user) throw new Error('تعذر إنشاء جلسة دخول.');
+    await activateCustomer(session.user);
+    showMessage('تم تسجيل الدخول.');
+  } catch (error) {
+    showLogin(error.status === 403 || error.status === 404
+      ? 'تم التحقق من الدخول، لكن الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.'
+      : (error.message || 'تعذر تسجيل الدخول.'));
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('#logout-button').addEventListener('click', async () => {
+  try {
+    await api.logout();
+    state.customer = null;
+    state.user = null;
+    state.branches = [];
+    state.products = [];
+    state.addresses = [];
+    state.branchId = '';
+    state.cart.clear();
+    state.quote = null;
+    state.checkoutKey = null;
+    showLogin('تم تسجيل الخروج.');
+  } catch (error) {
+    showMessage(error.message || 'تعذر تسجيل الخروج.', true);
+  }
+});
+
+$('#branch-select').addEventListener('change', async event => {
+  state.branchId = event.target.value;
+  state.cart.clear();
+  invalidateQuote();
+  updateFulfillmentOptions();
+  renderCart();
+  await loadCatalog($('#product-search').value);
+});
+
+$('#product-search').addEventListener('input', () => {
+  clearTimeout(state.searchTimer);
+  state.searchTimer = setTimeout(() => {
+    loadCatalog($('#product-search').value).catch(error => showMessage(error.message, true));
+  }, 250);
+});
+
+$('#delivery-method').addEventListener('change', () => {
+  state.checkoutKey = null;
+  updateFulfillmentOptions();
+  renderQuoteSummary();
+});
+$('#delivery-address').addEventListener('input', () => { state.checkoutKey = null; renderQuoteSummary(); });
+$('#delivery-notes').addEventListener('input', () => { state.checkoutKey = null; });
+$('#saved-address').addEventListener('change', event => {
+  const address = state.addresses.find(item => item.id === event.target.value);
+  if (address) $('#delivery-address').value = address.addressText;
+  state.checkoutKey = null;
+  renderQuoteSummary();
+});
+
+$('#submit-order').addEventListener('click', async () => {
+  if (!state.quote?.allAvailable || !state.cart.size) return;
+  const deliveryMethod = $('#delivery-method').value;
+  const deliveryAddress = deliveryMethod === 'delivery' ? $('#delivery-address').value.trim() : null;
+  if (deliveryMethod === 'delivery' && !deliveryAddress) {
+    showMessage('أدخل عنوان التوصيل أولاً.', true);
+    return;
+  }
+  const button = $('#submit-order');
+  button.disabled = true;
+  if (!state.checkoutKey) {
+    state.checkoutKey = 'web-' + Date.now().toString(36) + '-' +
+      Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  try {
+    const lines = [...state.cart.values()].map(line => ({
+      productId: line.productId, productUnitId: line.productUnitId,
+      ...rationalize(line.quantity)
+    }));
+    const result = await api.request('/storefront/orders', {
+      method: 'POST',
+      idempotencyKey: state.checkoutKey,
+      body: {
+        branchId: state.branchId, deliveryMethod, deliveryAddress,
+        deliveryNotes: $('#delivery-notes').value.trim() || null, lines
+      }
+    });
+    state.cart.clear();
+    state.quote = null;
+    state.checkoutKey = null;
+    renderCart();
+    showMessage('تم إرسال الطلب ' + result.order.orderNumber + ' للصيدلية. الطلب قيد المراجعة ولم يتم البيع أو الحجز بعد.');
+    await loadOrders();
+  } catch (error) {
+    if (error.code === 'ORDER_CONFLICT' || error.status === 409) {
+      state.checkoutKey = null;
+      invalidateQuote();
+      await refreshQuote();
+    }
+    showMessage(error.message || 'تعذر إرسال الطلب.', true);
+  } finally {
+    button.disabled = false;
+    renderQuoteSummary();
+  }
+});
+
+startSession();

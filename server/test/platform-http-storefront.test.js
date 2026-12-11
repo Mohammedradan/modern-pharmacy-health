@@ -120,6 +120,7 @@ test('branch storefront publication is explicit and customer catalog returns onl
   assert.equal(branches.status, 200);
   assert.equal(branches.body.branches.length, 1);
   assert.equal(branches.body.branches[0].currencyCode, 'YER');
+  assert.equal(branches.body.branches[0].minorUnitScale, 2);
 
   const catalog = await handler({
     method: 'GET', path: `/api/v1/storefront/branches/${branchId}/products`,
@@ -184,6 +185,7 @@ test('server quote resolves authoritative prices and availability without reserv
   });
   assert.equal(quote.status, 200);
   assert.equal(quote.body.quote.currencyCode, 'YER');
+  assert.equal(quote.body.quote.minorUnitScale, 2);
   assert.equal(quote.body.quote.lines[0].unitPriceMinor, '125');
   assert.equal(quote.body.quote.lines[0].lineTotalMinor, '250');
   assert.equal(quote.body.quote.lines[0].available, true);
