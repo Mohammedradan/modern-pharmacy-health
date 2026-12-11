@@ -539,7 +539,7 @@ WHEN NEW.quantity_base<>COALESCE((SELECT SUM(quantity_delta_base) FROM inventory
     WHEN (NEW.inventory_value_scaled/NEW.quantity_base)%2=0 THEN NEW.inventory_value_scaled/NEW.quantity_base
     ELSE NEW.inventory_value_scaled/NEW.quantity_base+1 END
   OR NOT EXISTS(SELECT 1 FROM inventory_cost_events e WHERE e.id=NEW.last_cost_event_id
-    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id)
+    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled)
 BEGIN SELECT RAISE(ABORT,'inventory cost projection must match immutable cost events'); END;
 
 CREATE TRIGGER inventory_cost_balance_update_matches_ledger
@@ -555,7 +555,7 @@ WHEN NEW.branch_id<>OLD.branch_id OR NEW.product_id<>OLD.product_id
     WHEN (NEW.inventory_value_scaled/NEW.quantity_base)%2=0 THEN NEW.inventory_value_scaled/NEW.quantity_base
     ELSE NEW.inventory_value_scaled/NEW.quantity_base+1 END
   OR NOT EXISTS(SELECT 1 FROM inventory_cost_events e WHERE e.id=NEW.last_cost_event_id
-    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id)
+    AND e.branch_id=NEW.branch_id AND e.product_id=NEW.product_id AND e.unit_cost_scaled=NEW.last_unit_cost_scaled)
 BEGIN SELECT RAISE(ABORT,'inventory cost projection must match immutable cost events'); END;
 CREATE TRIGGER inventory_cost_balance_no_delete
 BEFORE DELETE ON inventory_cost_balances
