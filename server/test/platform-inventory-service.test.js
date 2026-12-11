@@ -10,7 +10,7 @@ import { createCatalogProduct, addProductUnitVersion } from '../src/platform/cat
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
-  listInventoryBalances, reconcileInventoryBalances, adjustStock,
+  listInventoryBalances, listInventoryBatches, reconcileInventoryBalances, adjustStock,
   releaseQuarantinedStock, reverseStockMovement, setBatchBlocked
 } from '../src/platform/inventory/service.js';
 
@@ -224,6 +224,8 @@ test('expired reservations are released transactionally before a new FEFO alloca
   const balance=bigGet(db,'SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=?',branchId);
   assert.equal(balance.on_hand_base,10n);
   assert.equal(balance.reserved_base,5n);
+  const batches=listInventoryBatches(db,{branchId,now:'2026-06-01T00:02:00.000Z'});
+  assert.equal(batches[0].reserved_base,'5');
 });
 
 
