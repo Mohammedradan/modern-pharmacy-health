@@ -9,6 +9,8 @@
   "scripts": {
     "start": "node server.mjs",
     "migrate": "node migrate.mjs",
+    "bootstrap": "node bootstrap.mjs",
+    "backup": "node backup.mjs",
     "test": "node --test"
   }
 }
