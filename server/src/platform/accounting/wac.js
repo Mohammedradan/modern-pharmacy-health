@@ -128,7 +128,7 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   const nextValue=direction==='gain'?old.value+value:old.value-value;
   if(nextValue<0n) throw new Error('Inventory cost value cannot become negative.');
   const wac=nextQuantity===0n?0n:(direction==='loss'?old.wac:roundHalfEven(nextValue,nextQuantity));
-  const after={quantity:nextQuantity,value:nextValue,wac,last:direction==='loss'?old.last:unitCost};
+  const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
   addEvent(db,{actorUserId,branchId,productId,sourceType:'stock_movement',sourceId:movementId,
     eventType:direction==='gain'?'adjustment_in':'adjustment_out',quantityDelta:direction==='gain'?quantity:-quantity,
     unitCost,valueDelta:direction==='gain'?value:-value,after,now});
