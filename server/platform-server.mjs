@@ -16,6 +16,8 @@ const secureCookies = process.env.PHARMACY_SECURE_COOKIES !== 'false';
 const allowedOrigins = String(process.env.PHARMACY_ALLOWED_ORIGINS || '')
   .split(',').map(value => value.trim()).filter(Boolean);
 const throttleSecret = process.env.PHARMACY_AUTH_THROTTLE_SECRET || '';
+const trustedProxyAddresses = String(process.env.PHARMACY_TRUSTED_PROXY_ADDRESSES || '')
+  .split(',').map(value => value.trim()).filter(Boolean);
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PHARMACY_PLATFORM_PORT must be between 1 and 65535.');
 if (allowedOrigins.length === 0) throw new Error('Set PHARMACY_ALLOWED_ORIGINS to an explicit comma-separated origin allowlist.');
@@ -35,6 +37,7 @@ const identityHandler = createIdentityHttpHandlers(db, { allowedOrigins, secureC
 const apiHandler = createPlatformApiHandler({ authHandler, identityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
+  trustedProxyAddresses,
   logger: error => console.error('Platform HTTP request failed:', error.message)
 });
 
