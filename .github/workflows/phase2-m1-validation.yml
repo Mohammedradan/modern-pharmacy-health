@@ -5,6 +5,7 @@ on:
     branches:
       - implementation/phase-2
       - implementation/phase-2-m2
+      - implementation/phase-2-m3-catalog
   pull_request:
     branches:
       - main
@@ -42,4 +43,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0002_authorization_catalog.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0003_authentication_controls.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0004_account_lifecycle.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0005_catalog_foundation.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'
