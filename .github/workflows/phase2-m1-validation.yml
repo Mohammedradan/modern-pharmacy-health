@@ -1,19 +1,20 @@
-name: Phase 2 M1 validation
+name: Phase 2 platform validation
 
 on:
   push:
     branches:
       - implementation/phase-2
+      - implementation/phase-2-m2
   pull_request:
     branches:
       - main
     paths:
       - "server/**"
-      - "docs/planning/phase-2/m1/**"
+      - "docs/planning/phase-2/**"
       - ".github/workflows/phase2-m1-validation.yml"
 
 jobs:
-  validate-m1:
+  validate-platform:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -32,7 +33,7 @@ jobs:
         working-directory: server
         shell: bash
         run: |
-          DB_PATH="$RUNNER_TEMP/modern-pharmacy-m1-validation.sqlite"
+          DB_PATH="$RUNNER_TEMP/modern-pharmacy-platform-validation.sqlite"
           FIRST_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
           SECOND_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
           echo "$FIRST_OUTPUT"
