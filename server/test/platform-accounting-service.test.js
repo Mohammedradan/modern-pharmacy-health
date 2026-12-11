@@ -8,7 +8,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { postJournalInTransaction } from '../src/platform/accounting/journal.js';
 import { createAccount,createAccountingPeriod,closeAccountingPeriod,reopenAccountingPeriod,
-  listAccounts,listAccountingPeriods,listJournals,getAccountingJournal,getTrialBalance,
+  listAccounts,listAccountVersions,updateAccount,listAccountingPeriods,listJournals,getAccountingJournal,getTrialBalance,
   reconcileAccounting,reverseAccountingJournal } from '../src/platform/accounting/service.js';
 
 const now='2026-06-01T12:00:00.000Z';
@@ -33,6 +33,15 @@ test('M8 chart account creation is branch-scoped, validated and idempotent',t=>{
   assert.throws(()=>createAccount(db,{actorUserId:userId,branchId,accountCode:'9101',accountName:'حساب غير صحيح',
     accountType:'expense',normalBalance:'credit',idempotencyKey:'m8-account-invalid',now}),/Normal balance/);
   assert.equal(db.prepare('SELECT count(*) AS n FROM accounts WHERE control_key=? AND branch_id=?').get('test_expense',branchId).n,1);
+  const updated=updateAccount(db,{actorUserId:userId,branchId,accountId:created.id,expectedVersion:1,accountName:'مصروف تشغيلي',
+    reason:'توضيح اسم الحساب',idempotencyKey:'m8-account-update',now});
+  assert.equal(updated.versionNo,2);
+  assert.equal(listAccountVersions(db,{branchId,accountId:created.id}).length,2);
+  assert.throws(()=>updateAccount(db,{actorUserId:userId,branchId,accountId:created.id,expectedVersion:1,
+    accountName:'اسم قديم',reason:'نسخة قديمة',idempotencyKey:'m8-account-stale',now}),/version is stale/);
+  const system=db.prepare("SELECT id FROM accounts WHERE branch_id=? AND control_key='cash_on_hand'").get(branchId);
+  assert.throws(()=>updateAccount(db,{actorUserId:userId,branchId,accountId:system.id,expectedVersion:1,
+    accountCode:'9999',reason:'محاولة تغيير حساب نظام',idempotencyKey:'m8-account-system',now}),/System account/);
 });
 
 test('M8 journals reverse through a linked balanced journal and trial balance reconciles',t=>{
