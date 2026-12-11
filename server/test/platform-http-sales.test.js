@@ -49,10 +49,14 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   assert.equal(draft.body.sale.totalMinor,'250');
   const read=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
   assert.equal(read.status,200);
+  assert.equal(read.body.sale.total_minor,'250');
+  assert.equal(read.body.sale.lines[0].unit_price_minor,'125');
   const posted=await handler({method:'POST',path:'/api/v1/sales/'+draft.body.sale.id+'/post',
     headers:{...headers,'idempotency-key':'m6-http-post-sale-01'},body:{}});
   assert.equal(posted.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
   assert.equal(posted.body.result.status,'posted');
+  const postedRead=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
+  assert.equal(postedRead.body.sale.issue.lines[0].quantity_base,'2');
   assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
   const crossBranch=await handler({method:'GET',path:'/api/v1/sales/not-in-this-branch',headers:{cookie:headers.cookie}});
   assert.equal(crossBranch.status,404);
