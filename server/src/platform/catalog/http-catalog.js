@@ -34,7 +34,7 @@ function mapError(error, onError) {
   if (/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|overlapping/.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CONFLICT', message:'يتعارض التغيير مع بيانات موجودة أو فترة سارية.' });
   }
-  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used/i.test(String(error?.message || ''))) {
+  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened/i.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CHANGE_REJECTED', message:'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
   }
   return response(500, { error:'INTERNAL_ERROR' });
