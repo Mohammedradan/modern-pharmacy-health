@@ -114,3 +114,29 @@ test('catalog HTTP API updates and deactivates products through audited PATCH ro
   assert.equal(deactivated.body.result.isActive,false);
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action IN ('catalog.product.updated','catalog.product.deactivated')").get(productId).n,2);
 });
+
+
+test('catalog HTTP API updates category and unit metadata with idempotency protection', async t => {
+  const { handler, headers } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/categories',
+    headers:{ ...headers, 'idempotency-key':'category-create-001' },
+    body:{ code:'HTTP-CAT', name:'تصنيف HTTP' }
+  });
+  assert.equal(created.status,201);
+  const categoryId = created.body.category.id;
+  const category = await handler({
+    method:'PATCH', path:`/api/v1/catalog/categories/${categoryId}`,
+    headers:{ ...headers, 'idempotency-key':'category-update-001' },
+    body:{ name:'تصنيف HTTP معدل' }
+  });
+  assert.equal(category.status,200);
+  assert.equal(category.body.category.name,'تصنيف HTTP معدل');
+  const unit = await handler({
+    method:'PATCH', path:'/api/v1/catalog/units/unit-tablet',
+    headers:{ ...headers, 'idempotency-key':'unit-update-001' },
+    body:{ name:'حبة', symbol:'pc' }
+  });
+  assert.equal(unit.status,200);
+  assert.equal(unit.body.unit.name,'حبة');
+});
