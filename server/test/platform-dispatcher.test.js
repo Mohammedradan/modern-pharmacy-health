@@ -44,3 +44,17 @@ test('platform dispatcher routes customer, order, fulfillment and courier APIs t
   }
   assert.equal(calls.length,7);
 });
+
+test('platform dispatcher routes POS and order conversion to M6 sales handler before M5 orders',async()=>{
+  const calls=[];
+  const salesHandler=async request=>{calls.push(['sales',request.path]);return {status:200,body:'sales'};};
+  const ordersHandler=async request=>{calls.push(['orders',request.path]);return {status:200,body:'orders'};};
+  const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
+    identityHandler:()=>({}),ordersHandler,salesHandler});
+  for(const route of ['/api/v1/sales','/api/v1/sales/s1','/api/v1/sales/s1/post','/api/v1/orders/o1/convert-to-sale']) {
+    const result=await handler({path:route});
+    assert.equal(result.body,'sales');
+  }
+  assert.deepEqual(calls,[['sales','/api/v1/sales'],['sales','/api/v1/sales/s1'],
+    ['sales','/api/v1/sales/s1/post'],['sales','/api/v1/orders/o1/convert-to-sale']]);
+});
