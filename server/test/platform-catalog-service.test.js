@@ -10,7 +10,7 @@ import {
   createCatalogCategory, createCatalogProduct, addProductUnitVersion,
   addProductBarcode, setGlobalProductPrice, setBranchProductPrice,
   resolveProductPrice, updateCatalogProduct, deactivateCatalogProduct,
-  deactivateCatalogCategory, deactivateCatalogUnit
+  deactivateCatalogCategory, deactivateCatalogUnit, updateCatalogCategory, updateCatalogUnit
 } from '../src/platform/catalog/service.js';
 
 function setup(t) {
@@ -197,11 +197,11 @@ test('updates category and unit metadata while preserving stable codes and preci
   const { db, userId, branchId } = setup(t);
   const category = createCatalogCategory(db, {
     actorUserId:userId, branchId, code:'META-CAT', name:'اسم تصنيف',
-    trackingPolicy:'batch_expiry_required', now
+    trackingPolicy:'batch_required_only', now
   });
   const product = createCatalogProduct(db, {
     actorUserId:userId, branchId, sku:'META-001', name:'منتج',
-    categoryId:category.id, baseUnitId:'unit-tablet', now
+    categoryId:category.id, baseUnitId:'unit-tablet', trackingPolicy:'batch_required_only', now
   });
   const updatedCategory = updateCatalogCategory(db, {
     actorUserId:userId, branchId, categoryId:category.id,
@@ -210,7 +210,7 @@ test('updates category and unit metadata while preserving stable codes and preci
   assert.equal(updatedCategory.name,'اسم تصنيف جديد');
   assert.throws(() => updateCatalogCategory(db, {
     actorUserId:userId, branchId, categoryId:category.id,
-    trackingPolicy:'batch_required_only', now:'2026-06-03T00:00:00.000Z'
+    trackingPolicy:'batch_expiry_required', now:'2026-06-03T00:00:00.000Z'
   }), /cannot be strengthened/);
   const updatedUnit = updateCatalogUnit(db, {
     actorUserId:userId, branchId, unitId:'unit-tablet',
