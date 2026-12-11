@@ -40,6 +40,7 @@ Then configure:
 - `PHARMACY_ALLOWED_ORIGINS`: exact comma-separated browser origins (scheme and host; no paths).
 - `PHARMACY_AUTH_THROTTLE_SECRET`: random secret of at least 32 characters; keep it outside source control.
 - `PHARMACY_PLATFORM_HOST` and `PHARMACY_PLATFORM_PORT`: listener configuration.
+- `PHARMACY_TRUSTED_PROXY_ADDRESSES`: optional comma-separated direct proxy IP addresses. Only these peers may supply `X-Real-IP`; the reverse proxy must overwrite that header with the original client IP. `X-Forwarded-For` is intentionally ignored. Without this setting, throttling uses the direct TCP peer address.
 - `NODE_ENV=production`: production mode, which requires Secure cookies.
 - `PHARMACY_SECURE_COOKIES=false`: local development only and only with a loopback bind address.
 
@@ -52,7 +53,7 @@ Start with `npm run platform:start` from `server/`. The production listener must
 - Logout enforces Origin and CSRF. Business mutation routes do not yet exist in this isolated server; when introduced, they must share authenticated-session, Origin, CSRF, branch-scope, permission, and resource-ownership middleware before being exposed.
 - No self-service password recovery channel, MFA, customer ownership policies, courier assignment policies, or business API routes are claimed complete. The M0 data model remains a design blueprint; customer/order/prescription/fulfillment tables do not yet exist in the executable platform schema, so concrete record-ownership queries are deliberately deferred until their M3+ migrations and service contracts exist. Password recovery currently requires a trusted local System Owner action and out-of-band token delivery.
 - Session tokens and CSRF tokens must never be logged, persisted in plaintext, returned in ordinary API JSON, or placed in URLs. The CSRF token is returned only once at login and retained by the trusted client for logout and future protected mutations.
-- Login throttling uses HMAC-derived identifier/source keys. The HMAC secret must be stable across restarts and protected like an application secret.
+- Login throttling uses HMAC-derived identifier/source keys. The HMAC secret must be stable across restarts and protected like an application secret. Behind a reverse proxy, configure only its exact direct IP in `PHARMACY_TRUSTED_PROXY_ADDRESSES` and configure it to overwrite `X-Real-IP`; untrusted forwarding headers are ignored.
 - Password scrypt parameters require benchmarking on supported server hardware before release.
 - Authorization functions expect user IDs derived from verified sessions, never request JSON.
 - Permission grants do not replace resource-level checks for customer ownership, prescriptions, order visibility or assigned courier deliveries.
