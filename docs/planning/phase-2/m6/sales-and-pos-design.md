@@ -38,7 +38,7 @@ Availability is rechecked inside the write transaction. Every allocation appears
 
 ## 4. Reservation conversion
 
-Conversion reuses M5's reservation; it does not allocate FEFO a second time. Require an active unexpired reservation whose source is the same branch/order; order state accepted/preparing/ready; exact match between reserved product quantities and immutable order base quantities; and currently eligible batch/location ownership.
+Conversion reuses M5's reservation; it does not allocate FEFO a second time. Require an active unexpired reservation whose source is the same branch/order; order state ready; exact match between reserved product quantities and immutable order base quantities; and currently eligible batch/location ownership.
 
 The transaction changes reservation to `consumed`, decrements reserved projection, posts one outbound `sale_issue` movement and decrements on-hand. The sale stores `source_order_id` and `reservation_id`; unique constraints prevent repeat conversion.
 
@@ -46,7 +46,7 @@ After conversion, M5 fulfillment treats the posted sale/issue as stock commitmen
 
 ## 5. Financial boundary
 
-M6 creates an immutable operational sale document and stock issue with currency, unit, price and total snapshots. It does not record settlement or claim recognized accounting revenue. Payment methods, cash shifts, receivables, moving-weighted-average COGS valuation, taxes and balanced journals are deferred to M7/M8. A sale must not be presented as paid.
+M6 creates an immutable operational sale document and stock issue with currency code and minor-scale, unit, price and total snapshots. It does not record settlement or claim recognized accounting revenue. Payment methods, cash shifts, receivables, moving-weighted-average COGS valuation, taxes and balanced journals are deferred to M7/M8. A sale must not be presented as paid.
 
 ## 6. Errors and idempotency
 
