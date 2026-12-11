@@ -72,3 +72,28 @@ test('platform dispatcher routes invoice, payment and cashier endpoints to finan
   }
   assert.equal(calls.length,9);
 });
+
+
+test('platform dispatcher routes customer storefront catalog, quote, checkout and branch settings to storefront handler', async () => {
+  const calls = [];
+  const storefrontHandler = async request => {
+    calls.push(request.path);
+    return { status: 200, body: 'storefront' };
+  };
+  const handler = createPlatformApiHandler({
+    authHandler: () => ({}), catalogHandler: () => ({}), inventoryHandler: () => ({}),
+    identityHandler: () => ({}), storefrontHandler
+  });
+  for (const route of [
+    '/api/v1/storefront/branches',
+    '/api/v1/storefront/branches/branch-1/products',
+    '/api/v1/storefront/quote',
+    '/api/v1/storefront/orders',
+    '/api/v1/branches/branch-1/storefront',
+    '/api/v1/branches/branch-1/storefront/products/product-1'
+  ]) {
+    const result = await handler({ path: route });
+    assert.equal(result.body, 'storefront');
+  }
+  assert.equal(calls.length, 6);
+});
