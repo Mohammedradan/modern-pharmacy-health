@@ -35,7 +35,7 @@ export function createIdentityHttpHandlers(db, {
     try {
       const { identity, branch } = authorizePlatformRequest(db, {
         method, headers, allowedOrigins, cookieName,
-        permissionCode: 'roles.assign', requestedBranchId: branchId
+        permissionCode: 'roles.assign', requestedBranchId: branchId,\n        now: clock().toISOString()
       });
       const input = {
         actorUserId: identity.userId, targetUserId, roleCode,
