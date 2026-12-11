@@ -74,3 +74,23 @@ test('platform HTTP server accepts bounded JSON PATCH requests for identity life
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'PATCH');
 });
+
+
+test('platform HTTP server ignores spoofed client IP headers from untrusted peers', async t => {
+  const { url, calls } = await withServer(t);
+  const response = await fetch(url + '/api/v1/auth/session', {
+    headers: { 'x-real-ip': '198.51.100.77', 'x-forwarded-for': '203.0.113.55' }
+  });
+  assert.equal(response.status, 200);
+  assert.notEqual(calls[0].remoteAddress, '198.51.100.77');
+  assert.notEqual(calls[0].remoteAddress, '203.0.113.55');
+});
+
+test('platform HTTP server accepts X-Real-IP only from an explicitly trusted proxy', async t => {
+  const { url, calls } = await withServer(t, { trustedProxyAddresses: ['127.0.0.1', '::1'] });
+  const response = await fetch(url + '/api/v1/auth/session', {
+    headers: { 'x-real-ip': '198.51.100.77', 'x-forwarded-for': '203.0.113.55' }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].remoteAddress, '198.51.100.77');
+});
