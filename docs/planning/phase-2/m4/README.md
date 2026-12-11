@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m4-inventory`  
 **Baseline:** M0 approved inventory model and merged M1–M3 platform/catalog foundations.  
-**Status:** core inventory ledger, receipts, batches, FEFO reservations, quarantine and reconciliation implemented; final CI and acceptance review are in progress.  
+**Status:** implementation and automated acceptance suite complete; PR review and merge pending.  
 **Scope:** new v1 platform only; no legacy storefront or legacy database changes.
 
 ## Objective
@@ -70,6 +70,15 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Quarantine: explicit inspection release.
 - Reconciliation: rebuild on-hand and reserved projections.
 
+## Latest validation
+
+- Branch head: `980874325cc23455fc629ac096386695fbc462ee`.
+- GitHub Actions run 48859228422: successful.
+- 101 tests passed; 0 failed.
+- Migration 0006 passed fresh-database application and idempotent rerun.
+- Compared with `main`: 70 commits ahead, 0 behind; the diff is limited to M4 files.
+- Legacy storefront and legacy database remain unchanged.
+
 ## Explicitly excluded
 
 - Purchase orders and supplier account balances.
@@ -85,5 +94,5 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 3. Batch status, exact quantity/cost validation, quarantine release and movement reversal — implemented.
 4. Balance projection, reconciliation and FEFO allocator — implemented.
 5. Reservation/release without stock issue — implemented.
-6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented; final CI and review are pending.
+6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented and green in CI.
 7. Final CI, PR review and merge before starting M5.
