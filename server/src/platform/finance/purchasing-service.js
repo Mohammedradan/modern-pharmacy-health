@@ -198,6 +198,7 @@ export function listSupplierReturnableLines(db,{branchId,invoiceId}={}){
   JOIN batches b ON b.receipt_line_id=grl.id AND b.branch_id=grl.branch_id
   JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
   JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id AND sl.is_active=1
+   AND sl.location_type='saleable' AND sl.id=grl.location_id
   WHERE i.id=? AND i.branch_id=? AND i.status='posted' AND grl.base_quantity>grl.rejected_quantity_base
    AND ib.on_hand_base>ib.reserved_base
   ORDER BY grl.id,sl.code`).all(invoiceId,branchId).map(row=>({...row,
@@ -227,7 +228,7 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
     b.id AS batch_id,sl.id AS location_id,sl.location_type,ib.on_hand_base,ib.reserved_base
     FROM goods_receipt_lines grl JOIN batches b ON b.receipt_line_id=grl.id AND b.branch_id=grl.branch_id
     JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
-    JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+    JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id AND sl.location_type='saleable' AND sl.id=grl.location_id
     WHERE grl.id=? AND grl.branch_id=? AND grl.receipt_id=? AND sl.id=? AND sl.is_active=1`)
     .get(line.receiptLineId,branchId,invoice.goods_receipt_id,line.locationId);
    if(!row)throw new PurchasingConflictError('Return line must reference available stock from this invoice receipt.');
