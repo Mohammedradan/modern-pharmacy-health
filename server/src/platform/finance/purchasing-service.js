@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {appendAuditEvent} from '../audit.js';
 import {assertPermission} from '../authorization.js';
 import {postJournalInTransaction} from '../accounting/journal.js';
+import {applySupplierReturnWacInTransaction} from '../accounting/wac.js';
 
 const MAX=9_223_372_036_854_775_807n;
 export class PurchasingConflictError extends Error {constructor(message='Purchase document conflicts with current state.'){super(message);this.code='PURCHASING_CONFLICT';}}
@@ -92,7 +93,11 @@ export function listSupplierInvoices(db,{branchId}={}){
  return db.prepare(`SELECT i.id,i.supplier_id,s.name AS supplier_name,i.goods_receipt_id,i.invoice_number,i.invoice_date,i.due_date,
   i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
   CAST(COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor,
-  CAST(i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0) AS TEXT) AS outstanding_minor,
+  CAST(i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0)
+   -COALESCE((SELECT SUM(ra.amount_minor) FROM supplier_return_ledger_entries ra WHERE ra.branch_id=i.branch_id
+      AND ra.supplier_return_id IN (SELECT sr.id FROM supplier_returns sr WHERE sr.supplier_invoice_id=i.id AND sr.branch_id=i.branch_id)),0) AS TEXT) AS outstanding_minor,
+  CAST(COALESCE((SELECT SUM(ra.amount_minor) FROM supplier_return_ledger_entries ra WHERE ra.branch_id=i.branch_id
+      AND ra.supplier_return_id IN (SELECT sr.id FROM supplier_returns sr WHERE sr.supplier_invoice_id=i.id AND sr.branch_id=i.branch_id)),0) AS TEXT) AS returned_minor,
   i.status,i.posted_at
   FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id AND s.branch_id=i.branch_id
   WHERE i.branch_id=? ORDER BY i.invoice_date DESC,i.created_at DESC`).all(branchId);
@@ -144,7 +149,7 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
    throw new PurchasingConflictError('A supplier payment can only allocate to one supplier and the active base currency.');
   for(let i=0;i<normalized.length;i++){
    const row=invoiceRows[i],allocation=normalized[i];
-   if(allocation.amountMinor>BigInt(row.total_minor)-BigInt(row.paid_minor))
+   if(allocation.amountMinor>BigInt(row.total_minor)-BigInt(row.paid_minor)-BigInt(row.returned_minor))
     throw new PurchasingConflictError('Payment allocation exceeds the outstanding balance of invoice '+allocation.invoiceId+'.');
   }
   const paymentId=randomUUID();
@@ -178,6 +183,124 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
    allocations:normalized.map(a=>({invoiceId:a.invoiceId,amountMinor:String(a.amountMinor)}))};
  });
 }
+
+export function listSupplierReturnableLines(db,{branchId,invoiceId}={}){
+ return db.prepare(`SELECT grl.id AS receipt_line_id,grl.product_id,p.sku,p.name AS product_name,
+  b.id AS batch_id,b.batch_number,b.expiry_date,sl.id AS location_id,sl.code AS location_code,sl.location_type,
+  CAST(grl.base_quantity-grl.rejected_quantity_base-COALESCE((SELECT SUM(srl.quantity_base)
+   FROM supplier_return_lines srl JOIN supplier_returns sr ON sr.id=srl.supplier_return_id AND sr.branch_id=srl.branch_id
+   WHERE srl.goods_receipt_line_id=grl.id AND sr.status IN ('pending','posted')),0) AS TEXT) AS remaining_receipt_quantity,
+  CAST(MAX(ib.on_hand_base-ib.reserved_base,0) AS TEXT) AS available_quantity,
+  CAST(grl.unit_cost_scaled AS TEXT) AS original_unit_cost_scaled
+  FROM supplier_invoices i JOIN goods_receipt_lines grl ON grl.receipt_id=i.goods_receipt_id AND grl.branch_id=i.branch_id
+  JOIN products p ON p.id=grl.product_id
+  JOIN batches b ON b.receipt_line_id=grl.id AND b.branch_id=grl.branch_id
+  JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
+  JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id AND sl.is_active=1
+  WHERE i.id=? AND i.branch_id=? AND i.status='posted' AND grl.base_quantity>grl.rejected_quantity_base
+   AND ib.on_hand_base>ib.reserved_base
+  ORDER BY grl.id,sl.code`).all(invoiceId,branchId).map(row=>({...row,
+   returnable_quantity_base:(BigInt(row.remaining_receipt_quantity)<BigInt(row.available_quantity)?
+    BigInt(row.remaining_receipt_quantity):BigInt(row.available_quantity)).toString()}));
+}
+export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumber,returnDate,reason,lines,idempotencyKey,now=new Date().toISOString()}){
+ const at=iso(now),number=text(returnNumber,'returnNumber',80),issued=date(returnDate,'returnDate'),why=text(reason,'reason',500);
+ if(issued>at.slice(0,10))throw new TypeError('Supplier return date cannot be in the future.');
+ if(!Array.isArray(lines)||lines.length<1||lines.length>50)throw new TypeError('One to 50 supplier return lines are required.');
+ const normalized=lines.map((line,index)=>({receiptLineId:text(line.receiptLineId,'lines['+index+'].receiptLineId',80),
+  locationId:text(line.locationId,'lines['+index+'].locationId',80),quantityBase:minor(line.quantityBase,'lines['+index+'].quantityBase')}));
+ if(normalized.some(x=>x.quantityBase<=0n)||new Set(normalized.map(x=>x.receiptLineId)).size!==normalized.length)
+  throw new TypeError('Return quantities must be positive and each receipt line may appear only once.');
+ return command(db,{actorUserId,branchId,operation:'purchasing.supplier_return.post',key:idempotencyKey,
+  request:{invoiceId,returnNumber:number,returnDate:issued,reason:why,lines:normalized.map(x=>({...x,quantityBase:String(x.quantityBase)}))},now:at},()=>{
+  assertPermission(db,{userId:actorUserId,permissionCode:'purchasing.return.post',branchId});
+  const invoice=db.prepare(`SELECT i.id,i.supplier_id,i.goods_receipt_id,i.invoice_date,i.currency_code,i.total_minor
+   FROM supplier_invoices i WHERE i.id=? AND i.branch_id=? AND i.status='posted'`).get(invoiceId,branchId);
+  if(!invoice)throw new PurchasingConflictError('Posted supplier invoice is unavailable in this branch.');
+  if(issued<invoice.invoice_date)throw new TypeError('Supplier return date cannot precede the invoice date.');
+  const base=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+  if(!base||invoice.currency_code!==base.code)throw new PurchasingConflictError('Supplier returns currently require the active base currency.');
+  const prepared=[];let vendorValueScaled=0n;
+  for(const line of normalized){
+   const row=db.prepare(`SELECT grl.id,grl.product_id,grl.base_quantity,grl.rejected_quantity_base,grl.unit_cost_scaled,
+    b.id AS batch_id,sl.id AS location_id,sl.location_type,ib.on_hand_base,ib.reserved_base
+    FROM goods_receipt_lines grl JOIN batches b ON b.receipt_line_id=grl.id AND b.branch_id=grl.branch_id
+    JOIN inventory_balances ib ON ib.batch_id=b.id AND ib.branch_id=b.branch_id
+    JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+    WHERE grl.id=? AND grl.branch_id=? AND grl.receipt_id=? AND sl.id=? AND sl.is_active=1`)
+    .get(line.receiptLineId,branchId,invoice.goods_receipt_id,line.locationId);
+   if(!row)throw new PurchasingConflictError('Return line must reference available stock from this invoice receipt.');
+   const already=BigInt(db.prepare(`SELECT COALESCE(SUM(srl.quantity_base),0) AS quantity FROM supplier_return_lines srl
+    JOIN supplier_returns sr ON sr.id=srl.supplier_return_id AND sr.branch_id=srl.branch_id
+    WHERE srl.goods_receipt_line_id=? AND sr.status IN ('pending','posted')`).get(line.receiptLineId).quantity);
+   const receiptRemaining=BigInt(row.base_quantity)-BigInt(row.rejected_quantity_base)-already;
+   const available=BigInt(row.on_hand_base)-BigInt(row.reserved_base);
+   if(line.quantityBase>receiptRemaining||line.quantityBase>available)
+    throw new PurchasingConflictError('Return quantity exceeds the unreturned accepted quantity or available unreserved stock.');
+   const scaled=line.quantityBase*BigInt(row.unit_cost_scaled);
+   vendorValueScaled+=scaled;
+   if(vendorValueScaled>MAX)throw new RangeError('Supplier return credit exceeds supported inventory value.');
+   prepared.push({...line,productId:row.product_id,batchId:row.batch_id,locationType:row.location_type,
+    originalUnitCostScaled:BigInt(row.unit_cost_scaled),vendorValueScaled:scaled,lineId:randomUUID()});
+  }
+  const credit=minorFromScaled(vendorValueScaled,base.minor_unit_scale);
+  if(credit<=0n||credit>MAX)throw new PurchasingConflictError('Supplier return value must be a positive base-currency amount.');
+  const paid=BigInt(db.prepare('SELECT COALESCE(SUM(amount_minor),0) AS amount FROM supplier_payment_allocations WHERE branch_id=? AND supplier_invoice_id=?')
+   .get(branchId,invoiceId).amount);
+  const returned=BigInt(db.prepare(`SELECT COALESCE(SUM(amount_minor),0) AS amount FROM supplier_return_ledger_entries
+   WHERE branch_id=? AND supplier_return_id IN (SELECT id FROM supplier_returns WHERE branch_id=? AND supplier_invoice_id=?)`)
+   .get(branchId,branchId,invoiceId).amount);
+  if(credit>BigInt(invoice.total_minor)-paid-returned)
+   throw new PurchasingConflictError('Supplier credit note cannot exceed the invoice outstanding balance after payments and previous returns.');
+  const returnId=randomUUID();
+  db.prepare(`INSERT INTO supplier_returns(id,branch_id,supplier_id,supplier_invoice_id,return_number,return_date,currency_code,
+   currency_minor_scale,total_minor,status,reason,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?,?)`)
+   .run(returnId,branchId,invoice.supplier_id,invoiceId,number,issued,base.code,base.minor_unit_scale,credit,why,actorUserId,at);
+  const valuation=applySupplierReturnWacInTransaction(db,{actorUserId,branchId,returnId,postingDate:issued,
+   vendorCreditMinor:String(credit),lines:prepared.map(x=>({lineId:x.lineId,productId:x.productId,quantityBase:String(x.quantityBase)})),now:at});
+  const movementId=randomUUID();
+  db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,occurred_at,reason)
+   VALUES(?,?, 'return_out','supplier_return',?,'draft',?,?)`).run(movementId,branchId,returnId,at,why);
+  const valuationByLine=new Map(valuation.valuations.map(x=>[x.lineId,x]));
+  for(const line of prepared){
+   const v=valuationByLine.get(line.lineId);
+   db.prepare(`INSERT INTO supplier_return_lines(id,branch_id,supplier_return_id,goods_receipt_line_id,product_id,batch_id,
+    location_id,quantity_base,original_unit_cost_scaled,credit_minor,carrying_value_scaled,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(line.lineId,branchId,returnId,line.receiptLineId,line.productId,line.batchId,line.locationId,line.quantityBase,
+     line.originalUnitCostScaled,minorFromScaled(line.vendorValueScaled,base.minor_unit_scale),BigInt(v.carryingValueScaled),at);
+   db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
+    quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at)
+    VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?)`)
+    .run(randomUUID(),movementId,branchId,line.productId,line.batchId,line.locationId,line.quantityBase,
+     BigInt(v.unitCostScaled),BigInt(v.carryingValueScaled),line.receiptLineId,at);
+   const changed=db.prepare(`UPDATE inventory_balances SET on_hand_base=on_hand_base-?,updated_at=?,last_movement_id=?
+    WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=? AND on_hand_base-reserved_base>=?`)
+    .run(line.quantityBase,at,movementId,branchId,line.locationId,line.productId,line.batchId,line.quantityBase);
+   if(changed.changes!==1)throw new PurchasingConflictError('Stock changed while posting supplier return.');
+  }
+  db.prepare(`UPDATE stock_movements SET status='posted',posted_at=?,posted_by=? WHERE id=? AND branch_id=? AND status='draft'`)
+   .run(at,actorUserId,movementId,branchId);
+  db.prepare(`UPDATE supplier_returns SET inventory_movement_id=?,status='posted',posted_by=?,posted_at=?
+   WHERE id=? AND branch_id=? AND status='pending'`).run(movementId,actorUserId,at,returnId,branchId);
+  db.prepare(`INSERT INTO supplier_return_ledger_entries(id,branch_id,supplier_id,supplier_return_id,entry_type,amount_minor,currency_code,actor_user_id,created_at)
+   VALUES(?,?,?,?,'return_debit',?,?,?,?)`).run(randomUUID(),branchId,invoice.supplier_id,returnId,credit,base.code,actorUserId,at);
+  audit(db,{actorUserId,branchId,action:'purchasing.supplier_return.posted',type:'supplier_return',id:returnId,
+   after:{invoiceId,supplierId:invoice.supplier_id,returnNumber:number,creditMinor:String(credit),currencyCode:base.code,
+    inventoryMovementId:movementId,journalCarryingMinor:valuation.carryingMinor,varianceMinor:valuation.varianceMinor},now:at});
+  return {id:returnId,branchId,supplierId:invoice.supplier_id,invoiceId,returnNumber:number,returnDate:issued,
+   currencyCode:base.code,totalMinor:String(credit),carryingMinor:valuation.carryingMinor,status:'posted',
+   inventoryMovementId:movementId,reason:why,postedAt:at};
+ });
+}
+export function listSupplierReturns(db,{branchId}={}){
+ return db.prepare(`SELECT r.id,r.supplier_invoice_id AS invoice_id,r.supplier_id,s.name AS supplier_name,
+  r.return_number,r.return_date,r.currency_code,CAST(r.total_minor AS TEXT) AS total_minor,r.reason,
+  r.inventory_movement_id,r.status,r.posted_at
+  FROM supplier_returns r JOIN suppliers s ON s.id=r.supplier_id AND s.branch_id=r.branch_id
+  WHERE r.branch_id=? ORDER BY r.return_date DESC,r.created_at DESC`).all(branchId);
+}
+
 export function listSupplierPayments(db,{branchId}={}){
  return db.prepare(`SELECT p.id,p.supplier_id,s.name AS supplier_name,p.currency_code,CAST(p.amount_minor AS TEXT) AS amount_minor,
   pm.method_type AS payment_method,p.external_reference,p.cash_shift_id,p.paid_at,p.status
