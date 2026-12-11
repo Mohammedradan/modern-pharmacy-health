@@ -153,6 +153,22 @@ test('global account lifecycle requires owner permission, revokes sessions and p
   const targetSession = createSession(db, { userId: targetUserId, now });
   const path = `/api/v1/users/${targetUserId}/status`;
 
+  const nonOwner = createIdentityHttpHandlers(db, {
+    allowedOrigins: ['https://pharmacy.example.test'],
+    clock: () => new Date('2026-06-01T00:01:00.000Z')
+  });
+  const denied = await nonOwner({
+    method: 'PATCH', path,
+    headers: {
+      origin: headers.origin,
+      cookie: `__Host-pharmacy_session=${targetSession.token}`,
+      'x-csrf-token': targetSession.csrfToken
+    },
+    body: { isActive: false }
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active, 1);
+
   const deactivated = await handler({
     method: 'PATCH', path, headers, body: { isActive: false }
   });
