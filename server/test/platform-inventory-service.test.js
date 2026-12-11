@@ -174,6 +174,12 @@ test('quarantine stock cannot move to saleable storage without an explicit inspe
   const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(balances.find(x=>x.location_id===saleable.id).on_hand_base,'3');
   assert.equal(balances.find(x=>x.location_id===quarantine.id).on_hand_base,'7');
+  const valuation=getInventoryValuation(db,{branchId,productId:p.id});
+  assert.equal(valuation[0].quantity_base,'3');
+  assert.equal(valuation[0].inventory_value_scaled,'7500000');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE branch_id=? AND source_type='stock_movement' AND posting_kind='inventory_adjustment' AND source_id=? AND status='posted'")
+    .get(branchId,released.id).n,1);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
 });
 
 test('posted movement reversal creates a compensating ledger entry and cannot be repeated',t=>{
