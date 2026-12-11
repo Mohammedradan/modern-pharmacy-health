@@ -215,14 +215,14 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       .get(at,branchId);
     const orderNumber=sequence.prefix+'-'+String(sequence.current_value).padStart(6,'0');
     const orderId=randomUUID();
-    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,? ,\\'submitted\\',?,?,?,?,?,?,?,?,?,?,?)')
-      .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,deliveryMethod,
+    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,'submitted',deliveryMethod,
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const savedLines=[];
     for(let index=0;index<normalizedLines.length;index++) {
       const line=normalizedLines[index];
-      const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,pu.id AS product_unit_id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
+      const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,pu.id AS product_unit_id,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
         .get(line.productId,line.productUnitId);
       if(!product||product.is_active!==1||product.unit_active!==1||product.can_sell!==1||
         product.valid_from>at||(product.valid_to!==null&&product.valid_to<=at)) throw new OrderConflictError('Product or sellable unit is unavailable.');
@@ -254,11 +254,8 @@ export function listOrders(db,{branchId,limit=50,status=null}={}) {
 export function getOrder(db,{branchId,orderId}) {
   const order=db.prepare('SELECT * FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) return null;
-  const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,conversion_numerator AS conversionNumerator,conversion_denominator AS conversionDenominator,entered_quantity_numerator AS enteredQuantityNumerator,entered_quantity_denominator AS enteredQuantityDenominator,base_quantity AS baseQuantity,sku_snapshot AS sku,name FROM order_lines WHERE order_id=? ORDER BY line_no');
-  lineStmt.setReadBigInts(true);
-  const lines=lineStmt.all(orderId).map(line=>({...line,conversionNumerator:String(line.conversionNumerator),
-    conversionDenominator:String(line.conversionDenominator),enteredQuantityNumerator:String(line.enteredQuantityNumerator),
-    enteredQuantityDenominator:String(line.enteredQuantityDenominator),baseQuantity:String(line.baseQuantity)}));
+  const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
+  const lines=lineStmt.all(orderId);
   const events=db.prepare('SELECT event_type AS eventType,from_status AS fromStatus,to_status AS toStatus,reason,event_json AS event,actor_user_id AS actorUserId,occurred_at AS occurredAt FROM order_events WHERE order_id=? ORDER BY occurred_at,id').all(orderId);
   const fulfillment=db.prepare('SELECT id,status,delivery_method AS deliveryMethod,dispatched_at AS dispatchedAt,delivered_at AS deliveredAt FROM fulfillments WHERE order_id=? ORDER BY revision_no DESC LIMIT 1').get(orderId)??null;
   return {...order,lines,events,fulfillment};
@@ -271,8 +268,8 @@ function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,op
     if(!order) throw new OrderConflictError('Order is unavailable.');
     if(order.status===toStatus) return {id:orderId,status:toStatus,changed:false};
     if(!fromStatuses.includes(order.status)) throw new OrderConflictError('Order cannot move from '+order.status+' to '+toStatus+'.');
-    db.prepare('UPDATE orders SET status=?,reviewed_at=CASE WHEN ?=\\'under_review\\' THEN ? ELSE reviewed_at END,updated_by=?,updated_at=? WHERE id=? AND branch_id=?')
-      .run(toStatus,toStatus,at,actorUserId,at,orderId,branchId);
+    db.prepare('UPDATE orders SET status=?,reviewed_at=CASE WHEN ?=1 THEN ? ELSE reviewed_at END,updated_by=?,updated_at=? WHERE id=? AND branch_id=?')
+      .run(toStatus,toStatus==='under_review'?1:0,at,actorUserId,at,orderId,branchId);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:toStatus,fromStatus:order.status,toStatus,reason,event:{},now:at});
     audit(db,{actorUserId,branchId,action:'order.'+toStatus,type:'order',id:orderId,after:{fromStatus:order.status,toStatus,reason},now:at});
     return {id:orderId,status:toStatus,changed:true};
@@ -316,8 +313,8 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
       db.prepare("UPDATE orders SET status='accepted',accepted_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
         .run(at,actorUserId,at,orderId,branchId);
       const fulfillmentId=randomUUID();
-      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,1,\\'pending\\',?,?,?,?)')
-        .run(fulfillmentId,branchId,orderId,current.delivery_method,actorUserId,at,at);
+      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,1,?,?,?,?,?)')
+        .run(fulfillmentId,branchId,orderId,'pending',current.delivery_method,actorUserId,at,at);
       orderEvent(db,{orderId,branchId,actorUserId,eventType:'accepted',fromStatus:'under_review',toStatus:'accepted',
         event:{reservationId:reservation.id,fulfillmentId},now:at});
       audit(db,{actorUserId,branchId,action:'order.accepted',type:'order',id:orderId,
