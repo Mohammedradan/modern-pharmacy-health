@@ -274,7 +274,7 @@ WHEN NOT (
   (OLD.status='pending' AND NEW.status IN ('preparing','cancelled')) OR
   (OLD.status='preparing' AND NEW.status IN ('ready','cancelled')) OR
   (OLD.status='ready' AND NEW.status IN ('dispatched','cancelled')) OR
-  (OLD.status='dispatched' AND NEW.status IN ('delivered','delivery_failed')) OR
+  (OLD.status='dispatched' AND NEW.status IN ('delivered','delivery_failed','cancelled')) OR
   (OLD.status='delivery_failed' AND NEW.status IN ('ready','cancelled'))
 )
 BEGIN
