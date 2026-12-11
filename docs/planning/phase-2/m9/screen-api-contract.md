@@ -234,3 +234,10 @@ A separate `/operations.html` workspace now provides staff login, a branch-scope
 - `POST /api/v1/fulfillments/:id/prepare`, `/ready`, and `/collect` for preparation and pickup completion.
 
 Every mutation carries a fresh idempotency key and the shared client supplies the CSRF token. The UI does not write inventory, sale, invoice, or payment records and does not use legacy APIs. Delivery dispatch is intentionally blocked in this page until the courier assignment workflow is integrated; a ready delivery order displays an explicit notice rather than allowing an unsafe state transition. Existing legacy administration screens remain untouched until equivalent behavior and regression coverage are complete.
+
+
+## 15. Courier delivery workspace (M9.9 partial)
+
+A separate `/courier.html` workspace authenticates a courier through the platform session and loads only `GET /api/v1/courier/assignments`. It renders the assigned order number, customer contact and delivery details. Once the server reports the fulfillment as `dispatched`, the courier can submit only one of two outcomes through `POST /api/v1/fulfillments/:id/deliver` or `/fail`, each with a fresh idempotency key. The server independently checks the authenticated user is the active courier assigned to that fulfillment and enforces the dispatched state and active reservation.
+
+The courier page cannot assign couriers, dispatch orders, view the branch-wide order queue, or access another courier's deliveries. Successful or failed completion revokes the assignment server-side, so the completed task disappears from the active queue. The legacy courier screen remains unchanged pending end-to-end regression.
