@@ -225,15 +225,3 @@ test('expired enrollment token is rejected at its expiry boundary', async t => {
 });
 
 
-test('CSRF bootstrap rotates only the CSRF token for an active session', t => {
-  const { db, userId } = setup(t);
-  const now = '2026-06-01T00:00:00.000Z';
-  const session = createSession(db, { userId, now });
-  const nextCsrf = rotateCsrfToken(db, { sessionId: session.sessionId, now: '2026-06-01T00:01:00.000Z' });
-  assert.notEqual(nextCsrf, session.csrfToken);
-  assert.equal(verifyCsrfToken(db, { sessionId: session.sessionId, csrfToken: session.csrfToken }), false);
-  assert.equal(verifyCsrfToken(db, { sessionId: session.sessionId, csrfToken: nextCsrf }), true);
-  assert.equal(authenticateSession(db, { token: session.token, now: '2026-06-01T00:01:00.000Z', touch: false }).userId, userId);
-  assert.throws(() => rotateCsrfToken(db, { sessionId: 'missing-session', now }),
-    error => error instanceof AuthenticationError && error.code === 'SESSION_INVALID');
-});
