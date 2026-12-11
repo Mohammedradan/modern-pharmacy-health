@@ -72,14 +72,18 @@ CREATE TABLE branch_users (
   PRIMARY KEY(branch_id, user_id)
 ) STRICT;
 CREATE TABLE user_roles (
+  id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),
   role_id TEXT NOT NULL REFERENCES roles(id),
   branch_id TEXT,
   assigned_at TEXT NOT NULL,
   assigned_by TEXT REFERENCES users(id),
-  PRIMARY KEY(user_id, role_id, branch_id),
   FOREIGN KEY(branch_id, user_id) REFERENCES branch_users(branch_id, user_id)
 ) STRICT;
+CREATE UNIQUE INDEX user_roles_global_unique
+  ON user_roles(user_id, role_id) WHERE branch_id IS NULL;
+CREATE UNIQUE INDEX user_roles_branch_unique
+  ON user_roles(user_id, role_id, branch_id) WHERE branch_id IS NOT NULL;
 CREATE INDEX user_roles_user ON user_roles(user_id);
 CREATE INDEX user_roles_branch ON user_roles(branch_id);
 
