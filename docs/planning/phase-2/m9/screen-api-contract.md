@@ -45,7 +45,7 @@ The dispatcher routes only known prefixes to their handlers. Unknown or unimplem
 | Customer catalog/search | Catalog products/categories | Available; response adapter and public/customer read policy need validation |
 | Customer cart and price display | Catalog product + branch price data | Partial; quote/availability endpoint and exact price response need contract decision |
 | Customer checkout/order submit | `POST /api/v1/orders` | Available for non-posting order creation; client payload mapping required |
-| Customer order history | `GET /api/v1/orders` | Endpoint exists; verify customer-only filtering is enforced in service |
+| Customer order history | None | **Blocked:** `GET /api/v1/orders` is branch-wide; it does not filter by authenticated customer. Do not expose it to customer sessions |
 | Prescription upload/view | None | Blocked pending secure upload/storage API |
 | Admin order list/review/accept/reject | Orders list + explicit order actions | Available; response adaptation required |
 | Admin courier assignment | Fulfillment assign-courier | Available; courier identity provisioning/listing gap |
@@ -76,7 +76,7 @@ Before M9 cutover:
 
 1. The current `GET /api/v1/catalog/products` requires `catalog.product.read`; customer/public catalog access must be explicitly designed rather than granting staff permissions to customers.
 2. The current platform authentication surface has no public `demo` login or self-registration; test users must be provisioned through controlled enrollment.
-3. Customer-facing order list must be proven to filter to the authenticated customer; branch-level read permission alone is insufficient.
+3. **Confirmed security blocker:** `listOrders()` filters only by `branch_id` and optional status; `GET /api/v1/orders` authorizes `orders.read` and returns the branch list. `GET /api/v1/orders/:id` likewise checks branch membership/resource existence only. Neither endpoint enforces customer ownership. The `customers` table has no `user_id` relation, and customer creation currently requires staff `orders.create`. Do not grant customers `orders.read` or call these endpoints from customer history.
 4. The platform has no prescription upload/read API; the legacy image endpoint cannot be reused.
 5. Admin dashboard/customer list/courier account provisioning have no verified complete read/provisioning endpoint.
 6. Customer pricing/cart quoting must use server-resolved prices and availability; the current client calculates totals locally.
@@ -88,8 +88,34 @@ Before M9 cutover:
 - [x] Enumerate current web API calls and their legacy assumptions.
 - [x] Identify existing platform endpoint families and route shapes.
 - [x] Inspect Android origin validation, WebView settings and file picker.
-- [ ] Verify customer resource-level filtering and customer catalog access with tests.
+- [x] Inspect customer resource-level filtering: confirmed branch-wide exposure risk; customer ownership model is absent. Customer-facing endpoint remains blocked until a dedicated ownership contract and isolation tests exist.
+- [ ] Implement and test a server-derived customer identity mapping and customer-scoped order reads.
+- [ ] Define a storefront catalog policy that does not grant staff catalog permissions to customer accounts.
 - [ ] Inspect exact identity route shapes and support UI dependencies.
 - [ ] Agree/implement missing quote, customer-read, courier-provisioning and prescription decisions before UI cutover.
+
+**Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
+
+## 7. Confirmed customer identity and authorization findings
+
+The schema and handlers were inspected directly:
+
+- `users` and `customers` are separate entities; no verified foreign key or mapping connects a login to a customer.
+- `createCustomer()` is a staff workflow guarded by `orders.create`. It can reuse a customer by normalized phone and link that customer to a branch; it is not a customer self-registration flow.
+- `POST /api/v1/orders` accepts a `customerId` in the request body and verifies only that the customer is active and linked to the selected branch. This is appropriate for an authorized staff order-entry workflow, but is not a safe customer self-service contract.
+- `GET /api/v1/orders` calls `listOrders()` which filters by branch and status only. The detail endpoint checks branch membership only. Customer-facing history must not use either route.
+- `GET /api/v1/customers/:id/addresses` also checks branch access, not authenticated customer ownership. It is a staff/branch operation, not a customer self-service endpoint.
+- `GET /api/v1/catalog/products`, categories and units require the staff permission `catalog.product.read`; there is no verified storefront/public catalog visibility policy.
+
+### Required design before customer UI integration
+
+1. Add a server-owned, auditable user-to-customer association with uniqueness and lifecycle rules. The association must be created only through a trusted, verified account-linking workflow; never accept `customerId` as proof of identity.
+2. Add dedicated customer-self endpoints. The authenticated session resolves the customer ID on the server. Customer order list/detail and addresses must filter through that mapping and return not-found for another customer's resources.
+3. Keep staff order-entry routes separate. Staff may create an order for a branch-linked customer under `orders.create`; customer self-service order creation must derive its customer ID from the session and validate the selected active storefront branch server-side.
+4. Add a storefront catalog read policy that explicitly controls product visibility, sellable units, branch prices and availability. Do not assign `catalog.product.read` to customers merely to make the current route work.
+5. Add a server-side quote operation that calculates current price and availability from authoritative catalog/inventory data. The browser cart is display state only; submitted client totals are never authoritative.
+6. Add tests for two customers and two branches: customer A cannot list, read, or access addresses/orders belonging to B; changing IDs or branch values cannot widen access; staff branch permissions continue to work.
+
+The exact association verification process, storefront branch-selection policy and customer account enrollment policy remain business/security design decisions. Keep the customer integration blocked until those rules are specified and covered by tests.
 
 **Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
