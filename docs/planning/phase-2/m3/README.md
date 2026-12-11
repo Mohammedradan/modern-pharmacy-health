@@ -2,7 +2,7 @@
 
 **Branch:** implementation/phase-2-m3-catalog  
 **Baseline:** approved Phase 0 requirements, M0 data model, M1 platform foundation, and M2 identity/authorization branch.  
-**Status:** first implementation slice is in place; automated validation and hardening are ongoing.  
+**Status:** first implementation slice is implemented and automated validation passes; remaining acceptance work is documented below.  
 **Dependency:** this branch is stacked on implementation/phase-2-m2; merge M2 before proposing M3 to main.
 
 ## Objective
@@ -67,5 +67,5 @@ Still required before M3 acceptance:
 - Complete product/category/unit update and deactivation policy coverage.
 - Expand migration tests for all interval and foreign-key constraints.
 - Complete API authorization and branch-isolation coverage.
-- Obtain a successful full GitHub Actions run on the final branch head.
+- Full GitHub Actions validation passes on commit d0e77f5: 72 tests passed, 0 failed; fresh migration and idempotent rerun both passed.
 - Review M2 dependency and merge sequencing; this branch is not ready to merge into main.
