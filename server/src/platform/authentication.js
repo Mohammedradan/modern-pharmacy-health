@@ -170,17 +170,25 @@ export function createSession(db, {
   absoluteLifetimeMs = DEFAULT_ABSOLUTE_MS, idleLifetimeMs = DEFAULT_IDLE_MS
 }) {
   if (!userId || absoluteLifetimeMs <= 0 || idleLifetimeMs <= 0) throw new TypeError('Valid session parameters are required.');
-  const user = db.prepare('SELECT is_active FROM users WHERE id = ?').get(userId);
-  if (!user || user.is_active !== 1) throw new AuthenticationError('INVALID_CREDENTIALS');
   const token = randomBytes(TOKEN_BYTES).toString('base64url');
   const csrfToken = randomBytes(TOKEN_BYTES).toString('base64url');
   const id = randomUUID();
-  db.prepare(`
-    INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,idle_expires_at,csrf_token_hash,last_seen_at)
-    VALUES(?,?,?,?,?,?,?,?)
-  `).run(id, userId, sha256(token), now, isoAfter(now, absoluteLifetimeMs),
-    isoAfter(now, idleLifetimeMs), sha256(csrfToken), now);
-  return { sessionId: id, token, csrfToken, expiresAt: isoAfter(now, absoluteLifetimeMs) };
+  const expiresAt = isoAfter(now, absoluteLifetimeMs);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const user = db.prepare('SELECT is_active FROM users WHERE id = ?').get(userId);
+    if (!user || user.is_active !== 1) throw new AuthenticationError('INVALID_CREDENTIALS');
+    db.prepare(`
+      INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,idle_expires_at,csrf_token_hash,last_seen_at)
+      VALUES(?,?,?,?,?,?,?,?)
+    `).run(id, userId, sha256(token), now, expiresAt,
+      isoAfter(now, idleLifetimeMs), sha256(csrfToken), now);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return { sessionId: id, token, csrfToken, expiresAt };
 }
 
 export function authenticateSession(db, { token, now = new Date().toISOString(), touch = true }) {
