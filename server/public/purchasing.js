@@ -18,8 +18,12 @@ async function load(){
  const methodSelect=$('#payment-method');methodSelect.replaceChildren();option(methodSelect,'','اختر طريقة الدفع');
  for(const x of state.methods)option(methodSelect,x.id,(x.method_type==='cash'?'نقدي':'تحويل بنكي')+' — '+x.name);
  const body=$('#invoice-rows');body.replaceChildren();
- if(!state.invoices.length){const tr=el('tr','');const td=el('td','لا توجد فواتير موردين بعد.');td.colSpan=6;tr.append(td);body.append(tr);}
- else for(const x of invoices.invoices){const tr=document.createElement('tr');for(const v of [x.invoice_number,x.supplier_name,x.goods_receipt_id,x.invoice_date,x.total_minor+' '+x.currency_code,x.status==='posted'?'مرحّلة':'مسودة'])tr.append(el('td',v));body.append(tr);}
+ if(!state.invoices.length){const tr=el('tr','');const td=el('td','لا توجد فواتير موردين بعد.');td.colSpan=8;tr.append(td);body.append(tr);}
+ else for(const x of state.invoices){const tr=document.createElement('tr');for(const v of [x.invoice_number,x.supplier_name,x.goods_receipt_id,x.invoice_date,x.total_minor+' '+x.currency_code,x.paid_minor+' '+x.currency_code,x.outstanding_minor+' '+x.currency_code,x.status==='posted'?'مرحّلة':'مسودة'])tr.append(el('td',v));body.append(tr);}
+ const paymentBody=$('#payment-rows');paymentBody.replaceChildren();
+ if(!state.payments.length){const tr=el('tr','');const td=el('td','لا توجد دفعات موردين بعد.');td.colSpan=6;tr.append(td);paymentBody.append(tr);}
+ else for(const x of state.payments){const tr=document.createElement('tr');for(const v of [x.supplier_name,new Date(x.paid_at).toLocaleString('ar'),x.payment_method==='cash'?'نقدي':'تحويل بنكي',x.amount_minor+' '+x.currency_code,x.external_reference||'—',x.status==='posted'?'مرحّلة':'قيد المعالجة'])tr.append(el('td',v));paymentBody.append(tr);}
+ syncPaymentFields();
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;
  try{await api.login($('#identifier').value.trim(),$('#password').value);const s=await api.session();if(!s?.authenticated)throw new Error('تعذر إنشاء جلسة.');showWorkspace();await load();msg('تم تسجيل الدخول.');}
