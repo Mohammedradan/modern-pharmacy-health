@@ -46,6 +46,34 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {} }) {
+    const customerLinkMatch = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customers\\/([^/]+)\\/account-link(\\/revoke)?$/.exec(path);
+    if (customerLinkMatch) {
+      if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
+      try {
+        branchId = decodeURIComponent(customerLinkMatch[1]);
+        customerId = decodeURIComponent(customerLinkMatch[2]);
+      } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        if (customerLinkMatch[3]) {
+          return response(200, { result: revokeCustomerAccountLink(db, {
+            actorUserId: identity.userId, branchId: branch.id, customerId,
+            reason: body.reason, requestId: requestId(), now: clock().toISOString()
+          }) });
+        }
+        return response(201, { result: linkCustomerAccount(db, {
+          actorUserId: identity.userId, branchId: branch.id, customerId,
+          userId: body.userId, verificationNote: body.verificationNote,
+          requestId: requestId(), now: clock().toISOString()
+        }) });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
     let accountMatch = /^\/api\/v1\/users\/([^/]+)\/status$/.exec(path);
     if (accountMatch) {
       if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
