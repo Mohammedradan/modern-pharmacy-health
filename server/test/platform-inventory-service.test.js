@@ -279,3 +279,24 @@ test('controlled adjustments cannot consume reserved stock and are posted as com
   assert.equal(balance.on_hand_base,9n);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,3);
 });
+
+
+test('exact carton-to-tablet receipt and FEFO reservation preserve the 979 base-unit remainder',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0016');
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'INV-EXACT-001',
+    name:'دواء تحويل دقيق',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  const carton=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-carton',
+    numerator:100,denominator:1,effectiveAt:now,now});
+  receive(db,userId,branchId,saleable.id,p.id,carton.id,{number:'GR-EXACT',qty:10,
+    expiry:'2027-01-01',batch:'LOT-EXACT',key:'exact01'});
+  const reservation=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-EXACT',
+    lines:[{productId:p.id,quantityBase:'21'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-exact-21',now});
+  assert.equal(reservation.allocations[0].quantityBase,'21');
+  const balance=bigGet(db,'SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=?',branchId);
+  assert.equal(balance.on_hand_base,1000n);
+  assert.equal(balance.reserved_base,21n);
+  const view=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(view[0].available_base,'979');
+});
