@@ -42,7 +42,7 @@ Start with `npm run platform:start` from `server/`. The production listener must
 ## Security boundaries and remaining gaps
 
 - The new platform server is intentionally isolated; it does not replace or modify `server/server.mjs`, legacy storefront routes, or the legacy database.
-- The enrollment issuance primitive is implemented but not yet wired to an interactive local owner-setup CLI or authenticated administration endpoint. Do not expose it through a public unauthenticated route.
+- Enrollment-token issuance is restricted to the interactive local owner-setup CLI, which verifies the global System Owner permission. The `/api/v1/auth/enroll` endpoint accepts only the short-lived one-time bearer token and binds it to the target user; token issuance itself is never available over public HTTP.
 - Logout enforces Origin and CSRF. Business mutation routes do not yet exist in this isolated server; when introduced, they must share authenticated-session, Origin, CSRF, branch-scope, permission, and resource-ownership middleware before being exposed.
 - No password recovery flow, MFA, user-management HTTP endpoints, customer ownership routes, courier assignment routes, or business API routes are claimed complete.
 - Session tokens and CSRF tokens must never be logged, persisted in plaintext, returned in ordinary API JSON, or placed in URLs. The CSRF token is returned only once at login and retained by the trusted client for logout and future protected mutations.
