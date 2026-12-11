@@ -127,6 +127,58 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
     ]});
   return {productId,quantityBase:String(quantity),unitCostScaled:String(unitCost),valueScaled:String(value),wacAfterScaled:String(wac)};
 }
+
+/**
+ * Reduce WAC inventory for a supplier return and post the supplier credit note
+ * journal in the caller-owned transaction. Vendor credit is based on receipt
+ * cost; inventory is relieved at current weighted-average carrying value.
+ */
+export function applySupplierReturnWacInTransaction(db,{actorUserId,branchId,returnId,postingDate,
+  vendorCreditMinor,lines,now}) {
+  if(!Array.isArray(lines)||!lines.length) throw new TypeError('Supplier return valuation lines are required.');
+  const grouped=new Map();
+  for(const line of lines){
+    const productId=String(line.productId),quantity=big(line.quantityBase,'return quantity');
+    if(quantity<=0n) throw new RangeError('Supplier return quantity must be positive.');
+    grouped.set(productId,(grouped.get(productId)||0n)+quantity);
+  }
+  const currency=baseCurrency(db),credit=big(vendorCreditMinor,'supplier credit amount');
+  let totalCarryingScaled=0n;
+  const valuations=[];
+  for(const [productId,quantity] of [...grouped.entries()].sort(([a],[b])=>a.localeCompare(b))){
+    const old=balance(db,branchId,productId);
+    if(old.quantity<quantity) throw new Error('WAC inventory quantity is insufficient for supplier return.');
+    const unitCost=old.wac||old.last;
+    const value=quantity===old.quantity?old.value:roundHalfUp(quantity*old.value,old.quantity);
+    const nextQuantity=old.quantity-quantity,nextValue=old.value-value;
+    if(nextValue<0n) throw new Error('Supplier return would make inventory value negative.');
+    const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity);
+    const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
+    addEvent(db,{actorUserId,branchId,productId,sourceType:'supplier_return',
+      sourceId:returnId+':'+productId,eventType:'adjustment_out',quantityDelta:-quantity,
+      unitCost,valueDelta:-value,after,now});
+    totalCarryingScaled=checked(totalCarryingScaled+value,'supplier return carrying value');
+    valuations.push({productId,quantityBase:String(quantity),unitCostScaled:String(unitCost),carryingValueScaled:String(value)});
+  }
+  const carryingMinor=scaledToMinor(totalCarryingScaled,currency.minor_unit_scale);
+  const difference=credit-carryingMinor;
+  const journalLines=[
+    {controlKey:'accounts_payable',transactionCurrency:currency.code,transactionAmountMinor:String(credit),
+      debitBaseMinor:String(credit),creditBaseMinor:'0'},
+    {controlKey:'inventory',transactionCurrency:currency.code,transactionAmountMinor:String(carryingMinor),
+      debitBaseMinor:'0',creditBaseMinor:String(carryingMinor)}
+  ];
+  if(difference>0n) journalLines.push({controlKey:'inventory_variance',transactionCurrency:currency.code,
+    transactionAmountMinor:String(difference),debitBaseMinor:'0',creditBaseMinor:String(difference)});
+  else if(difference<0n) journalLines.push({controlKey:'inventory_variance',transactionCurrency:currency.code,
+    transactionAmountMinor:String(-difference),debitBaseMinor:String(-difference),creditBaseMinor:'0'});
+  postJournalInTransaction(db,{actorUserId,branchId,sourceType:'supplier_return',sourceId:returnId,
+    postingKind:'credit_note',postingDate,description:'Supplier return credit note',now,lines:journalLines});
+  return {currencyCode:currency.code,carryingValueScaled:String(totalCarryingScaled),
+    carryingMinor:String(carryingMinor),vendorCreditMinor:String(credit),
+    varianceMinor:String(difference<0n?-difference:difference),valuations};
+}
+
 export function getInventoryValuation(db,{branchId,productId=null}={}) {
   const sql='SELECT product_id,CAST(quantity_base AS TEXT) AS quantity_base,CAST(inventory_value_scaled AS TEXT) AS inventory_value_scaled,CAST(wac_unit_cost_scaled AS TEXT) AS wac_unit_cost_scaled,CAST(last_unit_cost_scaled AS TEXT) AS last_unit_cost_scaled,updated_at FROM inventory_cost_balances WHERE branch_id=?'+(productId?' AND product_id=?':'')+' ORDER BY product_id';
   return productId?db.prepare(sql).all(branchId,productId):db.prepare(sql).all(branchId);
