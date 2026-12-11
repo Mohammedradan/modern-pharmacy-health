@@ -39,6 +39,15 @@ export function createInventoryHttpHandlers(db,{
   const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
   return async function handleInventory({method,path,headers={},body={},query={}}) {
     try {
+      if(path==='/api/v1/inventory/receiving-context'&&method==='GET') {
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        const locations=db.prepare(`SELECT id,code,name,location_type AS locationType
+          FROM stock_locations WHERE branch_id=? AND is_active=1 AND location_type='saleable' ORDER BY code,id`).all(branch.id);
+        const currency=db.prepare('SELECT code,minor_unit_scale AS minorUnitScale FROM currencies WHERE is_base=1 AND is_active=1').get();
+        if(!currency) throw new Error('An active base accounting currency is required.');
+        return response(200,{branchId:branch.id,locations,currency});
+      }
       if(path==='/api/v1/inventory/locations'&&method==='GET') {
         const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.read',now:clock().toISOString()});
