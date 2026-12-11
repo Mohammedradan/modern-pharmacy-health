@@ -146,3 +146,33 @@ test('branch membership API prevents removing the last active branch member and 
   assert.equal(db.prepare('SELECT is_active FROM branch_users WHERE branch_id=? AND user_id=?')
     .get(branchId, userId).is_active, 1);
 });
+
+
+test('global account lifecycle requires owner permission, revokes sessions and protects the final owner', async t => {
+  const { db, userId, targetUserId, handler, headers, now } = setup(t);
+  const targetSession = createSession(db, { userId: targetUserId, now });
+  const path = `/api/v1/users/${targetUserId}/status`;
+
+  const deactivated = await handler({
+    method: 'PATCH', path, headers, body: { isActive: false }
+  });
+  assert.equal(deactivated.status, 200);
+  assert.equal(deactivated.body.result.revokedSessions, 1);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active, 0);
+  assert.ok(db.prepare('SELECT revoked_at FROM sessions WHERE id=?').get(targetSession.sessionId).revoked_at);
+
+  const reactivated = await handler({
+    method: 'PATCH', path, headers, body: { isActive: true }
+  });
+  assert.equal(reactivated.status, 200);
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(targetUserId).is_active, 1);
+
+  const lastOwner = await handler({
+    method: 'PATCH', path: `/api/v1/users/${userId}/status`,
+    headers, body: { isActive: false }
+  });
+  assert.equal(lastOwner.status, 409);
+  assert.equal(lastOwner.body.error, 'LAST_ACTIVE_SYSTEM_OWNER');
+  assert.equal(db.prepare('SELECT is_active FROM users WHERE id=?').get(userId).is_active, 1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('user.account.deactivated','user.account.reactivated')").get().n, 2);
+});
