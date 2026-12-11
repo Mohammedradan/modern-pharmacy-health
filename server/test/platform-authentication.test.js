@@ -9,7 +9,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
   hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
-  createSession, authenticateSession, rotateSession, rotateCsrfToken, verifyCsrfToken, revokeSession,
+  createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
   revokeUserSessions, issueCredentialReset, setUserActive, AuthenticationError
 } from '../src/platform/authentication.js';
 
