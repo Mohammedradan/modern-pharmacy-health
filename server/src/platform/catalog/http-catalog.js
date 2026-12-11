@@ -5,7 +5,7 @@ import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
   setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,
-  updateCatalogProduct, deactivateCatalogCategory, deactivateCatalogUnit
+  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit
 } from './service.js';
 
 function response(status, body) {
@@ -57,6 +57,8 @@ export function createCatalogHttpHandlers(db, {
     const unitMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/units$/.exec(path);
     const barcodeMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/barcodes$/.exec(path);
     const priceMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/prices$/.exec(path);
+    const categoryMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)$/.exec(path);
+    const unitIdMatch = /^\/api\/v1\/catalog\/units\/([^/]+)$/.exec(path);
     const productMatch = /^\/api\/v1\/catalog\/products\/([^/]+)$/.exec(path);
     const categoryStatusMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)\/status$/.exec(path);
     const unitStatusMatch = /^\/api\/v1\/catalog\/units\/([^/]+)\/status$/.exec(path);
@@ -169,6 +171,29 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
 
+
+      if (categoryMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { category:updateCatalogCategory(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          categoryId:decodeURIComponent(categoryMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (unitIdMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { unit:updateCatalogUnit(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          unitId:decodeURIComponent(unitIdMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
       if (productMatch && method === 'PATCH') {
         const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
