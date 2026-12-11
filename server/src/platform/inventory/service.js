@@ -685,6 +685,7 @@ export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,s
       if(remaining!==0n) throw new Error('Reservation allocations could not be matched to sale lines.');
     }
   } else {
+    const allocatedByBin=new Map();
     for(const line of lines) {
       const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(line.productId);
       if(!product||product.is_active!==1) throw new Error('Sale product is unavailable.');
@@ -702,11 +703,14 @@ export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,s
         .all(branchId,line.productId,at.slice(0,10),product.tracking_policy,product.tracking_policy,product.tracking_policy);
       for(const item of candidates) {
         if(remaining===0n) break;
-        const available=BigInt(item.on_hand_base)-BigInt(item.reserved_base);
+        const allocationKey=item.location_id+'|'+line.productId+'|'+item.batch_id;
+        const already=allocatedByBin.get(allocationKey)||0n;
+        const available=BigInt(item.on_hand_base)-BigInt(item.reserved_base)-already;
         const take=available<remaining?available:remaining;
         if(take<=0n) continue;
         allocations.push({saleLineId:line.saleLineId,productId:line.productId,batchId:item.batch_id,locationId:item.location_id,
           quantityBase:take,unitCostScaled:BigInt(item.original_unit_cost_scaled)});
+        allocatedByBin.set(allocationKey,already+take);
         remaining-=take;
       }
       if(remaining>0n) throw new RangeError('Insufficient eligible stock for sale product '+line.productId+'.');
