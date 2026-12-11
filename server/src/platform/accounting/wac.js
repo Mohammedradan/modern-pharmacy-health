@@ -53,7 +53,7 @@ export function applyReceiptWacInTransaction(db,{actorUserId,branchId,receiptId,
     const old=balance(db,branchId,line.product_id);
     const quantity=checked(old.quantity+accepted,'WAC receipt quantity');
     const newValue=checked(old.value+value,'WAC receipt value');
-    const wac=roundHalfUp(newValue,quantity);
+    const wac=roundHalfEven(newValue,quantity);
     const after={quantity,value:newValue,wac,last:unitCost};
     addEvent(db,{actorUserId,branchId,productId:line.product_id,sourceType:'goods_receipt_line',sourceId:line.id,
       eventType:'receipt_in',quantityDelta:accepted,unitCost,valueDelta:value,after,now});
@@ -122,12 +122,12 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   const unitCost=unitCostScaled===undefined?(old.wac||old.last):big(unitCostScaled,'unitCostScaled');
   if(direction==='gain'&&unitCost===0n) throw new RangeError('A gain adjustment requires a positive approved unit cost.');
   const value=direction==='loss'&&quantity===old.quantity?old.value:
-    direction==='loss'?roundHalfUp(quantity*old.value,old.quantity):checked(quantity*unitCost,'adjustment value');
+    direction==='loss'?roundHalfEven(quantity*old.value,old.quantity):checked(quantity*unitCost,'adjustment value');
   const nextQuantity=direction==='gain'?old.quantity+quantity:old.quantity-quantity;
   if(nextQuantity<0n) throw new Error('Inventory cost quantity cannot become negative.');
   const nextValue=direction==='gain'?old.value+value:old.value-value;
   if(nextValue<0n) throw new Error('Inventory cost value cannot become negative.');
-  const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity);
+  const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
   const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
   addEvent(db,{actorUserId,branchId,productId,sourceType:'stock_movement',sourceId:movementId,
     eventType:direction==='gain'?'adjustment_in':'adjustment_out',quantityDelta:direction==='gain'?quantity:-quantity,
