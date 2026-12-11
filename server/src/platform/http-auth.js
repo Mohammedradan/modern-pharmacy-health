@@ -76,7 +76,7 @@ export function createAuthHttpHandlers(db, {
     const token = cookieValue(headers.cookie, cookieName);
     if (!token) return null;
     try {
-      return { token, identity: authenticateSession(db, { token, now }) };
+      return { token, identity: authenticateSession(db, { token, now, idleLifetimeMs: policy.idleLifetimeMs }) };
     } catch { return null; }
   }
   function throttleState(identifierHash, sourceHash, now) {
