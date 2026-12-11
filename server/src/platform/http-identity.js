@@ -22,6 +22,9 @@ function mapIdentityError(error, onError) {
     const status = error.code === 'ACTIVE_LINK_NOT_FOUND' ? 404 : 409;
     return response(status, { error: error.code, message: error.message });
   }
+  if (error instanceof TypeError || error instanceof RangeError) {
+    return response(400, { error: 'INVALID_IDENTITY_REQUEST', message: error.message });
+  }
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error: error.code, message: error.message });
   }
