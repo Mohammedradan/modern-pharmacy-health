@@ -136,12 +136,14 @@ CREATE INDEX branch_prices_lookup
 
 -- Seed common neutral units; products select their own base unit.
 INSERT INTO units(id,code,normalized_code,name,symbol,precision_policy,is_active,created_at,updated_at) VALUES
-  ('unit-tablet','TABLET','tablet','Tablet','tab','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
-  ('unit-capsule','CAPSULE','capsule','Capsule','cap','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
-  ('unit-strip','STRIP','strip','Strip','strip','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
-  ('unit-box','BOX','box','Box','box','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
-  ('unit-bottle','BOTTLE','bottle','Bottle','btl','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
-  ('unit-ml','ML','ml','Millilitre','ml','decimal',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z');
+  ('unit-tablet','TABLET','tablet','قرص','tab','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-capsule','CAPSULE','capsule','كبسولة','cap','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-strip','STRIP','strip','شريط','strip','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-box','BOX','box','علبة','box','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-carton','CARTON','carton','كرتون','ctn','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-bottle','BOTTLE','bottle','زجاجة','btl','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-microliter','MICROLITER','microliter','ميكرولتر','µl','integer',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z'),
+  ('unit-ml','ML','ml','ملليلتر','ml','decimal',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z');
 
 -- A base-unit version must agree with the product's declared base unit.
 CREATE TRIGGER product_units_base_matches_product
