@@ -39,7 +39,8 @@ function addLedgerEntry(db,{branchId,accountId,entryType,invoiceId=null,paymentI
 }
 export function createPaymentMethod(db,{actorUserId,branchId,code,name,methodType,requiresCashShift=null,requiresExternalReference=false,idempotencyKey,now=new Date().toISOString()}) {
  const at=iso(now),methodCode=text(code,'code',40).toLowerCase(),methodName=text(name,'name',100);
- const requires=requiresCashShift===null?methodType==='cash':Boolean(requiresCashShift);
+ if(requiresCashShift!==null&&typeof requiresCashShift!=='boolean') throw new TypeError('requiresCashShift must be boolean.');
+ const requires=requiresCashShift===null?methodType==='cash':requiresCashShift;
  if(!['cash','bank_transfer','mobile_wallet','card','other'].includes(methodType)||typeof requiresExternalReference!=='boolean') throw new TypeError('Payment method configuration is invalid.');
  if(methodType==='cash'&&!requires) throw new TypeError('Cash payment methods must require a cashier shift.');
  return command(db,{actorUserId,branchId,operation:'finance.payment_method.create',idempotencyKey,request:{code:methodCode,name:methodName,methodType,requiresCashShift:requires,requiresExternalReference},now:at},()=>{
@@ -86,7 +87,7 @@ export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor
   if(!shift) throw new FinanceConflictError('Cash shift is unavailable.');
   if(shift.status==='closed') return {id:shiftId,status:'closed',changed:false};
   if(shift.cashier_user_id!==actorUserId) assertPermission(db,{userId:actorUserId,permissionCode:'cash.shift.close.any',branchId});
-  const sum=db.prepare("SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) AS expected FROM cash_movements WHERE cash_shift_id=? AND branch_id=?")
+  const sum=db.prepare("SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) AS TEXT) AS expected FROM cash_movements WHERE cash_shift_id=? AND branch_id=?")
    .get(shiftId,branchId);
   const expected=BigInt(sum.expected),variance=counted-expected;
   if(variance!==0n) {
@@ -159,24 +160,24 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
   if(paid>total) throw new FinanceConflictError('Payments cannot exceed the invoice total.');
   const credit=total-paid;
   let account=null,override=null;
-  if(sale.customer_id) account=db.prepare('SELECT id,credit_limit_minor,balance_minor,is_active FROM customer_accounts WHERE branch_id=? AND customer_id=? AND currency_code=?')
+  if(sale.customer_id) account=db.prepare('SELECT id,CAST(credit_limit_minor AS TEXT) AS credit_limit_minor,CAST(balance_minor AS TEXT) AS balance_minor,is_active FROM customer_accounts WHERE branch_id=? AND customer_id=? AND currency_code=?')
     .get(branchId,sale.customer_id,sale.currency_code);
   if(credit>0n) {
    if(!account||account.is_active!==1) throw new FinanceConflictError('Unpaid invoice balance requires an active customer credit account.');
    const projected=BigInt(account.balance_minor)+credit,limit=BigInt(account.credit_limit_minor);
    if(projected>limit) {
     if(!creditOverrideId) throw new FinanceConflictError('Customer credit limit would be exceeded; manager approval is required.');
-    override=db.prepare('SELECT id,approved_amount_minor,expires_at,used_at FROM credit_limit_overrides WHERE id=? AND branch_id=? AND account_id=? AND sale_id=?')
+    override=db.prepare('SELECT id,CAST(approved_amount_minor AS TEXT) AS approved_amount_minor,expires_at,used_at FROM credit_limit_overrides WHERE id=? AND branch_id=? AND account_id=? AND sale_id=?')
      .get(creditOverrideId,branchId,account.id,saleId);
     if(!override||override.used_at!==null||Date.parse(override.expires_at)<=Date.parse(at)||BigInt(override.approved_amount_minor)<credit)
      throw new FinanceConflictError('Credit override is missing, expired, already used or insufficient.');
-   }
+   } else if(creditOverrideId) throw new FinanceConflictError('Credit override is not required within the customer limit.');
   } else if(creditOverrideId) throw new FinanceConflictError('Credit override is not needed for a fully paid invoice.');
   const invoiceId=randomUUID(),number=documentNumber(db,branchId,'invoice','INV',at);
   db.prepare(`INSERT INTO invoices(id,branch_id,invoice_number,sale_id,customer_id,currency_code,currency_minor_scale,status,settlement_status,
     subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,credit_minor,credit_override_id,created_at,updated_at)
     VALUES(?,?,?,?,?,?,?,'draft','unsettled',0,0,0,0,0,0,?,?,?)`).run(invoiceId,branchId,number,saleId,sale.customer_id,sale.currency_code,
-      sale.currency_minor_scale,creditOverrideId,at,at);
+      sale.currency_minor_scale,override?.id??null,at,at);
   const insertLine=db.prepare(`INSERT INTO invoice_lines(id,invoice_id,branch_id,sale_line_id,line_no,product_id,product_unit_id,unit_version_no,
     conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,
     sku_snapshot,product_name_snapshot,unit_price_minor,line_subtotal_minor,discount_minor,tax_minor,line_total_minor,currency_code,created_at)
