@@ -24,9 +24,10 @@ test('operations workspace uses the shared platform API and does not call legacy
   assert.match(home, /href="\/operations\.html"/);
 });
 
-test('operations UI keeps delivery dispatch blocked until courier assignment workflow is available', () => {
-  assert.match(script, /الطلب جاهز للتوصيل/);
-  assert.match(script, /تعيين المندوب وإطلاق التوصيل غير متاحين/);
-  assert.doesNotMatch(script, /\/assign-courier/);
-  assert.doesNotMatch(script, /\/dispatch/);
+test('ready delivery orders require a server-listed courier assignment before dispatch', () => {
+  assert.match(script, /api\.request\('\/couriers'/);
+  assert.match(script, /courierUserId/);
+  assert.match(script, /assign-courier/);
+  assert.match(script, /actionButton\('إطلاق التوصيل','dispatch'\)/);
+  assert.match(script, /fulfillment\.courierUserId/);
 });
