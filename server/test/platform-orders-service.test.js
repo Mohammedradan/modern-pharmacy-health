@@ -159,6 +159,8 @@ test('pickup collection requires a paid invoice and does not issue stock twice',
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-PICKUP-001');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'300',effectiveAt:now,idempotencyKey:'m7-pickup-price',now});
   const created=createOrder(db,{actorUserId:userId,branchId,channel:'counter',deliveryMethod:'pickup',currencyCode:'YER',
     contactName:'عميل الاستلام',contactPhone:'777123456',
     lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
@@ -180,6 +182,8 @@ test('failed delivery releases courier assignment and requires explicit revalida
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-DELIVERY-RETRY');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'350',effectiveAt:now,idempotencyKey:'m7-retry-price',now});
   db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
     .run('m5-retry-courier','Courier',now,now);
   db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
