@@ -149,7 +149,7 @@ export function getTrialBalance(db,{branchId,fromDate=null,toDate=null}) {
   if(fromDate){clauses.push('j.posting_date>=?');args.push(dateOnly(fromDate,'fromDate'));}
   if(toDate){clauses.push('j.posting_date<=?');args.push(dateOnly(toDate,'toDate'));}
   const stmt=readBig(db.prepare('SELECT a.id,a.account_code,a.account_name,a.account_type,a.normal_balance,'+
-    'COALESCE(SUM(l.debit_base_minor),0) AS debit_base_minor,COALESCE(SUM(l.credit_base_minor),0) AS credit_base_minor '+
+    'COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.debit_base_minor ELSE 0 END),0) AS debit_base_minor,COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.credit_base_minor ELSE 0 END),0) AS credit_base_minor '+
     'FROM accounts a LEFT JOIN journal_lines l ON l.account_id=a.id AND l.branch_id=a.branch_id '+
     'LEFT JOIN journal_entries j ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id AND '+clauses.slice(1).join(' AND ')+
     ' WHERE a.branch_id=? AND a.is_active=1 GROUP BY a.id ORDER BY a.account_code'));
