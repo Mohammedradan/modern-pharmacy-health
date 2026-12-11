@@ -9,6 +9,7 @@ export class PurchasingIdempotencyError extends Error {constructor(){super('Idem
 function iso(value,name='timestamp'){if(typeof value!=='string'||!Number.isFinite(Date.parse(value))||new Date(value).toISOString()!==value)throw new TypeError(name+' must be normalized UTC ISO-8601.');return value;}
 function date(value,name,optional=false){if((value===null||value===undefined||value==='')&&optional)return null;if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||new Date(value+'T00:00:00.000Z').toISOString().slice(0,10)!==value)throw new TypeError(name+' must be a valid YYYY-MM-DD date.');return value;}
 function text(value,name,max=160){if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw new TypeError(name+' is required and must not exceed '+max+' characters.');return value.trim();}
+function minor(value,name){if(!(typeof value==='string'&&/^\\d+$/.test(value))&&!(typeof value==='number'&&Number.isSafeInteger(value)))throw new TypeError(name+' must be an integer amount in minor units.');const n=BigInt(value);if(n<0n||n>MAX)throw new RangeError(name+' must be a non-negative SQLite integer.');return n;}
 function canonical(v){if(Array.isArray(v))return v.map(canonical);if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));return v;}
 function command(db,{actorUserId,branchId,operation,key,request,now},work){
  const idem=text(key,'Idempotency-Key',128);if(idem.length<8)throw new TypeError('Idempotency-Key must contain at least 8 characters.');
@@ -97,10 +98,10 @@ export function listSupplierInvoices(db,{branchId}={}){
   WHERE i.branch_id=? ORDER BY i.invoice_date DESC,i.created_at DESC`).all(branchId);
 }
 export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amountMinor,allocations,cashShiftId=null,externalReference=null,idempotencyKey,now=new Date().toISOString()}){
- const at=iso(now),amount=BigInt(text(String(amountMinor),'amountMinor',30));
+ const at=iso(now),amount=minor(amountMinor,'amountMinor');
  if(amount<=0n||amount>MAX)throw new RangeError('amountMinor must be a positive SQLite integer.');
  if(!Array.isArray(allocations)||allocations.length<1||allocations.length>50)throw new TypeError('One to 50 supplier invoice allocations are required.');
- const normalized=allocations.map((a,i)=>({invoiceId:text(a.invoiceId,'allocations['+i+'].invoiceId',80),amountMinor:BigInt(text(String(a.amountMinor),'allocations['+i+'].amountMinor',30))}));
+ const normalized=allocations.map((a,i)=>({invoiceId:text(a.invoiceId,'allocations['+i+'].invoiceId',80),amountMinor:minor(a.amountMinor,'allocations['+i+'].amountMinor')}));
  if(normalized.some(a=>a.amountMinor<=0n||a.amountMinor>MAX)||new Set(normalized.map(a=>a.invoiceId)).size!==normalized.length)
   throw new TypeError('Allocation amounts must be positive and invoice IDs must be unique.');
  const allocated=normalized.reduce((sum,a)=>sum+a.amountMinor,0n);
