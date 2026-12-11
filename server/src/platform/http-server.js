@@ -1,14 +1,18 @@
 import { createServer } from 'node:http';
+import { isIP } from 'node:net';
 
 export function createPlatformHttpServer({
   handler,
   maxBodyBytes = 16 * 1024,
+  trustedProxyAddresses = [],
   logger = () => {}
 }) {
-  if (typeof handler !== 'function' || !Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1024) {
+  if (typeof handler !== 'function' || !Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1024 ||
+      !Array.isArray(trustedProxyAddresses) || trustedProxyAddresses.some(value => typeof value !== 'string' || !isIP(value))) {
     throw new TypeError('A request handler and a body limit of at least 1024 bytes are required.');
   }
 
+  const trustedProxies = new Set(trustedProxyAddresses.map(normalizeIp));
   return createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -59,7 +63,7 @@ export function createPlatformHttpServer({
 
       const result = await handler({
         method, path: url.pathname, headers: req.headers, body,
-        remoteAddress: req.socket.remoteAddress || 'unknown'
+        remoteAddress: resolveClientAddress(req, trustedProxies)
       });
       const headers = result.headers || {};
       res.writeHead(result.status || 500, headers);
@@ -78,4 +82,25 @@ export function createPlatformHttpServer({
       }
     }
   });
+}
+
+
+function normalizeIp(value) {
+  return value.startsWith('::ffff:') ? value.slice(7) : value;
+}
+
+/**
+ * Trust X-Real-IP only when the direct TCP peer is explicitly configured as a proxy.
+ * The proxy must overwrite X-Real-IP with the original client address.
+ * X-Forwarded-For is intentionally not used because client-supplied chains are easy to spoof.
+ */
+function resolveClientAddress(req, trustedProxies) {
+  const peer = normalizeIp(req.socket.remoteAddress || '');
+  if (trustedProxies.has(peer)) {
+    const forwarded = req.headers['x-real-ip'];
+    if (typeof forwarded === 'string' && isIP(forwarded.trim())) {
+      return normalizeIp(forwarded.trim());
+    }
+  }
+  return peer || 'unknown';
 }
