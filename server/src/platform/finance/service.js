@@ -261,6 +261,20 @@ export function getInvoice(db,{branchId,invoiceId}) {
   WHERE pa.invoice_id=? AND pa.branch_id=? ORDER BY p.created_at`).all(invoiceId,branchId);
  return {...invoice,lines,payments};
 }
+export function getPayment(db,{branchId,paymentId}) {
+ const payment=db.prepare(`SELECT p.id,p.branch_id,p.payment_method_id,pm.code AS method_code,pm.name AS method_name,pm.method_type,
+  p.currency_code,p.currency_minor_scale,CAST(p.amount_minor AS TEXT) AS amount_minor,p.external_reference,p.status,
+  p.cash_shift_id,p.received_by,p.created_at,p.posted_at
+  FROM payments p JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id
+  WHERE p.id=? AND p.branch_id=?`).get(paymentId,branchId);
+ if(!payment) return null;
+ const allocations=db.prepare(`SELECT pa.id,pa.invoice_id,i.invoice_number,CAST(pa.amount_minor AS TEXT) AS amount_minor,pa.created_at
+  FROM payment_allocations pa JOIN invoices i ON i.id=pa.invoice_id AND i.branch_id=pa.branch_id
+  WHERE pa.payment_id=? AND pa.branch_id=? ORDER BY pa.created_at`).all(paymentId,branchId);
+ const cashMovement=db.prepare(`SELECT id,cash_shift_id,cashbox_id,movement_type,direction,CAST(amount_minor AS TEXT) AS amount_minor,occurred_at
+  FROM cash_movements WHERE payment_id=? AND branch_id=?`).get(paymentId,branchId)??null;
+ return {...payment,allocations,cashMovement};
+}
 export function getCashShift(db,{branchId,shiftId}) {
  const shift=db.prepare(`SELECT cs.id,cs.branch_id,cs.cashbox_id,cb.code AS cashbox_code,cb.name AS cashbox_name,cb.currency_code,
   cs.cashier_user_id,cs.status,cs.opened_by,cs.opened_at,CAST(cs.opening_float_minor AS TEXT) AS opening_float_minor,
