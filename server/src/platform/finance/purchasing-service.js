@@ -270,6 +270,8 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
   const movementId=randomUUID();
   db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,occurred_at,reason)
    VALUES(?,?, 'return_out','supplier_return',?,'draft',?,?)`).run(movementId,branchId,returnId,at,why);
+  db.prepare(`UPDATE supplier_returns SET inventory_movement_id=? WHERE id=? AND branch_id=? AND status='pending'`)
+   .run(movementId,returnId,branchId);
   const valuationByLine=new Map(valuation.valuations.map(x=>[x.lineId,x]));
   for(const line of prepared){
    const v=valuationByLine.get(line.lineId);
@@ -288,8 +290,6 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
     .run(line.quantityBase,at,movementId,branchId,line.locationId,line.productId,line.batchId,line.quantityBase);
    if(changed.changes!==1)throw new PurchasingConflictError('Stock changed while posting supplier return.');
   }
-  db.prepare(`UPDATE supplier_returns SET inventory_movement_id=? WHERE id=? AND branch_id=? AND status='pending'`)
-   .run(movementId,returnId,branchId);
   db.prepare(`UPDATE stock_movements SET status='posted',posted_at=?,posted_by=? WHERE id=? AND branch_id=? AND status='draft'`)
    .run(at,actorUserId,movementId,branchId);
   db.prepare(`UPDATE supplier_returns SET status='posted',posted_by=?,posted_at=?
