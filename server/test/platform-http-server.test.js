@@ -58,3 +58,19 @@ test('platform HTTP server rejects oversized bodies and paths outside the versio
   assert.equal(missing.status, 404);
   assert.equal(calls.length, 0);
 });
+
+
+test('platform HTTP server accepts bounded JSON PATCH requests for identity lifecycle APIs', async t => {
+  const { url, calls } = await withServer(t);
+  const result = await fetch(url + '/api/v1/users/user-1/status', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', origin: 'https://pharmacy.example.test' },
+    body: JSON.stringify({ isActive: false })
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), {
+    method: 'PATCH', path: '/api/v1/users/user-1/status', body: { isActive: false }
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'PATCH');
+});
