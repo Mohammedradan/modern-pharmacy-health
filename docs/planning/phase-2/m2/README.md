@@ -22,12 +22,13 @@
 - Enrollment tokens expire within a bounded 1–30 minute window, are stored only as SHA-256 digests, and are returned once to a trusted caller. Issuance is audited and a new issuance invalidates earlier unused tokens.
 - `http-auth.js` provides isolated `/api/v1/auth/login`, `/logout`, and `/session` handlers with exact Origin allowlisting, host-only HttpOnly SameSite=Lax cookies, CSRF validation on logout, HMAC-keyed persistent login throttling, generic credential errors, and authentication audit events.
 - `http-server.js` provides bounded JSON request parsing and baseline response security headers.
-- `platform-server.mjs` and `npm run platform:start` expose the new platform authentication service independently of the legacy storefront server. The new process requires explicit allowed origins and a high-entropy throttle secret; production cannot disable Secure cookies.
+- `platform-server.mjs` and `npm run platform:start` expose the new platform authentication service independently of the legacy storefront server.
+- `enroll-owner.mjs` and `npm run platform:enroll-owner` provide a trusted interactive local-terminal operation to issue the initial System Owner enrollment token; it requires the bootstrapped owner ID and verifies the global setup permission. The new process requires explicit allowed origins and a high-entropy throttle secret; production cannot disable Secure cookies.
 - `setUserActive` disables/reactivates a user with audit logging and transactional revocation of all active sessions on deactivation.
 
 ## Running the isolated platform authentication service
 
-First migrate and bootstrap the v1 database using the documented platform commands. Then configure:
+First migrate and bootstrap the v1 database using the documented platform commands. The bootstrap command prints the owner ID. From a trusted local interactive terminal, issue the one-time enrollment token with `PHARMACY_OWNER_USER_ID=<owner-id> npm run platform:enroll-owner` (PowerShell: set the environment variable before running the command). Deliver the token only through a trusted local setup flow and complete enrollment within 15 minutes. Then configure:
 
 - `PHARMACY_V1_DB`: path to the v1 platform database.
 - `PHARMACY_ALLOWED_ORIGINS`: exact comma-separated browser origins (scheme and host; no paths).
@@ -58,10 +59,9 @@ GitHub Actions runs Node.js 24, the complete server test suite, and fresh databa
 
 ## Remaining M2 work
 
-1. Add the trusted local owner-enrollment command and secure one-time token delivery.
-2. Add shared authentication/Origin/CSRF/branch/permission middleware for subsequent business routes.
-3. Add resource-level policy interfaces and tests for customer-owned records and assigned deliveries.
-4. Benchmark scrypt on target hardware and review operational throttling/secret rotation.
-5. Add password recovery and account lifecycle administration with auditable authorization.
-6. Validate the platform server behind HTTPS reverse proxy and test session expiry/rotation under realistic browser behavior.
-7. Integrate platform services into business APIs only after these controls; keep legacy cutover separate.
+1. Add shared authentication/Origin/CSRF/branch/permission middleware for subsequent business routes.
+2. Add resource-level policy interfaces and tests for customer-owned records and assigned deliveries.
+3. Benchmark scrypt on target hardware and review operational throttling/secret rotation.
+4. Add password recovery and authenticated account lifecycle administration.
+5. Validate the platform server behind HTTPS reverse proxy and test session rotation under realistic browser behavior.
+6. Integrate platform services into business APIs only after these controls; keep legacy cutover separate.
