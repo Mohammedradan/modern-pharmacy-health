@@ -73,11 +73,13 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 
 ## Latest validation
 
-- Branch head: `980874325cc23455fc629ac096386695fbc462ee`.
-- GitHub Actions run 48859228422: successful.
-- 101 tests passed; 0 failed.
+- Original M4 implementation was merged in [PR #6](https://github.com/Mohammedradan/modern-pharmacy-health/pull/6).
+- Follow-up hardening head: `fa3e6b078520317a5201418090e775b2275ad8db`.
+- GitHub Actions run 48860519730: successful.
+- 102 tests passed; 0 failed.
 - Migration 0006 passed fresh-database application and idempotent rerun.
-- Compared with `main`: 70 commits ahead, 0 behind; the diff is limited to M4 files.
+- Follow-up comparison: 80 commits ahead and 1 behind `main` (the M4 merge commit); changed files are limited to M4 inventory code, tests and documentation.
+- Added FIFO ordering for non-expiry-tracked products and fail-closed reservation source authorization; the platform listener returns 503 until M5 wires a trusted order ownership policy.
 - Legacy storefront and legacy database remain unchanged.
 
 ## Explicitly excluded
