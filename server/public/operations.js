@@ -31,9 +31,9 @@ function renderOrders() {
   if(!state.orders.length){root.innerHTML='<p class="empty-state">لا توجد طلبات بهذه الحالة.</p>';return;}
   root.innerHTML=state.orders.map(order=>`
     <button type="button" class="order-row" data-id="${escapeHtml(order.id)}" aria-pressed="${order.id===state.selectedId}">
-      <strong>طلب #${escapeHtml(order.orderNumber || order.id.slice(0,8))}</strong>
-      <div class="order-meta"><span>${escapeHtml(order.contactName || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
-      <div class="order-meta"><span>${order.deliveryMethod==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
+      <strong>طلب #${escapeHtml(order.order_number || order.id.slice(0,8))}</strong>
+      <div class="order-meta"><span>${escapeHtml(order.contact_name || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
+      <div class="order-meta"><span>${order.delivery_method==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
     </button>`).join('');
   root.querySelectorAll('[data-id]').forEach(button=>button.addEventListener('click',()=>loadDetail(button.dataset.id)));
 }
@@ -56,11 +56,11 @@ function renderDetail() {
     ? '<p class="notice">الطلب جاهز للتوصيل. تعيين المندوب وإطلاق التوصيل غير متاحين في هذه الشاشة بعد؛ لا يمكن تجاوز خطوة التعيين.</p>' : '';
   root.innerHTML=`
     <div class="detail-grid">
-      <div class="detail-cell"><small>رقم الطلب</small><strong>${escapeHtml(order.orderNumber || order.id)}</strong></div>
+      <div class="detail-cell"><small>رقم الطلب</small><strong>${escapeHtml(order.order_number || order.id)}</strong></div>
       <div class="detail-cell"><small>الحالة</small><strong>${labels[order.status] || escapeHtml(order.status)}</strong></div>
-      <div class="detail-cell"><small>اسم العميل</small><strong>${escapeHtml(order.contactName)}</strong></div>
-      <div class="detail-cell"><small>الهاتف</small><strong>${escapeHtml(order.contactPhone)}</strong></div>
-      <div class="detail-cell"><small>طريقة الاستلام</small><strong>${order.deliveryMethod==='delivery'?'توصيل':'استلام من الفرع'}</strong></div>
+      <div class="detail-cell"><small>اسم العميل</small><strong>${escapeHtml(order.contact_name)}</strong></div>
+      <div class="detail-cell"><small>الهاتف</small><strong>${escapeHtml(order.contact_phone)}</strong></div>
+      <div class="detail-cell"><small>طريقة الاستلام</small><strong>${order.delivery_method==='delivery'?'توصيل':'استلام من الفرع'}</strong></div>
       <div class="detail-cell"><small>تاريخ الإرسال</small><strong>${date(order.submittedAt)}</strong></div>
     </div>
     <h3>الأصناف</h3>
