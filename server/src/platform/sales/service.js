@@ -91,7 +91,7 @@ function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=nul
   const issue=postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,saleLines:lines.map(x=>({
     saleLineId:x.sale_line_id,productId:x.product_id,baseQuantity:String(x.base_quantity)})),reservationId,now});
   const issueId=randomUUID();
-  db.prepare('INSERT INTO sale_issues(id,branch_id,sale_id,stock_movement_id,status,posted_by,posted_at) VALUES(?,?,?,?, 'posted',?,?)')
+  db.prepare("INSERT INTO sale_issues(id,branch_id,sale_id,stock_movement_id,status,posted_by,posted_at) VALUES(?,?,?,?, 'posted',?,?)")
     .run(issueId,branchId,saleId,issue.movementId,actorUserId,now);
   const insertIssueLine=db.prepare(`INSERT INTO sale_issue_lines(id,sale_issue_id,branch_id,sale_line_id,product_id,
     stock_movement_line_id,batch_id,location_id,quantity_base,unit_cost_scaled,line_value_scaled,created_at)
