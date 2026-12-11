@@ -259,3 +259,10 @@ A separate `/inventory.html` page provides a staff-facing read-only view using t
 - `GET /api/v1/inventory/locations` for the active branch's storage locations.
 
 All reads require the authenticated branch's `inventory.read` permission. The browser aggregates display-only totals using integer arithmetic and filters records locally. It deliberately omits batch cost values and has no stock mutation controls; receipts, transfers, adjustments, quarantine releases and reconciliation remain separate server-owned commands and will be integrated in a later step with role and approval checks.
+
+
+## 18. Android network hardening (M9.12)
+
+The default Android manifest now disables cleartext traffic. A separate `AndroidManifest.lan.xml` permits HTTP only for an explicitly selected local-development build via `build.ps1 -AllowLanHttp`; the default build remains HTTPS-only. The build script chooses the manifest from an explicit switch rather than silently enabling HTTP.
+
+The WebView also blocks cross-origin subresources, while retaining the existing same-origin navigation policy, private IPv4 validation for LAN HTTP, HTTPS-only external health-reference allowlist, disabled file access, blocked mixed content and disabled third-party cookies. This does not replace a real device/LAN end-to-end test; the Android SDK build and trusted-LAN regression remain outstanding acceptance gates.
