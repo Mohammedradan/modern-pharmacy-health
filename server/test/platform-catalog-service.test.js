@@ -191,3 +191,32 @@ test('prevents deactivating referenced categories and units, then permits safe d
     now:'2026-06-04T00:00:00.000Z'
   }).changed,true);
 });
+
+
+test('updates category and unit metadata while preserving stable codes and precision policy', t => {
+  const { db, userId, branchId } = setup(t);
+  const category = createCatalogCategory(db, {
+    actorUserId:userId, branchId, code:'META-CAT', name:'اسم تصنيف',
+    trackingPolicy:'batch_expiry_required', now
+  });
+  const product = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'META-001', name:'منتج',
+    categoryId:category.id, baseUnitId:'unit-tablet', now
+  });
+  const updatedCategory = updateCatalogCategory(db, {
+    actorUserId:userId, branchId, categoryId:category.id,
+    name:'اسم تصنيف جديد', now:'2026-06-02T00:00:00.000Z'
+  });
+  assert.equal(updatedCategory.name,'اسم تصنيف جديد');
+  assert.throws(() => updateCatalogCategory(db, {
+    actorUserId:userId, branchId, categoryId:category.id,
+    trackingPolicy:'batch_required_only', now:'2026-06-03T00:00:00.000Z'
+  }), /cannot be strengthened/);
+  const updatedUnit = updateCatalogUnit(db, {
+    actorUserId:userId, branchId, unitId:'unit-tablet',
+    name:'حبة', symbol:'pc', now:'2026-06-04T00:00:00.000Z'
+  });
+  assert.equal(updatedUnit.name,'حبة');
+  assert.equal(db.prepare('SELECT code,precision_policy FROM units WHERE id=?').get('unit-tablet').precision_policy,'integer');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM products WHERE id=?').get(product.id).n,1);
+});
