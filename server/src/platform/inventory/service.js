@@ -181,7 +181,7 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     const unit=readBigStatement(db.prepare(`SELECT pu.id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_purchase,
       pu.valid_to,u.precision_policy FROM product_units pu JOIN units u ON u.id=pu.unit_id
       WHERE pu.id=? AND pu.product_id=?`)).get(productUnitId,productId);
-    if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1) {
+    if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1n) {
       throw new Error('Active purchasable product unit is required.');
     }
     if(product.tracking_policy!=='not_tracked' && !batch) throw new Error('A batch number is required by product tracking policy.');
