@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
-  revokeUserSessions, rotateSession, verifyCsrfToken, AuthenticationError
+  rotateSession, verifyCsrfToken, AuthenticationError
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -229,36 +229,3 @@ export function createAuthHttpHandlers(db, {
   };
 }
 
-/**
- * Deactivation is a single transaction: access is disabled and every live session is revoked.
- * The caller supplies an authorization callback backed by the active session and permission model.
- */
-export function setUserActive(db, {
-  actorUserId, targetUserId, active, authorize, reason,
-  now = new Date().toISOString(), requestId = randomUUID()
-}) {
-  if (typeof active !== 'boolean' || !actorUserId || !targetUserId || typeof authorize !== 'function') {
-    throw new TypeError('Actor, target, boolean active state and authorization callback are required.');
-  }
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    authorize({ actorUserId, targetUserId, action: active ? 'activate' : 'deactivate' });
-    const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(targetUserId);
-    if (!target) throw new AuthenticationError('USER_NOT_FOUND', 'User does not exist.');
-    db.prepare('UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?')
-      .run(active ? 1 : 0, now, targetUserId);
-    const revokedSessions = active ? 0 : revokeUserSessions(db, { userId: targetUserId, now });
-    appendAuditEvent(db, {
-      actorUserId, action: active ? 'user.activate' : 'user.deactivate',
-      entityType: 'user', entityId: targetUserId,
-      before: { isActive: target.is_active === 1 },
-      after: { isActive: active, revokedSessions },
-      reason, requestId, occurredAt: now
-    });
-    db.exec('COMMIT');
-    return { userId: targetUserId, active, revokedSessions };
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-}
