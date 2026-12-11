@@ -3,7 +3,7 @@ import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInv
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
-import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
+import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -71,6 +71,15 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       GROUP BY gr.id ORDER BY gr.received_at DESC,gr.receipt_number`).all(branch.id);
     return response(200,{receipts});
    }
+   if(path==='/api/v1/supplier-returns'&&method==='GET') {
+    const {branch}=authorize(method,headers,'purchasing.return.read');
+    return response(200,{returns:listSupplierReturns(db,{branchId:branch.id})});
+   }
+   if(path==='/api/v1/supplier-returns'&&method==='POST') {
+    const {identity,branch}=authorize(method,headers,'purchasing.return.post');
+    return response(201,{supplierReturn:postSupplierReturn(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
    if(path==='/api/v1/supplier-payments'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.payment.read');
     return response(200,{payments:listSupplierPayments(db,{branchId:branch.id})});
@@ -88,6 +97,13 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const {identity,branch}=authorize(method,headers,'purchasing.invoice.post');
     return response(201,{invoice:postSupplierInvoice(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   const returnableLinesMatch=/^\\/api\\/v1\\/purchase-invoices\\/([^/]+)\\/returnable-lines$/.exec(path);
+   if(returnableLinesMatch&&method==='GET') {
+    const invoiceId=decodeURIComponent(returnableLinesMatch[1]);
+    const {branch}=authorize(method,headers,'purchasing.return.read',
+      ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM supplier_invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
+    return response(200,{lines:listSupplierReturnableLines(db,{branchId:branch.id,invoiceId})});
    }
    const purchaseInvoicePrefix='/api/v1/purchase-invoices/';
    const purchaseInvoiceId=path.startsWith(purchaseInvoicePrefix)?path.slice(purchaseInvoicePrefix.length):'';
