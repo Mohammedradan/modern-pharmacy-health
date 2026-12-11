@@ -140,3 +140,31 @@ test('catalog HTTP API updates category and unit metadata with idempotency prote
   assert.equal(unit.status,200);
   assert.equal(unit.body.unit.name,'حبة');
 });
+
+
+test('barcode lookup is authenticated and returns the effective product-unit mapping', async t => {
+  const { handler, headers } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers, 'idempotency-key':'barcode-product-0001' },
+    body:{ sku:'BAR-HTTP', name:'دواء باركود', baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201);
+  const product = created.body.product;
+  const mapped = await handler({
+    method:'POST', path:`/api/v1/catalog/products/${product.id}/barcodes`,
+    headers:{ ...headers, 'idempotency-key':'barcode-map-000001' },
+    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123' }
+  });
+  assert.equal(mapped.status,201);
+  const found = await handler({
+    method:'GET', path:'/api/v1/catalog/barcodes/1234567890123',
+    headers:{ cookie:headers.cookie }
+  });
+  assert.equal(found.status,200);
+  assert.equal(found.body.barcode.product.sku,'BAR-HTTP');
+  const anonymous = await handler({
+    method:'GET', path:'/api/v1/catalog/barcodes/1234567890123', headers:{}
+  });
+  assert.equal(anonymous.status,401);
+});
