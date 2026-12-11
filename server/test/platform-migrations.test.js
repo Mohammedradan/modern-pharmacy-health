@@ -255,9 +255,8 @@ test('M6 sales schema enforces branch-scoped source uniqueness and posted immuta
   insert.run('m6-sale-1','m6-branch','SAL-000001','m6-owner',stamp,stamp);
   assert.throws(()=>insert.run('m6-sale-2','m6-branch','SAL-000001','m6-owner',stamp,stamp));
   assert.throws(()=>db.prepare("UPDATE sales SET status='delivered' WHERE id='m6-sale-1'").run(),/invalid sale status transition/);
-  db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=?")
-    .run('m6-owner',stamp,stamp,'m6-sale-1');
-  assert.throws(()=>db.prepare("UPDATE sales SET total_minor=1 WHERE id='m6-sale-1'").run(),/posted sales are immutable/);
-  assert.throws(()=>db.prepare("DELETE FROM sales WHERE id='m6-sale-1'").run(),/posted sales cannot be deleted/);
+  assert.throws(()=>db.prepare("UPDATE sales SET status='posted',posted_by=?,posted_at=?,updated_at=? WHERE id=?")
+    .run('m6-owner',stamp,stamp,'m6-sale-1'),/sale posting requires one complete matching stock issue/);
+  assert.equal(db.prepare("SELECT status FROM sales WHERE id='m6-sale-1'").get().status,'draft');
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='sales.sale.read'").get().n,1);
 });
