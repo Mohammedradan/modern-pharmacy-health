@@ -396,7 +396,7 @@ test('M8 migration values pre-existing saleable stock once per batch and posts o
   mkdirSync(partial,{recursive:true});
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const source=join(dirname(fileURLToPath(import.meta.url)),'../migrations');
-  for(const name of readdirSync(source).filter(name=>/^000[1-9]_.*\\.sql$/.test(name))) {
+  for(const name of readdirSync(source).filter(name=>/^000[1-9]_.*\.sql$/.test(name))) {
     copyFileSync(join(source,name),join(partial,name));
   }
   migrateDatabase({dbPath,migrationsDir:partial});
