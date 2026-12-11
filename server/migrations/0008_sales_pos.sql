@@ -42,6 +42,15 @@ CREATE TABLE sales (
 ) STRICT;
 CREATE UNIQUE INDEX one_sale_per_source_order ON sales(branch_id,source_order_id)
   WHERE source_order_id IS NOT NULL;
+
+CREATE TRIGGER sales_currency_scale_matches_currency
+BEFORE INSERT ON sales
+WHEN NOT EXISTS (
+  SELECT 1 FROM currencies c WHERE c.code=NEW.currency_code AND c.minor_unit_scale=NEW.currency_minor_scale
+)
+BEGIN
+  SELECT RAISE(ABORT,'sale currency scale must match configured currency');
+END;
 CREATE INDEX sales_branch_status_time ON sales(branch_id,status,created_at);
 
 CREATE TABLE sale_lines (
