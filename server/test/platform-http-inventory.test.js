@@ -160,3 +160,20 @@ test('cashier can read inventory but cannot create locations or post receipts',a
     body:{receiptNumber:'CASHIER-RECEIPT',sourceType:'opening',receivedAt:now}});
   assert.equal(receipt.status,403);
 });
+
+
+test('inventory reads are denied when the authenticated user is not a member of the default branch',async t=>{
+  const {db,handler}=setup(t);
+  db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)`).run('m4-other-branch','OTHER','Other branch',0,1,now,now);
+  db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('other-branch-user','Other branch user','+967700000098',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run('m4-other-branch','other-branch-user',now);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)')
+    .run('other-branch-manager','other-branch-user','role-branch-manager','m4-other-branch',now);
+  const session=createSession(db,{userId:'other-branch-user',now});
+  const result=await handler({method:'GET',path:'/api/v1/inventory/balances',
+    headers:{cookie:`__Host-pharmacy_session=${session.token}`}});
+  assert.equal(result.status,403);
+});
