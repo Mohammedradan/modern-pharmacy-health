@@ -77,6 +77,9 @@ test('customer account link requires staff authorization, verified phone match a
     JOIN roles r ON r.id=ur.role_id
     WHERE ur.user_id='customer-a' AND ur.branch_id IS NULL AND r.code='customer'`).get().n, 1);
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.account.linked'").get().n, 1);
+  const linkId = db.prepare('SELECT id FROM customer_user_links WHERE customer_id=?').get(customer.id).id;
+  assert.throws(() => db.prepare('UPDATE customer_user_links SET user_id=? WHERE id=?').run('other-user', linkId));
+  assert.throws(() => db.prepare('DELETE FROM customer_user_links WHERE id=?').run(linkId));
 
   const replay = await link(identity, branchId, customer.id, 'customer-a', staffHeaders);
   assert.equal(replay.status, 201);
