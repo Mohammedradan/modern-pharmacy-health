@@ -290,12 +290,17 @@ test('M8 creates branch chart, open periods and balanced immutable journals',t=>
     .run('m8-overlap','m8-branch','2026-OVERLAP','2026-06-01','2027-01-01',stamp,stamp),/accounting periods cannot overlap/);
   const cashId=db.prepare("SELECT id FROM accounts WHERE branch_id=? AND control_key='cash_on_hand'").get('m8-branch').id;
   const equityId=db.prepare("SELECT id FROM accounts WHERE branch_id=? AND control_key='owner_equity'").get('m8-branch').id;
-  db.prepare("INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES('m8-journal','m8-branch',periodId,'JRN-000001','2026-06-01','test','source-1','test','draft','Balanced test','m8-user',?)").run(stamp);
-  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-debit','m8-branch','m8-journal',1,cashId,'YER',1000,1000,0,?)").run(stamp);
-  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-credit','m8-branch','m8-journal',2,equityId,'YER',1000,0,1000,?)").run(stamp);
+  db.prepare('INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES(?,?,?, ?,?,?,?,?,?,?,?,?)')
+    .run('m8-journal','m8-branch',periodId,'JRN-000001','2026-06-01','test','source-1','test','draft','Balanced test','m8-user',stamp);
+  db.prepare('INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m8-debit','m8-branch','m8-journal',1,cashId,'YER',1000,1000,0,stamp);
+  db.prepare('INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m8-credit','m8-branch','m8-journal',2,equityId,'YER',1000,0,1000,stamp);
   db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-journal'").run(stamp);
   assert.throws(()=>db.prepare("UPDATE journal_entries SET description='changed' WHERE id='m8-journal'").run(),/posted journals are immutable/);
-  db.prepare("INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES('m8-unbalanced','m8-branch',periodId,'JRN-000002','2026-06-01','test','source-2','test','draft','Unbalanced','m8-user',?)").run(stamp);
-  db.prepare("INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES('m8-unbalanced-line','m8-branch','m8-unbalanced',1,'m8-cash','YER',1000,1000,0,?)").run(stamp);
+  db.prepare('INSERT INTO journal_entries(id,branch_id,period_id,journal_number,posting_date,source_type,source_id,posting_kind,status,description,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run('m8-unbalanced','m8-branch',periodId,'JRN-000002','2026-06-01','test','source-2','test','draft','Unbalanced','m8-user',stamp);
+  db.prepare('INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,transaction_amount_minor,debit_base_minor,credit_base_minor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    .run('m8-unbalanced-line','m8-branch','m8-unbalanced',1,cashId,'YER',1000,1000,0,stamp);
   assert.throws(()=>db.prepare("UPDATE journal_entries SET status='posted',posted_by='m8-user',posted_at=? WHERE id='m8-unbalanced'").run(stamp),/journal must balance/);
 });
