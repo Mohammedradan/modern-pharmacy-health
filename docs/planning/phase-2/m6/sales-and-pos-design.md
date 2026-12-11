@@ -34,7 +34,7 @@ Posting recalculates totals from trusted snapshots and allocates eligible saleab
 - non-expiry-tracked products: FIFO by receipt timestamp then stable batch ID;
 - expired, blocked, quarantined, inactive-location and already-reserved stock is excluded.
 
-Availability is rechecked inside the write transaction. Every allocation appears in both a sale issue line and the matching stock movement line.
+Availability is rechecked inside the write transaction. Every allocation appears in both a sale issue line and the matching stock movement line. The issue line snapshots the batch's original acquisition cost for traceability; it is not the final moving-weighted-average COGS valuation or a posted accounting journal.
 
 ## 4. Reservation conversion
 
@@ -46,7 +46,7 @@ After conversion, M5 fulfillment treats the posted sale/issue as stock commitmen
 
 ## 5. Financial boundary
 
-M6 creates an immutable operational sale document and stock issue with currency, unit, price and total snapshots. It does not record settlement or claim recognized accounting revenue. Payment methods, cash shifts, receivables, taxes and balanced journals are deferred to M7/M8. A sale must not be presented as paid.
+M6 creates an immutable operational sale document and stock issue with currency, unit, price and total snapshots. It does not record settlement or claim recognized accounting revenue. Payment methods, cash shifts, receivables, moving-weighted-average COGS valuation, taxes and balanced journals are deferred to M7/M8. A sale must not be presented as paid.
 
 ## 6. Errors and idempotency
 
