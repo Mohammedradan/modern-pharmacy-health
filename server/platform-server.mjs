@@ -9,6 +9,7 @@ import { createCatalogHttpHandlers } from './src/platform/catalog/http-catalog.j
 import { createInventoryHttpHandlers } from './src/platform/inventory/http-inventory.js';
 import { createOrdersHttpHandlers } from './src/platform/orders/http-orders.js';
 import { createSalesHttpHandlers } from './src/platform/sales/http-sales.js';
+import { createFinanceHttpHandlers } from './src/platform/finance/http-finance.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -43,7 +44,8 @@ const inventoryHandler = createInventoryHttpHandlers(db, { allowedOrigins, secur
 const ordersHandler = createOrdersHttpHandlers(db, { allowedOrigins, secureCookies,
   defaultCountryCode:process.env.PHARMACY_DEFAULT_COUNTRY_CODE || '+967' });
 const salesHandler = createSalesHttpHandlers(db, { allowedOrigins, secureCookies });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, identityHandler });
+const financeHandler = createFinanceHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, identityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,
