@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql', '0009_financial_settlement.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0008_sales_pos.sql');
+  assert.equal(second.currentVersion, '0009_financial_settlement.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
@@ -261,4 +261,16 @@ test('M6 sales schema enforces branch-scoped source uniqueness and posted immuta
     .run('m6-owner',stamp,stamp,'m6-sale-1'),/sale posting requires one complete matching stock issue/);
   assert.equal(db.prepare("SELECT status FROM sales WHERE id='m6-sale-1'").get().status,'draft');
   assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='sales.sale.read'").get().n,1);
+});
+
+test('M7 financial schema creates immutable invoice payment and cash ledgers',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('invoices','invoice_lines','payment_methods','payments','payment_allocations','cashboxes','cash_shifts','cash_movements','customer_accounts','customer_ledger_entries','credit_limit_overrides') ORDER BY name").all();
+  assert.equal(tables.length,11);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='finance.invoice.issue'").get().n,1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM permissions WHERE code='cash.shift.open'").get().n,1);
 });
