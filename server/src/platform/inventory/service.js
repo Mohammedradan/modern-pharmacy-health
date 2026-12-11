@@ -350,7 +350,8 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
           AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
           AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
           AND ib.on_hand_base>ib.reserved_base
-        ORDER BY CASE WHEN b.expiry_date IS NULL THEN 1 ELSE 0 END,b.expiry_date,b.received_at,b.id`))
+        ORDER BY CASE WHEN product.tracking_policy='batch_expiry_required' AND b.expiry_date IS NULL THEN 1 ELSE 0 END,
+          CASE WHEN product.tracking_policy='batch_expiry_required' THEN b.expiry_date END,b.received_at,b.id`))
         .all(branchId,line.productId,at.slice(0,10),product.tracking_policy);
       for(const candidate of candidates) {
         if(remaining===0n) break;
