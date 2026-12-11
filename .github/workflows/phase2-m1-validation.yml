@@ -41,4 +41,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0001_platform_foundation.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0002_authorization_catalog.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0003_authentication_controls.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0004_account_lifecycle.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'
