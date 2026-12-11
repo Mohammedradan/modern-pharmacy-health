@@ -60,6 +60,10 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   const balances=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
   assert.equal(balances.status,200);
   assert.equal(balances.body.balances[0].on_hand_base,'10');
+  const batches=await handler({method:'GET',path:'/api/v1/inventory/batches',headers:{cookie:headers.cookie}});
+  assert.equal(batches.status,200);
+  assert.equal(batches.body.batches[0].batch_number,'HTTP-LOT-1');
+  assert.equal(batches.body.batches[0].on_hand_base,'10');
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM inventory_balances').get().n,1);
 });
