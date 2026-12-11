@@ -93,8 +93,12 @@ export function setBranchMemberActive(db, {
       return { branchId, userId: targetUserId, active: isActive, changed: false };
     }
     if (!isActive) {
-      const activeCount = db.prepare('SELECT count(*) AS n FROM branch_users WHERE branch_id=? AND is_active=1')
-        .get(branchId).n;
+      const activeCount = db.prepare(`
+        SELECT count(*) AS n
+        FROM branch_users bu
+        JOIN users u ON u.id=bu.user_id
+        WHERE bu.branch_id=? AND bu.is_active=1 AND u.is_active=1
+      `).get(branchId).n;
       if (activeCount <= 1) throw new Error('Cannot deactivate the last active branch member');
     }
     const before = { active: member.is_active === 1 };
