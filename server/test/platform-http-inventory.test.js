@@ -138,3 +138,25 @@ test('inventory API requires explicit quarantine inspection and supports audited
   assert.equal(balances.body.balances.find(x=>x.location_id===saleable.body.location.id).on_hand_base,'6');
   assert.equal(balances.body.balances.find(x=>x.location_id===quarantine.body.location.id).on_hand_base,'4');
 });
+
+
+test('cashier can read inventory but cannot create locations or post receipts',async t=>{
+  const {db,branchId,handler}=setup(t);
+  db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('m4-cashier','Cashier','+967700000099',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run(branchId,'m4-cashier',now);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)')
+    .run('m4-cashier-role','m4-cashier','role-cashier',branchId,now);
+  const session=createSession(db,{userId:'m4-cashier',now});
+  const headers={origin:'https://pharmacy.example.test',cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken,'idempotency-key':'cashier-inventory-01'};
+  const read=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  assert.equal(read.status,200);
+  const location=await handler({method:'POST',path:'/api/v1/inventory/locations',headers,
+    body:{code:'CASHIER',name:'ممنوع'}});
+  assert.equal(location.status,403);
+  const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',headers,
+    body:{receiptNumber:'CASHIER-RECEIPT',sourceType:'opening',receivedAt:now}});
+  assert.equal(receipt.status,403);
+});
