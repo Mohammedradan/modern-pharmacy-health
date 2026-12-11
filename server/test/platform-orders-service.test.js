@@ -432,3 +432,30 @@ test('expired order reservation cannot convert to a sale and is later reconciled
   assert.equal(expired[0].status,'needs_revalidation');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now:later})[0].reserved_base,'0');
 });
+
+test('POS preserves exact carton-style unit snapshots and leaves the expected base-unit remainder',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-UNIT-SNAPSHOT');
+  const strip=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-strip',
+    numerator:10,denominator:1,canPurchase:true,canSell:true,effectiveAt:now,idempotencyKey:'m6-unit-strip-version',now});
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:1000,batch:'M6-UNIT-LOT'});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:strip.id,
+    currencyCode:'YER',amountMinor:'1000',effectiveAt:now,idempotencyKey:'m6-unit-strip-price',now});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'120',effectiveAt:now,idempotencyKey:'m6-unit-tablet-price',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:strip.id,quantityNumerator:2},
+      {productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:1}],
+    idempotencyKey:'m6-unit-sale-create',now});
+  assert.equal(draft.lines[0].baseQuantity,'20');
+  assert.equal(draft.lines[1].baseQuantity,'1');
+  assert.equal(draft.totalMinor,'2120');
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-unit-sale-post',now});
+  assert.equal(posted.status,'posted');
+  assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=?').get(posted.issueId).n,21);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'979');
+  const saved=getSale(db,{branchId,saleId:draft.id});
+  assert.equal(saved.lines[0].entered_quantity_numerator,'2');
+  assert.equal(saved.lines[0].conversion_numerator,'10');
+  assert.equal(saved.lines[0].base_quantity,'20');
+});
