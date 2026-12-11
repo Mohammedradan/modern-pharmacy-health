@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m4-inventory`  
 **Baseline:** M0 approved inventory model and merged M1–M3 platform/catalog foundations.  
-**Status:** implementation and automated acceptance suite complete; PR review and merge pending.  
+**Status:** implementation and automated acceptance suite complete; final review includes FEFO policy correction and fail-closed reservation source authorization.  
 **Scope:** new v1 platform only; no legacy storefront or legacy database changes.
 
 ## Objective
@@ -20,7 +20,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 7. Exact base-unit quantities and six-decimal scaled-integer acquisition costs.
 8. FEFO allocation that excludes expired, blocked, quarantined and otherwise ineligible stock.
 9. Reservation and release workflows kept separate from sale/revenue and physical issue.
-10. Idempotent commands, append-only audit events and branch/resource authorization.
+10. Idempotent commands, append-only audit events and branch/resource authorization. Reservation source ownership is enforced through an injected trusted policy.
 11. Reconciliation and restore/rebuild tests.
 
 ## Non-negotiable invariants
@@ -55,6 +55,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Reconciliation can rebuild both on-hand and reserved projections from the immutable ledger and active reservations.
 - Quarantine stock cannot reach saleable locations without explicit inspection release, including via reversal.
 - Branch isolation and permission denial are tested.
+- Reservation HTTP creation/release must fail closed without a trusted source policy and reject missing, foreign-branch or inaccessible orders.
 - No direct balance mutation endpoint exists.
 - No legacy storefront or legacy database changes.
 
@@ -65,7 +66,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 - Balances and batches: branch-scoped reads.
 - Movements: read and one-time compensating reversal.
 - Transfers and controlled adjustments.
-- Reservations: FEFO allocate and release/expire; no sale or revenue is created.
+- Reservations: FEFO allocate and release/expire; no sale or revenue is created. HTTP routes are enabled only when a trusted `reservationSourcePolicy` callback verifies the actual order and branch. The isolated platform listener does not wire this callback before M5's order schema, so these routes intentionally return 503 rather than accept arbitrary source IDs.
 - Batches: block/unblock with reservation and expiry safeguards.
 - Quarantine: explicit inspection release.
 - Reconciliation: rebuild on-hand and reserved projections.
@@ -81,6 +82,7 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 
 ## Explicitly excluded
 
+- Order schema and order-ownership resolution (M5); reservation HTTP routes remain fail-closed until that integration is available.
 - Purchase orders and supplier account balances.
 - POS sales, invoices, payments, costing/weighted-average accounting and journal entries.
 - Sale returns and supplier returns (later workflows).
@@ -94,5 +96,5 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 3. Batch status, exact quantity/cost validation, quarantine release and movement reversal — implemented.
 4. Balance projection, reconciliation and FEFO allocator — implemented.
 5. Reservation/release without stock issue — implemented.
-6. Authenticated HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented and green in CI.
+6. Authenticated inventory HTTP routes, audit, idempotency and service/HTTP/migration tests — implemented and green in CI; reservation source ownership remains a fail-closed integration gate for M5.
 7. Final CI, PR review and merge before starting M5.
