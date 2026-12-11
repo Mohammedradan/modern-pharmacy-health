@@ -71,7 +71,7 @@ test('supplier payments support partial cash and bank settlements with immutable
    allocations:[{invoiceId,amountMinor:'400'},{invoiceId:invoice2Id,amountMinor:'200'}]}});
  assert.equal(bank.status,201);
  const overpay=await handler({method:'POST',path:'/api/v1/supplier-payments',headers:{...headers,'idempotency-key':'pay-over-01'},
-  body:{paymentMethodId:bankMethod.id,amountMinor:'1',externalReference:'BANK-REF-002',
+  body:{paymentMethodId:bankMethod.id,amountMinor:'201',externalReference:'BANK-REF-002',
    allocations:[{invoiceId,amountMinor:'201'}]}});
  assert.equal(overpay.status,409);
  const invoices=await handler({method:'GET',path:'/api/v1/purchase-invoices',headers:{cookie:headers.cookie}});
@@ -82,7 +82,7 @@ test('supplier payments support partial cash and bank settlements with immutable
  assert.equal(payments.status,200);assert.equal(payments.body.payments.length,2);
  const ledger=db.prepare('SELECT entry_type,CAST(amount_minor AS TEXT) AS amount_minor FROM supplier_ledger_entries WHERE supplier_id=?').all(supplierId);
  const paymentLedger=db.prepare('SELECT entry_type,CAST(amount_minor AS TEXT) AS amount_minor FROM supplier_payment_ledger_entries WHERE supplier_id=?').all(supplierId);
- assert.deepEqual(ledger.map(x=>[x.entry_type,x.amount_minor]),[['invoice_credit','1000']]);
+ assert.deepEqual(ledger.map(x=>[x.entry_type,x.amount_minor]).sort(),[['invoice_credit','1000'],['invoice_credit','500']]);
  assert.deepEqual(paymentLedger.map(x=>[x.entry_type,x.amount_minor]).sort(),[['payment_debit','200'],['payment_debit','400'],['payment_debit','400']]);
  const movement=db.prepare('SELECT direction,CAST(amount_minor AS TEXT) AS amount_minor FROM cash_movements WHERE supplier_payment_id=?').get(partial.body.payment.id);
  assert.equal(movement.direction,'out');assert.equal(movement.amount_minor,'400');
