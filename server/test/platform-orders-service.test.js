@@ -460,3 +460,33 @@ test('POS preserves exact carton-style unit snapshots and leaves the expected ba
   assert.equal(saved.lines[0].conversion_numerator,'10');
   assert.equal(saved.lines[0].base_quantity,'20');
 });
+
+test('delivery fulfillment can dispatch and complete after reservation has been converted to a posted sale',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-DELIVERY-CONVERT');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'450',effectiveAt:now,idempotencyKey:'m6-delivery-price',now});
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run('m6-sale-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m6-sale-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m6-sale-courier-role','m6-sale-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:3,key:'m6-delivery-order-create'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-accept',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-delivery-order-ready',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-delivery-order-convert',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,courierUserId:'m6-sale-courier',
+    idempotencyKey:'m6-delivery-order-assign',now});
+  const dispatched=dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m6-delivery-order-dispatch',now});
+  assert.equal(dispatched.status,'dispatched');
+  const delivered=recordCourierOutcome(db,{actorUserId:'m6-sale-courier',branchId,fulfillmentId:accepted.fulfillmentId,
+    outcome:'delivered',idempotencyKey:'m6-delivery-order-delivered',now});
+  assert.equal(delivered.status,'delivered');
+  assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'17');
+});
