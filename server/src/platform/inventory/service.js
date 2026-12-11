@@ -126,10 +126,12 @@ function movementLine(db,{movementId,branchId,productId,batchId,fromLocationId=n
   const cost=nonNegative(unitCostScaled,'unitCostScaled');
   const value=quantity*cost;
   if(value>MAX) throw new RangeError('Inventory value exceeds SQLite signed 64-bit range.');
+  const id=randomUUID();
   db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
     quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(randomUUID(),movementId,branchId,productId,batchId,
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,movementId,branchId,productId,batchId,
       fromLocationId,toLocationId,quantity,cost,value,receiptLineId,now);
+  return {id,quantityBase:quantity.toString(),unitCostScaled:cost.toString(),lineValueScaled:value.toString()};
 }
 function appendAudit(db,actorUserId,branchId,action,type,id,after,now,requestId=randomUUID()) {
   appendAuditEvent(db,{actorUserId,branchId,action,entityType:type,entityId:id,after,requestId,occurredAt:now});
@@ -621,4 +623,121 @@ export function setBatchBlocked(db,{actorUserId,branchId,batchId,blocked,reason,
       'batch',batchId,{status:target,reason:why},at);
     return {id:batchId,status:target,changed:true};
   });
+}
+
+/**
+ * Post one sale issue inside a caller-owned SQLite transaction.
+ * Caller must BEGIN IMMEDIATE and commit/rollback sale, issue and balance writes together.
+ */
+export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,saleLines,reservationId=null,now=new Date().toISOString()}) {
+  const at=iso(now);
+  if(!Array.isArray(saleLines)||saleLines.length===0||saleLines.length>100) throw new TypeError('Sale lines are required.');
+  const lines=saleLines.map(line=>({saleLineId:text(line.saleLineId,'saleLineId'),productId:text(line.productId,'productId'),
+    baseQuantity:positive(line.baseQuantity,'baseQuantity')}));
+  const sale=db.prepare('SELECT id,status FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId);
+  if(!sale||sale.status!=='draft') throw new Error('A draft sale is required before stock issue.');
+  let reservation=null;
+  if(reservationId) {
+    reservation=db.prepare('SELECT id,status,source_type,source_id,expires_at FROM stock_reservations WHERE id=? AND branch_id=?')
+      .get(reservationId,branchId);
+    if(!reservation||reservation.status!=='active'||reservation.source_type!=='order'||Date.parse(reservation.expires_at)<=Date.parse(at)) {
+      throw new Error('An active unexpired order reservation is required for conversion.');
+    }
+  }
+  const allocations=[];
+  if(reservation) {
+    const held=readBigStatement(db.prepare(`SELECT srl.product_id,srl.batch_id,srl.location_id,srl.quantity_base,
+      b.status AS batch_status,b.expiry_date,b.original_unit_cost_scaled,sl.location_type,sl.is_active
+      FROM stock_reservation_lines srl JOIN batches b ON b.id=srl.batch_id AND b.branch_id=srl.branch_id AND b.product_id=srl.product_id
+      JOIN stock_locations sl ON sl.id=srl.location_id AND sl.branch_id=srl.branch_id
+      WHERE srl.reservation_id=? AND srl.branch_id=? ORDER BY srl.product_id,srl.id`)).all(reservationId,branchId);
+    const heldByProduct=new Map();
+    for(const item of held) {
+      if(item.batch_status!=='active'||(item.expiry_date&&item.expiry_date<=at.slice(0,10))||item.location_type!=='saleable'||item.is_active!==1) {
+        throw new Error('Reserved stock is no longer eligible for sale issue.');
+      }
+      const quantity=BigInt(item.quantity_base);
+      const current=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
+        WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`)).get(branchId,item.location_id,item.product_id,item.batch_id);
+      if(!current||BigInt(current.on_hand_base)<quantity||BigInt(current.reserved_base)<quantity) throw new RangeError('Reserved stock projection is inconsistent.');
+      const list=heldByProduct.get(item.product_id)||[];
+      list.push({...item,remaining:quantity});
+      heldByProduct.set(item.product_id,list);
+    }
+    const requestedByProduct=new Map();
+    for(const line of lines) requestedByProduct.set(line.productId,(requestedByProduct.get(line.productId)||0n)+line.baseQuantity);
+    for(const [productId,quantity] of requestedByProduct) {
+      const available=(heldByProduct.get(productId)||[]).reduce((sum,item)=>sum+item.remaining,0n);
+      if(available!==quantity) throw new Error('Reservation quantities do not match the sale lines.');
+    }
+    for(const line of lines) {
+      let remaining=line.baseQuantity;
+      for(const item of heldByProduct.get(line.productId)||[]) {
+        if(remaining===0n) break;
+        const take=item.remaining<remaining?item.remaining:remaining;
+        if(take===0n) continue;
+        allocations.push({saleLineId:line.saleLineId,productId:line.productId,batchId:item.batch_id,locationId:item.location_id,
+          quantityBase:take,unitCostScaled:BigInt(item.original_unit_cost_scaled)});
+        item.remaining-=take;
+        remaining-=take;
+      }
+      if(remaining!==0n) throw new Error('Reservation allocations could not be matched to sale lines.');
+    }
+  } else {
+    for(const line of lines) {
+      const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(line.productId);
+      if(!product||product.is_active!==1) throw new Error('Sale product is unavailable.');
+      let remaining=line.baseQuantity;
+      const candidates=readBigStatement(db.prepare(`SELECT b.id AS batch_id,b.expiry_date,b.received_at,b.original_unit_cost_scaled,
+        ib.location_id,ib.on_hand_base,ib.reserved_base
+        FROM inventory_balances ib JOIN batches b ON b.id=ib.batch_id AND b.branch_id=ib.branch_id AND b.product_id=ib.product_id
+        JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+        WHERE ib.branch_id=? AND ib.product_id=? AND sl.is_active=1 AND sl.location_type='saleable'
+          AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
+          AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
+          AND ib.on_hand_base>ib.reserved_base
+        ORDER BY CASE WHEN ?='batch_expiry_required' AND b.expiry_date IS NULL THEN 1 ELSE 0 END,
+          CASE WHEN ?='batch_expiry_required' THEN b.expiry_date END,b.received_at,b.id`))
+        .all(branchId,line.productId,at.slice(0,10),product.tracking_policy,product.tracking_policy,product.tracking_policy);
+      for(const item of candidates) {
+        if(remaining===0n) break;
+        const available=BigInt(item.on_hand_base)-BigInt(item.reserved_base);
+        const take=available<remaining?available:remaining;
+        if(take<=0n) continue;
+        allocations.push({saleLineId:line.saleLineId,productId:line.productId,batchId:item.batch_id,locationId:item.location_id,
+          quantityBase:take,unitCostScaled:BigInt(item.original_unit_cost_scaled)});
+        remaining-=take;
+      }
+      if(remaining>0n) throw new RangeError('Insufficient eligible stock for sale product '+line.productId+'.');
+    }
+  }
+  const movementId=randomUUID();
+  addMovement(db,{id:movementId,branchId,type:'issue',sourceType:'sale',sourceId:saleId,actorUserId,occurredAt:at,reason:'sale_posted'});
+  const movementLines=[];
+  for(const allocation of allocations) {
+    const current=readBigStatement(db.prepare(`SELECT on_hand_base,reserved_base FROM inventory_balances
+      WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?`))
+      .get(branchId,allocation.locationId,allocation.productId,allocation.batchId);
+    const q=allocation.quantityBase;
+    if(!current||BigInt(current.on_hand_base)<q||BigInt(current.reserved_base)<(reservation?q:0n)||
+      (!reservation&&BigInt(current.on_hand_base)-BigInt(current.reserved_base)<q)) {
+      throw new RangeError('Available inventory changed before sale posting.');
+    }
+    const movementLineResult=movementLine(db,{movementId,branchId,productId:allocation.productId,batchId:allocation.batchId,
+      fromLocationId:allocation.locationId,quantityBase:q,unitCostScaled:allocation.unitCostScaled,now:at});
+    changeBalance(db,{branchId,locationId:allocation.locationId,productId:allocation.productId,batchId:allocation.batchId,
+      onHandDelta:-q,reservedDelta:reservation?-q:0n,movementId,now:at});
+    movementLines.push({...allocation,movementLineId:movementLineResult.id,unitCostScaled:movementLineResult.unitCostScaled,
+      lineValueScaled:movementLineResult.lineValueScaled,quantityBase:q.toString()});
+  }
+  if(reservation) {
+    const changed=db.prepare(`UPDATE stock_reservations SET status='consumed',released_at=?,released_by=?
+      WHERE id=? AND branch_id=? AND status='active'`).run(at,actorUserId,reservationId,branchId);
+    if(changed.changes!==1) throw new Error('Reservation was not consumed exactly once.');
+    appendAudit(db,actorUserId,branchId,'inventory.reservation.consumed','stock_reservation',reservationId,{saleId},at);
+  }
+  postMovement(db,{id:movementId,actorUserId,now:at});
+  appendAudit(db,actorUserId,branchId,'inventory.sale_issue.posted','stock_movement',movementId,
+    {saleId,reservationId,lines:movementLines.map(x=>({productId:x.productId,batchId:x.batchId,quantityBase:x.quantityBase}))},at);
+  return {movementId,allocations:movementLines};
 }
