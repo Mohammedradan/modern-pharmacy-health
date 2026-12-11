@@ -11,13 +11,13 @@ Add a first-class order workflow that connects storefront/manual order requests 
 
 ## Included
 
-1. Global customer contact records and customer addresses with immutable branch-access links and restricted reads/writes.
+1. Global customer contact records and customer addresses with immutable `customer_branch_access` links and restricted reads/writes.
 2. Branch-scoped orders and immutable order-line quantity/unit snapshots.
 3. Order state machine: submitted, under review, accepted, preparing, ready, dispatched, delivered, rejected, cancelled, delivery failed and needs revalidation.
 4. Server-calculated order price quote snapshots (non-posting; not an invoice).
 5. Reservation lifecycle linked to order ID using M4 FEFO allocation and release services.
 6. Reservation expiry/revalidation workflow with idempotent retries.
-7. Branch-scoped fulfillment, courier assignments and append-only delivery events.
+7. Branch-scoped fulfillment, courier assignments and append-only delivery events, including pickup collection without courier assignment.
 8. Permission and resource-scope enforcement; courier sees only assigned deliveries.
 9. Audit events, idempotency, state-transition guards and tests.
 
@@ -32,7 +32,7 @@ Add a first-class order workflow that connects storefront/manual order requests 
 - Order edits are prohibited after acceptance; changes require a new order revision or explicit amendment workflow.
 - Delivery events update fulfillment state only. They do not issue stock or create a second sale.
 - Courier reads/updates are limited to assigned fulfillment resources.
-- Customer and delivery contact snapshots are protected; no customer can read another customer's order.
+- Customer and delivery contact snapshots are protected; branch access to global customer records is explicit, and no customer can read another customer's order.
 - Every command validates branch, resource ownership, permission, state and idempotency inside the authoritative server.
 - No M5 command creates a physical stock issue. Sale/issue conversion is M6.
 
