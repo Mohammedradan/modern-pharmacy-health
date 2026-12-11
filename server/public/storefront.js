@@ -150,6 +150,8 @@ function renderProducts() {
       option.disabled = !unit.isAvailable;
       unitSelect.append(option);
     }
+    const firstAvailable = product.units.find(unit => unit.isAvailable);
+    if (firstAvailable) unitSelect.value = firstAvailable.productUnitId;
     card.append(unitSelect);
     const availability = document.createElement('p');
     availability.className = 'availability';
@@ -214,7 +216,7 @@ function renderCart() {
     input.step = line.precisionPolicy === 'integer' ? '1' : 'any';
     input.value = line.quantity;
     input.setAttribute('aria-label', 'الكمية: ' + line.productName);
-    input.style.maxWidth = '104px';
+    input.className = 'quantity-input';
     input.addEventListener('change', () => {
       const value = input.value.trim();
       if (!value || Number(value) <= 0) state.cart.delete(key);
@@ -482,13 +484,16 @@ $('#product-search').addEventListener('input', () => {
 });
 
 $('#delivery-method').addEventListener('change', () => {
+  state.checkoutKey = null;
   updateFulfillmentOptions();
   renderQuoteSummary();
 });
-$('#delivery-address').addEventListener('input', renderQuoteSummary);
+$('#delivery-address').addEventListener('input', () => { state.checkoutKey = null; renderQuoteSummary(); });
+$('#delivery-notes').addEventListener('input', () => { state.checkoutKey = null; });
 $('#saved-address').addEventListener('change', event => {
   const address = state.addresses.find(item => item.id === event.target.value);
   if (address) $('#delivery-address').value = address.addressText;
+  state.checkoutKey = null;
   renderQuoteSummary();
 });
 
