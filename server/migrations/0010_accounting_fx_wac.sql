@@ -419,3 +419,32 @@ BEGIN SELECT RAISE(ABORT,'payment allocation requires complete FX settlement sna
 
 CREATE UNIQUE INDEX one_journal_reversal_per_entry
 ON journal_entries(branch_id,reversal_of_id) WHERE reversal_of_id IS NOT NULL;
+
+
+DROP TRIGGER IF EXISTS invoices_issued_immutable;
+CREATE TRIGGER invoices_issued_immutable
+BEFORE UPDATE ON invoices
+WHEN OLD.status='issued' AND (
+  NEW.status<>OLD.status OR NEW.id<>OLD.id OR NEW.branch_id<>OLD.branch_id OR NEW.invoice_number<>OLD.invoice_number
+  OR NEW.sale_id<>OLD.sale_id OR NEW.customer_id IS NOT OLD.customer_id OR NEW.currency_code<>OLD.currency_code
+  OR NEW.currency_minor_scale<>OLD.currency_minor_scale OR NEW.subtotal_minor<>OLD.subtotal_minor
+  OR NEW.discount_minor<>OLD.discount_minor OR NEW.tax_minor<>OLD.tax_minor OR NEW.total_minor<>OLD.total_minor
+  OR NEW.credit_override_id IS NOT OLD.credit_override_id OR NEW.issued_by IS NOT OLD.issued_by OR NEW.issued_at IS NOT OLD.issued_at
+  OR NEW.base_currency<>OLD.base_currency OR NEW.invoice_fx_rate_id IS NOT OLD.invoice_fx_rate_id
+  OR NEW.invoice_fx_rate_scaled IS NOT OLD.invoice_fx_rate_scaled OR NEW.invoice_fx_rate_scale IS NOT OLD.invoice_fx_rate_scale
+  OR NEW.invoice_fx_effective_at IS NOT OLD.invoice_fx_effective_at OR NEW.total_base_minor IS NOT OLD.total_base_minor
+  OR NEW.paid_minor<OLD.paid_minor OR NEW.credit_minor>OLD.credit_minor
+)
+BEGIN SELECT RAISE(ABORT,'issued invoice snapshots are immutable; only monotonic settlement fields may change'); END;
+
+CREATE TRIGGER invoice_settlement_update_guard
+BEFORE UPDATE OF paid_minor,credit_minor,settlement_status ON invoices
+WHEN OLD.status='issued' AND (
+  NEW.paid_minor+NEW.credit_minor<>NEW.total_minor
+  OR NEW.paid_minor<>COALESCE((SELECT SUM(amount_minor) FROM payment_allocations WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)
+  OR NEW.settlement_status<>CASE WHEN NEW.credit_minor=0 THEN 'paid' ELSE 'credit' END
+  OR (NEW.customer_id IS NOT NULL AND NEW.credit_minor>0 AND
+    (COALESCE((SELECT SUM(CASE WHEN entry_type='invoice_debit' THEN amount_minor WHEN entry_type='payment_credit' THEN -amount_minor ELSE 0 END)
+      FROM customer_ledger_entries WHERE invoice_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.credit_minor))
+)
+BEGIN SELECT RAISE(ABORT,'invoice settlement must reconcile to allocations and customer ledger'); END;
