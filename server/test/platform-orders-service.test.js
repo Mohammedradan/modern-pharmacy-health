@@ -558,6 +558,8 @@ test('customer receivable ledger enforces credit limit and consumes one-use mana
   const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'عميل آجل',phone:'777222333',idempotencyKey:'m7-credit-customer',now});
   const account=createCustomerAccount(db,{actorUserId:userId,branchId,customerId:customer.id,currencyCode:'YER',
     creditLimitMinor:'500',idempotencyKey:'m7-credit-account',now});
+  const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',
+    idempotencyKey:'m7-credit-bank-method',now});
   const p=product(db,userId,branchId,'M7-CREDIT-001');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
   setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
@@ -566,10 +568,12 @@ test('customer receivable ledger enforces credit limit and consumes one-use mana
     lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
     idempotencyKey:'m7-credit-sale-1',now});
   postSale(db,{actorUserId:userId,branchId,saleId:first.id,idempotencyKey:'m7-credit-post-1',now});
-  const firstInvoice=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:first.id,idempotencyKey:'m7-credit-invoice-1',now});
+  const firstInvoice=issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:first.id,
+    payments:[{paymentMethodId:bankMethod.id,amountMinor:'100'}],idempotencyKey:'m7-credit-invoice-1',now});
   assert.equal(firstInvoice.settlementStatus,'credit');
-  assert.equal(firstInvoice.creditMinor,'400');
-  assert.equal(getCustomerAccount(db,{branchId,accountId:account.id}).balanceMinor,'400');
+  assert.equal(firstInvoice.paidMinor,'100');
+  assert.equal(firstInvoice.creditMinor,'300');
+  assert.equal(getCustomerAccount(db,{branchId,accountId:account.id}).balanceMinor,'300');
   const second=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',customerId:customer.id,
     lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
     idempotencyKey:'m7-credit-sale-2',now});
