@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPlatformApi, PlatformApiError, readPlatformCsrfCookie } from '../public/platform-api.js';
+
+function jsonResponse(status, value) {
+  return {
+    status, ok: status >= 200 && status < 300,
+    async json() { return value; }
+  };
+}
+
+test('platform client sends same-origin credentials and disables caching', async () => {
+  let received;
+  const api = createPlatformApi({
+    cookieReader: () => '',
+    fetchImpl: async (url, options) => {
+      received = { url, options };
+      return jsonResponse(200, { products: [] });
+    }
+  });
+  const result = await api.request('/catalog/products?search=para');
+  assert.deepEqual(result, { products: [] });
+  assert.equal(received.url, '/api/v1/catalog/products?search=para');
+  assert.equal(received.options.credentials, 'same-origin');
+  assert.equal(received.options.cache, 'no-store');
+  assert.equal(received.options.redirect, 'error');
+  assert.equal(received.options.method, 'GET');
+  assert.equal(received.options.headers['X-CSRF-Token'], undefined);
+});
+
+test('platform client reads the shared CSRF cookie at mutation time and sends idempotency', async () => {
+  let cookie = '__Host-pharmacy_csrf=csrf-token-123';
+  let received;
+  const api = createPlatformApi({
+    cookieReader: () => cookie,
+    fetchImpl: async (url, options) => {
+      received = { url, options };
+      return jsonResponse(201, { order: { id: 'order-1' } });
+    }
+  });
+  const result = await api.request('/orders', {
+    method: 'POST',
+    body: { lines: [{ productId: 'p1', quantityNumerator: '2' }] },
+    idempotencyKey: 'm9-client-order-0001'
+  });
+  assert.equal(result.order.id, 'order-1');
+  assert.equal(received.options.headers['X-CSRF-Token'], 'csrf-token-123');
+  assert.equal(received.options.headers['Content-Type'], 'application/json');
+  assert.equal(received.options.headers['Idempotency-Key'], 'm9-client-order-0001');
+  assert.deepEqual(JSON.parse(received.options.body), { lines: [{ productId: 'p1', quantityNumerator: '2' }] });
+
+  cookie = 'pharmacy_csrf=next-tab-token';
+  await api.logout();
+  assert.equal(received.options.headers['X-CSRF-Token'], 'next-tab-token');
+});
+
+test('platform client refuses mutations without CSRF and does not attempt a network call', async () => {
+  let called = false;
+  const api = createPlatformApi({
+    cookieReader: () => '',
+    fetchImpl: async () => { called = true; return jsonResponse(200, {}); }
+  });
+  await assert.rejects(api.logout(), error =>
+    error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
+  assert.equal(called, false);
+});
+
+test('platform client surfaces server conflicts without retrying', async () => {
+  let calls = 0;
+  const api = createPlatformApi({
+    cookieReader: () => 'pharmacy_csrf=csrf-token-123',
+    fetchImpl: async () => { calls++; return jsonResponse(409, { error: 'ORDER_CONFLICT', message: 'Conflict' }); }
+  });
+  await assert.rejects(api.request('/orders/1/accept', {
+    method: 'POST', body: {}, idempotencyKey: 'm9-order-accept-01'
+  }), error => error instanceof PlatformApiError &&
+    error.status === 409 && error.code === 'ORDER_CONFLICT' && error.message === 'Conflict');
+  assert.equal(calls, 1);
+});
+
+test('platform client normalizes network errors and rejects unsafe paths or methods', async () => {
+  const api = createPlatformApi({
+    cookieReader: () => 'pharmacy_csrf=csrf-token-123',
+    fetchImpl: async () => { throw new Error('offline'); }
+  });
+  await assert.rejects(api.request('/catalog/products'), error =>
+    error instanceof PlatformApiError && error.code === 'NETWORK_ERROR');
+  await assert.rejects(api.request('https://attacker.example/api'), TypeError);
+  await assert.rejects(api.request('../auth/session'), TypeError);
+  await assert.rejects(api.request('/auth/session', { method: 'DELETE' }), TypeError);
+});
+
+test('CSRF cookie parser supports secure and local development cookie names', () => {
+  assert.equal(readPlatformCsrfCookie('other=x; __Host-pharmacy_csrf=secure-token'), 'secure-token');
+  assert.equal(readPlatformCsrfCookie('pharmacy_csrf=local-token'), 'local-token');
+  assert.equal(readPlatformCsrfCookie('pharmacy_csrf='), null);
+});
