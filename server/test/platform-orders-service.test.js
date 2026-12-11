@@ -8,7 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
-import { createCustomer,createCustomerAddress,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder } from '../src/platform/orders/service.js';
+import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder } from '../src/platform/orders/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -98,6 +98,8 @@ test('customer phone normalization deduplicates contacts and addresses remain sn
     idempotencyKey:'m5-customer-address-01',now});
   assert.equal(address.isDefault,true);
   assert.equal(db.prepare('SELECT count(*) AS n FROM customer_addresses WHERE customer_id=?').get(customer.id).n,1);
+  assert.equal(listCustomerAddresses(db,{branchId,customerId:customer.id})[0].addressText,'صنعاء');
+  assert.equal(listCustomerAddresses(db,{branchId:'unlinked-branch',customerId:customer.id}),null);
 });
 
 test('order creation idempotency replays the same order and rejects a changed body',t=>{
