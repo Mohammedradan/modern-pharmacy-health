@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
+import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
+
+const now='2026-06-01T00:00:00.000Z';
+function setup(t) {
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m5-http-'));
+  const dbPath=join(dir,'orders-http.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const session=createSession(db,{userId:boot.userId,now});
+  const errors=[];
+  const handler=createOrdersHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now),
+    onError:error=>errors.push(error)});
+  const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
+    'x-csrf-token':session.csrfToken,'idempotency-key':'m5-http-key-0001'};
+  return {db,...boot,handler,headers,errors};
+}
+function addStock(db,userId,branchId,p) {
+  const location=createStockLocation(db,{actorUserId:userId,branchId,code:'MAIN',name:'المخزن',locationType:'saleable',
+    idempotencyKey:'m5-http-location-01',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'M5-HTTP-GR',sourceType:'opening',
+    receivedAt:now,idempotencyKey:'m5-http-receipt-01',now});
+  addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:p.id,productUnitId:p.baseProductUnitId,
+    quantityNumerator:20,batchNumber:'M5-HTTP-LOT',expiryDate:'2027-01-01',locationId:location.id,
+    unitCostScaled:'1000000',idempotencyKey:'m5-http-line-01',now});
+  postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m5-http-post-01',now});
+}
+test('orders HTTP API enforces session and resource scope, then runs a non-posting order lifecycle',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const anonymous=await handler({method:'POST',path:'/api/v1/orders',headers:{origin:headers.origin},body:{}});
+  assert.equal(anonymous.status,401);
+  const badCsrf=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'x-csrf-token':'wrong'},body:{}});
+  assert.equal(badCsrf.status,403);
+  const missing=await handler({method:'GET',path:'/api/v1/orders/not-owned',headers:{cookie:headers.cookie}});
+  assert.equal(missing.status,404);
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-HTTP-001',name:'دواء HTTP',
+    baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  addStock(db,userId,branchId,p);
+  const customer=await handler({method:'POST',path:'/api/v1/customers',headers:{...headers,'idempotency-key':'m5-http-customer-01'},
+    body:{displayName:'عميل HTTP',phone:'777123456'}});
+  assert.equal(customer.status,201,errors.map(e=>e.stack||e.message).join('\\n'));
+  const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'m5-http-order-0001'},
+    body:{channel:'manual',customerId:customer.body.customer.id,deliveryMethod:'delivery',currencyCode:'YER',
+      contactName:'عميل HTTP',contactPhone:'777123456',deliveryAddress:'صنعاء',
+      lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4,quantityDenominator:1}]}});
+  assert.equal(created.status,201,errors.map(e=>e.stack||e.message).join('\\n'));
+  const orderId=created.body.order.id;
+  const replay=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'m5-http-order-0001'},
+    body:{channel:'manual',customerId:customer.body.customer.id,deliveryMethod:'delivery',currencyCode:'YER',
+      contactName:'عميل HTTP',contactPhone:'777123456',deliveryAddress:'صنعاء',
+      lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4,quantityDenominator:1}]}});
+  assert.equal(replay.body.order.id,orderId);
+  const detail=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
+  assert.equal(detail.status,200);
+  assert.equal(detail.body.order.lines[0].baseQuantity,'4');
+  const reviewed=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',
+    headers:{...headers,'idempotency-key':'m5-http-review-01'},body:{}});
+  assert.equal(reviewed.status,200);
+  const accepted=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/accept',
+    headers:{...headers,'idempotency-key':'m5-http-accept-01'},body:{}});
+  assert.equal(accepted.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  assert.equal(accepted.body.result.status,'accepted');
+  const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
+  assert.equal(balances[0].on_hand_base,'20');
+  assert.equal(balances[0].reserved_base,'4');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+});
+
+test('courier can see and update only an assigned delivery after dispatch',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-COURIER-001',name:'دواء توصيل',
+    baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  addStock(db,userId,branchId,p);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-courier-user','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-courier-user',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-courier-role','m5-courier-user','role-courier',branchId,now,userId);
+  const courierSession=createSession(db,{userId:'m5-courier-user',now});
+  const courierHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+courierSession.token,
+    'x-csrf-token':courierSession.csrfToken,'idempotency-key':'m5-courier-key-0001'};
+  const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'m5-courier-order-01'},
+    body:{channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',contactName:'مستلم',contactPhone:'777123456',
+      deliveryAddress:'صنعاء',lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}]}});
+  const orderId=created.body.order.id;
+  await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',headers:{...headers,'idempotency-key':'m5-courier-review-01'},body:{}});
+  const accepted=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/accept',headers:{...headers,'idempotency-key':'m5-courier-accept-01'},body:{}});
+  const fulfillmentId=accepted.body.result.fulfillmentId;
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/prepare',headers:{...headers,'idempotency-key':'m5-courier-prepare-01'},body:{}});
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/ready',headers:{...headers,'idempotency-key':'m5-courier-ready-01'},body:{}});
+  const assigned=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/assign-courier',
+    headers:{...headers,'idempotency-key':'m5-courier-assign-01'},body:{courierUserId:'m5-courier-user'}});
+  assert.equal(assigned.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  const assignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
+  assert.equal(assignments.status,200);
+  assert.equal(assignments.body.assignments.length,1);
+  const dispatch=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/dispatch',
+    headers:{...headers,'idempotency-key':'m5-courier-dispatch-01'},body:{}});
+  assert.equal(dispatch.status,200);
+  const delivered=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
+    headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{}});
+  assert.equal(delivered.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  const order=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
+  assert.equal(order.body.order.status,'delivered');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+});
