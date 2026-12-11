@@ -225,7 +225,7 @@ ALTER TABLE payment_allocations ADD COLUMN payment_fx_rate_id TEXT;
 
 -- Default accounting period and a minimal system chart for every existing branch.
 INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,status,created_at,updated_at)
-SELECT lower(hex(randomblob(16))),id,'OPENING-2000-2099','2000-01-01','2099-12-31','open',
+SELECT lower(hex(randomblob(16))),id,strftime('%Y','now')||'-OPENING',date('now','start of year'),date('now','start of year','+1 year','-1 day'),'open',
        strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')
 FROM branches;
 
@@ -254,7 +254,7 @@ CREATE TRIGGER branches_seed_accounting_setup
 AFTER INSERT ON branches
 BEGIN
   INSERT INTO accounting_periods(id,branch_id,period_code,starts_on,ends_on,status,created_at,updated_at)
-  VALUES(lower(hex(randomblob(16))),NEW.id,'OPENING-2000-2099','2000-01-01','2099-12-31','open',NEW.created_at,NEW.created_at);
+  VALUES(lower(hex(randomblob(16))),NEW.id,strftime('%Y','now')||'-OPENING',date('now','start of year'),date('now','start of year','+1 year','-1 day'),'open',NEW.created_at,NEW.created_at);
   INSERT INTO accounts(id,branch_id,account_code,account_name,account_type,normal_balance,control_key,is_system,created_at,updated_at)
   SELECT lower(hex(randomblob(16))),NEW.id,a.code,a.name,a.type,a.normal,a.control,1,NEW.created_at,NEW.created_at
   FROM (
@@ -398,7 +398,7 @@ SELECT lower(hex(randomblob(16))),r.branch_id,p.id,'JRN-OPEN-'||r.branch_id,date
   'migration_opening',r.branch_id,'inventory_opening','draft','M8 opening inventory valuation',
   (SELECT bu.user_id FROM branch_users bu WHERE bu.branch_id=r.branch_id ORDER BY bu.assigned_at,bu.user_id LIMIT 1),
   strftime('%Y-%m-%dT%H:%M:%fZ','now')
-FROM rounded r JOIN accounting_periods p ON p.branch_id=r.branch_id AND p.period_code='OPENING-2000-2099'
+FROM rounded r JOIN accounting_periods p ON p.branch_id=r.branch_id AND p.period_code=strftime('%Y','now')||'-OPENING'
 WHERE r.amount_minor>0;
 
 INSERT INTO journal_lines(id,branch_id,journal_entry_id,line_no,account_id,transaction_currency,
