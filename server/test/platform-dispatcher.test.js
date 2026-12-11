@@ -72,3 +72,21 @@ test('platform dispatcher routes invoice, payment and cashier endpoints to finan
   }
   assert.equal(calls.length,9);
 });
+
+test('platform dispatcher routes M8 accounting reports, valuation and FX rates to their handlers',async()=>{
+  const financeCalls=[],accountingCalls=[];
+  const financeHandler=async request=>{financeCalls.push(request.path);return {status:200,body:'finance'};};
+  const accountingHandler=async request=>{accountingCalls.push(request.path);return {status:200,body:'accounting'};};
+  const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
+    identityHandler:()=>({}),ordersHandler:()=>({}),salesHandler:()=>({}),financeHandler,accountingHandler});
+  for(const route of ['/api/v1/finance/fx-rates','/api/v1/finance/fx-rates/r1/approve']) {
+    const result=await handler({path:route});assert.equal(result.body,'finance');
+  }
+  for(const route of ['/api/v1/accounting/accounts','/api/v1/accounting/periods','/api/v1/accounting/journals',
+    '/api/v1/accounting/trial-balance','/api/v1/accounting/reconciliation','/api/v1/inventory/valuation',
+    '/api/v1/inventory/valuation/reconciliation']) {
+    const result=await handler({path:route});assert.equal(result.body,'accounting');
+  }
+  assert.equal(financeCalls.length,2);
+  assert.equal(accountingCalls.length,7);
+});
