@@ -350,7 +350,13 @@ export function getOrder(db,{branchId,orderId}) {
   const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
   const lines=lineStmt.all(orderId);
   const events=db.prepare('SELECT event_type AS eventType,from_status AS fromStatus,to_status AS toStatus,reason,event_json AS event,actor_user_id AS actorUserId,occurred_at AS occurredAt FROM order_events WHERE order_id=? ORDER BY occurred_at,id').all(orderId);
-  const fulfillment=db.prepare('SELECT id,status,delivery_method AS deliveryMethod,dispatched_at AS dispatchedAt,delivered_at AS deliveredAt FROM fulfillments WHERE order_id=? ORDER BY revision_no DESC LIMIT 1').get(orderId)??null;
+  const fulfillment=db.prepare(`SELECT f.id,f.status,f.delivery_method AS deliveryMethod,
+    f.dispatched_at AS dispatchedAt,f.delivered_at AS deliveredAt,
+    ca.courier_user_id AS courierUserId,u.display_name AS courierName
+    FROM fulfillments f
+    LEFT JOIN courier_assignments ca ON ca.fulfillment_id=f.id AND ca.branch_id=f.branch_id AND ca.revoked_at IS NULL
+    LEFT JOIN users u ON u.id=ca.courier_user_id
+    WHERE f.order_id=? ORDER BY f.revision_no DESC LIMIT 1`).get(orderId)??null;
   return {...order,lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {
