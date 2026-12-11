@@ -266,9 +266,9 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
     if(!batch || !from || !to || from.is_active!==1 || to.is_active!==1) throw new Error('Batch or stock location is unavailable.');
+    if(from.location_type==='quarantine' && to.location_type==='saleable') throw new Error('Quarantine stock requires an explicit inspection release.');
     if(batch.status!=='active' && to.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot enter saleable stock.');
     if(to.location_type==='saleable' && batch.expiry_date && batch.expiry_date<=at.slice(0,10)) throw new Error('Expired batches cannot enter saleable stock.');
-    if(from.location_type==='quarantine' && to.location_type==='saleable') throw new Error('Quarantine stock requires an explicit inspection release.');
     const balance=readBigStatement(db.prepare('SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?'))
       .get(branchId,fromLocationId,productId,batchId);
     if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) throw new RangeError('Insufficient available stock for transfer.');
