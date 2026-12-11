@@ -91,7 +91,7 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
     const cost=quantity===old.quantity?old.value:checked(quantity*old.wac,'sale issue WAC cost');
     const nextQuantity=old.quantity-quantity,nextValue=old.value-cost;
     if(nextValue<0n) throw new Error('WAC issue would make inventory value negative.');
-    const wac=nextQuantity===0n?0n:roundHalfEven(nextValue,nextQuantity);
+    const wac=nextQuantity===0n?0n:old.wac;
     const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
     addEvent(db,{actorUserId,branchId,productId,sourceType:'sale_issue',sourceId:saleIssueId+':'+productId,
       eventType:'issue_out',quantityDelta:-quantity,unitCost,valueDelta:-cost,after,now});
