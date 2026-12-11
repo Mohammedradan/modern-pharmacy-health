@@ -87,12 +87,22 @@ WHEN NEW.status='posted' AND (
  NEW.inventory_movement_id IS NULL
 )
 BEGIN SELECT RAISE(ABORT,'supplier return must have complete lines and inventory movement before posting'); END;
+CREATE TRIGGER supplier_returns_pending_update_guard BEFORE UPDATE ON supplier_returns
+WHEN OLD.status='pending' AND (
+ NEW.id<>OLD.id OR NEW.branch_id<>OLD.branch_id OR NEW.supplier_id<>OLD.supplier_id OR
+ NEW.supplier_invoice_id<>OLD.supplier_invoice_id OR NEW.return_number<>OLD.return_number OR
+ NEW.return_date<>OLD.return_date OR NEW.currency_code<>OLD.currency_code OR
+ NEW.currency_minor_scale<>OLD.currency_minor_scale OR NEW.total_minor<>OLD.total_minor OR
+ NEW.reason<>OLD.reason OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at OR
+ (NEW.status='pending' AND (NEW.posted_by IS NOT NULL OR NEW.posted_at IS NOT NULL)) OR
+ (NEW.status='posted' AND (NEW.posted_by IS NULL OR NEW.posted_at IS NULL OR NEW.inventory_movement_id IS NULL))
+)
+BEGIN SELECT RAISE(ABORT,'supplier return identity and amounts are immutable'); END;
 CREATE TRIGGER supplier_returns_no_update BEFORE UPDATE ON supplier_returns
 WHEN OLD.status='posted'
 BEGIN SELECT RAISE(ABORT,'posted supplier returns are immutable'); END;
 CREATE TRIGGER supplier_returns_no_delete BEFORE DELETE ON supplier_returns
-WHEN OLD.status='posted'
-BEGIN SELECT RAISE(ABORT,'posted supplier returns cannot be deleted'); END;
+BEGIN SELECT RAISE(ABORT,'supplier returns cannot be deleted'); END;
 CREATE TRIGGER supplier_return_lines_pending_only BEFORE INSERT ON supplier_return_lines
 WHEN (SELECT status FROM supplier_returns WHERE id=NEW.supplier_return_id AND branch_id=NEW.branch_id)<>'pending'
 BEGIN SELECT RAISE(ABORT,'supplier return lines require a pending return'); END;
