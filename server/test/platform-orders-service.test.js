@@ -9,7 +9,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { addProductUnitVersion } from '../src/platform/catalog/service.js';
-import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation,reverseStockMovement } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 import { createSale,postSale,convertOrderToSale,cancelSale,getSale } from '../src/platform/sales/service.js';
 import { createExchangeRate,approveExchangeRate,roundHalfEven,convertMinor } from '../src/platform/accounting/fx.js';
@@ -342,6 +342,9 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-order-bank-method',now});
   issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:converted.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:converted.totalMinor}],
     idempotencyKey:'m7-order-invoice',now});
+  const saleMovement=db.prepare("SELECT id FROM stock_movements WHERE branch_id=? AND source_type='sale' AND source_id=?").get(branchId,converted.id);
+  assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:saleMovement.id,
+    reason:'محاولة عكس بيع مفوتر',idempotencyKey:'m8-invoiced-sale-reversal',now}),/invoiced sale cannot be reversed/);
   assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
