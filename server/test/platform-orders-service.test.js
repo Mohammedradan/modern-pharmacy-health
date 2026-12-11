@@ -239,3 +239,23 @@ test('reservation expiry after dispatch cancels stale fulfillment and revokes co
   assert.equal(db.prepare('SELECT revoked_at IS NOT NULL AS revoked FROM courier_assignments WHERE fulfillment_id=?')
     .get(accepted.fulfillmentId).revoked,1);
 });
+
+test('dispatch is blocked when the reservation expired before fulfillment leaves the branch',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-EXPIRED-BEFORE-DISPATCH');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-expired-dispatch-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expired-dispatch-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-expired-dispatch-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-expired-dispatch-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-expired-dispatch-ready',now});
+  const expiredAt='2026-06-01T00:01:00.000Z';
+  releaseStockReservation(db,{actorUserId:userId,branchId,reservationId:accepted.reservation.id,
+    idempotencyKey:'m5-expired-dispatch-preexpire',now:expiredAt,
+    assertSourceAccess:({sourceType,sourceId})=>sourceType==='order'&&sourceId===created.id});
+  assert.throws(()=>dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
+    idempotencyKey:'m5-expired-dispatch-attempt',now:expiredAt}),/active unexpired stock reservation/);
+  const result=expireOrderReservations(db,{actorUserId:userId,branchId,now:expiredAt});
+  assert.equal(result[0].status,'needs_revalidation');
+});
