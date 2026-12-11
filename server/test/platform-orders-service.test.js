@@ -100,6 +100,13 @@ test('customer phone normalization deduplicates contacts and addresses remain sn
   assert.equal(address.isDefault,true);
   assert.equal(db.prepare('SELECT count(*) AS n FROM customer_addresses WHERE customer_id=?').get(customer.id).n,1);
   assert.equal(listCustomerAddresses(db,{branchId,customerId:customer.id})[0].addressText,'صنعاء');
+  createCustomerAddress(db,{actorUserId:userId,branchId,customerId:customer.id,label:'العمل',contactName:'عميل أول',
+    contactPhone:'777123456',addressText:'شارع آخر',isDefault:true,idempotencyKey:'m5-customer-address-02',now});
+  const savedAddresses=listCustomerAddresses(db,{branchId,customerId:customer.id});
+  assert.equal(savedAddresses[0].addressText,'شارع آخر');
+  assert.equal(savedAddresses[0].isDefault,true);
+  assert.equal(savedAddresses[1].isDefault,false);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.address.default_cleared'").get().n,1);
   assert.equal(listCustomerAddresses(db,{branchId:'unlinked-branch',customerId:customer.id}),null);
 });
 
