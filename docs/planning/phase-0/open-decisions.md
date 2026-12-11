@@ -15,7 +15,7 @@ The decisions below were explicitly approved for the planning baseline. Any late
 
 ## D-01 — Inventory costing method and precision
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Moving weighted-average cost per product and branch, retaining actual acquisition cost by batch and batch allocation traceability.
 
@@ -31,7 +31,7 @@ Rules:
 
 ## D-02 — Credit sales eligibility
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Credit sales are for registered customers only. A configurable credit limit applies. Exceeding the limit requires a designated manager permission, a reason, and an audit record. Walk-in credit is disabled by default.
 
@@ -39,7 +39,7 @@ All credit movements and settlements are recorded in the customer's account ledg
 
 ## D-03 — Returned goods disposition
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Returned goods are quarantined/non-saleable by default. An authorized user inspects them. Only items explicitly approved as saleable return to available stock. Damaged, expired, recalled, or uncertain items remain excluded.
 
@@ -47,31 +47,31 @@ The credit note retains original document valuation/currency; an actual refund i
 
 ## D-04 — Accounting scope in release one
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision: Option B.** Build the double-entry foundation, chart of accounts, journal-entry structures, and automatic source postings with balancing/reconciliation. Defer advanced accounting screens and reports beyond what is necessary for operational control and reconciliation.
 
 ## D-05 — Cash and payment methods
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Payment methods are configurable, not hard-coded. Initial supported method types should include cash, bank transfer, mobile wallet, and card where operationally available. Payment method and transaction currency are separate dimensions. Each cash/bank/wallet account is branch-scoped as appropriate.
 
 ## D-06 — Product and batch policy
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Batch and expiry tracking are mandatory for medicines. Other product categories (such as cosmetics/accessories) may use an explicit category/product-level exception. Products requiring tracking cannot be received or sold without required batch/expiry information. FEFO applies to tracked eligible batches; expired/blocked/recalled batches cannot be sold. Near-expiry warning windows are configurable.
 
 ## D-07 — Local regulatory validation
 
-<badge>Approved — validation required before compliance claims</badge>
+**Status: Approved — validation required before compliance claims**
 
 **Decision:** Controlled-product classifications, prescription rules, invoice/tax requirements, and record-retention periods remain configurable until verified against applicable local requirements by authoritative sources or qualified local review. The system must support audit and prescription linkage where required, but must not claim legal compliance based on unverified assumptions.
 
 ## D-08 — Backup and recovery targets
 
-<badge>Approved</badge>
+**Status: Approved**
 
 **Decision:** Three backup layers:
 1. Automated consistent local backup at least every 15 minutes.
