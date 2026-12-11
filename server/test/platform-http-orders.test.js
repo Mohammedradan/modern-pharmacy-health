@@ -53,6 +53,13 @@ test('orders HTTP API enforces session and resource scope, then runs a non-posti
   const customer=await handler({method:'POST',path:'/api/v1/customers',headers:{...headers,'idempotency-key':'m5-http-customer-01'},
     body:{displayName:'عميل HTTP',phone:'777123456'}});
   assert.equal(customer.status,201,errors.map(e=>e.stack||e.message).join('\\n'));
+  const address=await handler({method:'POST',path:'/api/v1/customers/'+customer.body.customer.id+'/addresses',
+    headers:{...headers,'idempotency-key':'m5-http-address-01'},body:{label:'المنزل',contactName:'عميل HTTP',
+      contactPhone:'777123456',addressText:'صنعاء - الحي'} });
+  assert.equal(address.status,201);
+  const addresses=await handler({method:'GET',path:'/api/v1/customers/'+customer.body.customer.id+'/addresses',headers:{cookie:headers.cookie}});
+  assert.equal(addresses.status,200);
+  assert.equal(addresses.body.addresses[0].addressText,'صنعاء - الحي');
   const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'m5-http-order-0001'},
     body:{channel:'manual',customerId:customer.body.customer.id,deliveryMethod:'delivery',currencyCode:'YER',
       contactName:'عميل HTTP',contactPhone:'777123456',deliveryAddress:'صنعاء',
@@ -118,4 +125,6 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const order=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
   assert.equal(order.body.order.status,'delivered');
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  const completedAssignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
+  assert.equal(completedAssignments.body.assignments.length,0);
 });
