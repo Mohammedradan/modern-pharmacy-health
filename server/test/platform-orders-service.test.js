@@ -587,3 +587,20 @@ test('customer receivable ledger enforces credit limit and consumes one-use mana
   assert.equal(saved.reconciles,true);
   assert.equal(db.prepare('SELECT used_at IS NOT NULL AS used FROM credit_limit_overrides WHERE id=?').get(override.id).used,1);
 });
+
+test('cash shift variance is explicit, manager-approved and reconciles to counted cash',t=>{
+  const {db,userId,branchId}=setup(t);
+  const box=createCashbox(db,{actorUserId:userId,branchId,code:'VARIANCE-BOX',name:'صندوق فرق',currencyCode:'YER',
+    idempotencyKey:'m7-variance-box',now});
+  const shift=openCashShift(db,{actorUserId:userId,branchId,cashboxId:box.id,openingFloatMinor:'1000',
+    idempotencyKey:'m7-variance-open',now});
+  const closed=closeCashShift(db,{actorUserId:userId,branchId,shiftId:shift.id,countedCashMinor:'900',
+    reason:'فرق جرد موثق',idempotencyKey:'m7-variance-close',now});
+  assert.equal(closed.expectedCashMinor,'1000');
+  assert.equal(closed.countedCashMinor,'900');
+  assert.equal(closed.varianceMinor,'-100');
+  const saved=getCashShift(db,{branchId,shiftId:shift.id});
+  assert.equal(saved.reconciledCashMinor,'900');
+  assert.equal(saved.movements.at(-1).movement_type,'variance_out');
+  assert.throws(()=>db.prepare('UPDATE cash_shifts SET counted_cash_minor=901 WHERE id=?').run(shift.id),/closed cash shifts are immutable/);
+});
