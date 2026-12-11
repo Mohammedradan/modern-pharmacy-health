@@ -1,76 +1,100 @@
-# Open Decisions — Phase 0
+# Decisions Register — Phase 0
 
-**Status:** Decisions required before final schema freeze and accounting implementation.
+**Status:** Core Phase 0 decisions approved  
+**Target branch:** `planning/phase-0`
 
-The deployment choices below are already approved and are not open questions:
-- Single pharmacy for release one.
-- Central local server with LAN clients.
-- Configurable base currency with additional currencies and historical exchange rates.
+The decisions below were explicitly approved for the planning baseline. Any later change must be documented with its rationale, impact, and approval; implementation must not silently reinterpret them.
 
-## D-01 — Inventory costing method
+## Approved deployment decisions
 
-**Recommendation:** Moving weighted-average cost at product level, while retaining actual batch acquisition costs and batch allocations.
+- Multi-branch-aware database and services from day one.
+- One default active branch in release one; branch administration/switching hidden from the initial UI.
+- Central local server and SQLite database; browser/Android clients use the LAN server as the sole transaction authority.
+- Core operations continue without external Internet while local server and LAN are available.
+- Configurable base currency, additional currencies, and immutable historical exchange-rate snapshots.
 
-Confirm treatment for:
-- Purchase discounts and landed costs.
-- Purchase returns.
-- Supplier credit notes.
-- Cost corrections after receipt.
-- Negative stock (recommended: prohibit it).
+## D-01 — Inventory costing method and precision
 
-This decision affects COGS and profit reports.
+<badge>Approved</badge>
+
+**Decision:** Moving weighted-average cost per product and branch, retaining actual acquisition cost by batch and batch allocation traceability.
+
+Rules:
+- Purchase returns remove stock at the original receipt/batch acquisition cost, then recalculate moving weighted average for the remaining stock.
+- Negative stock is prohibited.
+- Directly attributable freight/transport/landed costs are distributed proportionally across eligible purchase lines when reliably allocable at purchase approval.
+- Costs that cannot reasonably be allocated are recorded as operating expenses.
+- Supplier discounts, credit notes, and post-receipt cost corrections require linked adjustment records and deterministic recalculation.
+- Unit costs use scaled integers with a fixed 6-decimal scale; no binary floating point for authoritative costing.
+- Intermediate cost calculations use round-half-to-even at 6 decimal places.
+- Posted monetary totals/allocations round half-to-even to the currency minor unit; any residual allocation is distributed deterministically so line totals reconcile exactly.
 
 ## D-02 — Credit sales eligibility
 
-Choose the policy:
-- Registered customers only.
-- Registered customers plus a configurable walk-in account.
-- Any sale can be marked as credit subject to permission.
+<badge>Approved</badge>
 
-Also decide whether a credit limit is mandatory and who can override it.
+**Decision:** Credit sales are for registered customers only. A configurable credit limit applies. Exceeding the limit requires a designated manager permission, a reason, and an audit record. Walk-in credit is disabled by default.
+
+All credit movements and settlements are recorded in the customer's account ledger and linked to source documents.
 
 ## D-03 — Returned goods disposition
 
-Recommended policy:
-- Returned items are quarantined / not saleable by default.
-- An authorized user inspects them.
-- Only explicitly approved saleable items return to available stock.
-- Damaged, expired, or uncertain items remain excluded from saleable stock.
+<badge>Approved</badge>
 
-Confirm whether this default is acceptable.
+**Decision:** Returned goods are quarantined/non-saleable by default. An authorized user inspects them. Only items explicitly approved as saleable return to available stock. Damaged, expired, recalled, or uncertain items remain excluded.
+
+The credit note retains original document valuation/currency; an actual refund is a separate settlement using the currency/rate actually applied.
 
 ## D-04 — Accounting scope in release one
 
-Choose:
-- A. Full double-entry workflow from the first operational release.
-- B. Build the double-entry data foundation and automatic source postings, while deferring advanced accounting screens/reports.
+<badge>Approved</badge>
 
-Recommendation: B if it reduces delivery risk, provided every financial operation is designed so it can be posted consistently and reconciled.
+**Decision: Option B.** Build the double-entry foundation, chart of accounts, journal-entry structures, and automatic source postings with balancing/reconciliation. Defer advanced accounting screens and reports beyond what is necessary for operational control and reconciliation.
 
 ## D-05 — Cash and payment methods
 
-Confirm required methods at launch, such as cash, bank transfer, card, or mobile wallet. These should be configurable rather than hard-coded.
+<badge>Approved</badge>
+
+**Decision:** Payment methods are configurable, not hard-coded. Initial supported method types should include cash, bank transfer, mobile wallet, and card where operationally available. Payment method and transaction currency are separate dimensions. Each cash/bank/wallet account is branch-scoped as appropriate.
 
 ## D-06 — Product and batch policy
 
-Confirm:
-- Whether all products or only selected categories require expiry/batch tracking.
-- How to handle products with no batch number or no expiry date.
-- Near-expiry warning windows.
-- Whether sale of near-expiry items requires a warning or manager approval.
+<badge>Approved</badge>
+
+**Decision:** Batch and expiry tracking are mandatory for medicines. Other product categories (such as cosmetics/accessories) may use an explicit category/product-level exception. Products requiring tracking cannot be received or sold without required batch/expiry information. FEFO applies to tracked eligible batches; expired/blocked/recalled batches cannot be sold. Near-expiry warning windows are configurable.
 
 ## D-07 — Local regulatory validation
 
-Identify the applicable pharmacy, prescription, controlled-product, invoice, tax, and record-retention requirements through authoritative local sources or qualified local review. Do not encode assumptions as legal rules until verified.
+<badge>Approved — validation required before compliance claims</badge>
+
+**Decision:** Controlled-product classifications, prescription rules, invoice/tax requirements, and record-retention periods remain configurable until verified against applicable local requirements by authoritative sources or qualified local review. The system must support audit and prescription linkage where required, but must not claim legal compliance based on unverified assumptions.
 
 ## D-08 — Backup and recovery targets
 
-Set:
-- Backup frequency.
-- Retention count/period.
-- Whether a second physical device or removable drive is available.
-- Acceptable recovery point (maximum data loss) and recovery time.
+<badge>Approved</badge>
 
-## Exit criteria
+**Decision:** Three backup layers:
+1. Automated consistent local backup at least every 15 minutes.
+2. Separate physical backup device/copy with retention generations.
+3. Encrypted off-site/cloud copy, queued/retried when Internet is unavailable.
 
-Phase 0 is ready to close when D-01 through D-08 have an explicit decision, an owner, or a documented deferral with safe defaults. The schema and migrations should not be frozen while core monetary, stock, and return policies remain ambiguous.
+Targets: **RPO 15 minutes** and **RTO 2 hours** in tested recovery scenarios. These are design/acceptance targets, not guarantees until demonstrated on representative hardware. Restore drills, integrity checks, and monitored backup failures are mandatory.
+
+## Additional approved invariants
+
+1. **No direct balance manipulation:** on-hand stock cannot be changed by directly editing a balance field. Every physical change must be represented by an immutable movement linked to a source or approved adjustment. Projections must reconcile to the ledger.
+2. **Reservation is not sale:** reservation affects available-to-promise only; it creates no revenue and no physical issue. Completion converts reservation to a single sale/issue atomically. No double deduction.
+3. **Restore must be proven:** backup acceptance requires actual restoration into a clean environment, integrity/relationship checks, and verification of representative business balances.
+4. **External outage conflict:** local completed sales take precedence over delayed external orders. On reconnection, delayed orders are revalidated; conflicts are reviewed without negative stock or silent displacement.
+5. **Multi-branch foundation:** operational records are branch-scoped according to the architecture document, while shared catalog and identity data remain global where appropriate.
+6. **Audit append-only:** normal application roles and APIs cannot update/delete audit history; tamper-evidence exports may be added as defense in depth.
+
+## Phase 0 exit criteria
+
+Phase 0 is ready to close when:
+- All eight decisions above are reflected consistently in requirements, architecture, and acceptance workflows.
+- The five planning documents cross-reference the same approved deployment and policy decisions.
+- No unresolved critical ambiguity remains in stock quantity/cost precision, purchase returns, landed costs, FX settlement, reservation lifecycle, branch ownership, or backup/restore.
+- The final document consistency review is complete.
+
+Implementation may begin only after this planning baseline is reviewed and explicitly accepted. Any unresolved implementation detail must be recorded before the relevant schema/migration is frozen.
