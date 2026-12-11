@@ -38,10 +38,28 @@ export function createOrdersHttpHandlers(db,{
   return async function handleOrders({method,path,headers={},body={},query={}}) {
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
     const customerSelfOrder=/^\/api\/v1\/customer\/orders\/([^/]+)$/.exec(path);
+    const branchCouriers=/^\/api\/v1\/branches\/([^/]+)\/couriers$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
     const orderAction=/^\/api\/v1\/orders\/([^/]+)\/(review|accept|reject|cancel|revalidate)$/.exec(path);
     const fulfillmentAction=/^\/api\/v1\/fulfillments\/([^/]+)\/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)$/.exec(path);
     try {
+      if (branchCouriers && method === 'GET') {
+        const requestedBranchId = decodeURIComponent(branchCouriers[1]);
+        const { branch } = authorize(method, headers, 'fulfillment.dispatch');
+        if (branch.id !== requestedBranchId) {
+          return response(404, { error: 'BRANCH_NOT_FOUND' });
+        }
+        const couriers = db.prepare(`SELECT DISTINCT u.id, u.display_name AS displayName, u.phone
+          FROM branch_users bu
+          JOIN users u ON u.id=bu.user_id AND u.is_active=1
+          JOIN user_roles ur ON ur.user_id=u.id AND (ur.branch_id=bu.branch_id OR ur.branch_id IS NULL)
+          JOIN roles r ON r.id=ur.role_id AND r.is_active=1
+          JOIN role_permissions rp ON rp.role_id=r.id
+          JOIN permissions p ON p.id=rp.permission_id AND p.code='fulfillment.deliver.assigned'
+          WHERE bu.branch_id=? AND bu.is_active=1
+          ORDER BY u.display_name,u.id LIMIT 100`).all(branch.id);
+        return response(200, { couriers });
+      }
       if (path === '/api/v1/customer/me' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
         const customer = getLinkedCustomerForUser(db, { userId: identity.userId });
