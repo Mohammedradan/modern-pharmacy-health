@@ -3,7 +3,8 @@ import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
-  listInventoryBalances, reconcileInventoryBalances, adjustStock
+  listInventoryBalances, reconcileInventoryBalances, adjustStock,
+  releaseQuarantinedStock, reverseStockMovement
 } from './service.js';
 
 function response(status,body) {
@@ -98,6 +99,21 @@ export function createInventoryHttpHandlers(db,{
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.adjust',now:clock().toISOString()});
         return response(201,{movement:adjustStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+
+      if(path==='/api/v1/inventory/quarantine/release'&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(201,{movement:releaseQuarantinedStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+      const reverseMatch=/^\/api\/v1\/inventory\/movements\/([^/]+)\/reverse$/.exec(path);
+      if(reverseMatch&&method==='POST') {
+        const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.adjust',now:clock().toISOString()});
+        return response(201,{movement:reverseStockMovement(db,{actorUserId:identity.userId,branchId:branch.id,
+          movementId:decodeURIComponent(reverseMatch[1]),reason:body.reason,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/inventory/reconcile'&&method==='POST') {
