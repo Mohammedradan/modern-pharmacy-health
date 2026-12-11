@@ -90,11 +90,13 @@ CREATE TABLE exchange_rates (
   effective_at TEXT NOT NULL,
   source TEXT NOT NULL CHECK(length(trim(source))>0),
   approval_status TEXT NOT NULL DEFAULT 'approved' CHECK(approval_status IN ('draft','approved','revoked')),
-  created_by TEXT NOT NULL REFERENCES users(id),
-  approved_by TEXT REFERENCES users(id),
+  created_by TEXT NOT NULL,
+  approved_by TEXT,
   approved_at TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(id,branch_id),
+  FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
+  FOREIGN KEY(branch_id,approved_by) REFERENCES branch_users(branch_id,user_id),
   UNIQUE(branch_id,from_currency,to_currency,effective_at),
   CHECK(from_currency<>to_currency),
   CHECK((approval_status='approved' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) OR approval_status<>'approved')
@@ -112,12 +114,14 @@ CREATE TABLE journal_entries (
   posting_kind TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','posted','reversed')),
   description TEXT NOT NULL,
-  created_by TEXT NOT NULL REFERENCES users(id),
-  posted_by TEXT REFERENCES users(id),
+  created_by TEXT NOT NULL,
+  posted_by TEXT,
   created_at TEXT NOT NULL,
   posted_at TEXT,
   reversal_of_id TEXT,
   FOREIGN KEY(period_id,branch_id) REFERENCES accounting_periods(id,branch_id),
+  FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
+  FOREIGN KEY(branch_id,posted_by) REFERENCES branch_users(branch_id,user_id),
   FOREIGN KEY(reversal_of_id,branch_id) REFERENCES journal_entries(id,branch_id),
   UNIQUE(id,branch_id),
   UNIQUE(branch_id,journal_number),
@@ -191,7 +195,8 @@ CREATE TABLE inventory_cost_events (
   balance_value_after INTEGER NOT NULL CHECK(balance_value_after>=0),
   wac_after_scaled INTEGER NOT NULL CHECK(wac_after_scaled>=0),
   occurred_at TEXT NOT NULL,
-  created_by TEXT NOT NULL REFERENCES users(id),
+  created_by TEXT NOT NULL,
+  FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
   UNIQUE(branch_id,source_type,source_id,event_type)
 ) STRICT;
 CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_id,product_id,occurred_at,id);
@@ -199,12 +204,13 @@ CREATE INDEX inventory_cost_events_product_time ON inventory_cost_events(branch_
 CREATE TABLE inventory_issue_costs (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
-  sale_issue_line_id TEXT NOT NULL UNIQUE REFERENCES sale_issue_lines(id),
+  sale_issue_line_id TEXT NOT NULL UNIQUE,
   product_id TEXT NOT NULL REFERENCES products(id),
   quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
   wac_unit_cost_scaled INTEGER NOT NULL CHECK(wac_unit_cost_scaled>=0),
   cogs_value_scaled INTEGER NOT NULL CHECK(cogs_value_scaled>=0),
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(sale_issue_line_id,branch_id) REFERENCES sale_issue_lines(id,branch_id)
 ) STRICT;
 
 -- FX snapshots are attached to the immutable M7 business documents by M8.
@@ -379,6 +385,8 @@ WHEN NEW.status='posted' AND (
   OR (SELECT COUNT(*) FROM journal_lines l WHERE l.journal_entry_id=NEW.id AND l.branch_id=NEW.branch_id)<2
   OR COALESCE((SELECT SUM(debit_base_minor-credit_base_minor) FROM journal_lines l
       WHERE l.journal_entry_id=NEW.id AND l.branch_id=NEW.branch_id),0)<>0
+  OR NOT EXISTS(SELECT 1 FROM journal_sources js WHERE js.journal_entry_id=NEW.id AND js.branch_id=NEW.branch_id
+      AND js.source_type=NEW.source_type AND js.source_id=NEW.source_id AND js.posting_kind=NEW.posting_kind)
 )
 BEGIN SELECT RAISE(ABORT,'journal must balance and post in an open period'); END;
 CREATE TRIGGER journal_entries_posted_immutable
@@ -395,6 +403,23 @@ CREATE TRIGGER journal_lines_no_update
 BEFORE UPDATE ON journal_lines BEGIN SELECT RAISE(ABORT,'journal lines are immutable'); END;
 CREATE TRIGGER journal_lines_no_delete
 BEFORE DELETE ON journal_lines BEGIN SELECT RAISE(ABORT,'journal lines are immutable'); END;
+
+CREATE TRIGGER accounts_system_identity_immutable
+BEFORE UPDATE OF branch_id,account_code,account_type,normal_balance,control_key,is_system ON accounts
+WHEN OLD.is_system=1 AND (
+  NEW.branch_id<>OLD.branch_id OR NEW.account_code<>OLD.account_code OR NEW.account_type<>OLD.account_type
+  OR NEW.normal_balance<>OLD.normal_balance OR NEW.control_key IS NOT OLD.control_key OR NEW.is_system<>OLD.is_system
+)
+BEGIN SELECT RAISE(ABORT,'system account identity and control mapping are immutable'); END;
+CREATE TRIGGER accounts_system_no_delete
+BEFORE DELETE ON accounts WHEN OLD.is_system=1
+BEGIN SELECT RAISE(ABORT,'system accounts cannot be deleted'); END;
+CREATE TRIGGER journal_source_matches_header
+BEFORE INSERT ON journal_sources
+WHEN NOT EXISTS(SELECT 1 FROM journal_entries je WHERE je.id=NEW.journal_entry_id AND je.branch_id=NEW.branch_id
+  AND je.source_type=NEW.source_type AND je.source_id=NEW.source_id AND je.posting_kind=NEW.posting_kind
+  AND je.status='draft')
+BEGIN SELECT RAISE(ABORT,'journal source must match a draft journal header'); END;
 
 CREATE TRIGGER journal_sources_no_update
 BEFORE UPDATE ON journal_sources BEGIN SELECT RAISE(ABORT,'journal sources are immutable'); END;
