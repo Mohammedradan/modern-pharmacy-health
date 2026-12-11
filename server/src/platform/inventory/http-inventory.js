@@ -3,7 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
-  listInventoryBalances, reconcileInventoryBalances, adjustStock,
+  listInventoryBalances, listInventoryBatches, reconcileInventoryBalances, adjustStock,
   releaseQuarantinedStock, reverseStockMovement
 } from './service.js';
 
@@ -68,6 +68,13 @@ export function createInventoryHttpHandlers(db,{
           permissionCode:'inventory.receipt.post',now:clock().toISOString()});
         return response(200,{result:postGoodsReceipt(db,{actorUserId:identity.userId,branchId:branch.id,
           receiptId:decodeURIComponent(receiptPost[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+      }
+
+      if(path==='/api/v1/inventory/batches'&&method==='GET') {
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.read',now:clock().toISOString()});
+        return response(200,{batches:listInventoryBatches(db,{branchId:branch.id,
+          productId:typeof query.productId==='string'?query.productId:null,now:clock().toISOString()})});
       }
       if(path==='/api/v1/inventory/balances'&&method==='GET') {
         const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
