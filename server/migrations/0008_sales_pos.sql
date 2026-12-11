@@ -19,6 +19,7 @@ CREATE TABLE sales (
   reservation_id TEXT,
   customer_id TEXT,
   currency_code TEXT NOT NULL REFERENCES currencies(code),
+  currency_minor_scale INTEGER NOT NULL CHECK (currency_minor_scale BETWEEN 0 AND 6),
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','posted','cancelled')),
   subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_minor>=0),
   discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor>=0),
