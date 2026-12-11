@@ -103,7 +103,7 @@ function expireReservationsTx(db,branchId,actorUserId,now) {
   const expired=db.prepare(`SELECT id FROM stock_reservations
     WHERE branch_id=? AND status='active' AND expires_at<=?`).all(branchId,now);
   for(const reservation of expired) {
-    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').all(reservation.id);
+    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').setReadBigInts(true).all(reservation.id);
     for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,
       batchId:line.batch_id,reservedDelta:-BigInt(line.quantity_base),now});
     db.prepare(`UPDATE stock_reservations SET status='expired',released_at=?,released_by=? WHERE id=? AND status='active'`)
@@ -181,7 +181,7 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     const unit=db.prepare(`SELECT pu.id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_purchase,
       pu.valid_to,u.precision_policy FROM product_units pu JOIN units u ON u.id=pu.unit_id
       WHERE pu.id=? AND pu.product_id=?`).setReadBigInts(true).get(productUnitId,productId);
-    if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1) {
+    if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1n) {
       throw new Error('Active purchasable product unit is required.');
     }
     if(product.tracking_policy!=='not_tracked' && !batch) throw new Error('A batch number is required by product tracking policy.');
@@ -364,7 +364,7 @@ export function releaseStockReservation(db,{actorUserId,branchId,reservationId,i
     const reservation=db.prepare('SELECT status FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
     if(!reservation) throw new Error('Reservation is unavailable.');
     if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
-    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').all(reservationId);
+    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').setReadBigInts(true).all(reservationId);
     for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,batchId:line.batch_id,
       reservedDelta:-BigInt(line.quantity_base),now:at});
     db.prepare("UPDATE stock_reservations SET status='released',released_at=?,released_by=? WHERE id=?")
