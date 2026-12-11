@@ -111,6 +111,11 @@ test('inventory HTTP reservation endpoints use FEFO and do not change on-hand qu
   const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
     headers:{...headers,'idempotency-key':'http-receipt-post-2'},body:{}});
   assert.equal(posted.status,200);
+  const unownedReservation=await handler({method:'POST',path:'/api/v1/inventory/reservations',
+    headers:{...headers,'idempotency-key':'http-reserve-unowned'},
+    body:{sourceType:'order',sourceId:'UNOWNED-ORDER',lines:[{productId:product.id,quantityBase:'1'}],
+      expiresAt:'2026-06-01T01:00:00.000Z'}});
+  assert.equal(unownedReservation.status,404);
   const reservation=await handler({method:'POST',path:'/api/v1/inventory/reservations',
     headers:{...headers,'idempotency-key':'http-reserve-0001'},
     body:{sourceType:'order',sourceId:'ORDER-HTTP-1',lines:[{productId:product.id,quantityBase:'8'}],
