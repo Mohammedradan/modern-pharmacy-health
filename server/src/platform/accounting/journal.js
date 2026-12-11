@@ -69,20 +69,21 @@ export function postJournalInTransaction(db,{
   return {id,journalNumber:number,status:'posted',replayed:false,debitBaseMinor:String(debits),creditBaseMinor:String(credits)};
 }
 export function reverseJournalInTransaction(db,{actorUserId,branchId,journalId,postingDate,reason,now=new Date().toISOString()}) {
+  const why=required(reason,'reason',500);
   const original=db.prepare("SELECT id,source_type,source_id,journal_number,status FROM journal_entries WHERE id=? AND branch_id=? AND status='posted'")
     .get(journalId,branchId);
   if(!original) throw new Error('Posted journal is unavailable for reversal.');
   const prior=db.prepare("SELECT id,journal_number FROM journal_entries WHERE branch_id=? AND reversal_of_id=? AND status='posted'")
     .get(branchId,journalId);
   if(prior) return {id:prior.id,journalNumber:prior.journal_number,status:'posted',replayed:true};
-  const lineStmt=db.prepare('SELECT jl.transaction_currency,jl.transaction_amount_minor,jl.fx_rate_id,jl.fx_rate_scaled,jl.fx_rate_scale,jl.debit_base_minor,jl.credit_base_minor,a.control_key FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id WHERE jl.journal_entry_id=? AND jl.branch_id=? ORDER BY jl.line_no');
+  const lineStmt=db.prepare('SELECT jl.transaction_currency,CAST(jl.transaction_amount_minor AS TEXT) AS transaction_amount_minor,jl.fx_rate_id,CAST(jl.fx_rate_scaled AS TEXT) AS fx_rate_scaled,jl.fx_rate_scale,CAST(jl.debit_base_minor AS TEXT) AS debit_base_minor,CAST(jl.credit_base_minor AS TEXT) AS credit_base_minor,a.control_key FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id WHERE jl.journal_entry_id=? AND jl.branch_id=? ORDER BY jl.line_no');
   const originalLines=lineStmt.all(journalId,branchId);
   const lines=originalLines.map(line=>({controlKey:line.control_key,transactionCurrency:line.transaction_currency,
     transactionAmountMinor:line.transaction_amount_minor,fxRateId:line.fx_rate_id,fxRateScaled:line.fx_rate_scaled,
     fxRateScale:line.fx_rate_scale,debitBaseMinor:line.credit_base_minor,creditBaseMinor:line.debit_base_minor,
-    memo:'Reversal: '+reason}));
+    memo:'Reversal: '+why}));
   return postJournalInTransaction(db,{actorUserId,branchId,sourceType:'journal_reversal',sourceId:journalId,
-    postingKind:'reversal',postingDate,description:'Reversal of '+original.journal_number+': '+reason,
+    postingKind:'reversal',postingDate,description:'Reversal of '+original.journal_number+': '+why,
     lines,now,reversalOfId:journalId});
 }
 export function getJournal(db,{branchId,journalId}) {
