@@ -186,6 +186,13 @@ ON product_units
 BEGIN
   SELECT RAISE(ABORT,'product unit conversion versions are immutable');
 END;
+CREATE TRIGGER product_units_valid_to_once
+BEFORE UPDATE OF valid_to ON product_units
+WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
+BEGIN
+  SELECT RAISE(ABORT,'product unit validity can only be closed once');
+END;
+
 CREATE TRIGGER product_units_no_delete
 BEFORE DELETE ON product_units BEGIN
   SELECT RAISE(ABORT,'product unit conversion versions cannot be deleted');
@@ -255,6 +262,44 @@ BEFORE DELETE ON barcodes BEGIN
   SELECT RAISE(ABORT,'barcode mapping versions cannot be deleted');
 END;
 
+CREATE TRIGGER product_prices_no_overlap_update
+BEFORE UPDATE OF valid_to ON product_prices
+WHEN EXISTS (
+  SELECT 1 FROM product_prices other
+  WHERE other.product_id=OLD.product_id AND other.product_unit_id=OLD.product_unit_id
+    AND other.currency_code=OLD.currency_code AND other.id<>OLD.id
+    AND other.valid_from < COALESCE(NEW.valid_to,'9999-12-31T23:59:59.999Z')
+    AND COALESCE(other.valid_to,'9999-12-31T23:59:59.999Z') > OLD.valid_from
+)
+BEGIN
+  SELECT RAISE(ABORT,'overlapping global product price interval');
+END;
+CREATE TRIGGER branch_prices_no_overlap_update
+BEFORE UPDATE OF valid_to ON branch_prices
+WHEN EXISTS (
+  SELECT 1 FROM branch_prices other
+  WHERE other.branch_id=OLD.branch_id AND other.product_id=OLD.product_id
+    AND other.product_unit_id=OLD.product_unit_id AND other.currency_code=OLD.currency_code
+    AND other.id<>OLD.id
+    AND other.valid_from < COALESCE(NEW.valid_to,'9999-12-31T23:59:59.999Z')
+    AND COALESCE(other.valid_to,'9999-12-31T23:59:59.999Z') > OLD.valid_from
+)
+BEGIN
+  SELECT RAISE(ABORT,'overlapping branch product price interval');
+END;
+CREATE TRIGGER product_prices_valid_to_once
+BEFORE UPDATE OF valid_to ON product_prices
+WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
+BEGIN
+  SELECT RAISE(ABORT,'product price validity can only be closed once');
+END;
+CREATE TRIGGER branch_prices_valid_to_once
+BEFORE UPDATE OF valid_to ON branch_prices
+WHEN OLD.valid_to IS NOT NULL AND NEW.valid_to IS NOT OLD.valid_to
+BEGIN
+  SELECT RAISE(ABORT,'branch price validity can only be closed once');
+END;
+
 CREATE TRIGGER product_prices_amount_immutable
 BEFORE UPDATE OF product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
 ON product_prices BEGIN
@@ -272,4 +317,23 @@ END;
 CREATE TRIGGER branch_prices_no_delete
 BEFORE DELETE ON branch_prices BEGIN
   SELECT RAISE(ABORT,'branch price records cannot be deleted');
+END;
+
+CREATE TRIGGER units_no_delete
+BEFORE DELETE ON units BEGIN
+  SELECT RAISE(ABORT,'units cannot be deleted');
+END;
+CREATE TRIGGER categories_no_delete
+BEFORE DELETE ON categories BEGIN
+  SELECT RAISE(ABORT,'categories cannot be deleted');
+END;
+CREATE TRIGGER products_no_delete
+BEFORE DELETE ON products BEGIN
+  SELECT RAISE(ABORT,'products cannot be deleted');
+END;
+CREATE TRIGGER products_base_unit_immutable
+BEFORE UPDATE OF base_unit_id ON products
+WHEN EXISTS (SELECT 1 FROM product_units WHERE product_id=OLD.id)
+BEGIN
+  SELECT RAISE(ABORT,'product base unit cannot be changed after unit history exists');
 END;
