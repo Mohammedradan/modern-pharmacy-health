@@ -1,0 +1,107 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
+import {
+  StorefrontError, setStorefrontSettings, setStorefrontProductVisibility,
+  listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
+} from './storefront/service.js';
+
+function response(status, body) {
+  return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
+}
+
+function mapError(error, onError) {
+  if (error instanceof PlatformPolicyError) {
+    return response(error.status, { error: error.code, message: error.message });
+  }
+  if (error instanceof StorefrontError) {
+    const status = ['STOREFRONT_UNAVAILABLE','STOREFRONT_PRODUCT_UNAVAILABLE','BRANCH_UNAVAILABLE'].includes(error.code) ? 404 : 409;
+    return response(status, { error: error.code, message: error.message });
+  }
+  if (error instanceof TypeError || error instanceof RangeError) {
+    return response(400, { error: 'INVALID_STOREFRONT_REQUEST', message: error.message });
+  }
+  onError(error);
+  return response(500, { error: 'INTERNAL_ERROR' });
+}
+
+export function createStorefrontHttpHandlers(db, {
+  allowedOrigins, secureCookies = true, clock = () => new Date(),
+  requestId = () => randomUUID(), onError = () => {}
+} = {}) {
+  if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('Database and explicit allowedOrigins are required.');
+  }
+  const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
+  const authorize = (method, headers, permissionCode, branchId = null) =>
+    authorizePlatformRequest(db, {
+      method, headers, allowedOrigins, cookieName, permissionCode,
+      ...(branchId ? { requestedBranchId: branchId } : {}),
+      now: clock().toISOString()
+    });
+
+  return async function handleStorefront({ method, path, headers = {}, body = {}, query = {} }) {
+    const branchSettings = /^\/api\/v1\/branches\/([^/]+)\/storefront$/.exec(path);
+    const productVisibility = /^\/api\/v1\/branches\/([^/]+)\/storefront\/products\/([^/]+)$/.exec(path);
+    const branchProducts = /^\/api\/v1\/storefront\/branches\/([^/]+)\/products$/.exec(path);
+    try {
+      if (path === '/api/v1/storefront/branches') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        authorize(method, headers, 'customer.self.read');
+        return response(200, { branches: listStorefrontBranches(db) });
+      }
+      if (branchProducts) {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        authorize(method, headers, 'customer.self.read');
+        let branchId;
+        try { branchId = decodeURIComponent(branchProducts[1]); }
+        catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
+        const result = listStorefrontProducts(db, {
+          branchId, search: typeof query.search === 'string' ? query.search : '',
+          limit: query.limit === undefined ? 50 : Number(query.limit),
+          afterSku: typeof query.afterSku === 'string' ? query.afterSku : null,
+          now: clock().toISOString()
+        });
+        return response(200, result);
+      }
+      if (path === '/api/v1/storefront/quote') {
+        if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        authorize(method, headers, 'customer.self.read');
+        if (typeof body.branchId !== 'string' || !body.branchId.trim()) {
+          return response(400, { error: 'INVALID_BRANCH_ID' });
+        }
+        return response(200, { quote: quoteStorefrontCart(db, {
+          branchId: body.branchId, lines: body.lines, now: clock().toISOString()
+        }) });
+      }
+      if (branchSettings) {
+        if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        let branchId;
+        try { branchId = decodeURIComponent(branchSettings[1]); }
+        catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
+        const { identity, branch } = authorize(method, headers, 'storefront.manage', branchId);
+        return response(200, { settings: setStorefrontSettings(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          isEnabled: body.isEnabled, defaultCurrencyCode: body.defaultCurrencyCode,
+          allowPickup: body.allowPickup, allowDelivery: body.allowDelivery,
+          requestId: requestId(), now: clock().toISOString()
+        }) });
+      }
+      if (productVisibility) {
+        if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        let branchId, productId;
+        try {
+          branchId = decodeURIComponent(productVisibility[1]);
+          productId = decodeURIComponent(productVisibility[2]);
+        } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+        const { identity, branch } = authorize(method, headers, 'storefront.manage', branchId);
+        return response(200, { product: setStorefrontProductVisibility(db, {
+          actorUserId: identity.userId, branchId: branch.id, productId,
+          isVisible: body.isVisible, requestId: requestId(), now: clock().toISOString()
+        }) });
+      }
+      return response(404, { error: 'NOT_FOUND' });
+    } catch (error) {
+      return mapError(error, onError);
+    }
+  };
+}
