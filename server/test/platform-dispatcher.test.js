@@ -58,3 +58,17 @@ test('platform dispatcher routes POS and order conversion to M6 sales handler be
   assert.deepEqual(calls,[['sales','/api/v1/sales'],['sales','/api/v1/sales/s1'],
     ['sales','/api/v1/sales/s1/post'],['sales','/api/v1/orders/o1/convert-to-sale']]);
 });
+
+test('platform dispatcher routes invoice, payment and cashier endpoints to finance handler',async()=>{
+  const calls=[];
+  const financeHandler=async request=>{calls.push(request.path);return {status:200,body:'finance'};};
+  const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
+    identityHandler:()=>({}),ordersHandler:()=>({}),salesHandler:()=>({}),financeHandler});
+  for(const route of ['/api/v1/sales/s1/invoice','/api/v1/invoices/i1','/api/v1/payment-methods',
+    '/api/v1/cashboxes','/api/v1/cash-shifts/open','/api/v1/cash-shifts/s1/close',
+    '/api/v1/customer-accounts/a1','/api/v1/credit-overrides']) {
+    const result=await handler({path:route});
+    assert.equal(result.body,'finance');
+  }
+  assert.equal(calls.length,8);
+});
