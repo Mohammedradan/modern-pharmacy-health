@@ -1,0 +1,106 @@
+import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
+import { AuthorizationError } from '../authorization.js';
+import { AccountingConflictError,listAccounts,createAccount,listAccountingPeriods,createAccountingPeriod,
+  closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
+  reconcileAccounting,reverseAccountingJournal } from './service.js';
+import { getInventoryValuation,reconcileInventoryValuation } from './wac.js';
+
+function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
+function key(headers) {
+  const value=headers['idempotency-key'];
+  if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
+  return value;
+}
+function mapError(error,onError) {
+  onError(error);
+  if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+  if(error instanceof AuthorizationError) return response(403,{error:error.code,message:error.message});
+  if(error instanceof AccountingConflictError) return response(409,{error:error.code,message:error.message});
+  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_ACCOUNTING_REQUEST',message:error.message});
+  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|accounting periods cannot overlap/.test(String(error?.message||'')))
+    return response(409,{error:'ACCOUNTING_CONFLICT'});
+  return response(500,{error:'INTERNAL_ERROR'});
+}
+export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{}}={}) {
+  if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length) throw new TypeError('Database and explicit allowedOrigins are required.');
+  const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
+  const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
+    method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
+  });
+  return async function handleAccounting({method,path,headers={},body={}}) {
+    const periodClose=/^\/api\/v1\/accounting\/periods\/([^/]+)\/close$/.exec(path);
+    const periodReopen=/^\/api\/v1\/accounting\/periods\/([^/]+)\/reopen$/.exec(path);
+    const journalReverse=/^\/api\/v1\/accounting\/journals\/([^/]+)\/reverse$/.exec(path);
+    const journalItem=/^\/api\/v1\/accounting\/journals\/([^/]+)$/.exec(path);
+    try {
+      if(path==='/api/v1/accounting/accounts'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.account.read');
+        return response(200,{accounts:listAccounts(db,{branchId:branch.id,includeInactive:body.includeInactive===true})});
+      }
+      if(path==='/api/v1/accounting/accounts'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'accounting.account.manage');
+        return response(201,{account:createAccount(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/accounting/periods'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.period.read');
+        return response(200,{periods:listAccountingPeriods(db,{branchId:branch.id})});
+      }
+      if(path==='/api/v1/accounting/periods'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'accounting.period.manage');
+        return response(201,{period:createAccountingPeriod(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(periodClose&&method==='POST') {
+        const periodId=decodeURIComponent(periodClose[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.period.close',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounting_periods WHERE id=? AND branch_id=?').get(periodId,branchId)));
+        return response(200,{result:closeAccountingPeriod(db,{actorUserId:identity.userId,branchId:branch.id,periodId,
+          reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(periodReopen&&method==='POST') {
+        const periodId=decodeURIComponent(periodReopen[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.period.reopen',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounting_periods WHERE id=? AND branch_id=?').get(periodId,branchId)));
+        return response(200,{result:reopenAccountingPeriod(db,{actorUserId:identity.userId,branchId:branch.id,periodId,
+          reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(path==='/api/v1/accounting/journals'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.journal.read');
+        return response(200,{journals:listJournals(db,{branchId:branch.id,fromDate:body.fromDate??null,toDate:body.toDate??null,
+          sourceType:body.sourceType??null,status:body.status??'posted',limit:body.limit??50,offset:body.offset??0})});
+      }
+      if(journalReverse&&method==='POST') {
+        const journalId=decodeURIComponent(journalReverse[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.journal.reverse',
+          ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM journal_entries WHERE id=? AND branch_id=? AND status='posted'").get(journalId,branchId)));
+        return response(201,{reversal:reverseAccountingJournal(db,{...body,actorUserId:identity.userId,branchId:branch.id,journalId,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(journalItem&&method==='GET') {
+        const journalId=decodeURIComponent(journalItem[1]);
+        const {branch}=authorize(method,headers,'accounting.journal.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM journal_entries WHERE id=? AND branch_id=?').get(journalId,branchId)));
+        const journal=getAccountingJournal(db,{branchId:branch.id,journalId});
+        return journal?response(200,{journal}):response(404,{error:'JOURNAL_NOT_FOUND'});
+      }
+      if(path==='/api/v1/accounting/trial-balance'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.reconcile');
+        return response(200,{trialBalance:getTrialBalance(db,{branchId:branch.id,fromDate:body.fromDate??null,toDate:body.toDate??null})});
+      }
+      if(path==='/api/v1/accounting/reconciliation'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.reconcile');
+        return response(200,{reconciliation:reconcileAccounting(db,{branchId:branch.id})});
+      }
+      if(path==='/api/v1/inventory/valuation'&&method==='GET') {
+        const {branch}=authorize(method,headers,'inventory.cost.read');
+        return response(200,{valuation:getInventoryValuation(db,{branchId:branch.id,productId:body.productId??null})});
+      }
+      if(path==='/api/v1/inventory/valuation/reconciliation'&&method==='GET') {
+        const {branch}=authorize(method,headers,'inventory.cost.reconcile');
+        return response(200,{reconciliation:reconcileInventoryValuation(db,{branchId:branch.id})});
+      }
+      return response(404,{error:'NOT_FOUND'});
+    } catch(error) { return mapError(error,onError); }
+  };
+}
