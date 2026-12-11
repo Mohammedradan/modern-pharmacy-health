@@ -11,7 +11,7 @@ test('operations workspace uses the shared platform API and does not call legacy
   assert.match(html, /id="orders"/);
   assert.match(html, /id="detail"/);
   assert.match(html, /platform-api\.js/);
-  assert.match(script, /createPlatformApi/);
+  assert.match(script, /from '\.\/platform-api\\.js'/);\n  assert.match(script, /createPlatformApi/);
   assert.match(script, /api\.login\(/);
   assert.match(script, /api\.session\(/);
   assert.match(script, /api\.request\('\/orders/);
