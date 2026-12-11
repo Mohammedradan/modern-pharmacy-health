@@ -73,7 +73,7 @@ function linkCustomerAccountInTransaction(db, {
   }
   if (db.prepare('SELECT 1 FROM branch_users WHERE user_id=? AND is_active=1 LIMIT 1').get(userId) ||
       db.prepare(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-        WHERE ur.user_id=? AND ur.branch_id IS NULL AND r.is_active=1 AND r.code<>'customer' LIMIT 1`).get(userId)) {
+        WHERE ur.user_id=? AND r.is_active=1 AND r.code<>'customer' LIMIT 1`).get(userId)) {
     throw new CustomerAccountLinkError('STAFF_ACCOUNT_CANNOT_BE_CUSTOMER');
   }
 
