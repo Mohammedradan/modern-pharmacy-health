@@ -29,13 +29,15 @@ function transaction(db, work) {
 }
 
 function normalizeStoredPhone(value) {
-  const compact = String(value ?? '').trim().replace(/[^0-9+]/g, '');
-  let normalized = compact;
-  if (compact.startsWith('+')) normalized = compact;
-  else if (compact.startsWith('00')) normalized = '+' + compact.slice(2);
-  else if (compact.startsWith('967')) normalized = '+' + compact;
-  else if (compact.startsWith('0')) normalized = '+967' + compact.slice(1);
-  else normalized = '+967' + compact;
+  const raw = String(value ?? '').trim();
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (!digits) return null;
+  let normalized;
+  if (raw.startsWith('+')) normalized = '+' + digits;
+  else if (raw.startsWith('00')) normalized = '+' + digits.slice(2);
+  else if (digits.startsWith('967')) normalized = '+' + digits;
+  else if (digits.startsWith('0')) normalized = '+967' + digits.slice(1);
+  else normalized = '+967' + digits;
   return normalized.startsWith('+') && /^[1-9][0-9]{7,14}$/.test(normalized.slice(1)) ? normalized : null;
 }
 
