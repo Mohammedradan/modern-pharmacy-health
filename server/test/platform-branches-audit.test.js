@@ -8,6 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { listUserBranches, resolveBranchContext, BranchAccessError } from '../src/platform/branches.js';
 import { appendAuditEvent } from '../src/platform/audit.js';
+import { setBranchMemberActive } from '../src/platform/branch-memberships.js';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m2-branch-'));
@@ -35,6 +36,23 @@ test('does not allow a client-selected branch without active membership', t => {
     () => resolveBranchContext(db, { userId, requestedBranchId: 'other' }),
     error => error instanceof BranchAccessError && error.code === 'BRANCH_FORBIDDEN'
   );
+});
+
+test('cannot deactivate the last globally active user when stale inactive accounts remain assigned', t => {
+  const { db, userId, branchId } = setup(t);
+  db.prepare(`INSERT INTO users(id,display_name,is_active,created_at,updated_at)
+    VALUES('inactive-user','Inactive User',0,?,?)`).run('2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+  db.prepare(`INSERT INTO branch_users(branch_id,user_id,is_active,assigned_at,assigned_by)
+    VALUES(?,?,1,?,?)`).run(branchId,'inactive-user','2026-01-01T00:00:00Z',userId);
+  assert.throws(
+    () => setBranchMemberActive(db, {
+      actorUserId:userId, branchId, targetUserId:userId, isActive:false,
+      requestId:'deactivate-last-active', now:'2026-06-01T00:00:00.000Z'
+    }),
+    /last active branch member/
+  );
+  assert.equal(db.prepare('SELECT is_active FROM branch_users WHERE branch_id=? AND user_id=?')
+    .get(branchId,userId).is_active,1);
 });
 
 test('audit service appends structured before/after data and database prevents mutation', t => {
