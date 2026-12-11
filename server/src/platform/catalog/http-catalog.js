@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
@@ -10,7 +11,18 @@ function response(status, body) {
   return { status, headers: { 'cache-control':'no-store', 'content-type':'application/json; charset=utf-8' }, body };
 }
 
+function requireIdempotencyKey(headers) {
+  const key = headers['idempotency-key'];
+  if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+    throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
+  }
+  return key;
+}
+
 function mapError(error, onError) {
+  if (error instanceof IdempotencyConflictError) {
+    return response(409, { error:'IDEMPOTENCY_CONFLICT', message:'مفتاح الطلب مستخدم لعملية مختلفة أو غير مكتملة.' });
+  }
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error:error.code, message:error.message });
   }
@@ -83,7 +95,7 @@ export function createCatalogHttpHandlers(db, {
         });
         return response(201, { unit:createCatalogUnit(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (method === 'POST' && categoryCollection) {
@@ -93,7 +105,7 @@ export function createCatalogHttpHandlers(db, {
         });
         return response(201, { category:createCatalogCategory(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (method === 'POST' && productCollection) {
@@ -103,7 +115,7 @@ export function createCatalogHttpHandlers(db, {
         });
         return response(201, { product:createCatalogProduct(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (unitMatch && method === 'POST') {
@@ -114,7 +126,7 @@ export function createCatalogHttpHandlers(db, {
         return response(201, { productUnit:addProductUnitVersion(db, {
           ...body, productId:decodeURIComponent(unitMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (barcodeMatch && method === 'POST') {
@@ -125,7 +137,7 @@ export function createCatalogHttpHandlers(db, {
         return response(201, { barcode:addProductBarcode(db, {
           ...body, productId:decodeURIComponent(barcodeMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (priceMatch && method === 'POST') {
@@ -136,7 +148,7 @@ export function createCatalogHttpHandlers(db, {
         return response(201, { price:setGlobalProductPrice(db, {
           ...body, productId:decodeURIComponent(priceMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (branchPriceMatch && method === 'POST') {
@@ -149,7 +161,7 @@ export function createCatalogHttpHandlers(db, {
         return response(201, { price:setBranchProductPrice(db, {
           ...body, productId:decodeURIComponent(branchPriceMatch[2]),
           actorUserId:identity.userId, branchId:branch.id,
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (statusMatch && method === 'PATCH') {
@@ -161,7 +173,7 @@ export function createCatalogHttpHandlers(db, {
         return response(200, { result:deactivateCatalogProduct(db, {
           actorUserId:identity.userId, branchId:branch.id,
           productId:decodeURIComponent(statusMatch[1]),
-          requestId:requestId(), now:clock().toISOString()
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       return response(404, { error:'NOT_FOUND' });
