@@ -1,0 +1,70 @@
+name: Android APK build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android SDK packages
+        shell: pwsh
+        run: |
+          sdkmanager --install "platforms;android-32" "build-tools;32.0.0"
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed." }
+
+      - name: Build secure HTTPS APK
+        shell: pwsh
+        run: |
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+          .\android\build.ps1 -Sdk $sdk -Jdk $env:JAVA_HOME_17_X64 -Output "$env:RUNNER_TEMP\secure-apk" -KeyStore "$env:RUNNER_TEMP\secure-demo.jks"
+          if ($LASTEXITCODE -ne 0) { throw "Secure APK build failed." }
+
+      - name: Build explicit LAN development APK
+        shell: pwsh
+        run: |
+          $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+          .\android\build.ps1 -AllowLanHttp -Sdk $sdk -Jdk $env:JAVA_HOME_17_X64 -Output "$env:RUNNER_TEMP\lan-apk" -KeyStore "$env:RUNNER_TEMP\lan-demo.jks"
+          if ($LASTEXITCODE -ne 0) { throw "LAN development APK build failed." }
+
+      - name: Upload secure APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: modern-pharmacy-android-secure
+          path: \${{ runner.temp }}/secure-apk/modern-pharmacy.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload LAN development APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: modern-pharmacy-android-lan-development
+          path: \${{ runner.temp }}/lan-apk/modern-pharmacy.apk
+          if-no-files-found: error
+          retention-days: 7
