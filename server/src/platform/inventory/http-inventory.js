@@ -19,7 +19,7 @@ function mapError(error,onError) {
   onError(error);
   if(error?.code==='IDEMPOTENCY_CONFLICT') return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
-  if(/Insufficient|unavailable|already exists|Expired|expiry|quarantine location|negative|cannot be posted/i.test(String(error?.message||''))) {
+  if(/Insufficient|unavailable|already exists|already been reversed|Expired|expiry|quarantine location|inspection release|cannot bypass|blocked or quarantined|cannot enter saleable|negative|cannot be posted/i.test(String(error?.message||''))) {
     return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع حالة المخزون الحالية.'});
   }
   if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_INVENTORY_REQUEST',message:'بيانات المخزون غير صالحة.'});
