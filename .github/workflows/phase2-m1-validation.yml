@@ -28,6 +28,7 @@ on:
       - implementation/phase-2-m9-15-goods-receiving
       - implementation/phase-2-m9-16-suppliers-purchase-invoices
       - feature/m9-17-supplier-payments
+      - feature/m9-18-supplier-returns
       - implementation/phase-2-m9-account-provisioning-ui
   pull_request:
     branches:
@@ -77,4 +78,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0013_customer_storefront_orders.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0014_supplier_purchasing.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0015_supplier_payments.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0016_supplier_returns.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'

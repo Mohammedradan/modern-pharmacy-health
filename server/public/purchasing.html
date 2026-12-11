@@ -32,7 +32,16 @@
 <div id="external-reference-field" hidden><label for="payment-reference">مرجع التحويل البنكي</label><input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل"></div>
 <p class="muted">يمكن تسجيل دفعات جزئية. الدفع النقدي يتطلب معرّف وردية مفتوحة تخص المستخدم الحالي، والتحويل البنكي يتطلب مرجعاً. لا تدعم هذه المرحلة العملات الأجنبية أو محافظ الدفع.</p>
 <button class="primary" type="submit">ترحيل الدفعة</button></form></section>
-<section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="8">تحميل البيانات...</td></tr></tbody></table></div></section>
+<section class="panel"><h2>تسجيل مردود مورد / إشعار مدين</h2><form id="supplier-return-form">
+<label for="return-invoice">فاتورة المورد</label><select id="return-invoice" required><option value="">اختر الفاتورة</option></select>
+<label for="return-line">صنف / دفعة / موقع المخزون</label><select id="return-line" required><option value="">اختر الفاتورة أولاً</option></select>
+<label for="return-quantity">الكمية المرتجعة بالوحدة الأساسية</label><input id="return-quantity" inputmode="numeric" pattern="[0-9]+" min="1" required>
+<div class="two"><div><label for="return-number">رقم إشعار المورد</label><input id="return-number" maxlength="80" required></div><div><label for="return-date">تاريخ الإرجاع</label><input id="return-date" type="date" required></div></div>
+<label for="return-reason">سبب الإرجاع</label><input id="return-reason" maxlength="500" required>
+<p class="muted">يحسب الخادم قيمة الإشعار من تكلفة الاستلام الأصلية، ويخصم الكمية فعلياً من الموقع والدفعة المختارين. يجب أن تكون الكمية متاحة وغير محجوزة، وألا يتجاوز الإشعار رصيد الفاتورة المستحق. فرق تكلفة المخزون عن تكلفة المورد يظهر في فروقات المخزون.</p>
+<button class="primary" type="submit">ترحيل المردود والإشعار المدين</button></form></section>
+<section class="panel"><h2>سجل مردودات الموردين</h2><div class="table-wrap"><table><thead><tr><th>رقم الإشعار</th><th>المورد</th><th>الفاتورة</th><th>التاريخ</th><th>القيمة</th><th>السبب</th><th>الحالة</th></tr></thead><tbody id="return-rows"><tr><td colspan="7">تحميل البيانات...</td></tr></tbody></table></div></section>
+<section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المردود</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="9">تحميل البيانات...</td></tr></tbody></table></div></section>
 <section class="panel"><h2>سجل دفعات الموردين</h2><div class="table-wrap"><table><thead><tr><th>المورد</th><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th><th>المرجع</th><th>الحالة</th></tr></thead><tbody id="payment-rows"><tr><td colspan="6">تحميل البيانات...</td></tr></tbody></table></div></section>
 </section><div id="message" class="message" role="status" aria-live="polite"></div>
 </main></body></html>
