@@ -33,17 +33,17 @@ function setup(t) {
     cookie: `__Host-pharmacy_session=${session.token}`,
     'x-csrf-token': session.csrfToken
   };
-  return { db, ...boot, session, targetUserId, handler, headers, now };
+  return { db, ...boot, session, targetUserId, handler, headers, now, errors };
 }
 
 test('branch role API assigns and revokes roles after session, CSRF and permission checks', async t => {
-  const { db, branchId, targetUserId, handler, headers } = setup(t);
+  const { db, branchId, targetUserId, handler, headers, errors } = setup(t);
   const path = `/api/v1/branches/${branchId}/users/${targetUserId}/roles`;
   const assigned = await handler({
     method: 'POST', path, headers,
     body: { action: 'assign', roleCode: 'cashier' }
   });
-  assert.equal(assigned.status, 200);
+  assert.equal(assigned.status, 200, errors.join('; '));
   assert.equal(assigned.body.result.roleCode, 'cashier');
   assert.equal(db.prepare(`
     SELECT count(*) AS n FROM user_roles ur JOIN roles r ON r.id=ur.role_id
