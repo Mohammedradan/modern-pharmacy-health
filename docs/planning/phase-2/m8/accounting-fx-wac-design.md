@@ -44,7 +44,7 @@ M8 is the first true accounting milestone. M7 remains the operational source of 
 - Projection only; rebuildable from cost events.
 
 ### inventory_cost_events
-- id, branch_id, product_id, source_type, source_id, event_type (receipt_in, issue_out, adjustment_in, adjustment_out, return_in, reversal), quantity_delta_base, unit_cost_scaled, value_delta_scaled, balance_quantity_after, balance_value_after, wac_after_scaled, occurred_at, created_by.
+- id, event_no, branch_id, product_id, source_type, source_id, event_type (receipt_in, issue_out, adjustment_in, adjustment_out, return_in, reversal), quantity_delta_base, unit_cost_scaled, value_delta_scaled, balance_quantity_after, balance_value_after, wac_after_scaled, occurred_at, created_by.
 - Immutable, source unique by posting kind. Transfers within a branch are not valuation events.
 
 ### inventory_issue_costs
@@ -178,9 +178,10 @@ Cashiers cannot edit accounts, periods, journals or FX rates. Accountants may re
 - FX change after invoice/payment does not change snapshots or journals.
 - WAC receipt 10@100 + 10@200 = 150; issue 5 => COGS 750, remaining 15 units/value 2250.
 - FEFO batch allocation remains independent of WAC.
-- Quarantine/rejected receipt excluded until inspection release.
-- Return restores original sale issue cost only after approval.
+- Quarantine/rejected receipt excluded until inspection release; release restores value at the original batch cost.
+- Customer return/credit-note workflow is deferred to M9; until then, invoiced sales cannot be reversed through a stock-only endpoint. Pre-invoice stock-movement reversals use the original immutable issue/receipt cost events.
 - Inventory transfer within branch leaves WAC unchanged.
 - Adjustment gain/loss and movement reversal preserve valuation.
 - WAC event replay equals projection; GL inventory and COGS control accounts reconcile.
+- Cash payment movements and cash-shift variances have matching journals; opening float remains an internal shift movement. Full cashbox/bank subledger reconciliation is deferred.
 - Backup/restore reproduces journal balances and WAC projection exactly.
