@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** implementation planning and contract discovery.  
+**Status:** M9.1 screen/API discovery documented; API gaps and security gates remain open.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,4 +112,4 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Complete M9.1 by inspecting the actual web routes, JavaScript API calls, Android WebView configuration and all v1 handler contracts. Then publish the screen-to-endpoint matrix before modifying screens.
+Continue M9.1 by proving customer resource filtering/catalog access in tests, inspecting identity provisioning and support dependencies, and deciding secure prescription storage and customer quoting. The initial screen-to-endpoint matrix is in `screen-api-contract.md`. Do not begin UI cutover until these gates are resolved.
