@@ -192,8 +192,15 @@ test('posted movement reversal creates a compensating ledger entry and cannot be
   const reversed=reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
     reason:'إلغاء استلام مكرر',idempotencyKey:'reverse-movement-01',now});
   assert.equal(reversed.reversalOfId,original);
+  assert.equal(reversed.productsReversed,1);
+  assert.equal(reversed.journalReversed,true);
   const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),0n);
+  const valuation=getInventoryValuation(db,{branchId,productId:p.id});
+  assert.equal(valuation[0].quantity_base,'0');
+  assert.equal(valuation[0].inventory_value_scaled,'0');
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE branch_id=? AND source_type='journal_reversal' AND status='posted'").get(branchId).n,1);
   assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
     reason:'محاولة ثانية',idempotencyKey:'reverse-movement-02',now}),/already been reversed/);
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE movement_type='reversal'").get().n,1);
