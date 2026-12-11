@@ -10,6 +10,8 @@ import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
 import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
+import { convertOrderToSale } from '../src/platform/sales/service.js';
+import { createPaymentMethod,issueInvoiceForSale } from '../src/platform/finance/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -119,6 +121,9 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const fulfillmentId=accepted.body.result.fulfillmentId;
   await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/prepare',headers:{...headers,'idempotency-key':'m5-courier-prepare-01'},body:{}});
   await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/ready',headers:{...headers,'idempotency-key':'m5-courier-ready-01'},body:{}});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId,idempotencyKey:'m7-http-courier-sale',now});
+  const bank=createPaymentMethod(db,{actorUserId:userId,branchId,code:'BANK-HTTP-COURIER',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-http-courier-method',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[{paymentMethodId:bank.id,amountMinor:sale.totalMinor}],idempotencyKey:'m7-http-courier-invoice',now});
   const assigned=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/assign-courier',
     headers:{...headers,'idempotency-key':'m5-courier-assign-01'},body:{courierUserId:'m5-courier-user'}});
   assert.equal(assigned.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
@@ -136,7 +141,7 @@ test('courier can see and update only an assigned delivery after dispatch',async
   assert.equal(delivered.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
   const order=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
   assert.equal(order.body.order.status,'delivered');
-  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
   const completedAssignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
   assert.equal(completedAssignments.body.assignments.length,0);
 });
