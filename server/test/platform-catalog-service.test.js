@@ -10,7 +10,7 @@ import {
   createCatalogCategory, createCatalogProduct, addProductUnitVersion,
   addProductBarcode, setGlobalProductPrice, setBranchProductPrice,
   resolveProductPrice, updateCatalogProduct, deactivateCatalogProduct,
-  deactivateCatalogCategory, deactivateCatalogUnit, updateCatalogCategory, updateCatalogUnit, listCatalogProducts
+  deactivateCatalogCategory, deactivateCatalogUnit, updateCatalogCategory, updateCatalogUnit, listCatalogProducts, lookupCatalogBarcode
 } from '../src/platform/catalog/service.js';
 
 function setup(t) {
@@ -231,4 +231,21 @@ test('searches catalog by Arabic generic name as well as display name and SKU', 
   const results = listCatalogProducts(db, { search:'باراسيتامول' });
   assert.equal(results.length,1);
   assert.equal(results[0].sku,'GEN-001');
+});
+
+
+test('resolves only the effective active barcode mapping with product-unit version details', t => {
+  const { db, userId, branchId } = setup(t);
+  const product = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'BAR-001', name:'دواء باركود',
+    baseUnitId:'unit-tablet', now
+  });
+  addProductBarcode(db, {
+    actorUserId:userId, branchId, productId:product.id,
+    productUnitId:product.baseProductUnitId, code:' 0012345678905 ', now
+  });
+  const found = lookupCatalogBarcode(db, { code:'0012345678905', at:now });
+  assert.equal(found.product.sku,'BAR-001');
+  assert.equal(found.productUnit.numerator,'1');
+  assert.equal(lookupCatalogBarcode(db, { code:'0012345678905', at:'2025-01-01T00:00:00.000Z' }),null);
 });
