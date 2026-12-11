@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m7-finance`  
 **Baseline:** M0 financial model and merged M1–M6 identity, catalog, inventory, orders and operational sales.  
-**Status:** design and acceptance gates; implementation not yet started.  
+**Status:** implementation complete; 135 automated tests pass, fresh migration and idempotent rerun pass; final PR review/merge pending.  
 **Scope:** invoice snapshots, payment capture/allocation, cashier shifts, cash movements and branch-scoped customer receivables. No general-ledger journals or tax/fiscal claims.
 
 ## Objective
