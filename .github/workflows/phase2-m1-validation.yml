@@ -14,6 +14,7 @@ on:
       - implementation/phase-2-m9-client-integration
       - implementation/phase-2-m9-web-api-client
       - implementation/phase-2-m9-customer-identity
+      - implementation/phase-2-m9-storefront-catalog
   pull_request:
     branches:
       - main
@@ -58,4 +59,5 @@ jobs:
           echo "$FIRST_OUTPUT" | grep -q '"0009_financial_settlement.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0010_accounting_fx_wac.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0011_customer_account_links.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0012_storefront_publication.sql"'
           echo "$SECOND_OUTPUT" | grep -q '"applied": \[\]'
