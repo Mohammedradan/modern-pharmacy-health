@@ -578,3 +578,31 @@ export function listInventoryBatches(db,{branchId,productId=null,now=new Date().
     available_base:String(BigInt(row.on_hand_base)-BigInt(row.reserved_base)),
     original_unit_cost_scaled:String(row.original_unit_cost_scaled)}));
 }
+
+
+export function setBatchBlocked(db,{actorUserId,branchId,batchId,blocked,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now), why=text(reason,'reason',500);
+  if(typeof blocked!=='boolean') throw new TypeError('blocked must be boolean.');
+  return tx(db,{actorUserId,branchId,operation:'inventory.batch.block',key:idempotencyKey,
+    request:{batchId,blocked,reason:why},now:at},()=>{
+    permission(db,actorUserId,branchId,'inventory.adjust');
+    const batch=db.prepare('SELECT status,expiry_date FROM batches WHERE id=? AND branch_id=?').get(batchId,branchId);
+    if(!batch) throw new Error('Batch is unavailable.');
+    const target=blocked?'blocked':'active';
+    if(batch.status===target) return {id:batchId,status:target,changed:false};
+    if(blocked && batch.status!=='active') throw new Error('Only active batches can be blocked.');
+    if(!blocked && batch.status!=='blocked') throw new Error('Only blocked batches can be reactivated.');
+    if(!blocked && batch.expiry_date && batch.expiry_date<=at.slice(0,10)) throw new Error('Expired batches cannot be reactivated.');
+    if(blocked) {
+      const reserved=readBigStatement(db.prepare(`SELECT COALESCE(SUM(srl.quantity_base),0) AS reserved
+        FROM stock_reservation_lines srl JOIN stock_reservations sr ON sr.id=srl.reservation_id
+        WHERE srl.branch_id=? AND srl.batch_id=? AND sr.status='active' AND sr.expires_at>?`))
+        .get(branchId,batchId,at).reserved;
+      if(reserved>0n) throw new Error('Release active reservations before blocking this batch.');
+    }
+    db.prepare('UPDATE batches SET status=? WHERE id=?').run(target,batchId);
+    appendAudit(db,actorUserId,branchId,blocked?'inventory.batch.blocked':'inventory.batch.unblocked',
+      'batch',batchId,{status:target,reason:why},at);
+    return {id:batchId,status:target,changed:true};
+  });
+}
