@@ -18,6 +18,7 @@ function mapError(error,onError) {
  if(error instanceof FinanceIdempotencyError||error instanceof PurchasingIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
  if(error instanceof PurchasingConflictError) return response(409,{error:'PURCHASING_CONFLICT',message:error.message});
  if(error instanceof FinanceConflictError) return response(409,{error:'FINANCE_CONFLICT',message:error.message});
+ if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'PURCHASING_CONFLICT',message:'Purchase data conflicts with an existing record.'});
  if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_FINANCE_REQUEST',message:error.message});
  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'FINANCE_CONFLICT'});
  return response(500,{error:'INTERNAL_ERROR'});
