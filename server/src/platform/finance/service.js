@@ -238,6 +238,7 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
    db.prepare('UPDATE customer_accounts SET balance_minor=?,updated_at=? WHERE id=? AND branch_id=?')
     .run(BigInt(account.balance_minor)+credit,at,account.id,branchId);
   }
+  if(override) db.prepare('UPDATE credit_limit_overrides SET used_at=?,invoice_id=? WHERE id=? AND branch_id=? AND used_at IS NULL').run(at,invoiceId,override.id,branchId);
   db.prepare("UPDATE invoices SET status='issued',settlement_status=?,paid_minor=?,credit_minor=?,issued_by=?,issued_at=?,updated_at=? WHERE id=? AND branch_id=? AND status='draft'")
    .run(credit===0n?'paid':'credit',paid,credit,actorUserId,at,at,invoiceId,branchId);
   const invoiceLines=[
