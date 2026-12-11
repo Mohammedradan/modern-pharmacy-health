@@ -402,7 +402,7 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
       AND (? IS NULL OR p.normalized_sku > ?)
     ORDER BY p.normalized_sku,p.id
     LIMIT ?
-  `).all(query, query, query, cursor, cursor, limit);
+  `).all(query, query, query, query, cursor, cursor, limit);
   return rows.map(row => ({
     id: row.id, sku: row.sku, name: row.name, genericName: row.generic_name,
     categoryId: row.category_id, baseUnitId: row.base_unit_id,
