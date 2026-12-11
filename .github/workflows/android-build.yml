@@ -57,7 +57,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: modern-pharmacy-android-secure
-          path: \${{ runner.temp }}/secure-apk/modern-pharmacy.apk
+          path: ${{ runner.temp }}/secure-apk/modern-pharmacy.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -65,6 +65,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: modern-pharmacy-android-lan-development
-          path: \${{ runner.temp }}/lan-apk/modern-pharmacy.apk
+          path: ${{ runner.temp }}/lan-apk/modern-pharmacy.apk
           if-no-files-found: error
           retention-days: 7
