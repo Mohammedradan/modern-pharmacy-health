@@ -54,7 +54,7 @@ function tx(db, {actorUserId,branchId,operation,key,request,now}, work) {
   try {
     const scope = `${actorUserId}:${branchId}`;
     const hash = createHash('sha256').update(JSON.stringify(canonical(request ?? {}))).digest('hex');
-    const existing = db.prepare(`SELECT request_hash,status,response_json,expires_at FROM idempotency_keys
+    const existing = readBigStatement(db.prepare(`SELECT request_hash,status,response_json,expires_at FROM idempotency_keys
       WHERE client_scope=? AND operation=? AND idempotency_key=?`).get(scope,operation,key);
     if (existing && existing.expires_at>now) {
       if (existing.request_hash!==hash || existing.status!=='succeeded' || !existing.response_json) {
@@ -104,10 +104,10 @@ function expireReservationsTx(db,branchId,actorUserId,now) {
   const expired=db.prepare(`SELECT id FROM stock_reservations
     WHERE branch_id=? AND status='active' AND expires_at<=?`).all(branchId,now);
   for(const reservation of expired) {
-    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').setReadBigInts(true).all(reservation.id);
+    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?')).all(reservation.id);
     for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,
       batchId:line.batch_id,reservedDelta:-BigInt(line.quantity_base),now});
-    db.prepare(`UPDATE stock_reservations SET status='expired',released_at=?,released_by=? WHERE id=? AND status='active'`)
+    readBigStatement(db.prepare(`UPDATE stock_reservations SET status='expired',released_at=?,released_by=? WHERE id=? AND status='active'`)
       .run(now,actorUserId,reservation.id);
     appendAuditEvent(db,{actorUserId,branchId,action:'inventory.reservation.expired',entityType:'stock_reservation',
       entityId:reservation.id,after:{status:'expired'},requestId:randomUUID(),occurredAt:now});
@@ -181,14 +181,14 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
     const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(productId);
     const unit=db.prepare(`SELECT pu.id,pu.version_no,pu.to_base_numerator,pu.to_base_denominator,pu.can_purchase,
       pu.valid_to,u.precision_policy FROM product_units pu JOIN units u ON u.id=pu.unit_id
-      WHERE pu.id=? AND pu.product_id=?`).setReadBigInts(true).get(productUnitId,productId);
+      WHERE pu.id=? AND pu.product_id=?`)).get(productUnitId,productId);
     if(!product || product.is_active!==1 || !unit || unit.valid_to!==null || unit.can_purchase!==1n) {
       throw new Error('Active purchasable product unit is required.');
     }
     if(product.tracking_policy!=='not_tracked' && !batch) throw new Error('A batch number is required by product tracking policy.');
     if(product.tracking_policy==='batch_expiry_required' && !expiry) throw new Error('An expiry date is required by product tracking policy.');
     if(expiry && expiry<=receipt.received_at.slice(0,10)) throw new Error('Expired batches cannot be received into stock.');
-    const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
+    const location=readBigStatement(db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!location || location.is_active!==1 || location.location_type!=='saleable') throw new Error('An active saleable receiving location is required.');
     const base=convertToBase({quantityNumerator,quantityDenominator,
       conversionNumerator:unit.to_base_numerator,conversionDenominator:unit.to_base_denominator,
@@ -214,12 +214,12 @@ export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyK
     permission(db,actorUserId,branchId,'inventory.receipt.post');
     const receipt=db.prepare('SELECT * FROM goods_receipts WHERE id=? AND branch_id=?').get(receiptId,branchId);
     if(!receipt || receipt.status!=='draft') throw new Error('Draft goods receipt is unavailable.');
-    const lines=db.prepare('SELECT * FROM goods_receipt_lines WHERE receipt_id=? ORDER BY id').setReadBigInts(true).all(receiptId);
+    const lines=db.prepare('SELECT * FROM goods_receipt_lines WHERE receipt_id=? ORDER BY id')).all(receiptId);
     if(!lines.length) throw new Error('A goods receipt must contain at least one line.');
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'receipt',sourceType:'goods_receipt',sourceId:receiptId,
       actorUserId,occurredAt:receipt.received_at});
-    const quarantine=db.prepare("SELECT id FROM stock_locations WHERE branch_id=? AND location_type='quarantine' AND is_active=1 ORDER BY code LIMIT 1").get(branchId);
+    const quarantine=readBigStatement(db.prepare("SELECT id FROM stock_locations WHERE branch_id=? AND location_type='quarantine' AND is_active=1 ORDER BY code LIMIT 1").get(branchId);
     for(const line of lines) {
       const product=db.prepare('SELECT tracking_policy FROM products WHERE id=? AND is_active=1').get(line.product_id);
       if(!product) throw new Error('Receipt product is no longer active.');
@@ -269,7 +269,7 @@ export function transferStock(db,{actorUserId,branchId,batchId,productId,fromLoc
     const balance=db.prepare('SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
       .setReadBigInts(true).get(branchId,fromLocationId,productId,batchId);
     if(!balance || BigInt(balance.on_hand_base)-BigInt(balance.reserved_base)<qty) throw new RangeError('Insufficient available stock for transfer.');
-    const cost=db.prepare('SELECT original_unit_cost_scaled FROM batches WHERE id=?').setReadBigInts(true).get(batchId).original_unit_cost_scaled;
+    const cost=db.prepare('SELECT original_unit_cost_scaled FROM batches WHERE id=?')).get(batchId).original_unit_cost_scaled;
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'transfer',sourceType:'manual_transfer',sourceId:movementId,actorUserId,occurredAt:at,reason:why});
     movementLine(db,{movementId,branchId,productId,batchId,fromLocationId,toLocationId,quantityBase:qty,unitCostScaled:cost,now:at});
@@ -288,8 +288,8 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
     request:{batchId,productId,locationId,direction,quantityBase:qty.toString(),reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?').setReadBigInts(true).get(batchId,branchId,productId);
-    const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
+    const batch=readBigStatement(db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')).get(batchId,branchId,productId);
+    const location=readBigStatement(db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!batch || !location || location.is_active!==1) throw new Error('Batch or stock location is unavailable.');
     if(direction==='gain' && batch.status!=='active' && location.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot be added to saleable stock.');
     const movementId=randomUUID();
@@ -365,10 +365,10 @@ export function releaseStockReservation(db,{actorUserId,branchId,reservationId,i
     const reservation=db.prepare('SELECT status FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
     if(!reservation) throw new Error('Reservation is unavailable.');
     if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
-    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?').setReadBigInts(true).all(reservationId);
+    const lines=db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?')).all(reservationId);
     for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,batchId:line.batch_id,
       reservedDelta:-BigInt(line.quantity_base),now:at});
-    db.prepare("UPDATE stock_reservations SET status='released',released_at=?,released_by=? WHERE id=?")
+    readBigStatement(db.prepare("UPDATE stock_reservations SET status='released',released_at=?,released_by=? WHERE id=?")
       .run(at,actorUserId,reservationId);
     appendAudit(db,actorUserId,branchId,'inventory.reservation.released','stock_reservation',reservationId,{status:'released'},at);
     return {id:reservationId,status:'released',changed:true};
@@ -403,7 +403,7 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
     const keyOf=(locationId,productId,batchId)=>[locationId,productId,batchId].join('|');
     const rows=db.prepare(`SELECT sml.from_location_id,sml.to_location_id,sml.product_id,sml.batch_id,sml.quantity_base,sm.id AS movement_id
       FROM stock_movement_lines sml JOIN stock_movements sm ON sm.id=sml.movement_id
-      WHERE sm.branch_id=? AND sm.status='posted'`).setReadBigInts(true).all(branchId);
+      WHERE sm.branch_id=? AND sm.status='posted'`)).all(branchId);
     for(const row of rows) {
       const qty=BigInt(row.quantity_base);
       if(row.from_location_id) {
@@ -417,9 +417,9 @@ export function reconcileInventoryBalances(db,{actorUserId,branchId,now=new Date
         entry.onHand+=qty; entry.lastMovementId=row.movement_id; totals.set(key,entry);
       }
     }
-    const reservations=db.prepare(`SELECT srl.location_id,srl.product_id,srl.batch_id,srl.quantity_base
+    const reservations=readBigStatement(db.prepare(`SELECT srl.location_id,srl.product_id,srl.batch_id,srl.quantity_base
       FROM stock_reservation_lines srl JOIN stock_reservations sr ON sr.id=srl.reservation_id
-      WHERE sr.branch_id=? AND sr.status='active' AND sr.expires_at>?`).setReadBigInts(true).all(branchId,at);
+      WHERE sr.branch_id=? AND sr.status='active' AND sr.expires_at>?`)).all(branchId,at);
     const reserved=new Map();
     for(const row of reservations) {
       const key=keyOf(row.location_id,row.product_id,row.batch_id);
