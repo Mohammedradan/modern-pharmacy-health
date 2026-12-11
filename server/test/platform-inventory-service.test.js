@@ -11,7 +11,7 @@ import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,
   listInventoryBalances, reconcileInventoryBalances, adjustStock,
-  releaseQuarantinedStock, reverseStockMovement
+  releaseQuarantinedStock, reverseStockMovement, setBatchBlocked
 } from '../src/platform/inventory/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
@@ -224,4 +224,21 @@ test('expired reservations are released transactionally before a new FEFO alloca
   const balance=bigGet(db,'SELECT on_hand_base,reserved_base FROM inventory_balances WHERE branch_id=?',branchId);
   assert.equal(balance.on_hand_base,10n);
   assert.equal(balance.reserved_base,5n);
+});
+
+
+test('blocked batches are excluded from FEFO and cannot be unblocked after expiry',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-create-0014');
+  const {product:p,unit}=product(db,userId,branchId);
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-BLOCK',qty:1,
+    expiry:'2026-06-02',batch:'LOT-BLOCK',key:'block01'});
+  const batch=db.prepare('SELECT id FROM batches').get().id;
+  setBatchBlocked(db,{actorUserId:userId,branchId,batchId:batch,blocked:true,reason:'تحقق من التشغيلة',
+    idempotencyKey:'batch-block-0001',now});
+  assert.throws(()=>reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-BLOCK',
+    lines:[{productId:p.id,quantityBase:'1'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-blocked-01',now}),/Insufficient eligible stock/);
+  assert.throws(()=>setBatchBlocked(db,{actorUserId:userId,branchId,batchId,blocked:false,reason:'unblock',
+    idempotencyKey:'batch-unblock-expired',now:'2026-06-03T00:00:00.000Z'}),/Expired batches cannot be reactivated/);
 });
