@@ -75,7 +75,7 @@ test('supplier payments support partial cash and bank settlements with immutable
  assert.deepEqual(ledger.map(x=>[x.entry_type,x.amount_minor]),[['invoice_credit','1000']]);
  assert.deepEqual(paymentLedger.map(x=>[x.entry_type,x.amount_minor]).sort(),[['payment_debit','400'],['payment_debit','600']]);
  const movement=db.prepare('SELECT direction,CAST(amount_minor AS TEXT) AS amount_minor FROM cash_movements WHERE supplier_payment_id=?').get(partial.body.payment.id);
- assert.deepEqual(movement,{direction:'out',amount_minor:'400'});
+ assert.equal(movement.direction,'out');assert.equal(movement.amount_minor,'400');
  assert.equal(getCashShift(db,{branchId:boot.branchId,shiftId:shift.id}).reconciledCashMinor,'600');
  const journals=db.prepare("SELECT id FROM journal_entries WHERE branch_id=? AND source_type='supplier_payment' AND status='posted' ORDER BY created_at").all(boot.branchId);
  assert.equal(journals.length,2);
