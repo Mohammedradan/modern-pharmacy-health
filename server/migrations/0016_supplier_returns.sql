@@ -1,0 +1,135 @@
+-- M9.18 supplier returns and supplier credit notes.
+INSERT INTO permissions(id,code,description,scope) VALUES
+ ('purchasing.return.read','purchasing.return.read','Read supplier returns and credit notes','branch'),
+ ('purchasing.return.post','purchasing.return.post','Post supplier returns and credit notes','branch')
+ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
+
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p
+WHERE (r.code IN ('owner','branch_manager','accountant') AND p.code IN ('purchasing.return.read','purchasing.return.post'))
+ OR (r.code='inventory_officer' AND p.code='purchasing.return.read');
+
+CREATE TABLE supplier_returns (
+ id TEXT PRIMARY KEY,
+ branch_id TEXT NOT NULL,
+ supplier_id TEXT NOT NULL,
+ supplier_invoice_id TEXT NOT NULL,
+ return_number TEXT NOT NULL,
+ return_date TEXT NOT NULL,
+ currency_code TEXT NOT NULL REFERENCES currencies(code),
+ currency_minor_scale INTEGER NOT NULL CHECK(currency_minor_scale BETWEEN 0 AND 6),
+ total_minor INTEGER NOT NULL CHECK(total_minor>0),
+ inventory_movement_id TEXT,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','posted')),
+ reason TEXT NOT NULL,
+ created_by TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ posted_by TEXT,
+ posted_at TEXT,
+ UNIQUE(id,branch_id),
+ UNIQUE(branch_id,return_number),
+ UNIQUE(inventory_movement_id),
+ FOREIGN KEY(supplier_id,branch_id) REFERENCES suppliers(id,branch_id),
+ FOREIGN KEY(supplier_invoice_id,branch_id) REFERENCES supplier_invoices(id,branch_id),
+ FOREIGN KEY(inventory_movement_id,branch_id) REFERENCES stock_movements(id,branch_id),
+ FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
+ FOREIGN KEY(branch_id,posted_by) REFERENCES branch_users(branch_id,user_id),
+ CHECK((status='pending' AND posted_by IS NULL AND posted_at IS NULL) OR
+       (status='posted' AND posted_by IS NOT NULL AND posted_at IS NOT NULL))
+) STRICT;
+CREATE INDEX supplier_returns_invoice ON supplier_returns(branch_id,supplier_invoice_id,return_date);
+
+CREATE TABLE supplier_return_lines (
+ id TEXT PRIMARY KEY,
+ branch_id TEXT NOT NULL,
+ supplier_return_id TEXT NOT NULL,
+ goods_receipt_line_id TEXT NOT NULL,
+ product_id TEXT NOT NULL,
+ batch_id TEXT NOT NULL,
+ location_id TEXT NOT NULL,
+ quantity_base INTEGER NOT NULL CHECK(quantity_base>0),
+ original_unit_cost_scaled INTEGER NOT NULL CHECK(original_unit_cost_scaled>=0),
+ credit_minor INTEGER NOT NULL CHECK(credit_minor>0),
+ carrying_value_scaled INTEGER NOT NULL CHECK(carrying_value_scaled>=0),
+ created_at TEXT NOT NULL,
+ FOREIGN KEY(supplier_return_id,branch_id) REFERENCES supplier_returns(id,branch_id),
+ FOREIGN KEY(goods_receipt_line_id) REFERENCES goods_receipt_lines(id),
+ FOREIGN KEY(batch_id,branch_id,product_id) REFERENCES batches(id,branch_id,product_id),
+ FOREIGN KEY(location_id,branch_id) REFERENCES stock_locations(id,branch_id),
+ UNIQUE(supplier_return_id,goods_receipt_line_id)
+) STRICT;
+CREATE INDEX supplier_return_lines_receipt_line ON supplier_return_lines(goods_receipt_line_id);
+
+CREATE TABLE supplier_return_ledger_entries (
+ id TEXT PRIMARY KEY,
+ branch_id TEXT NOT NULL,
+ supplier_id TEXT NOT NULL,
+ supplier_return_id TEXT NOT NULL,
+ entry_type TEXT NOT NULL CHECK(entry_type='return_debit'),
+ amount_minor INTEGER NOT NULL CHECK(amount_minor>0),
+ currency_code TEXT NOT NULL REFERENCES currencies(code),
+ actor_user_id TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ FOREIGN KEY(supplier_id,branch_id) REFERENCES suppliers(id,branch_id),
+ FOREIGN KEY(supplier_return_id,branch_id) REFERENCES supplier_returns(id,branch_id),
+ FOREIGN KEY(branch_id,actor_user_id) REFERENCES branch_users(branch_id,user_id),
+ UNIQUE(supplier_return_id,entry_type)
+) STRICT;
+CREATE INDEX supplier_return_ledger_supplier ON supplier_return_ledger_entries(branch_id,supplier_id,created_at);
+
+CREATE TRIGGER supplier_returns_insert_pending_only BEFORE INSERT ON supplier_returns
+WHEN NEW.status<>'pending'
+BEGIN SELECT RAISE(ABORT,'supplier returns must be created pending'); END;
+CREATE TRIGGER supplier_returns_post_guard BEFORE UPDATE OF status ON supplier_returns
+WHEN NEW.status='posted' AND (
+ OLD.status<>'pending' OR
+ COALESCE((SELECT SUM(credit_minor) FROM supplier_return_lines WHERE supplier_return_id=NEW.id AND branch_id=NEW.branch_id),0)<>NEW.total_minor OR
+ NEW.inventory_movement_id IS NULL
+)
+BEGIN SELECT RAISE(ABORT,'supplier return must have complete lines and inventory movement before posting'); END;
+CREATE TRIGGER supplier_returns_no_update BEFORE UPDATE ON supplier_returns
+WHEN OLD.status='posted'
+BEGIN SELECT RAISE(ABORT,'posted supplier returns are immutable'); END;
+CREATE TRIGGER supplier_returns_no_delete BEFORE DELETE ON supplier_returns
+WHEN OLD.status='posted'
+BEGIN SELECT RAISE(ABORT,'posted supplier returns cannot be deleted'); END;
+CREATE TRIGGER supplier_return_lines_pending_only BEFORE INSERT ON supplier_return_lines
+WHEN (SELECT status FROM supplier_returns WHERE id=NEW.supplier_return_id AND branch_id=NEW.branch_id)<>'pending'
+BEGIN SELECT RAISE(ABORT,'supplier return lines require a pending return'); END;
+CREATE TRIGGER supplier_return_lines_match_receipt
+BEFORE INSERT ON supplier_return_lines
+WHEN NOT EXISTS(
+ SELECT 1 FROM supplier_returns r
+ JOIN supplier_invoices i ON i.id=r.supplier_invoice_id AND i.branch_id=r.branch_id
+ JOIN goods_receipt_lines grl ON grl.id=NEW.goods_receipt_line_id AND grl.branch_id=NEW.branch_id AND grl.receipt_id=i.goods_receipt_id
+ JOIN stock_locations sl ON sl.id=NEW.location_id AND sl.branch_id=NEW.branch_id AND sl.location_type='saleable'
+ WHERE r.id=NEW.supplier_return_id AND r.branch_id=NEW.branch_id
+ AND r.supplier_id=i.supplier_id AND grl.product_id=NEW.product_id
+ AND grl.location_id=NEW.location_id AND grl.base_quantity>grl.rejected_quantity_base
+ AND NEW.batch_id=(SELECT b.id FROM batches b WHERE b.receipt_line_id=grl.id AND b.branch_id=grl.branch_id)
+ AND NEW.original_unit_cost_scaled=grl.unit_cost_scaled
+)
+BEGIN SELECT RAISE(ABORT,'supplier return line must match its invoice receipt batch and location'); END;
+CREATE TRIGGER supplier_return_quantity_guard
+BEFORE INSERT ON supplier_return_lines
+WHEN COALESCE((SELECT SUM(l.quantity_base) FROM supplier_return_lines l
+ JOIN supplier_returns r ON r.id=l.supplier_return_id AND r.branch_id=l.branch_id
+ WHERE l.goods_receipt_line_id=NEW.goods_receipt_line_id AND r.status IN ('pending','posted')),0)+NEW.quantity_base>
+ (SELECT base_quantity-rejected_quantity_base FROM goods_receipt_lines WHERE id=NEW.goods_receipt_line_id)
+BEGIN SELECT RAISE(ABORT,'supplier return quantity exceeds accepted receipt quantity'); END;
+CREATE TRIGGER supplier_return_lines_no_update BEFORE UPDATE ON supplier_return_lines
+BEGIN SELECT RAISE(ABORT,'supplier return lines are immutable'); END;
+CREATE TRIGGER supplier_return_lines_no_delete BEFORE DELETE ON supplier_return_lines
+BEGIN SELECT RAISE(ABORT,'supplier return lines cannot be deleted'); END;
+CREATE TRIGGER supplier_return_ledger_matches_return
+BEFORE INSERT ON supplier_return_ledger_entries
+WHEN NOT EXISTS(
+ SELECT 1 FROM supplier_returns r WHERE r.id=NEW.supplier_return_id AND r.branch_id=NEW.branch_id
+ AND r.supplier_id=NEW.supplier_id AND r.total_minor=NEW.amount_minor AND r.currency_code=NEW.currency_code
+ AND r.status='posted'
+)
+BEGIN SELECT RAISE(ABORT,'supplier return ledger entry must match a posted return'); END;
+CREATE TRIGGER supplier_return_ledger_no_update BEFORE UPDATE ON supplier_return_ledger_entries
+BEGIN SELECT RAISE(ABORT,'supplier return ledger entries are immutable'); END;
+CREATE TRIGGER supplier_return_ledger_no_delete BEFORE DELETE ON supplier_return_ledger_entries
+BEGIN SELECT RAISE(ABORT,'supplier return ledger entries cannot be deleted'); END;
