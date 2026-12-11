@@ -201,6 +201,16 @@ test('revoking a customer account link removes self-service permission and prese
 test('staff provisions a customer account with a one-time enrollment token that creates the credential', async t => {
   const { db, userId, branchId, identity, staffHeaders } = fixture(t);
   const customer = addCustomer(db, userId, branchId, 'provision', 'Provisioned Customer', '777123470');
+  const branches = await identity({ method: 'GET', path: '/api/v1/branches', headers: staffHeaders });
+  assert.equal(branches.status, 200);
+  assert.equal(branches.body.branches.some(branch => branch.id === branchId), true);
+  const directoryBefore = await identity({
+    method: 'GET', path: `/api/v1/branches/${branchId}/customers`,
+    headers: staffHeaders, query: { search: 'Provisioned' }
+  });
+  assert.equal(directoryBefore.status, 200);
+  assert.equal(directoryBefore.body.customers.length, 1);
+  assert.equal(directoryBefore.body.customers[0].accountLinked, false);
   const path = `/api/v1/branches/${branchId}/customers/${customer.id}/account-provision`;
   const provisioned = await identity({
     method: 'POST', path, headers: staffHeaders,
@@ -213,6 +223,11 @@ test('staff provisions a customer account with a one-time enrollment token that 
   assert.equal(result.credentialRequired, true);
   assert.equal(result.enrollmentIssued, true);
   assert.ok(result.enrollmentToken.length >= 32);
+  const directoryAfterProvision = await identity({
+    method: 'GET', path: `/api/v1/branches/${branchId}/customers`, headers: staffHeaders
+  });
+  assert.equal(directoryAfterProvision.body.customers[0].accountLinked, true);
+  assert.equal(directoryAfterProvision.body.customers[0].needsActivation, true);
 
   const account = db.prepare('SELECT id,phone,is_active FROM users WHERE id=?').get(result.userId);
   assert.equal(account.phone, '+967777123470');
@@ -257,6 +272,11 @@ test('staff provisions a customer account with a one-time enrollment token that 
     now: '2026-06-01T00:03:00.000Z'
   });
   assert.equal(authenticated.userId, result.userId);
+  const directoryAfterActivation = await identity({
+    method: 'GET', path: `/api/v1/branches/${branchId}/customers`, headers: staffHeaders
+  });
+  assert.equal(directoryAfterActivation.body.customers[0].hasCredentials, true);
+  assert.equal(directoryAfterActivation.body.customers[0].needsActivation, false);
 
   const replay = await auth({
     method: 'POST', path: '/api/v1/auth/enroll', headers: { origin },
