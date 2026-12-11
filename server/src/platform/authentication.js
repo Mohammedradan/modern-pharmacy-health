@@ -1,0 +1,173 @@
+import {
+  createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
+} from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scrypt = promisify(scryptCallback);
+const PASSWORD = Object.freeze({ N: 1 << 15, r: 8, p: 1, keyLength: 64, maxmem: 64 * 1024 * 1024 });
+const TOKEN_BYTES = 32;
+const DEFAULT_ABSOLUTE_MS = 12 * 60 * 60 * 1000;
+const DEFAULT_IDLE_MS = 30 * 60 * 1000;
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+function isoAfter(now, milliseconds) {
+  return new Date(Date.parse(now) + milliseconds).toISOString();
+}
+function constantTimeHexEqual(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
+  return timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
+}
+function validatePassword(password) {
+  if (typeof password !== 'string' || password.length < 12 || password.length > 1024) {
+    throw new TypeError('Password must contain between 12 and 1024 characters.');
+  }
+}
+
+export async function hashPassword(password) {
+  validatePassword(password);
+  const salt = randomBytes(16);
+  const derived = await scrypt(password, salt, PASSWORD.keyLength, {
+    N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p, maxmem: PASSWORD.maxmem
+  });
+  return JSON.stringify({
+    version: 1, algorithm: 'scrypt', N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p,
+    salt: salt.toString('base64url'), hash: Buffer.from(derived).toString('base64url')
+  });
+}
+
+export async function verifyPassword(password, encoded) {
+  if (typeof password !== 'string' || typeof encoded !== 'string') return false;
+  let record;
+  try { record = JSON.parse(encoded); } catch { return false; }
+  if (record.version !== 1 || record.algorithm !== 'scrypt' ||
+      record.N !== PASSWORD.N || record.r !== PASSWORD.r || record.p !== PASSWORD.p) return false;
+  let salt, expected;
+  try {
+    salt = Buffer.from(record.salt, 'base64url');
+    expected = Buffer.from(record.hash, 'base64url');
+  } catch { return false; }
+  if (salt.length !== 16 || expected.length !== PASSWORD.keyLength) return false;
+  const actual = Buffer.from(await scrypt(password, salt, PASSWORD.keyLength, {
+    N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p, maxmem: PASSWORD.maxmem
+  }));
+  return timingSafeEqual(actual, expected);
+}
+
+/**
+ * Consume a previously issued one-time enrollment token and set the user's password.
+ * The caller must issue enrollment tokens only after a separately authorized setup action.
+ */
+export async function consumeCredentialEnrollment(db, { userId, enrollmentToken, password, now = new Date().toISOString() }) {
+  if (!userId || typeof enrollmentToken !== 'string' || enrollmentToken.length < 32) {
+    throw new TypeError('A user ID and valid enrollment token are required.');
+  }
+  const passwordHash = await hashPassword(password);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const enrollment = db.prepare(`
+      SELECT id FROM credential_enrollments
+      WHERE user_id = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?
+    `).get(userId, sha256(enrollmentToken), now);
+    if (!enrollment) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
+    db.prepare(`
+      INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at,must_change_password)
+      VALUES(?,?,'scrypt',?,0)
+      ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash,
+        hash_algorithm=excluded.hash_algorithm, changed_at=excluded.changed_at, must_change_password=0
+    `).run(userId, passwordHash, now);
+    const changed = db.prepare(`
+      UPDATE credential_enrollments SET consumed_at = ?
+      WHERE id = ? AND consumed_at IS NULL
+    `).run(now, enrollment.id);
+    if (changed.changes !== 1) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
+    db.exec('COMMIT');
+    return { userId, credentialCreated: true };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export class AuthenticationError extends Error {
+  constructor(code, message = 'Authentication failed.') {
+    super(message);
+    this.name = 'AuthenticationError';
+    this.code = code;
+  }
+}
+
+export async function authenticatePassword(db, { identifier, password, now = new Date().toISOString() }) {
+  if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string') {
+    throw new AuthenticationError('INVALID_CREDENTIALS');
+  }
+  const normalized = identifier.trim().toLowerCase();
+  const user = db.prepare(`
+    SELECT u.id, u.is_active, c.password_hash
+    FROM users u JOIN credentials c ON c.user_id = u.id
+    WHERE lower(coalesce(u.email,'')) = ? OR lower(coalesce(u.phone,'')) = ?
+    LIMIT 1
+  `).get(normalized, normalized);
+
+  // Unknown users perform a dummy scrypt operation to reduce account-enumeration timing differences.
+  if (!user) {
+    const dummySalt = Buffer.alloc(16, 7);
+    await scrypt(password, dummySalt, PASSWORD.keyLength, {
+      N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p, maxmem: PASSWORD.maxmem
+    });
+    throw new AuthenticationError('INVALID_CREDENTIALS');
+  }
+  const valid = await verifyPassword(password, user.password_hash);
+  if (!valid || user.is_active !== 1) throw new AuthenticationError('INVALID_CREDENTIALS');
+  return { userId: user.id };
+}
+
+export function createSession(db, {
+  userId, now = new Date().toISOString(),
+  absoluteLifetimeMs = DEFAULT_ABSOLUTE_MS, idleLifetimeMs = DEFAULT_IDLE_MS
+}) {
+  if (!userId || absoluteLifetimeMs <= 0 || idleLifetimeMs <= 0) throw new TypeError('Valid session parameters are required.');
+  const user = db.prepare('SELECT is_active FROM users WHERE id = ?').get(userId);
+  if (!user || user.is_active !== 1) throw new AuthenticationError('INVALID_CREDENTIALS');
+  const token = randomBytes(TOKEN_BYTES).toString('base64url');
+  const csrfToken = randomBytes(TOKEN_BYTES).toString('base64url');
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at,idle_expires_at,csrf_token_hash,last_seen_at)
+    VALUES(?,?,?,?,?,?,?,?)
+  `).run(id, userId, sha256(token), now, isoAfter(now, absoluteLifetimeMs),
+    isoAfter(now, idleLifetimeMs), sha256(csrfToken), now);
+  return { sessionId: id, token, csrfToken, expiresAt: isoAfter(now, absoluteLifetimeMs) };
+}
+
+export function authenticateSession(db, { token, now = new Date().toISOString(), touch = true }) {
+  if (typeof token !== 'string' || token.length < 32) throw new AuthenticationError('SESSION_INVALID');
+  const row = db.prepare(`
+    SELECT s.id, s.user_id, s.expires_at, s.idle_expires_at, u.is_active
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND s.revoked_at IS NULL
+  `).get(sha256(token));
+  if (!row || row.is_active !== 1 || row.expires_at <= now || !row.idle_expires_at || row.idle_expires_at <= now) {
+    throw new AuthenticationError('SESSION_INVALID');
+  }
+  if (touch) {
+    db.prepare('UPDATE sessions SET last_seen_at = ?, idle_expires_at = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(now, isoAfter(now, DEFAULT_IDLE_MS), row.id);
+  }
+  return { sessionId: row.id, userId: row.user_id };
+}
+
+export function verifyCsrfToken(db, { sessionId, csrfToken }) {
+  if (!sessionId || typeof csrfToken !== 'string') return false;
+  const row = db.prepare('SELECT csrf_token_hash FROM sessions WHERE id = ? AND revoked_at IS NULL').get(sessionId);
+  return Boolean(row?.csrf_token_hash && constantTimeHexEqual(row.csrf_token_hash, sha256(csrfToken)));
+}
+
+export function revokeSession(db, { sessionId, now = new Date().toISOString() }) {
+  return db.prepare('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(now, sessionId).changes === 1;
+}
+
+export function revokeUserSessions(db, { userId, now = new Date().toISOString() }) {
+  return db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, userId).changes;
+}
