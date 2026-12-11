@@ -60,6 +60,10 @@ test('accounting HTTP API exposes chart versions, periods, journals, trial balan
   assert.equal(valuation.status,200);
   const valuationReconciliation=await handler({method:'GET',path:'/api/v1/inventory/valuation/reconciliation',headers});
   assert.equal(valuationReconciliation.status,200);
+  const rebuild=await handler({method:'POST',path:'/api/v1/inventory/valuation/rebuild',headers,
+    body:{dryRun:true,reason:'اختبار آمن لإعادة بناء التكلفة'}});
+  assert.equal(rebuild.status,200);
+  assert.equal(rebuild.body.result.dryRun,true);
   const closed=await handler({method:'POST',path:'/api/v1/accounting/periods/'+period.body.period.id+'/close',headers,
     body:{reason:'إقفال اختباري'}});
   assert.equal(closed.status,200);
