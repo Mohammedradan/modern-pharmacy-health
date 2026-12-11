@@ -117,7 +117,10 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
 export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase,direction,unitCostScaled,now}) {
   if(!['gain','loss'].includes(direction)) throw new TypeError('Adjustment direction must be gain or loss.');
   const quantity=big(quantityBase,'quantityBase'),old=balance(db,branchId,productId);
+  if(quantity===0n) throw new RangeError('Adjustment quantity must be positive.');
+  if(direction==='loss'&&quantity>old.quantity) throw new RangeError('WAC loss adjustment exceeds valued stock quantity.');
   const unitCost=unitCostScaled===undefined?(old.wac||old.last):big(unitCostScaled,'unitCostScaled');
+  if(direction==='gain'&&unitCost===0n) throw new RangeError('A gain adjustment requires a positive approved unit cost.');
   const value=direction==='loss'&&quantity===old.quantity?old.value:
     direction==='loss'?roundHalfUp(quantity*old.value,old.quantity):checked(quantity*unitCost,'adjustment value');
   const nextQuantity=direction==='gain'?old.quantity+quantity:old.quantity-quantity;
