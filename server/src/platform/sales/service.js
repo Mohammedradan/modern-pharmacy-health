@@ -162,11 +162,12 @@ export function createSale(db,{actorUserId,branchId,currencyCode='YER',customerI
     quantityDenominator:positive(line.quantityDenominator??1,'quantityDenominator').toString()}));
   return command(db,{actorUserId,branchId,operation:'sales.create',idempotencyKey,request:{currencyCode,customerId,lines:normalized},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'sales.sale.create',branchId});
-    if(!db.prepare('SELECT 1 FROM currencies WHERE code=? AND is_active=1').get(currencyCode)) throw new TypeError('An active currency is required.');
+    const currency=db.prepare('SELECT minor_unit_scale FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
+    if(!currency) throw new TypeError('An active currency is required.');
     if(customerId&&!db.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId)) throw new SaleConflictError('Customer is unavailable to this branch.');
     const saleId=randomUUID(),number=saleNumber(db,branchId,at);
-    db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,customer_id,currency_code,status,created_by,created_at,updated_at)
-      VALUES(?,?,?,'pos',?,?,'draft',?,?,?)`).run(saleId,branchId,number,customerId,currencyCode,actorUserId,at,at);
+    db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,customer_id,currency_code,currency_minor_scale,status,created_by,created_at,updated_at)
+      VALUES(?,?,?,'pos',?,?,?,'draft',?,?,?)`).run(saleId,branchId,number,customerId,currencyCode,currency.minor_unit_scale,actorUserId,at,at);
     const saved=[];
     for(let i=0;i<normalized.length;i++) {
       const line=normalized[i];
@@ -196,7 +197,7 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
   const at=iso(now);
   return command(db,{actorUserId,branchId,operation:'sales.convert_order',idempotencyKey,request:{orderId},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'sales.sale.post',branchId});
-    const order=db.prepare("SELECT id,status,customer_id,currency_code FROM orders WHERE id=? AND branch_id=?").get(orderId,branchId);
+    const order=db.prepare("SELECT o.id,o.status,o.customer_id,o.currency_code,c.minor_unit_scale FROM orders o JOIN currencies c ON c.code=o.currency_code WHERE o.id=? AND o.branch_id=?").get(orderId,branchId);
     if(!order||order.status!=='ready') throw new SaleConflictError('Only a ready order can be converted to a sale.');
     const reservation=db.prepare("SELECT id,status,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=?")
       .get(branchId,orderId);
@@ -206,8 +207,8 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
     const orderLines=orderLineStatement.all(orderId,branchId);
     if(!orderLines.length||orderLines.some(line=>line.quoted_unit_price_minor===null)) throw new SaleConflictError('Every order line must have a server-calculated price quote.');
     const saleId=randomUUID(),number=saleNumber(db,branchId,at);
-    db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,status,created_by,created_at,updated_at)
-      VALUES(?,?,?,'order',?,?,?,?,'draft',?,?,?)`).run(saleId,branchId,number,orderId,reservation.id,order.customer_id,order.currency_code,actorUserId,at,at);
+    db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,currency_minor_scale,status,created_by,created_at,updated_at)
+      VALUES(?,?,?,'order',?,?,?,?,?,'draft',?,?,?)`).run(saleId,branchId,number,orderId,reservation.id,order.customer_id,order.currency_code,order.minor_unit_scale,actorUserId,at,at);
     const saved=[];
     for(let i=0;i<orderLines.length;i++) {
       const line=orderLines[i],price=BigInt(line.quoted_unit_price_minor);
@@ -254,7 +255,7 @@ export function cancelSale(db,{actorUserId,branchId,saleId,reason,idempotencyKey
 }
 
 export function getSale(db,{branchId,saleId}) {
-  const sale=db.prepare(`SELECT id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,status,
+  const sale=db.prepare(`SELECT id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,currency_minor_scale,status,
     CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
     CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor,
     created_by,posted_by,created_at,posted_at,updated_at
