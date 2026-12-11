@@ -84,9 +84,9 @@ test('platform dispatcher routes M8 accounting reports, valuation and FX rates t
   }
   for(const route of ['/api/v1/accounting/accounts','/api/v1/accounting/periods','/api/v1/accounting/journals',
     '/api/v1/accounting/trial-balance','/api/v1/accounting/reconciliation','/api/v1/inventory/valuation',
-    '/api/v1/inventory/valuation/reconciliation']) {
+    '/api/v1/inventory/valuation/reconciliation','/api/v1/inventory/valuation/rebuild']) {
     const result=await handler({path:route});assert.equal(result.body,'accounting');
   }
   assert.equal(financeCalls.length,2);
-  assert.equal(accountingCalls.length,7);
+  assert.equal(accountingCalls.length,8);
 });
