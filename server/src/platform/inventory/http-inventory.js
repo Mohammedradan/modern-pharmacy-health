@@ -19,6 +19,7 @@ function idempotency(headers) {
 function mapError(error,onError) {
   onError(error);
   if(error?.code==='IDEMPOTENCY_CONFLICT') return response(409,{error:'IDEMPOTENCY_CONFLICT'});
+  if(error?.code==='RESERVATION_SOURCE_NOT_FOUND') return response(404,{error:'RESERVATION_SOURCE_NOT_FOUND'});
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
   if(/Insufficient|unavailable|already exists|already been reversed|Release active reservations|cannot be reactivated|Only active batches|Only blocked batches|receiving location|purchasable product unit|no longer active|no lines to reverse|Expired|expiry|quarantine location|inspection release|cannot bypass|blocked or quarantined|cannot enter saleable|negative|cannot be posted/i.test(String(error?.message||''))) {
     return response(409,{error:'INVENTORY_CONFLICT',message:'يتعارض الطلب مع حالة المخزون الحالية.'});
@@ -31,7 +32,8 @@ function mapError(error,onError) {
 }
 
 export function createInventoryHttpHandlers(db,{
-  allowedOrigins,secureCookies=true,clock=()=>new Date(),requestId=()=>randomUUID(),onError=()=>{}
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),requestId=()=>randomUUID(),onError=()=>{},
+  reservationSourcePolicy=null
 }) {
   if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
   const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
@@ -96,15 +98,18 @@ export function createInventoryHttpHandlers(db,{
       if(path==='/api/v1/inventory/reservations'&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'orders.reservation.manage',now:clock().toISOString()});
+        if(typeof reservationSourcePolicy!=='function') return response(503,{error:'RESERVATION_SOURCE_POLICY_NOT_CONFIGURED'});
         return response(201,{reservation:reserveStockFefo(db,{...body,actorUserId:identity.userId,branchId:branch.id,
-          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+          assertSourceAccess:reservationSourcePolicy,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       const release=/^\/api\/v1\/inventory\/reservations\/([^/]+)\/release$/.exec(path);
       if(release&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'orders.reservation.manage',now:clock().toISOString()});
+        if(typeof reservationSourcePolicy!=='function') return response(503,{error:'RESERVATION_SOURCE_POLICY_NOT_CONFIGURED'});
         return response(200,{result:releaseStockReservation(db,{actorUserId:identity.userId,branchId:branch.id,
-          reservationId:decodeURIComponent(release[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+          reservationId:decodeURIComponent(release[1]),assertSourceAccess:reservationSourcePolicy,
+          idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/inventory/transfers'&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,

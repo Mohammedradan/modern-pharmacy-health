@@ -300,3 +300,20 @@ test('exact carton-to-tablet receipt and FEFO reservation preserve the 979 base-
   const view=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(view[0].available_base,'979');
 });
+
+test('non-expiry-tracked batches use FIFO even when a newer batch has an earlier optional expiry',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'MAIN','saleable','loc-fifo-policy-01');
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'INV-FIFO-001',
+    name:'صنف يتبع FIFO',baseUnitId:'unit-tablet',trackingPolicy:'batch_required_only',now});
+  const purchasableUnit=addProductUnitVersion(db,{actorUserId:userId,branchId,productId:p.id,unitId:'unit-strip',
+    numerator:10,denominator:1,effectiveAt:'2026-05-01T00:00:00.000Z',now});
+  receive(db,userId,branchId,saleable.id,p.id,purchasableUnit.id,{number:'GR-FIFO-OLD',qty:1,
+    expiry:'2027-12-01',batch:'LOT-OLD',receiptAt:'2026-05-29T00:00:00.000Z',key:'fifo-old'});
+  receive(db,userId,branchId,saleable.id,p.id,purchasableUnit.id,{number:'GR-FIFO-NEW',qty:1,
+    expiry:'2027-01-01',batch:'LOT-NEW',receiptAt:'2026-05-30T00:00:00.000Z',key:'fifo-new'});
+  const reservation=reserveStockFefo(db,{actorUserId:userId,branchId,sourceType:'order',sourceId:'ORDER-FIFO',
+    lines:[{productId:p.id,quantityBase:'1'}],expiresAt:'2026-06-01T01:00:00.000Z',
+    idempotencyKey:'reserve-fifo-policy-01',now});
+  assert.equal(reservation.allocations[0].expiryDate,'2027-12-01');
+});

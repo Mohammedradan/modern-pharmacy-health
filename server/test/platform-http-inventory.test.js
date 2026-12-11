@@ -25,7 +25,13 @@ function setup(t) {
   const handler=createInventoryHttpHandlers(db,{
     allowedOrigins:['https://pharmacy.example.test'],
     clock:()=>new Date(now),
-    onError:error=>errors.push(error)
+    onError:error=>errors.push(error),
+    reservationSourcePolicy:({action,sourceType,sourceId,reservationId})=>{
+      if(action==='create') return sourceType==='order' && typeof sourceId==='string' && sourceId.startsWith('ORDER-');
+      const source=db.prepare('SELECT source_type,source_id FROM stock_reservations WHERE id=? AND branch_id=?')
+        .get(reservationId,boot.branchId);
+      return Boolean(source && source.source_type==='order' && source.source_id.startsWith('ORDER-'));
+    }
   });
   const headers={origin:'https://pharmacy.example.test',cookie:`__Host-pharmacy_session=${session.token}`,
     'x-csrf-token':session.csrfToken,'idempotency-key':'inventory-http-test-001'};
@@ -38,6 +44,11 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   assert.equal(anonymous.status,401);
   const directBalanceWrite=await handler({method:'PUT',path:'/api/v1/inventory/balances',headers,body:{onHandBase:999}});
   assert.equal(directBalanceWrite.status,404);
+  const unconfiguredReservations=createInventoryHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+  const reservationWithoutSourcePolicy=await unconfiguredReservations({method:'POST',path:'/api/v1/inventory/reservations',
+    headers:{...headers,'idempotency-key':'reservation-policy-missing'},body:{sourceType:'order',sourceId:'ORDER-UNVERIFIED',lines:[],expiresAt:'2026-06-01T01:00:00.000Z'}});
+  assert.equal(reservationWithoutSourcePolicy.status,503);
+  assert.equal(reservationWithoutSourcePolicy.body.error,'RESERVATION_SOURCE_POLICY_NOT_CONFIGURED');
   const noCsrf=await handler({method:'POST',path:'/api/v1/inventory/locations',
     headers:{origin:headers.origin,cookie:headers.cookie},body:{code:'MAIN',name:'المخزن'}});
   assert.equal(noCsrf.status,403);
@@ -100,6 +111,11 @@ test('inventory HTTP reservation endpoints use FEFO and do not change on-hand qu
   const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
     headers:{...headers,'idempotency-key':'http-receipt-post-2'},body:{}});
   assert.equal(posted.status,200);
+  const unownedReservation=await handler({method:'POST',path:'/api/v1/inventory/reservations',
+    headers:{...headers,'idempotency-key':'http-reserve-unowned'},
+    body:{sourceType:'order',sourceId:'UNOWNED-ORDER',lines:[{productId:product.id,quantityBase:'1'}],
+      expiresAt:'2026-06-01T01:00:00.000Z'}});
+  assert.equal(unownedReservation.status,404);
   const reservation=await handler({method:'POST',path:'/api/v1/inventory/reservations',
     headers:{...headers,'idempotency-key':'http-reserve-0001'},
     body:{sourceType:'order',sourceId:'ORDER-HTTP-1',lines:[{productId:product.id,quantityBase:'8'}],
