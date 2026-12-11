@@ -9,14 +9,15 @@ INSERT INTO permissions(id,code,description,scope) VALUES
  ('cash.shift.read','cash.shift.read','Read permitted cash shifts and movements','branch'),
  ('cash.shift.read.any','cash.shift.read.any','Read all cashier shifts in the branch','branch'),
  ('cash.shift.close','cash.shift.close','Close own cashier cash shifts','branch'),
+ ('cash.shift.close.any','cash.shift.close.any','Close another cashier shift and approve variances','branch'),
  ('customer.account.read','customer.account.read','Read branch customer account ledgers','branch'),
  ('customer.account.manage','customer.account.manage','Manage branch customer credit accounts','branch')
 ON CONFLICT(code) DO UPDATE SET description=excluded.description,scope=excluded.scope;
 
 INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p
-WHERE (r.code='owner' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','customer.account.read','customer.account.manage'))
-OR (r.code='branch_manager' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','customer.account.read','customer.account.manage'))
+WHERE (r.code='owner' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','cash.shift.close.any','customer.account.read','customer.account.manage'))
+OR (r.code='branch_manager' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','payment.method.manage','cashbox.manage','cash.shift.open','cash.shift.read','cash.shift.read.any','cash.shift.close','cash.shift.close.any','customer.account.read','customer.account.manage'))
 OR (r.code='cashier' AND p.code IN ('finance.invoice.read','finance.invoice.issue','finance.payment.read','cash.shift.open','cash.shift.read','cash.shift.close'))
 OR (r.code='accountant' AND p.code IN ('finance.invoice.read','finance.payment.read','cash.shift.read','cash.shift.read.any','customer.account.read','customer.account.manage'));
 
@@ -29,9 +30,10 @@ CREATE TABLE invoices (
  subtotal_minor INTEGER NOT NULL CHECK(subtotal_minor>=0), discount_minor INTEGER NOT NULL CHECK(discount_minor>=0),
  tax_minor INTEGER NOT NULL CHECK(tax_minor>=0), total_minor INTEGER NOT NULL CHECK(total_minor>=0),
  paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor>=0), credit_minor INTEGER NOT NULL DEFAULT 0 CHECK(credit_minor>=0),
- credit_override_id TEXT, issued_by TEXT REFERENCES users(id), issued_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ credit_override_id TEXT, issued_by TEXT, issued_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
  UNIQUE(id,branch_id), UNIQUE(branch_id,invoice_number), UNIQUE(sale_id),
  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
+ FOREIGN KEY(branch_id,issued_by) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(customer_id,branch_id) REFERENCES customer_branch_access(customer_id,branch_id),
  CHECK(total_minor=subtotal_minor-discount_minor+tax_minor), CHECK(paid_minor+credit_minor<=total_minor),
  CHECK((status='issued' AND issued_by IS NOT NULL AND issued_at IS NOT NULL AND paid_minor+credit_minor=total_minor) OR
@@ -65,16 +67,17 @@ CREATE TABLE payment_methods (
  method_type TEXT NOT NULL CHECK(method_type IN ('cash','bank_transfer','mobile_wallet','card','other')),
  requires_cash_shift INTEGER NOT NULL DEFAULT 0 CHECK(requires_cash_shift IN (0,1)),
  requires_external_reference INTEGER NOT NULL DEFAULT 0 CHECK(requires_external_reference IN (0,1)),
- is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_by TEXT NOT NULL REFERENCES users(id),
+ is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)), created_by TEXT NOT NULL,
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(id,branch_id), UNIQUE(branch_id,code),
+ FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
  CHECK((method_type='cash' AND requires_cash_shift=1) OR method_type<>'cash')
 ) STRICT;
 
 CREATE TABLE cashboxes (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL REFERENCES branches(id), code TEXT NOT NULL, name TEXT NOT NULL,
  currency_code TEXT NOT NULL REFERENCES currencies(code), is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
- created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
- UNIQUE(id,branch_id), UNIQUE(branch_id,code)
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ UNIQUE(id,branch_id), UNIQUE(branch_id,code), FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id)
 ) STRICT;
 
 CREATE TABLE cash_shifts (
@@ -88,7 +91,7 @@ CREATE TABLE cash_shifts (
  FOREIGN KEY(branch_id,opened_by) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(branch_id,closed_by) REFERENCES branch_users(branch_id,user_id),
  CHECK((status='open' AND closed_by IS NULL AND closed_at IS NULL AND expected_cash_minor IS NULL AND counted_cash_minor IS NULL AND variance_minor IS NULL) OR
-       (status='closed' AND closed_by IS NOT NULL AND closed_at IS NOT NULL AND expected_cash_minor>=0 AND counted_cash_minor>=0 AND variance_minor=counted_cash_minor-expected_cash_minor))
+       (status='closed' AND closed_by IS NOT NULL AND closed_at IS NOT NULL AND expected_cash_minor>=0 AND counted_cash_minor>=0 AND variance_minor=counted_cash_minor-expected_cash_minor AND (variance_minor=0 OR length(trim(close_reason))>0)))
 ) STRICT;
 CREATE UNIQUE INDEX one_open_shift_per_cashier_box ON cash_shifts(branch_id,cashbox_id,cashier_user_id) WHERE status='open';
 CREATE INDEX cash_shifts_branch_status ON cash_shifts(branch_id,status,opened_at);
@@ -108,7 +111,8 @@ CREATE INDEX payments_branch_status_time ON payments(branch_id,status,created_at
 
 CREATE TABLE payment_allocations (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL, payment_id TEXT NOT NULL, invoice_id TEXT NOT NULL,
- amount_minor INTEGER NOT NULL CHECK(amount_minor>0), created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+ amount_minor INTEGER NOT NULL CHECK(amount_minor>0), created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+ FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(payment_id,branch_id) REFERENCES payments(id,branch_id),
  FOREIGN KEY(invoice_id,branch_id) REFERENCES invoices(id,branch_id), UNIQUE(payment_id,invoice_id)
 ) STRICT;
@@ -118,8 +122,9 @@ CREATE TABLE customer_accounts (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL, customer_id TEXT NOT NULL, currency_code TEXT NOT NULL REFERENCES currencies(code),
  credit_limit_minor INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit_minor>=0),
  balance_minor INTEGER NOT NULL DEFAULT 0 CHECK(balance_minor>=0), is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
- created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
  UNIQUE(id,branch_id), UNIQUE(branch_id,customer_id,currency_code),
+ FOREIGN KEY(branch_id,created_by) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(customer_id,branch_id) REFERENCES customer_branch_access(customer_id,branch_id)
 ) STRICT;
 
@@ -141,9 +146,10 @@ CREATE INDEX customer_ledger_account_time ON customer_ledger_entries(branch_id,a
 CREATE TABLE credit_limit_overrides (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL, account_id TEXT NOT NULL, sale_id TEXT NOT NULL,
  approved_amount_minor INTEGER NOT NULL CHECK(approved_amount_minor>0),
- reason TEXT NOT NULL CHECK(length(trim(reason))>0), approved_by TEXT NOT NULL REFERENCES users(id),
+ reason TEXT NOT NULL CHECK(length(trim(reason))>0), approved_by TEXT NOT NULL,
  approved_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, invoice_id TEXT,
  FOREIGN KEY(account_id,branch_id) REFERENCES customer_accounts(id,branch_id),
+ FOREIGN KEY(branch_id,approved_by) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(sale_id,branch_id) REFERENCES sales(id,branch_id),
  FOREIGN KEY(invoice_id,branch_id) REFERENCES invoices(id,branch_id),
  UNIQUE(invoice_id),
@@ -154,7 +160,8 @@ CREATE TABLE cash_movements (
  id TEXT PRIMARY KEY, branch_id TEXT NOT NULL, cashbox_id TEXT NOT NULL, cash_shift_id TEXT NOT NULL,
  payment_id TEXT, movement_type TEXT NOT NULL CHECK(movement_type IN ('opening_float','payment_receipt','variance_in','variance_out')),
  direction TEXT NOT NULL CHECK(direction IN ('in','out')), amount_minor INTEGER NOT NULL CHECK(amount_minor>0),
- source_type TEXT NOT NULL, source_id TEXT NOT NULL, actor_user_id TEXT NOT NULL REFERENCES users(id), occurred_at TEXT NOT NULL,
+ source_type TEXT NOT NULL, source_id TEXT NOT NULL, actor_user_id TEXT NOT NULL, occurred_at TEXT NOT NULL,
+ FOREIGN KEY(branch_id,actor_user_id) REFERENCES branch_users(branch_id,user_id),
  FOREIGN KEY(cashbox_id,branch_id) REFERENCES cashboxes(id,branch_id),
  FOREIGN KEY(cash_shift_id,branch_id) REFERENCES cash_shifts(id,branch_id),
  FOREIGN KEY(payment_id,branch_id) REFERENCES payments(id,branch_id),
@@ -230,7 +237,7 @@ WHEN EXISTS(
     AND NOT EXISTS(
       SELECT 1 FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id
       WHERE cs.id=NEW.cash_shift_id AND cs.branch_id=NEW.branch_id AND cs.status='open'
-        AND cs.status='open' AND cs.cashier_user_id=NEW.received_by AND cb.currency_code=NEW.currency_code
+        AND cs.cashier_user_id=NEW.received_by AND cb.currency_code=NEW.currency_code
     )
 )
 BEGIN SELECT RAISE(ABORT,'cash payment requires the cashier own open shift and matching cashbox currency'); END;
@@ -242,6 +249,8 @@ WHEN NEW.payment_id IS NOT NULL AND NOT EXISTS(
   WHERE p.id=NEW.payment_id AND p.branch_id=NEW.branch_id AND p.status='pending'
     AND pm.requires_cash_shift=1 AND cs.status='open' AND NEW.cash_shift_id=p.cash_shift_id
     AND NEW.cashbox_id=cs.cashbox_id AND NEW.movement_type='payment_receipt' AND NEW.direction='in'
+    AND NEW.amount_minor=p.amount_minor AND NEW.actor_user_id=p.received_by
+    AND NEW.source_type='payment' AND NEW.source_id=p.id
 )
 BEGIN SELECT RAISE(ABORT,'cash receipt movement must match a pending cash payment and open shift'); END;
 CREATE TRIGGER payment_allocation_amount_guard
@@ -287,6 +296,28 @@ BEGIN SELECT RAISE(ABORT,'posted payments are immutable'); END;
 CREATE TRIGGER payments_no_delete_posted BEFORE DELETE ON payments WHEN OLD.status='posted'
 BEGIN SELECT RAISE(ABORT,'posted payments cannot be deleted'); END;
 
+CREATE TRIGGER customer_ledger_entry_matches_account
+BEFORE INSERT ON customer_ledger_entries
+WHEN (NEW.entry_type='invoice_debit' AND NOT EXISTS(
+  SELECT 1 FROM invoices i JOIN customer_accounts ca ON ca.id=NEW.account_id AND ca.branch_id=NEW.branch_id
+  WHERE i.id=NEW.invoice_id AND i.branch_id=NEW.branch_id AND i.customer_id=ca.customer_id AND i.currency_code=ca.currency_code
+))
+OR (NEW.entry_type='payment_credit' AND NOT EXISTS(
+  SELECT 1 FROM payments p JOIN payment_allocations pa ON pa.payment_id=p.id AND pa.branch_id=p.branch_id
+  JOIN invoices i ON i.id=pa.invoice_id AND i.branch_id=pa.branch_id
+  JOIN customer_accounts ca ON ca.id=NEW.account_id AND ca.branch_id=NEW.branch_id
+  WHERE p.id=NEW.payment_id AND p.branch_id=NEW.branch_id AND i.customer_id=ca.customer_id
+    AND i.currency_code=ca.currency_code AND p.status='posted'
+))
+BEGIN SELECT RAISE(ABORT,'customer ledger entry must match the branch customer and currency'); END;
+CREATE TRIGGER customer_account_balance_matches_ledger
+BEFORE UPDATE OF balance_minor ON customer_accounts
+WHEN NEW.balance_minor<>COALESCE((
+  SELECT SUM(CASE WHEN cle.entry_type='invoice_debit' THEN cle.amount_minor ELSE -cle.amount_minor END)
+  FROM customer_ledger_entries cle WHERE cle.account_id=NEW.id AND cle.branch_id=NEW.branch_id
+),0)
+BEGIN SELECT RAISE(ABORT,'customer account balance must equal immutable ledger entries'); END;
+
 CREATE TRIGGER customer_ledger_no_update BEFORE UPDATE ON customer_ledger_entries BEGIN SELECT RAISE(ABORT,'customer ledger entries are immutable'); END;
 CREATE TRIGGER customer_ledger_no_delete BEFORE DELETE ON customer_ledger_entries BEGIN SELECT RAISE(ABORT,'customer ledger entries are immutable'); END;
 
@@ -308,6 +339,43 @@ BEGIN SELECT RAISE(ABORT,'closed cash shifts are immutable'); END;
 CREATE TRIGGER cash_shifts_status_transition BEFORE UPDATE OF status ON cash_shifts
 WHEN NOT (OLD.status='open' AND NEW.status='closed')
 BEGIN SELECT RAISE(ABORT,'invalid cash shift transition'); END;
+CREATE TRIGGER invoice_issue_credit_ledger_exact
+BEFORE UPDATE OF status ON invoices
+WHEN NEW.status='issued' AND (
+  NEW.credit_minor<>NEW.total_minor-NEW.paid_minor
+  OR (NEW.customer_id IS NOT NULL AND EXISTS(
+    SELECT 1 FROM customer_accounts ca WHERE ca.branch_id=NEW.branch_id AND ca.customer_id=NEW.customer_id
+      AND ca.currency_code=NEW.currency_code AND ca.is_active=1
+  ) AND (
+    COALESCE((SELECT SUM(amount_minor) FROM customer_ledger_entries cle
+      WHERE cle.branch_id=NEW.branch_id AND cle.invoice_id=NEW.id AND cle.entry_type='invoice_debit'),0)<>NEW.total_minor
+    OR COALESCE((SELECT SUM(cle.amount_minor) FROM customer_ledger_entries cle
+      JOIN payments p ON p.id=cle.payment_id AND p.branch_id=cle.branch_id
+      JOIN payment_allocations pa ON pa.payment_id=p.id AND pa.branch_id=p.branch_id AND pa.invoice_id=NEW.id
+      WHERE cle.branch_id=NEW.branch_id AND cle.entry_type='payment_credit'),0)<>NEW.paid_minor
+  ))
+)
+BEGIN SELECT RAISE(ABORT,'invoice credit and customer ledger must exactly reconcile'); END;
+
+CREATE TRIGGER cash_movement_opening_float_guard
+BEFORE INSERT ON cash_movements
+WHEN NEW.movement_type='opening_float' AND NOT EXISTS(
+  SELECT 1 FROM cash_shifts cs WHERE cs.id=NEW.cash_shift_id AND cs.branch_id=NEW.branch_id
+    AND cs.cashbox_id=NEW.cashbox_id AND cs.status='open' AND cs.opening_float_minor=NEW.amount_minor
+    AND NEW.direction='in' AND NEW.source_type='cash_shift' AND NEW.source_id=cs.id
+)
+BEGIN SELECT RAISE(ABORT,'opening float must match the shift opening snapshot'); END;
+CREATE TRIGGER cash_shift_close_variance_guard
+BEFORE UPDATE OF status ON cash_shifts
+WHEN NEW.status='closed' AND NEW.variance_minor<>0 AND NOT EXISTS(
+  SELECT 1 FROM cash_movements cm WHERE cm.cash_shift_id=NEW.id AND cm.branch_id=NEW.branch_id
+    AND cm.source_type='cash_shift' AND cm.source_id=NEW.id
+    AND cm.amount_minor=ABS(NEW.variance_minor)
+    AND cm.movement_type=CASE WHEN NEW.variance_minor>0 THEN 'variance_in' ELSE 'variance_out' END
+    AND cm.direction=CASE WHEN NEW.variance_minor>0 THEN 'in' ELSE 'out' END
+)
+BEGIN SELECT RAISE(ABORT,'cash shift variance must have a matching immutable movement'); END;
+
 CREATE TRIGGER cash_shift_opening_float_required BEFORE UPDATE OF status ON cash_shifts
 WHEN NEW.status='closed' AND OLD.opening_float_minor>0 AND NOT EXISTS(SELECT 1 FROM cash_movements WHERE cash_shift_id=NEW.id AND branch_id=NEW.branch_id AND movement_type='opening_float')
 BEGIN SELECT RAISE(ABORT,'cash shift must contain an opening float'); END;
