@@ -234,7 +234,7 @@ WHEN NOT (
   (OLD.status='accepted' AND NEW.status IN ('preparing','cancelled','needs_revalidation')) OR
   (OLD.status='preparing' AND NEW.status IN ('ready','cancelled','needs_revalidation')) OR
   (OLD.status='ready' AND NEW.status IN ('dispatched','cancelled','needs_revalidation')) OR
-  (OLD.status='dispatched' AND NEW.status IN ('delivered','delivery_failed')) OR
+  (OLD.status='dispatched' AND NEW.status IN ('delivered','delivery_failed','needs_revalidation')) OR
   (OLD.status='delivery_failed' AND NEW.status IN ('needs_revalidation','cancelled')) OR
   (OLD.status='needs_revalidation' AND NEW.status IN ('under_review','cancelled'))
 )
