@@ -48,6 +48,16 @@ test('finance HTTP API issues invoices, records cash and restricts shift visibil
  const shift=await handler({method:'POST',path:'/api/v1/cash-shifts/open',headers:{...headers,'idempotency-key':'m7-http-shift-open'},body:{
   cashboxId:box.body.cashbox.id,openingFloatMinor:'500'}});
  assert.equal(shift.status,201);
+ db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+  .run('m7-other-cashier','Other Cashier',now,now);
+ db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+  .run(boot.branchId,'m7-other-cashier',now,boot.userId);
+ db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+  .run('m7-other-cashier-role','m7-other-cashier','role-cashier',boot.branchId,now,boot.userId);
+ const cashierSession=createSession(db,{userId:'m7-other-cashier',now});
+ const cashierRead=await handler({method:'GET',path:'/api/v1/cash-shifts/'+shift.body.shift.id,
+  headers:{cookie:'__Host-pharmacy_session='+cashierSession.token}});
+ assert.equal(cashierRead.status,403);
  const invoice=await handler({method:'POST',path:'/api/v1/sales/'+sale.id+'/invoice',
   headers:{...headers,'idempotency-key':'m7-http-invoice'},body:{payments:[{
    paymentMethodId:method.body.paymentMethod.id,amountMinor:sale.totalMinor,cashShiftId:shift.body.shift.id
