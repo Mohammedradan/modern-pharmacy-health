@@ -47,14 +47,14 @@ test('platform HTTP server rejects unsupported content type and malformed JSON',
   assert.equal(calls.length, 0);
 });
 
-test('platform HTTP server rejects oversized bodies and non-auth paths', async t => {
+test('platform HTTP server rejects oversized bodies and paths outside the versioned API', async t => {
   const { url, calls } = await withServer(t);
   const oversized = await fetch(url + '/api/v1/auth/login', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ value: 'x'.repeat(2000) })
   });
   assert.equal(oversized.status, 413);
-  const missing = await fetch(url + '/api/v1/orders');
+  const missing = await fetch(url + '/outside/v1/orders');
   assert.equal(missing.status, 404);
   assert.equal(calls.length, 0);
 });
