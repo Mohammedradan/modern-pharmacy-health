@@ -133,8 +133,7 @@ test('branch membership API prevents removing the last active branch member and 
   });
   assert.equal(noCsrf.status, 403);
 
-  const { targetUserId } = setup(t);
-  // Keep this case independent: deactivate the other member first, leaving the owner as the sole member.
+  // Deactivate the other member first, leaving the owner as the sole member.
   const targetPath = `/api/v1/branches/${branchId}/users/${targetUserId}/status`;
   const target = await handler({
     method: 'PATCH', path: targetPath, headers, body: { isActive: false }
