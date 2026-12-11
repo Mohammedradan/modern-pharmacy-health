@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0005_catalog_foundation.sql');
+  assert.equal(second.currentVersion, '0006_inventory_ledger.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
@@ -163,4 +163,29 @@ test('M3 catalog migration enforces base-unit, interval, barcode ownership and p
   assert.throws(() => db.prepare(`INSERT INTO branch_prices(
     id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
   ) VALUES(?,?,?,?,?,?,?,?,?)`).run('branch-price-overlap','catalog-branch','p1','p1-base','YER',120,'2026-02-01T00:00:00.000Z','catalog-user',stamp));
+});
+
+
+test('M4 inventory schema enforces branch-local locations and immutable one-time reversals',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const stamp='2026-06-01T00:00:00.000Z';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m4-user','Owner',stamp,stamp);
+  db.prepare('INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('m4-branch','M4','M4 branch',1,1,stamp,stamp);
+  db.prepare(`INSERT INTO stock_locations(id,branch_id,code,name,location_type,created_by,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?)`).run('m4-location','m4-branch','MAIN','Main','saleable','m4-user',stamp,stamp);
+  assert.throws(()=>db.prepare(`INSERT INTO stock_locations(id,branch_id,code,name,location_type,created_by,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?)`).run('m4-location-2','m4-branch','MAIN','Duplicate','saleable','m4-user',stamp,stamp));
+  const insert=db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,
+    occurred_at,posted_at,posted_by,reversal_of_id,reason) VALUES(?,?,?,?,?,'posted',?,?,?,?,?)`);
+  insert.run('m4-movement','m4-branch','adjustment_gain','test','source-1',stamp,stamp,'m4-user',null,'opening');
+  assert.throws(()=>db.prepare("UPDATE stock_movements SET reason='edited' WHERE id='m4-movement'").run());
+  assert.throws(()=>db.prepare("DELETE FROM stock_movements WHERE id='m4-movement'").run());
+  insert.run('m4-reversal','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','correction');
+  assert.throws(()=>insert.run('m4-reversal-2','m4-branch','reversal','movement_reversal','m4-movement',stamp,stamp,'m4-user','m4-movement','duplicate'));
 });
