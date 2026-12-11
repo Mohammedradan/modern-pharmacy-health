@@ -64,3 +64,23 @@ test('enforces foreign keys for branch membership', t => {
   assert.throws(() => db.prepare(`INSERT INTO branch_users
     (branch_id,user_id,assigned_at) VALUES(?,?,?)`).run('missing','missing','2026-01-01T00:00:00Z'));
 });
+
+test('supports global and branch-scoped role assignments', t => {
+  const dbPath = fixture(t);
+  migrateDatabase({ dbPath });
+  const db = new DatabaseSync(dbPath);
+  t.after(() => db.close());
+  db.prepare(`INSERT INTO users(id,display_name,created_at,updated_at)
+    VALUES(?,?,?,?)`).run('u1','Owner','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+  db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)`).run('b1','MAIN','Main',1,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+  db.prepare('INSERT INTO roles(id,code,name,is_system) VALUES(?,?,?,?)')
+    .run('r1','owner','Owner',1);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run('b1','u1','2026-01-01T00:00:00Z');
+  const grant = db.prepare(`INSERT INTO user_roles
+    (id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)`);
+  grant.run('ur1','u1','r1',null,'2026-01-01T00:00:00Z');
+  grant.run('ur2','u1','r1','b1','2026-01-01T00:00:00Z');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles').get().n, 2);
+});
