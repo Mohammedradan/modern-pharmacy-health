@@ -181,6 +181,7 @@ export function createCustomer(db,{actorUserId,branchId,displayName,phone=null,e
 export function createCustomerAddress(db,{actorUserId,branchId,customerId,label=null,contactName,contactPhone,addressText,city=null,
   deliveryNotes=null,isDefault=false,idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967'}) {
   const at=iso(now),name=text(contactName,'contactName',160),phone=normalizePhone(contactPhone,defaultCountryCode);
+  if(!phone.normalized) throw new TypeError('contactPhone is required for a saved address.');
   const address=text(addressText,'addressText',1000);
   if(typeof isDefault!=='boolean') throw new TypeError('isDefault must be boolean.');
   return commandTx(db,{actorUserId,branchId,operation:'customer.address.create',idempotencyKey,
