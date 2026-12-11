@@ -40,6 +40,7 @@ function nonNegative(value, name) {
   if (n<0n || n>MAX) throw new RangeError(`${name} must be a non-negative SQLite integer.`);
   return n;
 }
+function readBigStatement(statement) { statement.setReadBigInts(true); return statement; }
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value==='object') return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]));
