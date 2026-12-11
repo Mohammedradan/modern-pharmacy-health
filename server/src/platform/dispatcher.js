@@ -8,7 +8,7 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
   }
   return request => {
     if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
-    if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payment-methods') ||
+    if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payments') || request.path.startsWith('/api/v1/payment-methods') ||
         request.path.startsWith('/api/v1/cashboxes') || request.path.startsWith('/api/v1/cash-shifts') ||
         request.path.startsWith('/api/v1/customer-accounts') || request.path === '/api/v1/credit-overrides' ||
         (request.path.startsWith('/api/v1/sales/') && request.path.endsWith('/invoice'))) {
