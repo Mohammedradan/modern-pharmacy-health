@@ -1,6 +1,8 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
+import { amountToBase } from '../accounting/fx.js';
+import { postJournalInTransaction } from '../accounting/journal.js';
 
 const MAX=9_223_372_036_854_775_807n;
 export class FinanceConflictError extends Error { constructor(message='Financial document state conflicts with this command.') { super(message); this.code='FINANCE_CONFLICT'; } }
@@ -135,27 +137,16 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
  const at=iso(now);
  if(creditOverrideId!==null) creditOverrideId=text(creditOverrideId,'creditOverrideId');
  if(!Array.isArray(payments)||payments.length>20) throw new TypeError('Payments must be an array with at most 20 entries.');
- const tenders=payments.map((p,i)=>({paymentMethodId:text(p.paymentMethodId,'paymentMethodId'),amountMinor:String(positive(p.amountMinor,'payments['+i+'].amountMinor')),
+ const tenders=payments.map((p,i)=>({paymentMethodId:text(p.paymentMethodId,'paymentMethodId'),
+  amountMinor:String(positive(p.amountMinor,'payments['+i+'].amountMinor')),
   externalReference:p.externalReference===undefined||p.externalReference===null?null:text(p.externalReference,'externalReference',120),
   cashShiftId:p.cashShiftId===undefined||p.cashShiftId===null?null:text(p.cashShiftId,'cashShiftId')}));
  return command(db,{actorUserId,branchId,operation:'finance.invoice.issue',idempotencyKey,request:{saleId,payments:tenders,creditOverrideId},now:at},()=>{
   assertPermission(db,{userId:actorUserId,permissionCode:'finance.invoice.issue',branchId});
-  const sale=db.prepare(`SELECT s.id,s.status,s.customer_id,s.currency_code,s.currency_minor_scale,
-    CAST(s.subtotal_minor AS TEXT) AS subtotal_minor,CAST(s.discount_minor AS TEXT) AS discount_minor,
-    CAST(s.tax_minor AS TEXT) AS tax_minor,CAST(s.total_minor AS TEXT) AS total_minor,
-    si.id AS issue_id FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id AND si.status='posted'
-    JOIN stock_movements sm ON sm.id=si.stock_movement_id AND sm.branch_id=si.branch_id AND sm.status='posted'
-    WHERE s.id=? AND s.branch_id=? AND s.status='posted'`).get(saleId,branchId);
+  const sale=db.prepare("SELECT s.id,s.status,s.customer_id,s.currency_code,s.currency_minor_scale,CAST(s.subtotal_minor AS TEXT) AS subtotal_minor,CAST(s.discount_minor AS TEXT) AS discount_minor,CAST(s.tax_minor AS TEXT) AS tax_minor,CAST(s.total_minor AS TEXT) AS total_minor,si.id AS issue_id FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id AND si.status='posted' JOIN stock_movements sm ON sm.id=si.stock_movement_id AND sm.branch_id=si.branch_id AND sm.status='posted' WHERE s.id=? AND s.branch_id=? AND s.status='posted'").get(saleId,branchId);
   if(!sale) throw new FinanceConflictError('Invoice requires a posted sale and stock issue.');
   if(db.prepare('SELECT 1 FROM invoices WHERE sale_id=?').get(saleId)) throw new FinanceConflictError('An invoice already exists for this sale.');
-  const saleLinesStmt=db.prepare(`SELECT id AS sale_line_id,product_id,product_unit_id,unit_version_no,
-    CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
-    CAST(entered_quantity_numerator AS TEXT) AS entered_quantity_numerator,CAST(entered_quantity_denominator AS TEXT) AS entered_quantity_denominator,
-    CAST(base_quantity AS TEXT) AS base_quantity,sku_snapshot,product_name_snapshot,
-    CAST(unit_price_minor AS TEXT) AS unit_price_minor,CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,
-    CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(line_total_minor AS TEXT) AS line_total_minor,currency_code
-    FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no`);
-  const saleLines=saleLinesStmt.all(saleId,branchId);
+  const saleLines=db.prepare("SELECT id AS sale_line_id,product_id,product_unit_id,unit_version_no,CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,CAST(entered_quantity_numerator AS TEXT) AS entered_quantity_numerator,CAST(entered_quantity_denominator AS TEXT) AS entered_quantity_denominator,CAST(base_quantity AS TEXT) AS base_quantity,sku_snapshot,product_name_snapshot,CAST(unit_price_minor AS TEXT) AS unit_price_minor,CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(line_total_minor AS TEXT) AS line_total_minor,currency_code FROM sale_lines WHERE sale_id=? AND branch_id=? ORDER BY line_no").all(saleId,branchId);
   if(!saleLines.length) throw new FinanceConflictError('A posted sale must contain invoice lines.');
   const total=BigInt(sale.total_minor),paid=tenders.reduce((sum,p)=>sum+BigInt(p.amountMinor),0n);
   if(paid>total) throw new FinanceConflictError('Payments cannot exceed the invoice total.');
@@ -175,15 +166,14 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
      throw new FinanceConflictError('Credit override is missing, expired, already used or insufficient.');
    } else if(creditOverrideId) throw new FinanceConflictError('Credit override is not required within the customer limit.');
   } else if(creditOverrideId) throw new FinanceConflictError('Credit override is not needed for a fully paid invoice.');
+  const invoiceBase=amountToBase(db,{branchId,amountMinor:total,currencyCode:sale.currency_code,at});
+  const invoiceTaxBase=amountToBase(db,{branchId,amountMinor:BigInt(sale.tax_minor),currencyCode:sale.currency_code,at,rate:invoiceBase.rate});
+  const revenueBase=invoiceBase.baseMinor-invoiceTaxBase.baseMinor;
+  if(revenueBase<0n||invoiceBase.baseMinor<=0n) throw new FinanceConflictError('Invoice base-currency valuation is invalid.');
   const invoiceId=randomUUID(),number=documentNumber(db,branchId,'invoice','INV',at);
-  db.prepare(`INSERT INTO invoices(id,branch_id,invoice_number,sale_id,customer_id,currency_code,currency_minor_scale,status,settlement_status,
-    subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,credit_minor,credit_override_id,created_at,updated_at)
-    VALUES(?,?,?,?,?,?,?,'draft','unsettled',0,0,0,0,0,0,?,?,?)`).run(invoiceId,branchId,number,saleId,sale.customer_id,sale.currency_code,
-      sale.currency_minor_scale,override?.id??null,at,at);
-  const insertLine=db.prepare(`INSERT INTO invoice_lines(id,invoice_id,branch_id,sale_line_id,line_no,product_id,product_unit_id,unit_version_no,
-    conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,
-    sku_snapshot,product_name_snapshot,unit_price_minor,line_subtotal_minor,discount_minor,tax_minor,line_total_minor,currency_code,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  db.prepare("INSERT INTO invoices(id,branch_id,invoice_number,sale_id,customer_id,currency_code,currency_minor_scale,status,settlement_status,subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,credit_minor,credit_override_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'draft','unsettled',0,0,0,0,0,0,?,?,?)")
+    .run(invoiceId,branchId,number,saleId,sale.customer_id,sale.currency_code,sale.currency_minor_scale,override?.id??null,at,at);
+  const insertLine=db.prepare('INSERT INTO invoice_lines(id,invoice_id,branch_id,sale_line_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,unit_price_minor,line_subtotal_minor,discount_minor,tax_minor,line_total_minor,currency_code,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
   for(let i=0;i<saleLines.length;i++) {
    const l=saleLines[i];
    insertLine.run(randomUUID(),invoiceId,branchId,l.sale_line_id,i+1,l.product_id,l.product_unit_id,l.unit_version_no,
@@ -191,53 +181,85 @@ export function issueInvoiceForSale(db,{actorUserId,branchId,saleId,payments=[],
     BigInt(l.base_quantity),l.sku_snapshot,l.product_name_snapshot,BigInt(l.unit_price_minor),BigInt(l.line_subtotal_minor),
     BigInt(l.discount_minor),BigInt(l.tax_minor),BigInt(l.line_total_minor),l.currency_code,at);
   }
-  db.prepare('UPDATE invoices SET subtotal_minor=?,discount_minor=?,tax_minor=?,total_minor=? WHERE id=? AND branch_id=?')
-   .run(BigInt(sale.subtotal_minor),BigInt(sale.discount_minor),BigInt(sale.tax_minor),total,invoiceId,branchId);
+  db.prepare('UPDATE invoices SET subtotal_minor=?,discount_minor=?,tax_minor=?,total_minor=?,base_currency=?,invoice_fx_rate_id=?,invoice_fx_rate_scaled=?,invoice_fx_rate_scale=?,invoice_fx_effective_at=?,total_base_minor=? WHERE id=? AND branch_id=?')
+   .run(BigInt(sale.subtotal_minor),BigInt(sale.discount_minor),BigInt(sale.tax_minor),total,invoiceBase.baseCurrency,
+    invoiceBase.rate.id,invoiceBase.rate.rateScaled,invoiceBase.rate.rateScale,invoiceBase.rate.effectiveAt,invoiceBase.baseMinor,invoiceId,branchId);
   const paymentIds=[];
   for(const tender of tenders) {
-   const method=db.prepare('SELECT id,method_type,requires_cash_shift,requires_external_reference,is_active FROM payment_methods WHERE id=? AND branch_id=?')
-    .get(tender.paymentMethodId,branchId);
+   const method=db.prepare('SELECT id,method_type,requires_cash_shift,requires_external_reference,is_active FROM payment_methods WHERE id=? AND branch_id=?').get(tender.paymentMethodId,branchId);
    if(!method||method.is_active!==1) throw new FinanceConflictError('Payment method is unavailable.');
    if(method.requires_external_reference===1&&!tender.externalReference) throw new TypeError('This payment method requires an external reference.');
    if(method.requires_cash_shift===1) {
     if(!tender.cashShiftId) throw new FinanceConflictError('Cash payment requires an open cashier shift.');
-    const shift=db.prepare(`SELECT cs.id,cs.cashbox_id,cs.cashier_user_id,cs.status,cb.currency_code
-      FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id
-      WHERE cs.id=? AND cs.branch_id=?`).get(tender.cashShiftId,branchId);
+    const shift=db.prepare('SELECT cs.id,cs.cashbox_id,cs.cashier_user_id,cs.status,cb.currency_code FROM cash_shifts cs JOIN cashboxes cb ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id WHERE cs.id=? AND cs.branch_id=?').get(tender.cashShiftId,branchId);
     if(!shift||shift.status!=='open'||shift.cashier_user_id!==actorUserId||shift.currency_code!==sale.currency_code)
       throw new FinanceConflictError('Cash payment must use the cashier own open shift and matching currency.');
    } else if(tender.cashShiftId) throw new FinanceConflictError('Non-cash payment must not be attached to a cash shift.');
+   const paymentBase=amountToBase(db,{branchId,amountMinor:BigInt(tender.amountMinor),currencyCode:sale.currency_code,at});
+   const baseReceivable=amountToBase(db,{branchId,amountMinor:BigInt(tender.amountMinor),currencyCode:sale.currency_code,at,rate:invoiceBase.rate}).baseMinor;
+   const realizedFx=paymentBase.baseMinor-baseReceivable;
    const paymentId=randomUUID();
-   db.prepare(`INSERT INTO payments(id,branch_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,received_by,created_at)
-     VALUES(?,?,?,?,?,?,?,'pending',?,?,?)`).run(paymentId,branchId,method.id,sale.currency_code,sale.currency_minor_scale,
-      BigInt(tender.amountMinor),tender.externalReference,tender.cashShiftId,actorUserId,at);
-   db.prepare('INSERT INTO payment_allocations(id,branch_id,payment_id,invoice_id,amount_minor,created_by,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(randomUUID(),branchId,paymentId,invoiceId,BigInt(tender.amountMinor),actorUserId,at);
+   db.prepare("INSERT INTO payments(id,branch_id,payment_method_id,currency_code,currency_minor_scale,amount_minor,external_reference,status,cash_shift_id,received_by,created_at) VALUES(?,?,?,?,?,?,?,'pending',?,?,?)")
+    .run(paymentId,branchId,method.id,sale.currency_code,sale.currency_minor_scale,BigInt(tender.amountMinor),tender.externalReference,tender.cashShiftId,actorUserId,at);
+   db.prepare('INSERT INTO payment_allocations(id,branch_id,payment_id,invoice_id,amount_minor,tender_equivalent_minor,base_cash_minor,base_receivable_minor,realized_fx_base_minor,invoice_fx_rate_id,payment_fx_rate_id,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(randomUUID(),branchId,paymentId,invoiceId,BigInt(tender.amountMinor),BigInt(tender.amountMinor),paymentBase.baseMinor,baseReceivable,realizedFx,
+      invoiceBase.rate.id,paymentBase.rate.id,actorUserId,at);
    if(method.requires_cash_shift===1) {
     const shift=db.prepare('SELECT cashbox_id FROM cash_shifts WHERE id=? AND branch_id=?').get(tender.cashShiftId,branchId);
-    db.prepare(`INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,payment_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at)
-      VALUES(?,?,?,?,?,'payment_receipt','in',?,'payment',?,?,?)`).run(randomUUID(),branchId,shift.cashbox_id,tender.cashShiftId,
-        paymentId,BigInt(tender.amountMinor),paymentId,actorUserId,at);
+    db.prepare("INSERT INTO cash_movements(id,branch_id,cashbox_id,cash_shift_id,payment_id,movement_type,direction,amount_minor,source_type,source_id,actor_user_id,occurred_at) VALUES(?,?,?,?,?,'payment_receipt','in',?,'payment',?,?,?)")
+     .run(randomUUID(),branchId,shift.cashbox_id,tender.cashShiftId,paymentId,BigInt(tender.amountMinor),paymentId,actorUserId,at);
    }
-   db.prepare("UPDATE payments SET status='posted',posted_at=? WHERE id=? AND branch_id=? AND status='pending'").run(at,paymentId,branchId);
-   paymentIds.push({id:paymentId,amountMinor:tender.amountMinor,methodType:method.method_type});
-   audit(db,{actorUserId,branchId,action:'finance.payment.posted',entityType:'payment',entityId:paymentId,after:{invoiceId,amountMinor:tender.amountMinor,currencyCode:sale.currency_code},now:at});
+   db.prepare("UPDATE payments SET status='posted',payment_fx_rate_id=?,payment_fx_rate_scaled=?,payment_fx_rate_scale=?,payment_fx_effective_at=?,amount_base_minor=?,posted_at=? WHERE id=? AND branch_id=? AND status='pending'")
+    .run(paymentBase.rate.id,paymentBase.rate.rateScaled,paymentBase.rate.rateScale,paymentBase.rate.effectiveAt,paymentBase.baseMinor,at,paymentId,branchId);
+   const cashControl=method.method_type==='cash'?'cash_on_hand':'bank_clearing';
+   const paymentLines=[
+    {controlKey:cashControl,transactionCurrency:sale.currency_code,transactionAmountMinor:tender.amountMinor,fxRateId:paymentBase.rate.id,
+      fxRateScaled:paymentBase.rate.id?paymentBase.rate.rateScaled:null,fxRateScale:paymentBase.rate.id?paymentBase.rate.rateScale:null,
+      debitBaseMinor:paymentBase.baseMinor,creditBaseMinor:0n},
+    {controlKey:'accounts_receivable',transactionCurrency:sale.currency_code,transactionAmountMinor:tender.amountMinor,fxRateId:invoiceBase.rate.id,
+      fxRateScaled:invoiceBase.rate.id?invoiceBase.rate.rateScaled:null,fxRateScale:invoiceBase.rate.id?invoiceBase.rate.rateScale:null,
+      debitBaseMinor:0n,creditBaseMinor:baseReceivable}
+   ];
+   if(realizedFx>0n) paymentLines.push({controlKey:'fx_gain',transactionCurrency:invoiceBase.baseCurrency,
+     transactionAmountMinor:realizedFx,debitBaseMinor:0n,creditBaseMinor:realizedFx});
+   else if(realizedFx<0n) paymentLines.push({controlKey:'fx_loss',transactionCurrency:invoiceBase.baseCurrency,
+     transactionAmountMinor:-realizedFx,debitBaseMinor:-realizedFx,creditBaseMinor:0n});
+   postJournalInTransaction(db,{actorUserId,branchId,sourceType:'payment',sourceId:paymentId,postingKind:'settlement',
+     postingDate:at.slice(0,10),description:'Invoice payment settlement',now:at,lines:paymentLines});
+   paymentIds.push({id:paymentId,amountMinor:tender.amountMinor,baseAmountMinor:String(paymentBase.baseMinor),realizedFxBaseMinor:String(realizedFx),methodType:method.method_type});
+   audit(db,{actorUserId,branchId,action:'finance.payment.posted',entityType:'payment',entityId:paymentId,
+    after:{invoiceId,amountMinor:tender.amountMinor,currencyCode:sale.currency_code,amountBaseMinor:String(paymentBase.baseMinor)},now:at});
   }
+  db.prepare("UPDATE invoices SET status='issued',settlement_status=?,paid_minor=?,credit_minor=?,issued_by=?,issued_at=?,updated_at=? WHERE id=? AND branch_id=? AND status='draft'")
+   .run(credit===0n?'paid':'credit',paid,credit,actorUserId,at,at,invoiceId,branchId);
+  if(override) db.prepare('UPDATE credit_limit_overrides SET used_at=?,invoice_id=? WHERE id=? AND branch_id=? AND used_at IS NULL').run(at,invoiceId,override.id,branchId);
   if(account) {
    addLedgerEntry(db,{branchId,accountId:account.id,entryType:'invoice_debit',invoiceId,amountMinor:total,actorUserId,now:at});
    for(const payment of paymentIds) addLedgerEntry(db,{branchId,accountId:account.id,entryType:'payment_credit',paymentId:payment.id,
      amountMinor:BigInt(payment.amountMinor),actorUserId,now:at});
-   const newBalance=BigInt(account.balance_minor)+credit;
-   db.prepare('UPDATE customer_accounts SET balance_minor=?,updated_at=? WHERE id=? AND branch_id=?').run(newBalance,at,account.id,branchId);
+   db.prepare('UPDATE customer_accounts SET balance_minor=?,updated_at=? WHERE id=? AND branch_id=?')
+    .run(BigInt(account.balance_minor)+credit,at,account.id,branchId);
   }
-  db.prepare("UPDATE invoices SET status='issued',settlement_status=?,paid_minor=?,credit_minor=?,issued_by=?,issued_at=?,updated_at=? WHERE id=? AND branch_id=? AND status='draft'")
-   .run(credit===0n?'paid':'credit',paid,credit,actorUserId,at,at,invoiceId,branchId);
-  if(override) db.prepare('UPDATE credit_limit_overrides SET used_at=?,invoice_id=? WHERE id=? AND branch_id=? AND used_at IS NULL')
-   .run(at,invoiceId,override.id,branchId);
+  const invoiceLines=[
+   {controlKey:'accounts_receivable',transactionCurrency:sale.currency_code,transactionAmountMinor:total,fxRateId:invoiceBase.rate.id,
+    fxRateScaled:invoiceBase.rate.id?invoiceBase.rate.rateScaled:null,fxRateScale:invoiceBase.rate.id?invoiceBase.rate.rateScale:null,
+    debitBaseMinor:invoiceBase.baseMinor,creditBaseMinor:0n}
+  ];
+  if(revenueBase>0n) invoiceLines.push({controlKey:'sales_revenue',transactionCurrency:sale.currency_code,
+    transactionAmountMinor:total-BigInt(sale.tax_minor),fxRateId:invoiceBase.rate.id,
+    fxRateScaled:invoiceBase.rate.id?invoiceBase.rate.rateScaled:null,fxRateScale:invoiceBase.rate.id?invoiceBase.rate.rateScale:null,
+    debitBaseMinor:0n,creditBaseMinor:revenueBase});
+  if(invoiceTaxBase.baseMinor>0n) invoiceLines.push({controlKey:'tax_payable',transactionCurrency:sale.currency_code,
+    transactionAmountMinor:BigInt(sale.tax_minor),fxRateId:invoiceBase.rate.id,
+    fxRateScaled:invoiceBase.rate.id?invoiceBase.rate.rateScaled:null,fxRateScale:invoiceBase.rate.id?invoiceBase.rate.rateScale:null,
+    debitBaseMinor:0n,creditBaseMinor:invoiceTaxBase.baseMinor});
+  postJournalInTransaction(db,{actorUserId,branchId,sourceType:'invoice',sourceId:invoiceId,postingKind:'issue',
+    postingDate:at.slice(0,10),description:'Invoice issue',now:at,lines:invoiceLines});
   audit(db,{actorUserId,branchId,action:'finance.invoice.issued',entityType:'invoice',entityId:invoiceId,
-    after:{saleId,invoiceNumber:number,totalMinor:String(total),paidMinor:String(paid),creditMinor:String(credit),settlementStatus:credit===0n?'paid':'credit'},now:at});
+    after:{saleId,invoiceNumber:number,totalMinor:String(total),totalBaseMinor:String(invoiceBase.baseMinor),
+      paidMinor:String(paid),creditMinor:String(credit),settlementStatus:credit===0n?'paid':'credit'},now:at});
   return {id:invoiceId,invoiceNumber:number,saleId,status:'issued',settlementStatus:credit===0n?'paid':'credit',
-    totalMinor:String(total),paidMinor:String(paid),creditMinor:String(credit),payments:paymentIds};
+    totalMinor:String(total),totalBaseMinor:String(invoiceBase.baseMinor),paidMinor:String(paid),creditMinor:String(credit),payments:paymentIds};
  });
 }
 export function getInvoice(db,{branchId,invoiceId}) {
