@@ -370,3 +370,65 @@ test('direct POS FEFO allocation handles repeated product lines without double-a
   assert.equal(db.prepare('SELECT sum(quantity_base) AS n FROM sale_issue_lines WHERE sale_issue_id=? AND batch_id=?').get(posted.issueId,late).n,2);
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now}).reduce((sum,row)=>sum+Number(row.on_hand_base),0),3);
 });
+
+test('POS draft refuses posting after its effective price snapshot has expired',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-STALE-PRICE');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-stale-price-01',now});
+  const draft=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-stale-sale-create',now});
+  const later='2026-06-01T00:01:00.000Z';
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'125',effectiveAt:later,idempotencyKey:'m6-stale-price-02',now:later});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:draft.id,idempotencyKey:'m6-stale-sale-post',now:later}),
+    /quoted price is no longer effective/);
+  assert.equal(getSale(db,{branchId,saleId:draft.id}).status,'draft');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now:later})[0].on_hand_base,'20');
+});
+
+test('two POS drafts competing for the final units cannot oversell stock',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-COMPETE');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId,{quantity:5});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'m6-compete-price',now});
+  const first=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-compete-sale-1',now});
+  const second=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:4}],
+    idempotencyKey:'m6-compete-sale-2',now});
+  postSale(db,{actorUserId:userId,branchId,saleId:first.id,idempotencyKey:'m6-compete-post-1',now});
+  assert.throws(()=>postSale(db,{actorUserId:userId,branchId,saleId:second.id,idempotencyKey:'m6-compete-post-2',now}),
+    /Insufficient eligible stock/);
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'1');
+  assert.equal(getSale(db,{branchId,saleId:second.id}).status,'draft');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale'").get().n,1);
+});
+
+test('expired order reservation cannot convert to a sale and is later reconciled to revalidation',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M6-EXPIRED-CONVERSION');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'200',effectiveAt:now,idempotencyKey:'m6-expire-price',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل الحجز',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-expire-order',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-review',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-accept',
+    reservationTtlMs:60_000,now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-expire-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-expire-ready',now});
+  const later='2026-06-01T00:02:00.000Z';
+  assert.throws(()=>convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-expire-convert',now:later}),
+    /active unexpired reservation/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sales WHERE source_order_id=?').get(created.id).n,0);
+  const expired=expireOrderReservations(db,{actorUserId:userId,branchId,now:later});
+  assert.equal(expired[0].status,'needs_revalidation');
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now:later})[0].reserved_base,'0');
+});
