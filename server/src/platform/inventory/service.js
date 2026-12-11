@@ -486,7 +486,7 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
     request:{batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=readBigStatement(db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?'))
+    const batch=readBigStatement(db.prepare('SELECT b.status,b.original_unit_cost_scaled,b.expiry_date,gr.source_type FROM batches b JOIN goods_receipt_lines grl ON grl.id=b.receipt_line_id JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id WHERE b.id=? AND b.branch_id=? AND b.product_id=?'))
       .get(batchId,branchId,productId);
     const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
@@ -509,6 +509,9 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
     postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId:fromLocationId,productId,batchId,onHandDelta:-qty,movementId,now:at});
     changeBalance(db,{branchId,locationId:toLocationId,productId,batchId,onHandDelta:qty,movementId,now:at});
+    const offsetControlKey=batch.source_type==='supplier'?'grni':batch.source_type==='opening'?'opening_balance_clearing':'inventory_variance';
+    applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase:qty,direction:'gain',
+      unitCostScaled:batch.original_unit_cost_scaled,offsetControlKey,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.quarantine.released','stock_movement',movementId,
       {batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},at);
     return {id:movementId,movementType:'transfer',quantityBase:qty.toString(),inspectionDecision};
