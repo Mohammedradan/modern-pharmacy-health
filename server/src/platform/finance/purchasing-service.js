@@ -141,7 +141,8 @@ export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amo
   if(method.method_type==='cash'&&shift.currency_code!==base.code)
    throw new PurchasingConflictError('Cash shift currency must match the supplier payment base currency.');
   const invoiceRows=normalized.map(a=>db.prepare(`SELECT i.id,i.supplier_id,i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
-    CAST(COALESCE((SELECT SUM(pa.amount_minor) FROM supplier_payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor
+    CAST(COALESCE((SELECT SUM(pa.amount_minor) FROM supplier_payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor,
+  CAST(COALESCE((SELECT SUM(ra.amount_minor) FROM supplier_return_ledger_entries ra JOIN supplier_returns sr ON sr.id=ra.supplier_return_id AND sr.branch_id=ra.branch_id WHERE sr.supplier_invoice_id=i.id AND sr.branch_id=i.branch_id),0) AS TEXT) AS returned_minor
     FROM supplier_invoices i WHERE i.id=? AND i.branch_id=? AND i.status='posted'`).get(a.invoiceId,branchId));
   if(invoiceRows.some(x=>!x))throw new PurchasingConflictError('Every allocated supplier invoice must be posted in this branch.');
   const supplierId=invoiceRows[0].supplier_id;
@@ -258,6 +259,13 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
    .run(returnId,branchId,invoice.supplier_id,invoiceId,number,issued,base.code,base.minor_unit_scale,credit,why,actorUserId,at);
   const valuation=applySupplierReturnWacInTransaction(db,{actorUserId,branchId,returnId,postingDate:issued,
    vendorCreditMinor:String(credit),lines:prepared.map(x=>({lineId:x.lineId,productId:x.productId,quantityBase:String(x.quantityBase)})),now:at});
+  const divisor=10n**BigInt(6-Number(base.minor_unit_scale));
+  let allocatedCredit=0n;
+  for(let i=0;i<prepared.length;i++){
+   const line=prepared[i];
+   line.creditMinor=i===prepared.length-1?credit-allocatedCredit:line.vendorValueScaled/divisor;
+   allocatedCredit+=line.creditMinor;
+  }
   const movementId=randomUUID();
   db.prepare(`INSERT INTO stock_movements(id,branch_id,movement_type,source_type,source_id,status,occurred_at,reason)
    VALUES(?,?, 'return_out','supplier_return',?,'draft',?,?)`).run(movementId,branchId,returnId,at,why);
@@ -268,7 +276,7 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
     location_id,quantity_base,original_unit_cost_scaled,credit_minor,carrying_value_scaled,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(line.lineId,branchId,returnId,line.receiptLineId,line.productId,line.batchId,line.locationId,line.quantityBase,
-     line.originalUnitCostScaled,minorFromScaled(line.vendorValueScaled,base.minor_unit_scale),BigInt(v.carryingValueScaled),at);
+     line.originalUnitCostScaled,line.creditMinor,BigInt(v.carryingValueScaled),at);
    db.prepare(`INSERT INTO stock_movement_lines(id,movement_id,branch_id,product_id,batch_id,from_location_id,to_location_id,
     quantity_base,unit_cost_scaled,line_value_scaled,receipt_line_id,created_at)
     VALUES(?,?,?,?,?,?,NULL,?,?,?,?,?)`)
