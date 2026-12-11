@@ -8,7 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
-import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup } from '../src/platform/orders/service.js';
+import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -155,4 +155,34 @@ test('pickup fulfillment completes without a courier or physical stock issue',t=
   assert.equal(collected.status,'delivered');
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+});
+
+test('failed delivery releases courier assignment and requires explicit revalidation before a new fulfillment revision',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-DELIVERY-RETRY');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-retry-courier','Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-retry-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-retry-courier-role','m5-retry-courier','role-courier',branchId,now,userId);
+  const created=order(db,userId,branchId,p,{quantity:2,key:'m5-retry-order'});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-review',now});
+  const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-1',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-prepare',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-ready',now});
+  assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,courierUserId:'m5-retry-courier',
+    idempotencyKey:'m5-retry-assign',now});
+  dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-dispatch',now});
+  recordCourierOutcome(db,{actorUserId:'m5-retry-courier',branchId,fulfillmentId:first.fulfillmentId,
+    outcome:'delivery_failed',reason:'تعذر الوصول',idempotencyKey:'m5-retry-failed',now});
+  assert.equal(db.prepare('SELECT revoked_at IS NOT NULL AS revoked FROM courier_assignments WHERE fulfillment_id=?').get(first.fulfillmentId).revoked,1);
+  const reviewed=revalidateOrder(db,{actorUserId:userId,branchId,orderId:created.id,reason:'إعادة مراجعة التوصيل',
+    idempotencyKey:'m5-retry-revalidate',now});
+  assert.equal(reviewed.status,'under_review');
+  assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
+  const second=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-2',now});
+  assert.notEqual(second.fulfillmentId,first.fulfillmentId);
+  assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
 });
