@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m6-sales-pos`  
 **Baseline:** M0 sales transaction contract and merged M1–M5 platform, catalog, inventory and order foundations.  
-**Status:** design and acceptance gates; implementation not yet started.  
+**Status:** implementation in progress; migration 0008, sale/POS service, inventory issue primitive, authenticated APIs and baseline tests are present; final review and acceptance remain.  
 **Scope:** operational sale documents and exactly-once physical stock issue. M6 does not claim payment settlement or general-ledger posting.
 
 ## Objective
@@ -17,7 +17,7 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 4. Immutable sale documents, sale lines, sale events, issue headers and exact batch-level issue lines.
 5. Inventory ledger integration: consume reserved quantity and post one sale issue movement in the same SQLite transaction as the sale.
 6. Source uniqueness and idempotency for sale posting and reservation conversion.
-7. Authorized sale reads, draft cancellation and restricted void/reversal policy before handover.
+7. Authorized sale reads and draft cancellation. Posted-sale reversal/returns are deferred to a dedicated controlled workflow.
 8. A stable API under `/api/v1/sales` and an explicit order conversion endpoint.
 9. Tests for duplicate requests, concurrency, branch isolation, exact unit conversion, FEFO, expiry and rollback.
 
@@ -34,6 +34,7 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 - No stock, price, total, discount or tax value supplied by a client is authoritative.
 - Money remains integer minor units; quantities remain exact rational/integer base quantities; no floating-point posting arithmetic.
 - Sale, issue and source-order links are unique and idempotent. Retrying cannot duplicate a sale, issue, balance delta or audit event.
+- Batch acquisition cost is snapshotted on issue lines for traceability only; it is not represented as the final moving-weighted-average COGS valuation. Costing and financial postings must be completed in the later financial milestone.
 - Delivery events never post a sale or issue. Sale conversion is an explicit command.
 - M6 does not silently imply payment, receivable, cash movement, tax compliance or general-ledger revenue recognition.
 
@@ -56,6 +57,8 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 - Reservation conversion requires exact source-order match and active unexpired reservation; consumes reserved stock and issues on-hand exactly once.
 - Two concurrent posts competing for the last units cannot make available or on-hand negative.
 - Same idempotency key/body replays; changed body conflicts; different keys cannot bypass sale/source uniqueness.
+- Stale effective-price drafts are rejected at posting; competing POS drafts cannot oversell the final available units.
+- Multi-line same-product FEFO allocation cannot double-allocate a batch; exact unit snapshots preserve 2 strips + 1 tablet = 21 base units and a 979 remainder.
 - A second conversion of the same order/reservation cannot create another sale or issue.
 - Branch isolation, cashier permissions and resource ownership are tested.
 - Sale issue lines reconcile exactly to posted movement lines and inventory balance projections.
@@ -69,4 +72,4 @@ Introduce a reliable POS/sales engine that converts a checkout into one immutabl
 4. Implement draft quote, direct POS posting and order-reservation conversion services.
 5. Add authenticated HTTP handlers and dispatcher integration.
 6. Add migration/service/HTTP/dispatcher/concurrency tests and run full CI.
-7. Open an independent PR, review diff and checks, then merge M6 before starting M7.
+7. Open/maintain the M6 PR, complete final review and checks, then merge M6 before starting M7.
