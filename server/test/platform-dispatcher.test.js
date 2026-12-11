@@ -42,5 +42,5 @@ test('platform dispatcher routes customer, order, fulfillment and courier APIs t
     const result=await handler({path:route});
     assert.equal(result.body,'orders');
   }
-  assert.equal(calls.length,6);
+  assert.equal(calls.length,7);
 });
