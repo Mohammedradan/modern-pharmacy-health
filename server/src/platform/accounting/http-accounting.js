@@ -1,6 +1,6 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { AuthorizationError } from '../authorization.js';
-import { AccountingConflictError,listAccounts,createAccount,listAccountingPeriods,createAccountingPeriod,
+import { AccountingConflictError,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
   closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
   reconcileAccounting,reverseAccountingJournal } from './service.js';
 import { getInventoryValuation,reconcileInventoryValuation } from './wac.js';
@@ -40,6 +40,19 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
       if(path==='/api/v1/accounting/accounts'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'accounting.account.manage');
         return response(201,{account:createAccount(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(accountVersions&&method==='GET') {
+        const accountId=decodeURIComponent(accountVersions[1]);
+        const {branch}=authorize(method,headers,'accounting.account.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounts WHERE id=? AND branch_id=?').get(accountId,branchId)));
+        return response(200,{versions:listAccountVersions(db,{branchId:branch.id,accountId})});
+      }
+      if(accountItem&&method==='PATCH') {
+        const accountId=decodeURIComponent(accountItem[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.account.manage',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounts WHERE id=? AND branch_id=?').get(accountId,branchId)));
+        return response(200,{account:updateAccount(db,{...body,actorUserId:identity.userId,branchId:branch.id,accountId,
           idempotencyKey:key(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/accounting/periods'&&method==='GET') {
