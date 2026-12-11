@@ -7,6 +7,7 @@ on:
       - implementation/phase-2-m2
       - implementation/phase-2-m3-catalog
       - implementation/phase-2-m4-inventory
+      - implementation/phase-2-m5-orders-v2
   pull_request:
     branches:
       - main
