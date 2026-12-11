@@ -41,6 +41,12 @@ function product(db,userId,branchId,sku='M5-ORDER-001') {
   return createCatalogProduct(db,{actorUserId:userId,branchId,sku,name:'دواء طلبات',baseUnitId:'unit-tablet',
     trackingPolicy:'batch_expiry_required',now});
 }
+function issuePaidInvoice(db,userId,branchId,sale,key) {
+  const method=createPaymentMethod(db,{actorUserId:userId,branchId,code:'BANK-'+key.slice(-10),name:'تحويل بنكي',
+    methodType:'bank_transfer',idempotencyKey:key+'-method',now});
+  return issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,
+    payments:[{paymentMethodId:method.id,amountMinor:sale.totalMinor}],idempotencyKey:key+'-invoice',now});
+}
 function order(db,userId,branchId,p,{quantity=5,key='m5-order-create-001'}={}) {
   return createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',
     contactName:'عميل الاختبار',contactPhone:'777123456',deliveryAddress:'صنعاء - شارع تجريبي',
@@ -149,7 +155,7 @@ test('expired reservation moves order to revalidation and a new acceptance creat
   assert.equal(db.prepare('SELECT status FROM fulfillments WHERE id=?').get(first.fulfillmentId).status,'cancelled');
 });
 
-test('pickup fulfillment completes without a courier or physical stock issue',t=>{
+test('pickup collection requires a paid invoice and does not issue stock twice',t=>{
   const {db,userId,branchId}=setup(t);
   const p=product(db,userId,branchId,'M5-PICKUP-001');
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
@@ -161,11 +167,13 @@ test('pickup fulfillment completes without a courier or physical stock issue',t=
   const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-pickup-accept-01',now});
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-prepare-01',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m5-pickup-ready-01',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-pickup-sale-convert',now});
+  issuePaidInvoice(db,userId,branchId,sale,'m7-pickup-paid');
   const collected=completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,
     idempotencyKey:'m5-pickup-collect-01',now});
   assert.equal(collected.status,'delivered');
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
-  assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
 });
 
 test('failed delivery releases courier assignment and requires explicit revalidation before a new fulfillment revision',t=>{
@@ -183,6 +191,8 @@ test('failed delivery releases courier assignment and requires explicit revalida
   const first=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-1',now});
   prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-prepare',now});
   readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-ready',now});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-retry-sale-convert',now});
+  issuePaidInvoice(db,userId,branchId,sale,'m7-retry-paid');
   assignCourier(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,courierUserId:'m5-retry-courier',
     idempotencyKey:'m5-retry-assign',now});
   dispatchFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:first.fulfillmentId,idempotencyKey:'m5-retry-dispatch',now});
