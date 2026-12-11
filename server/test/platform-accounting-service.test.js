@@ -67,7 +67,8 @@ test('M8 journals reverse through a linked balanced journal and trial balance re
   assert.equal(trial.find(x=>x.accountName==='الصندوق النقدي').balanceBaseMinor,'0');
   assert.equal(trial.find(x=>x.accountName==='رأس المال').balanceBaseMinor,'0');
   assert.equal(listJournals(db,{branchId}).length,2);
-  assert.equal(reconcileAccounting(db,{branchId}).reconciles,true);
+  const reconciliation=reconcileAccounting(db,{branchId});
+  assert.equal(reconciliation.reconciles,true,JSON.stringify(reconciliation));
 });
 
 test('M8 accounting periods cannot overlap and close/reopen require audited reasons',t=>{
@@ -77,6 +78,8 @@ test('M8 accounting periods cannot overlap and close/reopen require audited reas
   assert.equal(listAccountingPeriods(db,{branchId}).some(x=>x.id===period.id),true);
   assert.throws(()=>createAccountingPeriod(db,{actorUserId:userId,branchId,periodCode:'2027-OVERLAP',
     startsOn:'2027-06-01',endsOn:'2028-01-01',idempotencyKey:'m8-period-overlap',now}),/overlap/);
+  const reconciliation=reconcileAccounting(db,{branchId});
+  assert.equal(reconciliation.reconciles,true,JSON.stringify(reconciliation));
   const closed=closeAccountingPeriod(db,{actorUserId:userId,branchId,periodId:period.id,reason:'إقفال تجريبي',
     idempotencyKey:'m8-period-close',now});
   assert.equal(closed.status,'closed');
