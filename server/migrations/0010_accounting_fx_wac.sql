@@ -63,15 +63,18 @@ CREATE TABLE accounting_periods (
   starts_on TEXT NOT NULL,
   ends_on TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closing','closed')),
-  closed_by TEXT REFERENCES users(id),
+  closed_by TEXT,
   closed_at TEXT,
-  reopened_by TEXT REFERENCES users(id),
+  reopened_by TEXT,
   reopened_at TEXT,
   close_reason TEXT,
+  reopen_reason TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   UNIQUE(id,branch_id),
   UNIQUE(branch_id,period_code),
+  FOREIGN KEY(branch_id,closed_by) REFERENCES branch_users(branch_id,user_id),
+  FOREIGN KEY(branch_id,reopened_by) REFERENCES branch_users(branch_id,user_id),
   CHECK(starts_on<=ends_on),
   CHECK((status='closed' AND closed_by IS NOT NULL AND closed_at IS NOT NULL) OR status<>'closed')
 ) STRICT;
@@ -330,6 +333,31 @@ BEFORE INSERT ON accounting_periods
 WHEN EXISTS(SELECT 1 FROM accounting_periods p WHERE p.branch_id=NEW.branch_id
   AND NEW.starts_on<=p.ends_on AND NEW.ends_on>=p.starts_on)
 BEGIN SELECT RAISE(ABORT,'accounting periods cannot overlap'); END;
+
+CREATE TRIGGER accounting_periods_no_overlap_update
+BEFORE UPDATE OF starts_on,ends_on ON accounting_periods
+WHEN EXISTS(SELECT 1 FROM accounting_periods p WHERE p.branch_id=NEW.branch_id AND p.id<>NEW.id
+  AND NEW.starts_on<=p.ends_on AND NEW.ends_on>=p.starts_on)
+BEGIN SELECT RAISE(ABORT,'accounting periods cannot overlap'); END;
+CREATE TRIGGER accounting_periods_close_guard
+BEFORE UPDATE OF status ON accounting_periods
+WHEN NEW.status='closed' AND (
+  OLD.status<>'open' OR NEW.closed_by IS NULL OR NEW.closed_at IS NULL OR length(trim(COALESCE(NEW.close_reason,'')))=0
+  OR EXISTS(SELECT 1 FROM journal_entries j WHERE j.period_id=NEW.id AND j.branch_id=NEW.branch_id AND j.status='draft')
+)
+BEGIN SELECT RAISE(ABORT,'period close requires an open period, reason and no draft journals'); END;
+CREATE TRIGGER accounting_periods_reopen_guard
+BEFORE UPDATE OF status ON accounting_periods
+WHEN NEW.status='open' AND OLD.status='closed' AND
+  (NEW.reopened_by IS NULL OR NEW.reopened_at IS NULL OR length(trim(COALESCE(NEW.reopen_reason,'')))=0)
+BEGIN SELECT RAISE(ABORT,'period reopen requires an authorized actor, timestamp and reason'); END;
+CREATE TRIGGER accounting_periods_status_transition
+BEFORE UPDATE OF status ON accounting_periods
+WHEN NOT ((OLD.status='open' AND NEW.status='closed') OR (OLD.status='closed' AND NEW.status='open'))
+BEGIN SELECT RAISE(ABORT,'invalid accounting period status transition'); END;
+CREATE TRIGGER accounting_periods_no_delete
+BEFORE DELETE ON accounting_periods
+BEGIN SELECT RAISE(ABORT,'accounting periods cannot be deleted'); END;
 
 CREATE TRIGGER exchange_rates_immutable
 BEFORE UPDATE ON exchange_rates
