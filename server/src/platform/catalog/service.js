@@ -1,0 +1,307 @@
+import { randomUUID } from 'node:crypto';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../authorization.js';
+import { normalizeConversion, normalizeLookupCode, normalizeSearchText } from './quantity.js';
+
+const TRACKING = new Set(['batch_expiry_required', 'batch_required_only', 'not_tracked']);
+
+function timestamp(value, name = 'effectiveAt') {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
+    throw new TypeError(`${name} must be an ISO-8601 timestamp.`);
+  }
+  const normalized = new Date(value).toISOString();
+  if (normalized !== value) throw new TypeError(`${name} must be normalized UTC ISO-8601.`);
+  return value;
+}
+
+function transaction(db, work) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function requireText(value, name, max = 256) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
+    throw new TypeError(`${name} is required and must not exceed ${max} characters.`);
+  }
+  return value.trim();
+}
+
+function assertTrackingPolicy(value) {
+  if (!TRACKING.has(value)) throw new TypeError('Invalid product tracking policy.');
+  return value;
+}
+
+function assertCategoryPolicy(categoryPolicy, productPolicy) {
+  const rank = { not_tracked: 0, batch_required_only: 1, batch_expiry_required: 2 };
+  if (rank[productPolicy] < rank[categoryPolicy]) {
+    throw new Error('Product tracking policy cannot weaken its category requirement.');
+  }
+}
+
+export function createCatalogUnit(db, {
+  actorUserId, branchId, code, name, symbol = null, precisionPolicy = 'integer',
+  requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  const normalizedCode = normalizeLookupCode(code, 'unit code');
+  const displayCode = requireText(code, 'unit code', 64);
+  const displayName = requireText(name, 'unit name', 128);
+  if (!['integer', 'decimal'].includes(precisionPolicy)) throw new TypeError('Invalid unit precision policy.');
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const id = randomUUID();
+    db.prepare(`INSERT INTO units(id,code,normalized_code,name,symbol,precision_policy,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?)`).run(id, displayCode, normalizedCode, displayName,
+      symbol === null ? null : requireText(symbol, 'unit symbol', 24), precisionPolicy, now, now);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.unit.created', entityType: 'unit',
+      entityId: id, after: { code: displayCode, name: displayName, precisionPolicy },
+      requestId, occurredAt: now
+    });
+    return { id, code: displayCode, name: displayName, precisionPolicy };
+  });
+}
+
+export function createCatalogCategory(db, {
+  actorUserId, branchId, code, name, parentId = null,
+  trackingPolicy = 'batch_expiry_required', requestId = randomUUID(),
+  now = new Date().toISOString()
+}) {
+  const displayCode = requireText(code, 'category code', 64);
+  const normalizedCode = normalizeLookupCode(code, 'category code');
+  const displayName = requireText(name, 'category name', 128);
+  assertTrackingPolicy(trackingPolicy);
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    if (parentId && !db.prepare('SELECT 1 FROM categories WHERE id=? AND is_active=1').get(parentId)) {
+      throw new Error('Parent category is unavailable.');
+    }
+    const id = randomUUID();
+    db.prepare(`INSERT INTO categories(id,parent_id,code,normalized_code,name,tracking_policy,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?)`).run(id, parentId, displayCode, normalizedCode, displayName, trackingPolicy, now, now);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.category.created', entityType: 'category',
+      entityId: id, after: { code: displayCode, name: displayName, parentId, trackingPolicy },
+      requestId, occurredAt: now
+    });
+    return { id, code: displayCode, name: displayName, parentId, trackingPolicy };
+  });
+}
+
+export function createCatalogProduct(db, {
+  actorUserId, branchId, sku, name, baseUnitId, categoryId = null,
+  genericName = null, manufacturer = null, description = null,
+  trackingPolicy = 'batch_expiry_required', isSplittable = true,
+  requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  const displaySku = requireText(sku, 'SKU', 96);
+  const normalizedSku = normalizeLookupCode(sku, 'SKU');
+  const displayName = requireText(name, 'product name', 256);
+  const searchName = normalizeSearchText(name, 'product name');
+  assertTrackingPolicy(trackingPolicy);
+  if (typeof isSplittable !== 'boolean') throw new TypeError('isSplittable must be boolean.');
+  const normalizedGeneric = genericName === null ? null : normalizeSearchText(genericName, 'generic name');
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const unit = db.prepare('SELECT id,is_active FROM units WHERE id=?').get(baseUnitId);
+    if (!unit || unit.is_active !== 1) throw new Error('Base unit is unavailable.');
+    if (categoryId) {
+      const category = db.prepare('SELECT tracking_policy,is_active FROM categories WHERE id=?').get(categoryId);
+      if (!category || category.is_active !== 1) throw new Error('Category is unavailable.');
+      assertCategoryPolicy(category.tracking_policy, trackingPolicy);
+    }
+    const id = randomUUID();
+    db.prepare(`INSERT INTO products(
+      id,sku,normalized_sku,name,search_name,generic_name,generic_search_name,category_id,
+      manufacturer,description,base_unit_id,tracking_policy,is_splittable,created_by,updated_by,created_at,updated_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id, displaySku, normalizedSku, displayName, searchName,
+      genericName === null ? null : requireText(genericName, 'generic name', 256),
+      normalizedGeneric, categoryId,
+      manufacturer === null ? null : requireText(manufacturer, 'manufacturer', 160),
+      description === null ? null : requireText(description, 'description', 2000),
+      baseUnitId, trackingPolicy, isSplittable ? 1 : 0, actorUserId, actorUserId, now, now
+    );
+    const baseProductUnitId = randomUUID();
+    db.prepare(`INSERT INTO product_units(
+      id,product_id,unit_id,version_no,to_base_numerator,to_base_denominator,is_base,
+      can_purchase,can_sell,valid_from,created_by,created_at
+    ) VALUES(?,?,?,1,1,1,1,1,1,?,?,?)`).run(baseProductUnitId, id, baseUnitId, now, actorUserId, now);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.product.created', entityType: 'product',
+      entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy },
+      requestId, occurredAt: now
+    });
+    return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId };
+  });
+}
+
+export function addProductUnitVersion(db, {
+  actorUserId, branchId, productId, unitId, numerator, denominator,
+  canPurchase = true, canSell = true, effectiveAt,
+  requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  const effective = timestamp(effectiveAt);
+  if (typeof canPurchase !== 'boolean' || typeof canSell !== 'boolean' || (!canPurchase && !canSell)) {
+    throw new TypeError('A product unit must be enabled for purchase or sale.');
+  }
+  const ratio = normalizeConversion({ numerator, denominator });
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const product = db.prepare('SELECT base_unit_id,is_active FROM products WHERE id=?').get(productId);
+    const unit = db.prepare('SELECT is_active FROM units WHERE id=?').get(unitId);
+    if (!product || product.is_active !== 1 || !unit || unit.is_active !== 1) {
+      throw new Error('Product or unit is unavailable.');
+    }
+    const isBase = product.base_unit_id === unitId;
+    if (isBase && (ratio.numerator !== 1n || ratio.denominator !== 1n)) {
+      throw new Error('The base unit conversion must remain exactly 1/1.');
+    }
+    const current = db.prepare(`SELECT id,version_no,valid_from FROM product_units
+      WHERE product_id=? AND unit_id=? AND valid_to IS NULL`).get(productId, unitId);
+    if (current && effective <= current.valid_from) {
+      throw new Error('A replacement conversion must start after the current version.');
+    }
+    const versionNo = (current?.version_no ?? 0) + 1;
+    if (current) {
+      db.prepare('UPDATE product_units SET valid_to=? WHERE id=? AND valid_to IS NULL')
+        .run(effective, current.id);
+    }
+    const id = randomUUID();
+    db.prepare(`INSERT INTO product_units(
+      id,product_id,unit_id,version_no,to_base_numerator,to_base_denominator,is_base,
+      can_purchase,can_sell,valid_from,supersedes_id,created_by,created_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      id, productId, unitId, versionNo, Number(ratio.numerator), Number(ratio.denominator),
+      isBase ? 1 : 0, canPurchase ? 1 : 0, canSell ? 1 : 0,
+      effective, current?.id ?? null, actorUserId, now
+    );
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.product_unit.version.created',
+      entityType: 'product_unit', entityId: id,
+      before: current ? { supersedesId: current.id, versionNo: current.version_no } : null,
+      after: { productId, unitId, numerator: ratio.numerator.toString(),
+        denominator: ratio.denominator.toString(), isBase, effectiveAt: effective },
+      requestId, occurredAt: now
+    });
+    return { id, productId, unitId, versionNo, numerator: ratio.numerator.toString(),
+      denominator: ratio.denominator.toString(), isBase, effectiveAt: effective };
+  });
+}
+
+export function addProductBarcode(db, {
+  actorUserId, branchId, productId, productUnitId, code, isPrimary = false,
+  requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  const displayCode = requireText(code, 'barcode', 128);
+  const normalizedCode = normalizeLookupCode(code, 'barcode');
+  if (typeof isPrimary !== 'boolean') throw new TypeError('isPrimary must be boolean.');
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    const target = db.prepare(`SELECT p.is_active AS product_active, pu.valid_to
+      FROM products p JOIN product_units pu ON pu.product_id=p.id
+      WHERE p.id=? AND pu.id=?`).get(productId, productUnitId);
+    if (!target || target.product_active !== 1 || target.valid_to !== null) {
+      throw new Error('Product unit is unavailable.');
+    }
+    if (isPrimary) {
+      db.prepare('UPDATE barcodes SET is_primary=0 WHERE product_unit_id=? AND is_active=1')
+        .run(productUnitId);
+    }
+    const id = randomUUID();
+    db.prepare(`INSERT INTO barcodes(
+      id,product_id,product_unit_id,code,normalized_code,is_primary,created_by,created_at
+    ) VALUES(?,?,?,?,?,?,?,?)`).run(
+      id, productId, productUnitId, displayCode, normalizedCode,
+      isPrimary ? 1 : 0, actorUserId, now
+    );
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: 'catalog.barcode.created',
+      entityType: 'barcode', entityId: id,
+      after: { productId, productUnitId, code: displayCode, isPrimary },
+      requestId, occurredAt: now
+    });
+    return { id, productId, productUnitId, code: displayCode, isPrimary };
+  });
+}
+
+function setPrice(db, {
+  actorUserId, branchId = null, productId, productUnitId, currencyCode,
+  amountMinor, effectiveAt, requestId, now, branchScoped
+}) {
+  const effective = timestamp(effectiveAt);
+  const amount = typeof amountMinor === 'bigint' ? amountMinor :
+    (typeof amountMinor === 'string' && /^\d+$/.test(amountMinor) ? BigInt(amountMinor) :
+      (typeof amountMinor === 'number' && Number.isSafeInteger(amountMinor) ? BigInt(amountMinor) : -1n));
+  if (amount < 0n || amount > 9_223_372_036_854_775_807n) throw new RangeError('amountMinor must be a non-negative SQLite integer.');
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.price.change', branchId });
+    const valid = db.prepare(`SELECT 1 FROM products p JOIN product_units pu ON pu.product_id=p.id
+      JOIN currencies c ON c.code=? AND c.is_active=1
+      WHERE p.id=? AND p.is_active=1 AND pu.id=? AND pu.valid_to IS NULL`)
+      .get(currencyCode, productId, productUnitId);
+    if (!valid) throw new Error('Active product, unit and currency are required.');
+    const table = branchScoped ? 'branch_prices' : 'product_prices';
+    const scopeSql = branchScoped ? 'branch_id=? AND ' : '';
+    const scopeArgs = branchScoped ? [branchId] : [];
+    const current = db.prepare(`SELECT id,valid_from FROM ${table}
+      WHERE ${scopeSql}product_id=? AND product_unit_id=? AND currency_code=? AND valid_to IS NULL`)
+      .get(...scopeArgs, productId, productUnitId, currencyCode);
+    if (current) {
+      if (effective <= current.valid_from) throw new Error('A replacement price must start after the current price.');
+      db.prepare(`UPDATE ${table} SET valid_to=? WHERE id=? AND valid_to IS NULL`).run(effective, current.id);
+    }
+    const id = randomUUID();
+    if (branchScoped) {
+      db.prepare(`INSERT INTO branch_prices(
+        id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
+      ) VALUES(?,?,?,?,?,?,?,?,?)`).run(id, branchId, productId, productUnitId, currencyCode,
+        Number(amount), effective, actorUserId, now);
+    } else {
+      db.prepare(`INSERT INTO product_prices(
+        id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
+      ) VALUES(?,?,?,?,?,?,?,?)`).run(id, productId, productUnitId, currencyCode,
+        Number(amount), effective, actorUserId, now);
+    }
+    appendAuditEvent(db, {
+      actorUserId, branchId, action: branchScoped ? 'catalog.branch_price.created' : 'catalog.product_price.created',
+      entityType: branchScoped ? 'branch_price' : 'product_price', entityId: id,
+      before: current ? { priceId: current.id } : null,
+      after: { productId, productUnitId, currencyCode, amountMinor: amount.toString(), effectiveAt: effective },
+      requestId, occurredAt: now
+    });
+    return { id, amountMinor: amount.toString(), currencyCode, effectiveAt: effective };
+  });
+}
+
+export function setGlobalProductPrice(db, input) {
+  return setPrice(db, { ...input, branchId: input.branchId, branchScoped: false });
+}
+
+export function setBranchProductPrice(db, input) {
+  if (!input.branchId) throw new TypeError('branchId is required for branch price overrides.');
+  return setPrice(db, { ...input, branchScoped: true });
+}
+
+export function resolveProductPrice(db, {
+  branchId, productId, productUnitId, currencyCode, at = new Date().toISOString()
+}) {
+  const when = timestamp(at, 'at');
+  const branch = branchId ? db.prepare(`SELECT id,amount_minor FROM branch_prices
+    WHERE branch_id=? AND product_id=? AND product_unit_id=? AND currency_code=?
+      AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)`)
+    .get(branchId, productId, productUnitId, currencyCode, when, when) : null;
+  if (branch) return { amountMinor: String(branch.amount_minor), source: 'branch' };
+  const global = db.prepare(`SELECT id,amount_minor FROM product_prices
+    WHERE product_id=? AND product_unit_id=? AND currency_code=?
+      AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)`)
+    .get(productId, productUnitId, currencyCode, when, when);
+  if (!global) return null;
+  return { amountMinor: String(global.amount_minor), source: 'global' };
+}
