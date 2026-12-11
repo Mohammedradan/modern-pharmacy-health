@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0006_inventory_ledger.sql');
+  assert.equal(second.currentVersion, '0007_orders_fulfillment.sql');
 });
 
 test('seeds YER as the initial base currency', t => {
