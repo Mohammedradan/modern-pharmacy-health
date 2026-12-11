@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m4-inventory`  
 **Baseline:** M0 approved inventory model and merged M1–M3 platform/catalog foundations.  
-**Status:** core inventory ledger, receipts, batches, FEFO reservations and reconciliation implemented; final acceptance review and CI are in progress.  
+**Status:** core inventory ledger, receipts, batches, FEFO reservations, quarantine and reconciliation implemented; final CI and acceptance review are in progress.  
 **Scope:** new v1 platform only; no legacy storefront or legacy database changes.
 
 ## Objective
@@ -16,11 +16,12 @@ Introduce a traceable, branch-scoped inventory engine. Every on-hand quantity mu
 3. Product batches/lots with batch number, manufacturing date, expiry date, tracking-policy enforcement and retained acquisition cost.
 4. Immutable stock movement headers and lines for receipts, transfers, controlled adjustments and issues.
 5. Rebuildable on-hand and reserved balance projections.
-6. Exact base-unit quantities and six-decimal scaled-integer acquisition costs.
-7. FEFO allocation that excludes expired, blocked, quarantined and otherwise ineligible stock.
-8. Reservation and release workflows kept separate from sale/revenue and physical issue.
-9. Idempotent commands, append-only audit events and branch/resource authorization.
-10. Reconciliation and restore/rebuild tests.
+6. Audited batch block/unblock controls with active-reservation and expiry safeguards.
+7. Exact base-unit quantities and six-decimal scaled-integer acquisition costs.
+8. FEFO allocation that excludes expired, blocked, quarantined and otherwise ineligible stock.
+9. Reservation and release workflows kept separate from sale/revenue and physical issue.
+10. Idempotent commands, append-only audit events and branch/resource authorization.
+11. Reconciliation and restore/rebuild tests.
 
 ## Non-negotiable invariants
 
