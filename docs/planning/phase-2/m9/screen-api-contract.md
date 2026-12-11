@@ -205,3 +205,14 @@ A standalone customer page is available at `/storefront.html` and linked from th
 The page supports platform-account login, customer profile validation, enabled branch selection, published product search, unit selection, server-side quote refresh, delivery/pickup selection, saved-address selection or manual delivery address, idempotent order submission, and customer order history/detail. It explains that submission is not sale or reservation. Monetary formatting uses the currency's `minor_unit_scale` returned by storefront APIs. The legacy web server serves this page and proxies `/api/v1/*`; the platform server must also be running with `PHARMACY_ALLOWED_ORIGINS` set to the exact storefront origin and a valid `PHARMACY_AUTH_THROTTLE_SECRET`.
 
 There is intentionally no public registration form. The account must already be provisioned and linked through the controlled customer-account workflow. The legacy customer UI remains unchanged; the new page is a parallel entry point until the full cutover regression and remaining account enrollment/support/prescription requirements are complete.
+
+
+## 13. Controlled customer account provisioning and activation (M9.7 foundation)
+
+The branch-scoped `customers.account.link` permission now supports controlled account provisioning:
+
+- `POST /api/v1/branches/:branchId/customers/:customerId/account-provision` — after in-person identity verification, creates a platform user from the customer's normalized phone/display name when no matching account exists, links the account, grants only the global customer role, and issues a 15-minute one-time credential-enrollment token when the account has no credential.
+- `POST /api/v1/branches/:branchId/customers/:customerId/credential-enrollment` — reissues a token for an already-linked account that still has no credential. Reissue invalidates previous unconsumed tokens.
+- `/enroll.html` — the customer enters the account ID and one-time token supplied by the pharmacy, then sets a password of at least 12 characters. The token is hashed at rest, consumed once, and the user is signed in after successful activation.
+
+No public registration endpoint was added. Account creation requires the branch permission, an active customer record in that branch, an E.164-normalized customer phone, an in-person verification note, and rejection of any target account that is a branch staff account. Existing account phone formats are checked before creating a new account to avoid duplicate identities. If the customer already has credentials, the existing account is linked without issuing a new token. Enrollment tokens are returned only in no-store responses to authorized staff and must be handed to the customer in person; no SMS/email delivery provider is assumed or claimed.
