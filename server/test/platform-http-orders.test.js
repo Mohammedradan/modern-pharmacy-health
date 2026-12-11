@@ -98,6 +98,15 @@ test('courier can see and update only an assigned delivery after dispatch',async
     .run(branchId,'m5-courier-user',now,userId);
   db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
     .run('m5-courier-role','m5-courier-user','role-courier',branchId,now,userId);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('m5-unassigned-courier','Other Courier',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,'m5-unassigned-courier',now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('m5-unassigned-courier-role','m5-unassigned-courier','role-courier',branchId,now,userId);
+  const unassignedSession=createSession(db,{userId:'m5-unassigned-courier',now});
+  const unassignedHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+unassignedSession.token,
+    'x-csrf-token':unassignedSession.csrfToken,'idempotency-key':'m5-unassigned-key-01'};
   const courierSession=createSession(db,{userId:'m5-courier-user',now});
   const courierHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+courierSession.token,
     'x-csrf-token':courierSession.csrfToken,'idempotency-key':'m5-courier-key-0001'};
@@ -119,6 +128,9 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const dispatch=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/dispatch',
     headers:{...headers,'idempotency-key':'m5-courier-dispatch-01'},body:{}});
   assert.equal(dispatch.status,200);
+  const unassignedAttempt=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
+    headers:{...unassignedHeaders,'idempotency-key':'m5-unassigned-deliver-01'},body:{}});
+  assert.equal(unassignedAttempt.status,404);
   const delivered=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
     headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{}});
   assert.equal(delivered.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
