@@ -10,6 +10,7 @@ import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct,setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
 import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
+import { createOrder,reviewOrder,acceptOrder,prepareFulfillment,readyFulfillment } from '../src/platform/orders/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 test('sales HTTP API enforces session, CSRF and branch-scoped resources before POS posting',async t=>{
@@ -55,4 +56,45 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
   const crossBranch=await handler({method:'GET',path:'/api/v1/sales/not-in-this-branch',headers:{cookie:headers.cookie}});
   assert.equal(crossBranch.status,404);
+});
+
+test('order conversion HTTP endpoint consumes reservation before fulfillment',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m6-convert-http-'));
+  const dbPath=join(dir,'convert-http.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const session=createSession(db,{userId:boot.userId,now});
+  const handler=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+  const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,
+    'x-csrf-token':session.csrfToken,'idempotency-key':'m6-http-convert-01'};
+  const p=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M6-CONVERT-HTTP',
+    name:'دواء التحويل',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  setBranchProductPrice(db,{actorUserId:boot.userId,branchId:boot.branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'80',effectiveAt:now,idempotencyKey:'m6-http-convert-price',now});
+  const location=createStockLocation(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'MAIN',name:'المخزن',
+    locationType:'saleable',idempotencyKey:'m6-http-convert-location',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'M6-CONVERT-GR',
+    sourceType:'opening',receivedAt:now,idempotencyKey:'m6-http-convert-receipt',now});
+  addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:p.id,
+    productUnitId:p.baseProductUnitId,quantityNumerator:10,batchNumber:'M6-CONVERT-LOT',expiryDate:'2027-01-01',
+    locationId:location.id,unitCostScaled:'1000000',idempotencyKey:'m6-http-convert-line',now});
+  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,idempotencyKey:'m6-http-convert-post',now});
+  const order=createOrder(db,{actorUserId:boot.userId,branchId:boot.branchId,channel:'manual',deliveryMethod:'pickup',
+    currencyCode:'YER',contactName:'عميل HTTP',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2}],
+    idempotencyKey:'m6-http-convert-order',now});
+  reviewOrder(db,{actorUserId:boot.userId,branchId:boot.branchId,orderId:order.id,idempotencyKey:'m6-http-convert-review',now});
+  const accepted=acceptOrder(db,{actorUserId:boot.userId,branchId:boot.branchId,orderId:order.id,idempotencyKey:'m6-http-convert-accept',now});
+  prepareFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-prepare',now});
+  readyFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-ready',now});
+  const result=await handler({method:'POST',path:'/api/v1/orders/'+order.id+'/convert-to-sale',
+    headers:{...headers,'idempotency-key':'m6-http-convert-post'},body:{}});
+  assert.equal(result.status,200);
+  assert.equal(result.body.result.status,'posted');
+  assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
+  assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
 });
