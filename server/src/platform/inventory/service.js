@@ -501,9 +501,9 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
     request:{movementId,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const original=db.prepare('SELECT id,movement_type,reversal_of_id FROM stock_movements WHERE id=? AND branch_id=?')
+    const original=db.prepare('SELECT id,movement_type,reversal_of_id,status FROM stock_movements WHERE id=? AND branch_id=?')
       .get(movementId,branchId);
-    if(!original || original.reversal_of_id!==null) throw new Error('Original stock movement is unavailable for reversal.');
+    if(!original || original.status!=='posted' || original.reversal_of_id!==null) throw new Error('Original stock movement is unavailable for reversal.');
     const existing=db.prepare('SELECT id FROM stock_movements WHERE reversal_of_id=?').get(movementId);
     if(existing) throw new Error('Stock movement has already been reversed.');
     const lines=readBigStatement(db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id'))
