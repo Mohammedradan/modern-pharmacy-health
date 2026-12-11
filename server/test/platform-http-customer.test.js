@@ -298,3 +298,21 @@ test('customer account provisioning rejects missing in-person verification notes
   assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE phone='+967777123471'").get().n, 0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM customer_user_links WHERE customer_id=?').get(customer.id).n, 0);
 });
+
+
+test('customer provisioning does not create a duplicate when an existing phone is stored in a non-normalized format', async t => {
+  const { db, userId, branchId, identity, staffHeaders } = fixture(t);
+  const customer = addCustomer(db, userId, branchId, 'phone-normalization', 'Phone Format Customer', '777123472');
+  db.prepare(`INSERT INTO users(id,display_name,phone,is_active,created_at,updated_at)
+    VALUES(?,?,?,1,?,?)`).run('raw-phone-account','Existing Account','777123472',now,now);
+  const response = await identity({
+    method: 'POST',
+    path: `/api/v1/branches/${branchId}/customers/${customer.id}/account-provision`,
+    headers: staffHeaders,
+    body: { verificationNote: 'Phone identity checked in person at the pharmacy.' }
+  });
+  assert.equal(response.status, 409);
+  assert.equal(response.body.error, 'USER_PHONE_NORMALIZATION_REQUIRED');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE phone IN ('777123472','+967777123472')").get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM customer_user_links WHERE customer_id=?').get(customer.id).n, 0);
+});
