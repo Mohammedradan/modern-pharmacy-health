@@ -26,7 +26,7 @@ test('readiness reports a migrated database as ready', t => {
   assert.equal(result.ready, true, JSON.stringify(result.checks));
 });
 
-test('bootstrap creates one default branch and an owner membership atomically', t => {
+test('bootstrap creates one default branch and both scoped owner assignments atomically', t => {
   const { dbPath } = fixture(t);
   const result = bootstrapPlatform({ dbPath, ownerName: 'Initial Owner', ownerPhone: '+967700000000' });
   assert.equal(result.defaultBranchCreated, true);
@@ -36,7 +36,8 @@ test('bootstrap creates one default branch and an owner membership atomically', 
   assert.equal(db.prepare('SELECT count(*) AS n FROM branches WHERE is_default = 1 AND is_active = 1').get().n, 1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM users').get().n, 1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM branch_users').get().n, 1);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles').get().n, 2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM user_roles WHERE branch_id IS NULL').get().n, 1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM audit_logs WHERE action = ?').get('platform.bootstrap').n, 1);
 });
 
@@ -55,5 +56,5 @@ test('verified backup opens cleanly and preserves migration metadata', async t =
   const result = await createVerifiedBackup({ dbPath, backupPath });
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyErrors, 0);
-  assert.equal(result.migrationCount, 1);
+  assert.equal(result.migrationCount, 2);
 });
