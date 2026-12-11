@@ -299,9 +299,42 @@ export function rejectOrder(db,input) {
   const reason=text(input.reason,'reason',500);
   return simpleTransition(db,{...input,reason,operation:'order.reject',toStatus:'rejected',fromStatuses:['under_review'],permissionCode:'orders.review'});
 }
-export function revalidateOrder(db,input) {
-  const reason=text(input.reason,'reason',500);
-  return simpleTransition(db,{...input,reason,operation:'order.revalidate',toStatus:'under_review',fromStatuses:['needs_revalidation'],permissionCode:'orders.review'});
+export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),why=text(reason,'reason',500),request={orderId,reason:why};
+  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
+  const begun=beginResumableCommand(db,{actorUserId,branchId,operation:'order.revalidate',idempotencyKey,request,now:at});
+  if(begun.replay) return begun.replay;
+  const before=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+  if(!before) throw new OrderConflictError('Order is unavailable.');
+  if(before.status==='delivery_failed') {
+    const reservation=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'").get(branchId,orderId);
+    if(reservation) releaseStockReservation(db,{actorUserId,branchId,reservationId:reservation.id,
+      idempotencyKey:childKey(idempotencyKey,'failed-delivery-release'),now:at,assertSourceAccess:sourceAccess});
+  }
+  return finishResumableCommand(db,{actorUserId,branchId,operation:'order.revalidate',idempotencyKey,request,now:at},()=>{
+    const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+    if(!current) throw new OrderConflictError('Order is unavailable.');
+    if(current.status==='under_review') return {id:orderId,status:'under_review',changed:false};
+    if(current.status==='delivery_failed') {
+      db.prepare("UPDATE orders SET status='needs_revalidation',updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+        .run(actorUserId,at,orderId,branchId);
+      orderEvent(db,{orderId,branchId,actorUserId,eventType:'needs_revalidation',fromStatus:'delivery_failed',
+        toStatus:'needs_revalidation',reason:why,event:{},now:at});
+      db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status='delivery_failed'")
+        .run(at,orderId);
+      db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id IN (SELECT id FROM fulfillments WHERE order_id=?) AND revoked_at IS NULL")
+        .run(at,'delivery_failed_revalidation',orderId);
+    } else if(current.status!=='needs_revalidation') {
+      throw new OrderConflictError('Only orders needing revalidation or failed delivery can be revalidated.');
+    }
+    db.prepare("UPDATE orders SET status='under_review',reviewed_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+      .run(at,actorUserId,at,orderId,branchId);
+    orderEvent(db,{orderId,branchId,actorUserId,eventType:'under_review',fromStatus:'needs_revalidation',
+      toStatus:'under_review',reason:why,event:{},now:at});
+    audit(db,{actorUserId,branchId,action:'order.revalidated',type:'order',id:orderId,
+      after:{status:'under_review',reason:why},now:at});
+    return {id:orderId,status:'under_review',changed:true};
+  });
 }
 
 export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=15*60*1000}) {
@@ -369,6 +402,8 @@ export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
       .run(at,actorUserId,at,orderId,branchId);
     db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE order_id=? AND status IN ('pending','preparing','ready','delivery_failed')")
       .run(at,orderId);
+    db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id IN (SELECT id FROM fulfillments WHERE order_id=?) AND revoked_at IS NULL")
+      .run(at,'order_cancelled',orderId);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'cancelled',fromStatus:current.status,toStatus:'cancelled',reason:why,event:{},now:at});
     audit(db,{actorUserId,branchId,action:'order.cancelled',type:'order',id:orderId,after:{reason:why},now:at});
     return {id:orderId,status:'cancelled',changed:true};
@@ -463,6 +498,8 @@ export function recordCourierOutcome(db,{actorUserId,branchId,fulfillmentId,outc
       .run(next,actorUserId,at,row.order_id);
     orderEvent(db,{orderId:row.order_id,branchId,actorUserId,eventType:outcome,fromStatus:'dispatched',toStatus:outcome,reason:failureReason,event:{fulfillmentId},now:at});
     deliveryEvent(db,{fulfillmentId,branchId,actorUserId,eventType:outcome,fromStatus:'dispatched',toStatus:outcome,note:failureReason,now:at});
+    db.prepare('UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id=? AND courier_user_id=? AND revoked_at IS NULL')
+      .run(at,outcome,fulfillmentId,actorUserId);
     audit(db,{actorUserId,branchId,action:'fulfillment.'+outcome,type:'fulfillment',id:fulfillmentId,after:{orderId:row.order_id,reason:failureReason},now:at});
     return {id:fulfillmentId,status:outcome,changed:true};
   });
@@ -475,7 +512,7 @@ export function listCourierAssignments(db,{branchId,userId,limit=50}={}) {
 export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().toISOString()}) {
   const at=iso(now);
   assertPermission(db,{userId:actorUserId,permissionCode:'orders.reservation.manage',branchId});
-  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status='active' AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','delivery_failed') ORDER BY sr.expires_at,sr.id")
+  const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status IN ('active','expired') AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','delivery_failed') ORDER BY sr.expires_at,sr.id")
     .all(branchId,at);
   const results=[];
   for(const row of rows) {
@@ -486,6 +523,14 @@ export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().
       const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(row.order_id,branchId);
       if(!current||!['accepted','preparing','ready'].includes(current.status)) return {id:row.order_id,status:current?.status??'missing',changed:false};
       db.prepare("UPDATE orders SET status='needs_revalidation',updated_by=?,updated_at=? WHERE id=?").run(actorUserId,at,row.order_id);
+      const oldFulfillments=db.prepare("SELECT id,status FROM fulfillments WHERE order_id=? AND status IN ('pending','preparing','ready','delivery_failed')").all(row.order_id);
+      for(const fulfillment of oldFulfillments) {
+        db.prepare("UPDATE fulfillments SET status='cancelled',updated_at=? WHERE id=?").run(at,fulfillment.id);
+        db.prepare("UPDATE courier_assignments SET revoked_at=?,revoke_reason=? WHERE fulfillment_id=? AND revoked_at IS NULL")
+          .run(at,'reservation_expired',fulfillment.id);
+        deliveryEvent(db,{fulfillmentId:fulfillment.id,branchId,actorUserId,eventType:'reservation_expired',
+          fromStatus:fulfillment.status,toStatus:'cancelled',note:'reservation_expired',now:at});
+      }
       orderEvent(db,{orderId:row.order_id,branchId,actorUserId,eventType:'needs_revalidation',fromStatus:current.status,toStatus:'needs_revalidation',
         reason:'reservation_expired',event:{reservationId:row.reservation_id},now:at});
       audit(db,{actorUserId,branchId,action:'order.reservation_expired',type:'order',id:row.order_id,
