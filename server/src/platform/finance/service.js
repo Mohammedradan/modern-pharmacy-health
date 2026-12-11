@@ -296,5 +296,7 @@ export function getCustomerAccount(db,{branchId,accountId}) {
  const entries=db.prepare(`SELECT id,entry_type,invoice_id,payment_id,CAST(amount_minor AS TEXT) AS amount_minor,actor_user_id,created_at
   FROM customer_ledger_entries WHERE account_id=? AND branch_id=? ORDER BY created_at,id`).all(accountId,branchId);
  const ledgerBalance=entries.reduce((sum,e)=>sum+(e.entry_type==='invoice_debit'?BigInt(e.amount_minor):-BigInt(e.amount_minor)),0n);
- return {...account,entries,ledgerBalanceMinor:ledgerBalance.toString(),reconciles:ledgerBalance===BigInt(account.balance_minor)};
+ return {id:account.id,branchId:account.branch_id,customerId:account.customer_id,currencyCode:account.currency_code,
+  creditLimitMinor:account.credit_limit_minor,balanceMinor:account.balance_minor,isActive:account.is_active===1,
+  entries,ledgerBalanceMinor:ledgerBalance.toString(),reconciles:ledgerBalance===BigInt(account.balance_minor)};
 }
