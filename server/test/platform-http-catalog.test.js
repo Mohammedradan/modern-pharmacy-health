@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../src/platform/migrations.js';
+import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { createSession } from '../src/platform/authentication.js';
+import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m3-http-'));
+  const dbPath = join(dir, 'catalog-http.sqlite');
+  t.after(() => rmSync(dir, { recursive:true, force:true }));
+  migrateDatabase({ dbPath });
+  const boot = bootstrapPlatform({ dbPath, ownerName:'Owner', ownerPhone:'+967700000001' });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(() => db.close());
+  const session = createSession(db, { userId:boot.userId, now:'2026-06-01T00:00:00.000Z' });
+  const errors = [];
+  const handler = createCatalogHttpHandlers(db, {
+    allowedOrigins:['https://pharmacy.example.test'],
+    clock:() => new Date('2026-06-01T00:00:00.000Z'),
+    onError:error => errors.push(error)
+  });
+  const headers = {
+    origin:'https://pharmacy.example.test',
+    cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken,
+    'idempotency-key':'catalog-test-key-0001'
+  };
+  return { db, ...boot, handler, headers, errors };
+}
+
+test('catalog HTTP API requires session, Origin and CSRF and creates audited products', async t => {
+  const { db, handler, headers, errors } = setup(t);
+  const anonymous = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ origin:headers.origin }, body:{ sku:'A1',name:'دواء',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(anonymous.status,401);
+
+  const invalidCsrf = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers,'x-csrf-token':'wrong' },
+    body:{ sku:'A1',name:'دواء',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(invalidCsrf.status,403);
+
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'دواء تجريبي',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201, errors.map(error => error.stack || error.message).join('\\n'));
+  assert.equal(created.body.product.sku,'A1');
+  const replay = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'دواء تجريبي',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(replay.status,201);
+  assert.equal(replay.body.product.id,created.body.product.id);
+  const conflict = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{ sku:'A1',name:'اسم مختلف',baseUnitId:'unit-tablet' }
+  });
+  assert.equal(conflict.status,409);
+  assert.equal(conflict.body.error,'IDEMPOTENCY_CONFLICT');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='catalog.product.created'").get().n,1);
+
+  const listed = await handler({
+    method:'GET', path:'/api/v1/catalog/products',
+    query:{ search:'تجريبي',limit:'10' }, headers:{ cookie:headers.cookie }
+  });
+  assert.equal(listed.status,200);
+  assert.equal(listed.body.products.length,1);
+  assert.equal(listed.body.products[0].name,'دواء تجريبي');
+});
+
+test('catalog mutations reject an untrusted Origin', async t => {
+  const { handler, headers } = setup(t);
+  const result = await handler({
+    method:'POST', path:'/api/v1/catalog/categories',
+    headers:{ ...headers, origin:'https://attacker.example' },
+    body:{ code:'C1',name:'تصنيف' }
+  });
+  assert.equal(result.status,403);
+});
+
+
+test('catalog HTTP API updates and deactivates products through audited PATCH routes', async t => {
+  const { handler, headers, db } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers, 'idempotency-key':'catalog-create-0001' },
+    body:{ sku:'PATCH-1', name:'اسم قبل التعديل', baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201);
+  const productId = created.body.product.id;
+  const updated = await handler({
+    method:'PATCH', path:`/api/v1/catalog/products/${productId}`,
+    headers:{ ...headers, 'idempotency-key':'catalog-update-0001' },
+    body:{ name:'اسم بعد التعديل', manufacturer:'مصنع محلي' }
+  });
+  assert.equal(updated.status,200);
+  assert.equal(updated.body.product.name,'اسم بعد التعديل');
+  const deactivated = await handler({
+    method:'PATCH', path:`/api/v1/catalog/products/${productId}/status`,
+    headers:{ ...headers, 'idempotency-key':'catalog-disable-0001' },
+    body:{ isActive:false }
+  });
+  assert.equal(deactivated.status,200);
+  assert.equal(deactivated.body.result.isActive,false);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action IN ('catalog.product.updated','catalog.product.deactivated')").get(productId).n,2);
+});
+
+
+test('catalog HTTP API updates category and unit metadata with idempotency protection', async t => {
+  const { handler, headers } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/categories',
+    headers:{ ...headers, 'idempotency-key':'category-create-001' },
+    body:{ code:'HTTP-CAT', name:'تصنيف HTTP' }
+  });
+  assert.equal(created.status,201);
+  const categoryId = created.body.category.id;
+  const category = await handler({
+    method:'PATCH', path:`/api/v1/catalog/categories/${categoryId}`,
+    headers:{ ...headers, 'idempotency-key':'category-update-001' },
+    body:{ name:'تصنيف HTTP معدل' }
+  });
+  assert.equal(category.status,200);
+  assert.equal(category.body.category.name,'تصنيف HTTP معدل');
+  const unit = await handler({
+    method:'PATCH', path:'/api/v1/catalog/units/unit-tablet',
+    headers:{ ...headers, 'idempotency-key':'unit-update-001' },
+    body:{ name:'حبة', symbol:'pc' }
+  });
+  assert.equal(unit.status,200);
+  assert.equal(unit.body.unit.name,'حبة');
+});
+
+
+test('barcode lookup is authenticated and returns the effective product-unit mapping', async t => {
+  const { handler, headers } = setup(t);
+  const created = await handler({
+    method:'POST', path:'/api/v1/catalog/products',
+    headers:{ ...headers, 'idempotency-key':'barcode-product-0001' },
+    body:{ sku:'BAR-HTTP', name:'دواء باركود', baseUnitId:'unit-tablet' }
+  });
+  assert.equal(created.status,201);
+  const product = created.body.product;
+  const mapped = await handler({
+    method:'POST', path:`/api/v1/catalog/products/${product.id}/barcodes`,
+    headers:{ ...headers, 'idempotency-key':'barcode-map-000001' },
+    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123' }
+  });
+  assert.equal(mapped.status,201);
+  const found = await handler({
+    method:'GET', path:'/api/v1/catalog/barcodes/1234567890123',
+    headers:{ cookie:headers.cookie }
+  });
+  assert.equal(found.status,200);
+  assert.equal(found.body.barcode.product.sku,'BAR-HTTP');
+  const anonymous = await handler({
+    method:'GET', path:'/api/v1/catalog/barcodes/1234567890123', headers:{}
+  });
+  assert.equal(anonymous.status,401);
+});
+
+
+test('cashier can read the catalog but cannot mutate product master data', async t => {
+  const { db, branchId, handler } = setup(t);
+  db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('cashier-user','Cashier','+967700000099','2026-06-01T00:00:00.000Z','2026-06-01T00:00:00.000Z');
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)')
+    .run(branchId,'cashier-user','2026-06-01T00:00:00.000Z');
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at) VALUES(?,?,?,?,?)')
+    .run('cashier-role','cashier-user','role-cashier',branchId,'2026-06-01T00:00:00.000Z');
+  const session = createSession(db, { userId:'cashier-user', now:'2026-06-01T00:00:00.000Z' });
+  const headers = {
+    origin:'https://pharmacy.example.test',
+    cookie:`__Host-pharmacy_session=${session.token}`,
+    'x-csrf-token':session.csrfToken,
+    'idempotency-key':'cashier-create-0001'
+  };
+  const read = await handler({ method:'GET', path:'/api/v1/catalog/products', headers:{cookie:headers.cookie} });
+  assert.equal(read.status,200);
+  const write = await handler({
+    method:'POST', path:'/api/v1/catalog/products', headers,
+    body:{sku:'CASHIER-1',name:'ممنوع',baseUnitId:'unit-tablet'}
+  });
+  assert.equal(write.status,403);
+});
+
+test('branch price mutation rejects a branch without active user membership', async t => {
+  const { db, handler, headers } = setup(t);
+  db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?)`).run('other-branch','OTHER','Other',0,1,
+      '2026-06-01T00:00:00.000Z','2026-06-01T00:00:00.000Z');
+  const result = await handler({
+    method:'POST',
+    path:'/api/v1/branches/other-branch/catalog/products/unknown-product/prices',
+    headers:{...headers,'idempotency-key':'cross-branch-price-01'},
+    body:{productUnitId:'unknown-unit',currencyCode:'YER',amountMinor:'100',effectiveAt:'2026-06-01T00:00:00.000Z'}
+  });
+  assert.equal(result.status,403);
+});

@@ -1,0 +1,261 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { IdempotencyConflictError } from './service.js';
+import {
+  createCatalogUnit, createCatalogCategory, createCatalogProduct,
+  addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
+  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,
+  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit, lookupCatalogBarcode
+} from './service.js';
+
+function response(status, body) {
+  return { status, headers: { 'cache-control':'no-store', 'content-type':'application/json; charset=utf-8' }, body };
+}
+
+function requireIdempotencyKey(headers) {
+  const key = headers['idempotency-key'];
+  if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+    throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
+  }
+  return key;
+}
+
+function mapError(error, onError) {
+  onError(error);
+  if (error instanceof IdempotencyConflictError) {
+    return response(409, { error:'IDEMPOTENCY_CONFLICT', message:'مفتاح الطلب مستخدم لعملية مختلفة أو غير مكتملة.' });
+  }
+  if (error instanceof PlatformPolicyError) {
+    return response(error.status, { error:error.code, message:error.message });
+  }
+  if (error instanceof TypeError || error instanceof RangeError) {
+    return response(400, { error:'INVALID_CATALOG_REQUEST', message:'بيانات الكتالوج غير صالحة.' });
+  }
+  if (/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|overlapping/.test(String(error?.message || ''))) {
+    return response(409, { error:'CATALOG_CONFLICT', message:'يتعارض التغيير مع بيانات موجودة أو فترة سارية.' });
+  }
+  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened/i.test(String(error?.message || ''))) {
+    return response(409, { error:'CATALOG_CHANGE_REJECTED', message:'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
+  }
+  return response(500, { error:'INTERNAL_ERROR' });
+}
+
+export function createCatalogHttpHandlers(db, {
+  allowedOrigins, secureCookies = true, clock = () => new Date(),
+  requestId = () => randomUUID(), onError = () => {}
+}) {
+  if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('Database and explicit allowedOrigins are required.');
+  }
+  const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
+
+  return async function handleCatalog({ method, path, headers = {}, body = {}, query = {} }) {
+    const unitCollection = path === '/api/v1/catalog/units';
+    const categoryCollection = path === '/api/v1/catalog/categories';
+    const productCollection = path === '/api/v1/catalog/products';
+    const barcodeLookupMatch = /^\/api\/v1\/catalog\/barcodes\/([^/]+)$/.exec(path);
+    const branchPriceMatch = /^\/api\/v1\/branches\/([^/]+)\/catalog\/products\/([^/]+)\/prices$/.exec(path);
+    const unitMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/units$/.exec(path);
+    const barcodeMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/barcodes$/.exec(path);
+    const priceMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/prices$/.exec(path);
+    const categoryMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)$/.exec(path);
+    const unitIdMatch = /^\/api\/v1\/catalog\/units\/([^/]+)$/.exec(path);
+    const productMatch = /^\/api\/v1\/catalog\/products\/([^/]+)$/.exec(path);
+    const categoryStatusMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)\/status$/.exec(path);
+    const unitStatusMatch = /^\/api\/v1\/catalog\/units\/([^/]+)\/status$/.exec(path);
+    const statusMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/status$/.exec(path);
+
+    try {
+
+      if (barcodeLookupMatch && method === 'GET') {
+        authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        const barcode = lookupCatalogBarcode(db, {
+          code:decodeURIComponent(barcodeLookupMatch[1]), at:clock().toISOString()
+        });
+        return barcode ? response(200, { barcode }) : response(404, { error:'BARCODE_NOT_FOUND' });
+      }
+      if (method === 'GET' && productCollection) {
+        const { branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        const limitValue = query.limit === undefined ? 50 : Number(query.limit);
+        const products = listCatalogProducts(db, {
+          search: typeof query.search === 'string' ? query.search : '',
+          limit: limitValue,
+          afterSku: typeof query.afterSku === 'string' ? query.afterSku : null
+        });
+        return response(200, { branchId:branch?.id ?? null, products });
+      }
+      if (method === 'GET' && unitCollection) {
+        authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        return response(200, { units:db.prepare(`SELECT id,code,name,symbol,precision_policy AS precisionPolicy
+          FROM units WHERE is_active=1 ORDER BY normalized_code,id LIMIT 100`).all() });
+      }
+      if (method === 'GET' && categoryCollection) {
+        authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        return response(200, { categories:db.prepare(`SELECT id,parent_id AS parentId,code,name,tracking_policy AS trackingPolicy
+          FROM categories WHERE is_active=1 ORDER BY normalized_code,id LIMIT 100`).all() });
+      }
+      if (method === 'POST' && unitCollection) {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(201, { unit:createCatalogUnit(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (method === 'POST' && categoryCollection) {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(201, { category:createCatalogCategory(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (method === 'POST' && productCollection) {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(201, { product:createCatalogProduct(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (unitMatch && method === 'POST') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(201, { productUnit:addProductUnitVersion(db, {
+          ...body, productId:decodeURIComponent(unitMatch[1]),
+          actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (barcodeMatch && method === 'POST') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(201, { barcode:addProductBarcode(db, {
+          ...body, productId:decodeURIComponent(barcodeMatch[1]),
+          actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (priceMatch && method === 'POST') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.price.change', now:clock().toISOString()
+        });
+        return response(201, { price:setGlobalProductPrice(db, {
+          ...body, productId:decodeURIComponent(priceMatch[1]),
+          actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (branchPriceMatch && method === 'POST') {
+        const branchId = decodeURIComponent(branchPriceMatch[1]);
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.price.change', requestedBranchId:branchId,
+          now:clock().toISOString()
+        });
+        return response(201, { price:setBranchProductPrice(db, {
+          ...body, productId:decodeURIComponent(branchPriceMatch[2]),
+          actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+
+
+      if (categoryMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { category:updateCatalogCategory(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          categoryId:decodeURIComponent(categoryMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (unitIdMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { unit:updateCatalogUnit(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          unitId:decodeURIComponent(unitIdMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (productMatch && method === 'PATCH') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { product:updateCatalogProduct(db, {
+          ...body, actorUserId:identity.userId, branchId:branch.id,
+          productId:decodeURIComponent(productMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (categoryStatusMatch && method === 'PATCH') {
+        if (body.isActive !== false) return response(400, { error:'INVALID_CATEGORY_STATUS' });
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { result:deactivateCatalogCategory(db, {
+          actorUserId:identity.userId, branchId:branch.id,
+          categoryId:decodeURIComponent(categoryStatusMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (unitStatusMatch && method === 'PATCH') {
+        if (body.isActive !== false) return response(400, { error:'INVALID_UNIT_STATUS' });
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { result:deactivateCatalogUnit(db, {
+          actorUserId:identity.userId, branchId:branch.id,
+          unitId:decodeURIComponent(unitStatusMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (statusMatch && method === 'PATCH') {
+        if (body.isActive !== false) return response(400, { error:'INVALID_PRODUCT_STATUS' });
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.manage', now:clock().toISOString()
+        });
+        return response(200, { result:deactivateCatalogProduct(db, {
+          actorUserId:identity.userId, branchId:branch.id,
+          productId:decodeURIComponent(statusMatch[1]),
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      return response(404, { error:'NOT_FOUND' });
+    } catch (error) {
+      return mapError(error, onError);
+    }
+  };
+}

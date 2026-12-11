@@ -1,12 +1,17 @@
 /**
- * Routes the isolated v1 platform API to authentication or identity handlers.
- * Unknown namespaces are deliberately delegated to the identity handler's 404 response.
+ * Routes the isolated v1 platform API to authentication, catalog or identity handlers.
  */
-export function createPlatformApiHandler({ authHandler, identityHandler }) {
-  if (typeof authHandler !== 'function' || typeof identityHandler !== 'function') {
-    throw new TypeError('Authentication and identity handlers are required.');
+export function createPlatformApiHandler({ authHandler, catalogHandler, identityHandler }) {
+  if (typeof authHandler !== 'function' || typeof catalogHandler !== 'function' ||
+      typeof identityHandler !== 'function') {
+    throw new TypeError('Authentication, catalog and identity handlers are required.');
   }
-  return request => request.path.startsWith('/api/v1/auth/')
-    ? authHandler(request)
-    : identityHandler(request);
+  return request => {
+    if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
+    if (request.path.startsWith('/api/v1/catalog/') ||
+        /^\/api\/v1\/branches\/[^/]+\/catalog\//.test(request.path)) {
+      return catalogHandler(request);
+    }
+    return identityHandler(request);
+  };
 }
