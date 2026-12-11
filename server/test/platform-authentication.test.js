@@ -10,7 +10,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
   hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
-  revokeUserSessions, AuthenticationError
+  revokeUserSessions, issueCredentialReset, AuthenticationError
 } from '../src/platform/authentication.js';
 
 function setup(t) {
@@ -132,4 +132,38 @@ test('user-wide revocation invalidates all active sessions', t => {
   assert.equal(revokeUserSessions(db, { userId }), 2);
   assert.throws(() => authenticateSession(db, { token: first.token }), e => e.code === 'SESSION_INVALID');
   assert.throws(() => authenticateSession(db, { token: second.token }), e => e.code === 'SESSION_INVALID');
+});
+
+
+test('trusted credential recovery resets the password once and revokes existing sessions', async t => {
+  const { db, userId } = setup(t);
+  const oldPassword = 'initial-secure-passphrase-2026';
+  const newPassword = 'recovered-secure-passphrase-2026';
+  const encoded = await hashPassword(oldPassword);
+  db.prepare(`INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at)
+    VALUES(?,?,?,?)`).run(userId, encoded, 'scrypt', '2026-01-01T00:00:00.000Z');
+  const session = createSession(db, { userId, now: '2026-06-01T00:00:00.000Z' });
+  const reset = issueCredentialReset(db, {
+    actorUserId: userId, userId,
+    authorize: ({ permissionCode }) => assert.equal(permissionCode, 'users.account.manage'),
+    now: '2026-06-01T00:01:00.000Z', requestId: 'credential-reset-1'
+  });
+  const stored = db.prepare('SELECT token_hash FROM credential_enrollments ORDER BY created_at DESC LIMIT 1').get();
+  assert.equal(stored.token_hash, digest(reset.resetToken));
+  const completed = await consumeCredentialEnrollment(db, {
+    userId, enrollmentToken: reset.resetToken, password: newPassword,
+    now: '2026-06-01T00:02:00.000Z'
+  });
+  assert.equal(completed.revokedSessions, 1);
+  await assert.rejects(authenticatePassword(db, { identifier: 'owner@example.test', password: oldPassword }),
+    error => error.code === 'INVALID_CREDENTIALS');
+  assert.equal((await authenticatePassword(db, { identifier: 'owner@example.test', password: newPassword })).userId, userId);
+  assert.throws(() => authenticateSession(db, {
+    token: session.token, now: '2026-06-01T00:03:00.000Z'
+  }), error => error.code === 'SESSION_INVALID');
+  await assert.rejects(consumeCredentialEnrollment(db, {
+    userId, enrollmentToken: reset.resetToken, password: 'another-secure-passphrase-2026',
+    now: '2026-06-01T00:03:00.000Z'
+  }), error => error.code === 'ENROLLMENT_INVALID');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action IN ('auth.credential_reset.issue','auth.credential.changed')").get().n, 2);
 });
