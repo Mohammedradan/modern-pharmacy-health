@@ -9,6 +9,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
 import { reconcileAccounting } from '../src/platform/accounting/service.js';
+import { issueInvoiceForSale } from '../src/platform/finance/service.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
@@ -503,6 +504,8 @@ test('M8 reverses a pre-invoice sale issue using its original WAC and COGS snaps
     reason:'إلغاء بيع قبل إصدار الفاتورة',idempotencyKey:'m8-sale-reversal-movement',now});
   assert.equal(reversed.productsReversed,1);
   assert.equal(reversed.journalReversed,true);
+  assert.throws(()=>issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[],
+    idempotencyKey:'m8-invoice-after-sale-reversal',now}),/posted sale and stock issue/);
   const after=getInventoryValuation(db,{branchId,productId:p.id})[0];
   assert.equal(after.quantity_base,'100');
   assert.equal(after.inventory_value_scaled,'250000000');
