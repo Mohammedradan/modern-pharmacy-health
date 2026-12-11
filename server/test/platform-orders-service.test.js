@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances,releaseStockReservation } from '../src/platform/inventory/service.js';
 import { createCustomer,createCustomerAddress,listCustomerAddresses,createOrder,reviewOrder,acceptOrder,cancelOrder,getOrder,revalidateOrder,expireOrderReservations,prepareFulfillment,readyFulfillment,completePickup,assignCourier,dispatchFulfillment,recordCourierOutcome } from '../src/platform/orders/service.js';
 
@@ -185,4 +186,19 @@ test('failed delivery releases courier assignment and requires explicit revalida
   const second=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-retry-accept-2',now});
   assert.notEqual(second.fulfillmentId,first.fulfillmentId);
   assert.equal(db.prepare('SELECT max(revision_no) AS n FROM fulfillments WHERE order_id=?').get(created.id).n,2);
+});
+
+test('order quote snapshots are server-resolved and ignore client-supplied price fields',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M5-ORDER-PRICE');
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'1750',effectiveAt:now,idempotencyKey:'m5-branch-price-01',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',
+    contactName:'عميل السعر',contactPhone:'777123456',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:2,unitPriceMinor:1}],
+    idempotencyKey:'m5-price-order-01',now});
+  const saved=getOrder(db,{branchId,orderId:created.id});
+  assert.equal(saved.lines[0].quotedUnitPriceMinor,'1750');
+  assert.equal(saved.lines[0].priceSource,'branch');
+  assert.equal(saved.lines[0].baseQuantity,'2');
 });
