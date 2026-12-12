@@ -140,7 +140,7 @@ test('inventory HTTP transfer and adjustment commands enforce idempotency and pr
   const targetBalance=balances.body.balances.find(x=>x.location_id===target.id);
   assert.equal(sourceBalance.on_hand_base,'12');
   assert.equal(targetBalance.on_hand_base,'6');
-  assert.equal(balances.body.balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),'18');
+  assert.equal(balances.body.balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),18n);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE branch_id=? AND status='posted'").get(branchId).n,3);
 });
 
