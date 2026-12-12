@@ -22,6 +22,12 @@
 <span id="count" class="muted"></span></div>
 <div id="products" class="product-grid" aria-live="polite"></div>
 <div class="pagination"><button id="more" class="secondary" type="button" hidden>تحميل المزيد</button></div>
+<section id="product-detail" class="panel product-detail" hidden aria-live="polite">
+ <div class="detail-heading"><div><h2 id="detail-name">تفاصيل الصنف</h2><p id="detail-sku" class="muted"></p></div><button id="detail-close" class="secondary" type="button">إغلاق التفاصيل</button></div>
+ <div id="detail-summary" class="detail-summary"></div>
+ <section><h3>الباركود</h3><div id="detail-barcodes" class="detail-list"></div></section>
+ <section><h3>الأسعار السارية للفرع</h3><div class="table-scroll"><table><thead><tr><th>وحدة البيع</th><th>السعر</th><th>العملة</th><th>مصدر السعر</th></tr></thead><tbody id="detail-prices"></tbody></table></div></section>
+</section>
 </section>
 <div id="message" class="message" role="status" aria-live="polite"></div>
 </main></body></html>
