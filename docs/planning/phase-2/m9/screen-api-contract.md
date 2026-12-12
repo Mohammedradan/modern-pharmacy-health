@@ -351,3 +351,17 @@ The catalog browser exposes the following explicit staff commands; each is autho
 - Set a branch-specific price: `POST /api/v1/branches/:branchId/catalog/products/:productId/prices`, permission `catalog.price.change`. The branch ID is returned by the authenticated product-detail endpoint and is not user-selectable. Current active currencies are also returned by that endpoint.
 
 All commands require CSRF and an idempotency key. The UI does not expose global price mutation, product deletion, direct stock changes or branch selection. Product creation is catalog-only and never creates stock; stock receipt, transfer and adjustment remain separate inventory commands.
+
+
+## 28. Category and unit-of-measure administration (M9.22)
+
+The catalog browser exposes audited catalog-master operations:
+
+- `POST /api/v1/catalog/categories` creates a category with code, name, optional active parent and tracking policy.
+- `PATCH /api/v1/catalog/categories/:id` updates name and tracking policy; the service enforces active product/child tracking constraints.
+- `PATCH /api/v1/catalog/categories/:id/status` with `isActive:false` deactivates only an unused category with no active products or child categories.
+- `POST /api/v1/catalog/units` creates a unit with code, name, optional symbol and precision policy.
+- `PATCH /api/v1/catalog/units/:id` updates name and symbol while preserving stable code and precision.
+- `PATCH /api/v1/catalog/units/:id/status` with `isActive:false` deactivates only a unit with no active base-product or conversion references.
+
+Every write requires `catalog.product.manage`, CSRF protection and an idempotency key. Service operations append audit events. Read lists return active definitions only. The UI refreshes category/unit selectors after a successful mutation. No historical product-unit conversion, inventory balance or stock movement is rewritten.
