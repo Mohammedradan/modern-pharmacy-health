@@ -23,7 +23,30 @@
 <section class="panel table-panel"><div class="table-heading"><h2 id="table-title">الأرصدة المتاحة</h2><span id="row-count" class="muted"></span></div>
 <div class="table-scroll"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
 </section>
-<p class="notice">هذه شاشة قراءة فقط. لا تُجرى تسويات أو استلامات أو تحويلات من المتصفح؛ أي حركة مخزنية يجب أن تمر عبر أوامر المنصة المصرح بها وسجل الحركات.</p>
+<section class="inventory-actions">
+ <section class="panel action-panel">
+  <h2>تحويل مخزون بين المواقع</h2><p class="muted">ينقل دفعة محددة بين موقعين داخل الفرع نفسه، ولا يغيّر إجمالي رصيد الفرع.</p>
+  <form id="transfer-form" class="action-form">
+   <label for="transfer-source">المخزون المصدر (الصنف / الدفعة / الموقع)</label><select id="transfer-source" required></select>
+   <label for="transfer-destination">الموقع المستلم</label><select id="transfer-destination" required></select>
+   <label for="transfer-quantity">الكمية بوحدات الصنف الأساسية</label><input id="transfer-quantity" type="number" min="1" step="1" inputmode="numeric" required>
+   <label for="transfer-reason">سبب التحويل</label><input id="transfer-reason" maxlength="500" required>
+   <button class="primary" type="submit">تنفيذ التحويل</button>
+  </form>
+ </section>
+ <section class="panel action-panel">
+  <h2>تسوية مخزنية</h2><p class="muted">تسجيل زيادة أو عجز فعلي مع سبب واضح. تُسجّل الحركة وتُحدّث تكلفة WAC من الخادم.</p>
+  <form id="adjust-form" class="action-form">
+   <label for="adjust-batch">الدفعة</label><select id="adjust-batch" required></select>
+   <label for="adjust-location">الموقع</label><select id="adjust-location" required></select>
+   <label for="adjust-direction">نوع التسوية</label><select id="adjust-direction" required><option value="gain">زيادة فعلية</option><option value="loss">عجز / نقص</option></select>
+   <label for="adjust-quantity">الكمية بوحدات الصنف الأساسية</label><input id="adjust-quantity" type="number" min="1" step="1" inputmode="numeric" required>
+   <label for="adjust-reason">سبب التسوية</label><input id="adjust-reason" maxlength="500" required>
+   <button class="primary" type="submit">تسجيل التسوية</button>
+  </form>
+ </section>
+</section>
+<p class="notice">كل حركة تتطلب صلاحية inventory.adjust، ورمز حماية الجلسة ومفتاح idempotency. الخادم وحده يتحقق من الرصيد المحجوز والدفعة والفرع ويحدّث دفتر الحركة والتقييم المحاسبي.</p>
 </section>
 <div id="message" class="message" role="status" aria-live="polite"></div>
 </main>
