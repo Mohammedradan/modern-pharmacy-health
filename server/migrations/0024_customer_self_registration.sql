@@ -56,3 +56,14 @@ CREATE TRIGGER storefront_registration_settings_no_delete
 BEFORE DELETE ON storefront_registration_settings BEGIN
   SELECT RAISE(ABORT,'storefront registration settings cannot be deleted');
 END;
+
+CREATE TABLE customer_registration_attempts (
+  id TEXT PRIMARY KEY,
+  identifier_hash TEXT NOT NULL,
+  source_hash TEXT NOT NULL,
+  attempted_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX customer_registration_attempts_identifier_time
+  ON customer_registration_attempts(identifier_hash,attempted_at);
+CREATE INDEX customer_registration_attempts_source_time
+  ON customer_registration_attempts(source_hash,attempted_at);
