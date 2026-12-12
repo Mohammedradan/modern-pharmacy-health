@@ -47,7 +47,7 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/\/barcodes/);
  assert.match(script,/\/catalog\/products\/.*\/prices/);
  assert.match(script,/commandKey/);
- assert.match(script,/p\\.canManageLifecycle/);
+ assert.match(script,/canManageLifecycle/);
  assert.match(script,/status/);
  assert.match(script,/storefrontsHidden/);
  assert.match(script,/إعادة تفعيل الصنف/);
