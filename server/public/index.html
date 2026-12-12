@@ -1,22 +1,29 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#083c43"><title>الصيدلية الحديثة</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#073e45"><title>الصيدلية الحديثة</title><link rel="stylesheet" href="/platform-home.css"></head>
 <body>
-  <div class="top"><div class="wrap top-inner"><span id="top-note"></span><button class="link light" data-act="login" id="portal"></button></div></div>
-  <header class="header"><div class="wrap head-inner">
-    <button class="brand" data-act="home"><span class="logo">✚</span><span>الصيدلية الحديثة<small>MODERN PHARMACY</small></span></button>
-    <a class="btn soft" href="/storefront.html">متجر العملاء</a>\n    <a class="btn soft" href="/operations.html">إدارة الطلبات</a>
-    <a class="btn soft" href="/courier.html">مهام المندوب</a>
-    <a class="btn soft" href="/inventory.html">المخزون</a>
-    <a class="btn soft" href="/receiving.html">استلام البضائع</a>
-    <a class="btn soft" href="/purchasing.html">الموردون وفواتير الشراء</a>
-    <a class="btn soft" href="/catalog-browser.html">دليل الأصناف</a>
-    <nav id="nav" aria-label="التنقل الرئيسي"></nav>
-    <div class="head-actions" id="head-actions"></div>
-  </div></header>
-  <main id="main" class="wrap"></main>
-  <footer class="wrap footer"><span>الصيدلية الحديثة</span><span>نسخة تجريبية • استخدم بيانات وهمية فقط</span></footer>
-  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
-  <div id="toast" role="status" aria-live="polite"></div>
-</body>
-</html>
+ <header class="topbar"><a class="brand" href="/">✚ الصيدلية الحديثة</a><span>منصة إدارة الصيدلية</span></header>
+ <main class="wrap">
+  <section class="intro"><p class="eyebrow">MODERN PHARMACY</p><h1>مرحباً بك في منصة الصيدلية</h1>
+   <p>اختر مساحة العمل المناسبة. تعتمد الصفحات على واجهات المنصة المركزية، وتتحقق الخوادم من صلاحيات كل مستخدم وفرعه.</p>
+   <p class="notice">بيئة تشغيل تجريبية: استخدم بيانات اصطناعية فقط، ولا ترفع وصفات أو بيانات عملاء حقيقية قبل إكمال إعداد الإنتاج.</p>
+  </section>
+  <section aria-labelledby="customer-title"><h2 id="customer-title">خدمات العملاء</h2><div class="links">
+   <a href="/storefront.html"><strong>متجر العملاء</strong><span>تصفح المنتجات وإرسال الطلبات</span></a>
+   <a href="/customer-prescriptions.html"><strong>وصفاتي الطبية</strong><span>رفع الوصفات ومتابعة مراجعتها</span></a>
+   <a href="/customer-support.html"><strong>الدعم وخدمة العملاء</strong><span>متابعة طلبات المساعدة</span></a>
+  </div></section>
+  <section aria-labelledby="staff-title"><h2 id="staff-title">إدارة الصيدلية</h2><div class="links">
+   <a href="/operations.html"><strong>الطلبات والتجهيز</strong><span>مراجعة الطلبات وقبولها وتجهيزها</span></a>
+   <a href="/catalog-browser.html"><strong>دليل الأصناف</strong><span>المنتجات والتصنيفات والوحدات والأسعار</span></a>
+   <a href="/inventory.html"><strong>المخزون</strong><span>الأرصدة والحركات والتحويلات</span></a>
+   <a href="/receiving.html"><strong>استلام البضائع</strong><span>استلام المشتريات والمخزون</span></a>
+   <a href="/purchasing.html"><strong>الموردون والمشتريات</strong><span>الفواتير والمدفوعات والمردودات</span></a>
+   <a href="/prescriptions.html"><strong>مراجعة الوصفات</strong><span>مساحة مخصصة للصيادلة المخوّلين</span></a>
+   <a href="/staff-support.html"><strong>مكتب الدعم</strong><span>إدارة تذاكر العملاء</span></a>
+   <a href="/customer-account-admin.html"><strong>حسابات العملاء</strong><span>التحقق من ربط الحسابات</span></a>
+   <a href="/courier.html"><strong>مهام التوصيل</strong><span>التسليمات المسندة للمندوب</span></a>
+  </div></section>
+  <footer>لا تمنح الواجهة صلاحيات بحد ذاتها؛ جميع العمليات محمية على مستوى الخادم.</footer>
+ </main>
+</body></html>
