@@ -182,7 +182,7 @@ export function createIdentityHttpHandlers(db, {
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
-    const customerDetails = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customers\\/([^/]+)\\/details$/.exec(path);
+    const customerDetails = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/details$/.exec(path);
     if (customerDetails) {
       if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       let branchId, customerId;
