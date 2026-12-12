@@ -253,3 +253,6 @@ Order creation snapshots the prescription requirement into each immutable order 
 The acceptance guard runs before stock reservation, so a blocked order does not reserve inventory. Existing products default to not requiring a prescription, preserving current catalog behavior. The system does not infer prescription requirements from medicine names or provide clinical advice.
 
 Regression tests cover catalog create/read/update validation and audit, order-line snapshots after catalog changes, blocking acceptance without approval, and acceptance after a correctly linked pharmacist approval. Migration 0022 is included in fresh database and backup readiness expectations.
+
+
+Pharmacist review detail now includes the linked order number, status, and immutable line snapshots (product names/SKUs and quantities). This gives the reviewer the context needed to compare the submitted image with the requested order before approval; unlinked prescriptions are clearly identified and cannot satisfy an order's approval gate. Pharmacist image responses are explicitly private and non-cacheable.
