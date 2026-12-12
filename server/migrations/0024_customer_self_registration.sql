@@ -1,5 +1,5 @@
 -- M9.34: isolated self-registration policy and approval queue.
--- Pending identities remain inactive and receive no customer role or session.
+-- Pending identities remain inactive; they receive only the customer role and no session.
 CREATE TABLE storefront_registration_settings (
   singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
   registration_mode TEXT NOT NULL DEFAULT 'manual_approval'
