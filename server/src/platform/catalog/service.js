@@ -197,7 +197,7 @@ export function createCatalogProduct(db, {
       entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy, requiresPrescription },
       requestId, occurredAt: now
     });
-    return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId };
+    return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId, requiresPrescription };
   }, { actorUserId, branchId, operation:'catalog.product.create', key:idempotencyKey,
     request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
     resourceType:'product', now });
