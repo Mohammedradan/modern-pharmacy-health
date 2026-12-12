@@ -17,9 +17,9 @@ test('applies platform migrations once and is repeatable', t => {
   const { dbPath } = fixture(t);
   const first = migrateDatabase({ dbPath });
   const second = migrateDatabase({ dbPath });
-  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql', '0009_financial_settlement.sql', '0010_accounting_fx_wac.sql', '0011_customer_account_links.sql', '0012_storefront_publication.sql', '0013_customer_storefront_orders.sql', '0014_supplier_purchasing.sql', '0015_supplier_payments.sql', '0016_supplier_returns.sql', '0017_m8_accounting_hardening_compat.sql', '0018_cash_variance_account.sql']);
+  assert.deepEqual(first.applied, ['0001_platform_foundation.sql', '0002_authorization_catalog.sql', '0003_authentication_controls.sql', '0004_account_lifecycle.sql', '0005_catalog_foundation.sql', '0006_inventory_ledger.sql', '0007_orders_fulfillment.sql', '0008_sales_pos.sql', '0009_financial_settlement.sql', '0010_accounting_fx_wac.sql', '0011_customer_account_links.sql', '0012_storefront_publication.sql', '0013_customer_storefront_orders.sql', '0014_supplier_purchasing.sql', '0015_supplier_payments.sql', '0016_supplier_returns.sql', '0017_m8_accounting_hardening_compat.sql', '0018_cash_variance_account.sql', '0019_wac_event_sequence.sql']);
   assert.deepEqual(second.applied, []);
-  assert.equal(second.currentVersion, '0018_cash_variance_account.sql');
+  assert.equal(second.currentVersion, '0019_wac_event_sequence.sql');
 });
 
 test('seeds the cash over-short system account and immutable version for each new branch',t=>{
