@@ -88,7 +88,7 @@ test('one sign-in form and one shared guard cover every platform HTML entry poin
   assert.match(read('auth-form.js'), /sessionUser\(api\)/);
   assert.match(read('platform-shell.js'), /api\.logout\(/);
   const protectedFiles = [...paths(owner), ...paths(customer)].map(path => path.slice(1)).filter(file => file !== 'storefront.html');
-  assert.deepEqual(files.sort(), ['index.html', 'login.html', 'enroll.html', 'register.html', ...protectedFiles].sort());
+  assert.deepEqual(files.sort(), ['index.html', 'login.html', 'enroll.html', 'register.html', 'storefront.html', ...protectedFiles].sort());
   const registration = read('register.html');
   assert.ok(registration.includes('id="register-form"'));
   assert.ok(registration.includes('src="/register.js"'));
