@@ -28,8 +28,8 @@ test('public customer registration uses the versioned platform API and customer 
   assert.match(html, /\/login\.html/);
   assert.match(script, /api\.request\('\/auth\/register'/);
   assert.match(script, /normalizeYemeniPhone/);
-  assert.match(phoneScript, /^(70\|71\|73\|77\|78)/m);
-  assert.match(script, /00967/);
+  assert.ok(phoneScript.includes('70|71|73|77|78'));
+  assert.ok(phoneScript.includes("digits.startsWith('00967')"));
   assert.match(script, /registrationStatus/);
   assert.match(script, /REGISTRATION_DISABLED/);
   assert.doesNotMatch(script, /localStorage|sessionStorage|role:|permissions:/);
