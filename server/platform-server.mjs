@@ -10,6 +10,7 @@ import { createInventoryHttpHandlers } from './src/platform/inventory/http-inven
 import { createOrdersHttpHandlers } from './src/platform/orders/http-orders.js';
 import { createSalesHttpHandlers } from './src/platform/sales/http-sales.js';
 import { createFinanceHttpHandlers } from './src/platform/finance/http-finance.js';
+import { createAccountingHttpHandlers } from './src/platform/accounting/http-accounting.js';
 import { createStorefrontHttpHandlers } from './src/platform/http-storefront.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
@@ -46,8 +47,9 @@ const ordersHandler = createOrdersHttpHandlers(db, { allowedOrigins, secureCooki
   defaultCountryCode:process.env.PHARMACY_DEFAULT_COUNTRY_CODE || '+967' });
 const salesHandler = createSalesHttpHandlers(db, { allowedOrigins, secureCookies });
 const financeHandler = createFinanceHttpHandlers(db, { allowedOrigins, secureCookies });
+const accountingHandler = createAccountingHttpHandlers(db, { allowedOrigins, secureCookies });
 const storefrontHandler = createStorefrontHttpHandlers(db, { allowedOrigins, secureCookies });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, storefrontHandler, identityHandler });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, identityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,

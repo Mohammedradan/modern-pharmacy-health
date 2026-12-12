@@ -13,6 +13,13 @@ function text(value,name,max=200) {
   return value.trim();
 }
 function pow10(n) { if(!Number.isInteger(n)||n<0||n>18) throw new RangeError('Invalid currency scale.'); return 10n**BigInt(n); }
+export function roundHalfEven(numerator,denominator) {
+  const n=BigInt(numerator), d=BigInt(denominator);
+  if(n<0n||d<=0n) throw new RangeError('Invalid rational amount.');
+  const q=n/d, r=n%d, twice=r*2n;
+  return twice<d?q:twice>d?q+1n:(q%2n===0n?q:q+1n);
+}
+
 export function roundHalfUp(n,d) { if(n<0n||d<=0n) throw new RangeError('Invalid FX rational.'); return (2n*n+d)/(2n*d); }
 export function convertMinor(amountMinor,fromScale,toScale,rateScaled,rateScale) {
   const amount=asBig(amountMinor,'amountMinor'),rate=asBig(rateScaled,'rateScaled');

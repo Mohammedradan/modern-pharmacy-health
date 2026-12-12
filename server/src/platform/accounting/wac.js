@@ -196,3 +196,59 @@ export function reconcileInventoryValuation(db,{branchId}) {
   const rows=db.prepare('SELECT b.product_id,CAST(b.quantity_base AS TEXT) AS projected_quantity,CAST(b.inventory_value_scaled AS TEXT) AS projected_value,CAST(COALESCE(SUM(e.quantity_delta_base),0) AS TEXT) AS ledger_quantity,CAST(COALESCE(SUM(e.value_delta_scaled),0) AS TEXT) AS ledger_value FROM inventory_cost_balances b LEFT JOIN inventory_cost_events e ON e.branch_id=b.branch_id AND e.product_id=b.product_id WHERE b.branch_id=? GROUP BY b.product_id ORDER BY b.product_id').all(branchId);
   return rows.map(row=>({...row,reconciles:row.projected_quantity===row.ledger_quantity&&row.projected_value===row.ledger_value}));
 }
+
+// M8 deterministic replay/rebuild support, ported without replacing M9 supplier-return logic.
+function replayCostEvents(db,branchId,productId) {
+  const stmt=readBig(db.prepare('SELECT id,event_no,event_type,quantity_delta_base,value_delta_scaled,unit_cost_scaled,balance_quantity_after,balance_value_after,wac_after_scaled FROM inventory_cost_events WHERE branch_id=? AND product_id=? ORDER BY event_no'));
+  const events=stmt.all(branchId,productId);
+  let quantity=0n,value=0n,wac=0n,last=0n,lastEventId=null,expectedNo=1,valid=true;
+  for(const event of events) {
+    if(Number(event.event_no)!==expectedNo) valid=false;
+    expectedNo++;
+    const priorWac=wac;
+    quantity+=BigInt(event.quantity_delta_base);
+    value+=BigInt(event.value_delta_scaled);
+    if(quantity<0n||value<0n) valid=false;
+    const outbound=event.event_type==='issue_out'||event.event_type==='adjustment_out';
+    const expectedWac=quantity===0n?0n:outbound?priorWac:roundHalfEven(value,quantity);
+    if(quantity!==BigInt(event.balance_quantity_after)||value!==BigInt(event.balance_value_after)||
+      expectedWac!==BigInt(event.wac_after_scaled)) valid=false;
+    wac=expectedWac;last=BigInt(event.unit_cost_scaled);lastEventId=event.id;
+  }
+  return {quantity,value,wac,last,lastEventId,eventCount:events.length,valid};
+}
+export function planInventoryValuationRebuild(db,{branchId,productId=null}) {
+  const keys=db.prepare(`SELECT product_id FROM inventory_cost_balances WHERE branch_id=?
+    UNION SELECT product_id FROM inventory_cost_events WHERE branch_id=? ORDER BY product_id`).all(branchId,branchId);
+  const selected=productId===null?keys:keys.filter(row=>row.product_id===productId);
+  if(productId!==null&&!selected.length) throw new Error('No immutable cost events exist for this product in the branch.');
+  return selected.map(({product_id})=>{
+    const replay=replayCostEvents(db,branchId,product_id);
+    const current=readBig(db.prepare('SELECT quantity_base,inventory_value_scaled,wac_unit_cost_scaled,last_unit_cost_scaled,last_cost_event_id FROM inventory_cost_balances WHERE branch_id=? AND product_id=?')).get(branchId,product_id);
+    const rebuildable=replay.valid&&replay.eventCount>0;
+    const matches=Boolean(current)&&rebuildable&&BigInt(current.quantity_base)===replay.quantity&&
+      BigInt(current.inventory_value_scaled)===replay.value&&BigInt(current.wac_unit_cost_scaled)===replay.wac&&
+      BigInt(current.last_unit_cost_scaled)===replay.last&&current.last_cost_event_id===replay.lastEventId;
+    return {productId:product_id,rebuildable,reconciles:matches,eventCount:replay.eventCount,
+      quantityBase:replay.quantity.toString(),inventoryValueScaled:replay.value.toString(),
+      wacUnitCostScaled:replay.wac.toString(),lastUnitCostScaled:replay.last.toString(),
+      lastCostEventId:replay.lastEventId,current:current?{
+        quantityBase:String(current.quantity_base),inventoryValueScaled:String(current.inventory_value_scaled),
+        wacUnitCostScaled:String(current.wac_unit_cost_scaled),lastUnitCostScaled:String(current.last_unit_cost_scaled),
+        lastCostEventId:current.last_cost_event_id
+      }:null};
+  });
+}
+export function applyInventoryValuationRebuild(db,{branchId,rows,now}) {
+  const upsert=db.prepare(`INSERT INTO inventory_cost_balances(branch_id,product_id,quantity_base,inventory_value_scaled,
+    wac_unit_cost_scaled,last_unit_cost_scaled,updated_at,last_cost_event_id) VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(branch_id,product_id) DO UPDATE SET quantity_base=excluded.quantity_base,
+    inventory_value_scaled=excluded.inventory_value_scaled,wac_unit_cost_scaled=excluded.wac_unit_cost_scaled,
+    last_unit_cost_scaled=excluded.last_unit_cost_scaled,updated_at=excluded.updated_at,last_cost_event_id=excluded.last_cost_event_id`);
+  for(const row of rows) {
+    if(!row.rebuildable||!row.lastCostEventId) throw new Error('Immutable WAC event history is incomplete; projection cannot be rebuilt.');
+    upsert.run(branchId,row.productId,BigInt(row.quantityBase),BigInt(row.inventoryValueScaled),
+      BigInt(row.wacUnitCostScaled),BigInt(row.lastUnitCostScaled),now,row.lastCostEventId);
+  }
+  return rows.length;
+}
