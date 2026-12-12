@@ -171,8 +171,10 @@ test('orders containing prescription-required products cannot be accepted before
    lines:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:1,quantityDenominator:1}]}});
  assert.equal(created.status,201);
  const orderId=created.body.order.id;
+ db.prepare('UPDATE products SET requires_prescription=0 WHERE id=?').run(product.id);
  const detail=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
- assert.equal(detail.body.order.lines[0].requiresPrescription,1);
+ assert.equal(detail.body.order.lines[0].requiresPrescription,true);
+ assert.equal(db.prepare('SELECT requires_prescription FROM order_lines WHERE order_id=?').get(orderId).requires_prescription,1);
  const reviewed=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',
   headers:{...headers,'idempotency-key':'rx-order-review-01'},body:{}});
  assert.equal(reviewed.status,200);
