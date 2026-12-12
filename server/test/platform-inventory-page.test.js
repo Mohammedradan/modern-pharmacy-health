@@ -16,7 +16,13 @@ test('inventory monitor reads branch balances, batches and locations through the
  assert.match(script,/reserved_base/);
  assert.match(script,/available_base/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements/);
- assert.doesNotMatch(script,/method:\s*'POST'|method:\s*'PATCH'/);
+ assert.match(html,/id="transfer-form"/);
+ assert.match(html,/id="adjust-form"/);
+ assert.match(script,/\/inventory\/transfers/);
+ assert.match(script,/\/inventory\/adjustments/);
+ assert.match(script,/idempotencyKey/);
+ assert.match(script,/method:'POST'/);
+ assert.match(script,/renderCommands/);
  assert.match(styles,/\.table-scroll/);
  assert.match(home,/href="\/inventory\.html"/);
 });
