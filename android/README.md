@@ -31,3 +31,20 @@ The standard APK build uses the secure manifest unless -AllowLanHttp is explicit
 ## Automated build
 
 The Android APK workflow builds both the default HTTPS-only APK and the explicitly enabled LAN-development APK on a Windows runner for pull requests and changes to the Android build. The generated demo-signed artifacts are retained for seven days and are for validation only; they are not production signing artifacts.
+
+## Network-policy regression
+
+Every APK build now runs host-side Java assertions for the connection-origin policy before compiling the Android application. The assertions cover HTTPS normalization, allowed RFC1918 IPv4 LAN origins, and rejection of public HTTP, loopback, link-local, malformed/private-range lookalikes, credentials, paths, query strings, fragments and invalid ports.
+
+## Physical-device acceptance checklist
+
+The automated build does not replace testing on the actual Android phones/tablets that will be used in the pharmacy. Before production rollout, verify on at least one supported Android 7+ device and the intended pharmacy Wi-Fi:
+
+1. The standard APK rejects every HTTP origin, including a private LAN address; a valid HTTPS origin connects.
+2. The LAN-development APK connects to the pharmacy server's private IPv4 address on the same trusted Wi-Fi, and rejects public HTTP, localhost, loopback, link-local and non-private addresses.
+3. The WebView loads same-origin pages and API calls, blocks cross-origin subresources/navigation, and only opens the documented HTTPS health references after a deliberate user tap.
+4. The image picker can select JPEG and PNG prescription images, returns a content URI, handles cancellation, and can upload through the authenticated customer flow.
+5. Disconnecting/rejoining Wi-Fi and stopping/restarting the server produces a recoverable connection error without silently changing the saved origin.
+6. Confirm the release APK has cleartext traffic disabled and the LAN APK is labelled/retained only as a development artifact.
+
+Record device model, Android version, server origin type (HTTPS/LAN), test date, and pass/fail for each item. Do not use real customer or prescription data during regression.
