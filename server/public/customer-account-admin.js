@@ -121,17 +121,17 @@ function renderCustomers() {
   const body = document.createElement('tbody');
   for (const customer of state.customers) {
     const row = document.createElement('tr');
-    const identity = document.createElement('td'); identity.className = 'ca-customer-cell';
+    const identity = document.createElement('td'); identity.className = 'ca-customer-cell'; identity.dataset.label = 'العميل';
     const name = document.createElement('strong'); name.textContent = customer.displayName || 'عميل بدون اسم';
     const phone = document.createElement('bdi'); phone.className = 'ca-phone'; phone.dir = 'ltr'; phone.textContent = customer.phone || '—';
     identity.append(name, phone);
     if (customer.email) { const email = document.createElement('bdi'); email.className = 'ca-email'; email.dir = 'ltr'; email.textContent = customer.email; identity.append(email); }
-    const status = document.createElement('td'); const badge = document.createElement('span');
+    const status = document.createElement('td'); status.dataset.label = 'الحالة'; const badge = document.createElement('span');
     badge.className = 'ca-badge ca-badge-' + (customer.status || 'pending'); badge.textContent = statusLabel(customer.status); status.append(badge);
-    const orders = document.createElement('td'); const count = document.createElement('strong'); count.textContent = Number(customer.orderCount || 0).toLocaleString('ar-YE') + ' طلب';
+    const orders = document.createElement('td'); orders.dataset.label = 'الطلبات / آخر طلب'; const count = document.createElement('strong'); count.textContent = Number(customer.orderCount || 0).toLocaleString('ar-YE') + ' طلب';
     const last = document.createElement('small'); last.textContent = 'آخر طلب: ' + formatDate(customer.lastOrderAt); orders.append(count, last);
-    const created = document.createElement('td'); created.textContent = formatDate(customer.createdAt);
-    const actions = document.createElement('td'); actions.className = 'ca-actions';
+    const created = document.createElement('td'); created.dataset.label = 'تاريخ التسجيل'; created.textContent = formatDate(customer.createdAt);
+    const actions = document.createElement('td'); actions.className = 'ca-actions'; actions.dataset.label = 'الإجراءات';
     actions.append(makeButton('التفاصيل', 'ca-action-link', () => openDetails(customer)));
     if (!customer.accountLinked && currentBranch().canCreate) actions.append(makeButton('إنشاء وربط', 'ca-action-secondary', b => provisionAccount(customer, b)));
     else if (customer.needsActivation && currentBranch().canCreate) actions.append(makeButton('إصدار تفعيل', 'ca-action-secondary', b => issueEnrollment(customer, b)));
