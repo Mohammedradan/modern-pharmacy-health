@@ -8,7 +8,8 @@ import { readDashboard } from './dashboard.js';
 import {
   linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount,
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
-  createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword
+  createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword,
+  getBranchCustomerManagementDetails
 } from './customer-accounts.js';
 import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustomerRegistrationRequests,
         decideCustomerRegistration, setRegisteredCustomerActive, CustomerRegistrationError 
@@ -68,7 +69,7 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {}, query = {} }) {
-    if (path === '/api/v1/storefront/registration-settings') {
+    if (path === '/api/v1/identity/customer-registration-settings') {
       if (!['GET','PATCH'].includes(method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
       try {
         const { identity } = authorizePlatformRequest(db, {
@@ -178,6 +179,25 @@ export function createIdentityHttpHandlers(db, {
           }
         }
         return response(200, { branches });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    const customerDetails = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customers\\/([^/]+)\\/details$/.exec(path);
+    if (customerDetails) {
+      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
+      try { branchId = decodeURIComponent(customerDetails[1]); customerId = decodeURIComponent(customerDetails[2]); }
+      catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = getBranchCustomerManagementDetails(db, {
+          actorUserId: identity.userId, branchId: branch.id, customerId
+        });
+        return result ? response(200, result) : response(404, { error: 'CUSTOMER_NOT_FOUND', message: 'العميل غير موجود في الفرع المحدد.' });
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
