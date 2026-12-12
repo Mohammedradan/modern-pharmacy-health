@@ -10,7 +10,9 @@
   <link rel="stylesheet" href="/operations.css">
   <link rel="stylesheet" href="/support.css">
   <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/design.css">
   <script type="module" src="/prescriptions.js"></script>
+  <script type="module" src="/navigation.js"></script>
 </head>
 <body>
   <main class="page support-page" hidden>
@@ -21,7 +23,7 @@
       <section class="panel">
         <div class="section-heading">
           <h2>قائمة المراجعة</h2>
-          <button id="refresh" class="secondary" type="button">تحديث</button>
+          <button id="refresh" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث</button>
         </div>
         <div id="queue" class="ticket-list"></div>
       </section>
