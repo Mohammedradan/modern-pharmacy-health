@@ -420,3 +420,14 @@ Staff API:
 - `POST /api/v1/prescriptions/:id/review/decision` accepts `decision=approved|rejected`; rejection requires a note of at least 8 characters.
 
 Review routes require both the `prescriptions.review` permission and the active `pharmacist` role in the branch. Possession of owner/manager permissions alone does not authorize clinical review. Events and platform audit records are append-only. The upload route is the only HTTP route with the larger raw-body limit; all other platform JSON request limits remain unchanged. Files are stored outside the public directory with random keys and restrictive filesystem permissions. Responses are private and non-cacheable, and use `X-Content-Type-Options: nosniff` plus a sandboxed CSP. No API action interprets a prescription or authorizes dispensing.
+
+## 34. Prescription-required product enforcement (M9.28)
+
+Catalog product create/update accepts optional `requiresPrescription: boolean` (defaults to `false` for existing integrations and products). Product list/detail and the storefront product response expose the same boolean. The catalog UI allows authorized staff to set the flag; the storefront displays a prescription notice.
+
+When an order is created, `order_lines.requires_prescription` snapshots the product policy. The order detail API exposes `requiresPrescription: boolean` per line. Changing the catalog policy later does not modify existing order lines.
+
+Before accepting an order, the platform checks whether any line requires a prescription. If so, at least one `approved` prescription must be linked to that exact order, customer and branch. Otherwise acceptance returns a conflict and no stock reservation is created. The approval is produced by the M9.27 pharmacist-only review API. This check does not dispense or invoice the order.
+
+
+The pharmacist-only prescription detail response includes the linked order (when present) and its immutable line snapshots. Review UI presents this context before approval; an unlinked prescription remains an archive/review record and cannot satisfy an order acceptance requirement. Staff image responses use `Cache-Control: private, no-store`.

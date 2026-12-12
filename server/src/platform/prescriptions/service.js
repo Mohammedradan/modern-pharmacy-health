@@ -95,7 +95,21 @@ export function getBranchPrescription(db,{actorUserId,branchId,prescriptionId}){
   FROM prescription_events e JOIN users u ON u.id=e.actor_user_id WHERE e.prescription_id=? ORDER BY e.occurred_at,e.rowid`)
   .all(prescriptionId);
  const customerInfo=db.prepare('SELECT display_name AS name,phone_display AS phone FROM customers WHERE id=?').get(row.customer_id);
- return {...shape(row),customer:customerInfo,history};
+ let order=null;
+ if(row.order_id){
+  const orderRow=db.prepare('SELECT id,order_number AS orderNumber,status,delivery_method AS deliveryMethod FROM orders WHERE id=? AND branch_id=? AND customer_id=?')
+   .get(row.order_id,branchId,row.customer_id);
+  if(orderRow){
+   const lines=db.prepare(`SELECT line_no AS lineNo,sku_snapshot AS sku,product_name_snapshot AS name,
+    CAST(entered_quantity_numerator AS TEXT) AS quantityNumerator,
+    CAST(entered_quantity_denominator AS TEXT) AS quantityDenominator,
+    CAST(base_quantity AS TEXT) AS baseQuantity,requires_prescription AS requiresPrescription
+    FROM order_lines WHERE order_id=? AND branch_id=? ORDER BY line_no`).all(orderRow.id,branchId)
+    .map(line=>({...line,requiresPrescription:line.requiresPrescription===1}));
+   order={...orderRow,lines};
+  }
+ }
+ return {...shape(row),customer:customerInfo,order,history};
 }
 function requirePharmacist(db,userId,branchId){
  assertPermission(db,{userId,permissionCode:'prescriptions.review',branchId});

@@ -155,7 +155,7 @@ export function createCatalogCategory(db, {
 export function createCatalogProduct(db, {
   actorUserId, branchId, sku, name, baseUnitId, categoryId = null,
   genericName = null, manufacturer = null, description = null,
-  trackingPolicy = 'batch_expiry_required', isSplittable = true,
+  trackingPolicy = 'batch_expiry_required', isSplittable = true, requiresPrescription = false,
   requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
 }) {
   const displaySku = requireText(sku, 'SKU', 96);
@@ -164,6 +164,7 @@ export function createCatalogProduct(db, {
   const searchName = normalizeSearchText(name, 'product name');
   assertTrackingPolicy(trackingPolicy);
   if (typeof isSplittable !== 'boolean') throw new TypeError('isSplittable must be boolean.');
+  if (typeof requiresPrescription !== 'boolean') throw new TypeError('requiresPrescription must be boolean.');
   const normalizedGeneric = genericName === null ? null : normalizeSearchText(genericName, 'generic name');
   return transaction(db, () => {
     assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
@@ -177,14 +178,14 @@ export function createCatalogProduct(db, {
     const id = randomUUID();
     db.prepare(`INSERT INTO products(
       id,sku,normalized_sku,name,search_name,generic_name,generic_search_name,category_id,
-      manufacturer,description,base_unit_id,tracking_policy,is_splittable,created_by,updated_by,created_at,updated_at
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+      manufacturer,description,base_unit_id,tracking_policy,is_splittable,requires_prescription,created_by,updated_by,created_at,updated_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       id, displaySku, normalizedSku, displayName, searchName,
       genericName === null ? null : requireText(genericName, 'generic name', 256),
       normalizedGeneric, categoryId,
       manufacturer === null ? null : requireText(manufacturer, 'manufacturer', 160),
       description === null ? null : requireText(description, 'description', 2000),
-      baseUnitId, trackingPolicy, isSplittable ? 1 : 0, actorUserId, actorUserId, now, now
+      baseUnitId, trackingPolicy, isSplittable ? 1 : 0, requiresPrescription ? 1 : 0, actorUserId, actorUserId, now, now
     );
     const baseProductUnitId = randomUUID();
     db.prepare(`INSERT INTO product_units(
@@ -193,12 +194,12 @@ export function createCatalogProduct(db, {
     ) VALUES(?,?,?,1,1,1,1,1,1,?,?,?)`).run(baseProductUnitId, id, baseUnitId, now, actorUserId, now);
     appendAuditEvent(db, {
       actorUserId, branchId, action: 'catalog.product.created', entityType: 'product',
-      entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy },
+      entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy, requiresPrescription },
       requestId, occurredAt: now
     });
-    return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId };
+    return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId, requiresPrescription };
   }, { actorUserId, branchId, operation:'catalog.product.create', key:idempotencyKey,
-    request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable },
+    request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
     resourceType:'product', now });
 }
 
@@ -396,7 +397,7 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
   const cursor = afterSku === null ? null : normalizeLookupCode(afterSku, 'afterSku');
   const rows = db.prepare(`
     SELECT p.id,p.sku,p.name,p.generic_name,p.category_id,p.base_unit_id,
-      p.tracking_policy,p.is_splittable,p.is_active,p.created_at,p.updated_at
+      p.tracking_policy,p.is_splittable,p.requires_prescription,p.is_active,p.created_at,p.updated_at
     FROM products p
     WHERE (? = '' OR instr(p.search_name,?)>0 OR instr(COALESCE(p.generic_search_name,''),?)>0 OR instr(p.normalized_sku,?)>0)
       AND (? IS NULL OR p.normalized_sku > ?)
@@ -407,7 +408,7 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
     id: row.id, sku: row.sku, name: row.name, genericName: row.generic_name,
     categoryId: row.category_id, baseUnitId: row.base_unit_id,
     trackingPolicy: row.tracking_policy, isSplittable: row.is_splittable === 1,
-    isActive: row.is_active === 1, createdAt: row.created_at, updatedAt: row.updated_at
+    requiresPrescription: row.requires_prescription === 1, isActive: row.is_active === 1, createdAt: row.created_at, updatedAt: row.updated_at
   }));
 }
 
@@ -436,13 +437,13 @@ export function deactivateCatalogProduct(db, {
 
 export function updateCatalogProduct(db, {
   actorUserId, branchId, productId, name, categoryId, genericName, manufacturer,
-  description, trackingPolicy, isSplittable, requestId = randomUUID(),
+  description, trackingPolicy, isSplittable, requiresPrescription, requestId = randomUUID(),
   idempotencyKey = null, now = new Date().toISOString()
 }) {
   return transaction(db, () => {
     assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
     const current = db.prepare(`SELECT id,sku,name,search_name,generic_name,generic_search_name,
-      category_id,manufacturer,description,tracking_policy,is_splittable,is_active
+      category_id,manufacturer,description,tracking_policy,is_splittable,requires_prescription,is_active
       FROM products WHERE id=?`).get(productId);
     if (!current || current.is_active !== 1) throw new Error('Product is unavailable.');
     const next = {
@@ -455,9 +456,11 @@ export function updateCatalogProduct(db, {
       description: description === undefined ? current.description :
         (description === null ? null : requireText(description, 'description', 2000)),
       trackingPolicy: trackingPolicy === undefined ? current.tracking_policy : assertTrackingPolicy(trackingPolicy),
-      isSplittable: isSplittable === undefined ? current.is_splittable === 1 : isSplittable
+      isSplittable: isSplittable === undefined ? current.is_splittable === 1 : isSplittable,
+      requiresPrescription: requiresPrescription === undefined ? current.requires_prescription === 1 : requiresPrescription
     };
     if (typeof next.isSplittable !== 'boolean') throw new TypeError('isSplittable must be boolean.');
+    if (typeof next.requiresPrescription !== 'boolean') throw new TypeError('requiresPrescription must be boolean.');
     if (next.categoryId !== null) {
       const category = db.prepare('SELECT tracking_policy,is_active FROM categories WHERE id=?').get(next.categoryId);
       if (!category || category.is_active !== 1) throw new Error('Category is unavailable.');
@@ -466,15 +469,16 @@ export function updateCatalogProduct(db, {
     const before = {
       name: current.name, categoryId: current.category_id, genericName: current.generic_name,
       manufacturer: current.manufacturer, description: current.description,
-      trackingPolicy: current.tracking_policy, isSplittable: current.is_splittable === 1
+      trackingPolicy: current.tracking_policy, isSplittable: current.is_splittable === 1,
+      requiresPrescription: current.requires_prescription === 1
     };
     db.prepare(`UPDATE products SET name=?,search_name=?,generic_name=?,generic_search_name=?,
-      category_id=?,manufacturer=?,description=?,tracking_policy=?,is_splittable=?,
+      category_id=?,manufacturer=?,description=?,tracking_policy=?,is_splittable=?,requires_prescription=?,
       updated_by=?,updated_at=? WHERE id=?`).run(
       next.name, normalizeSearchText(next.name, 'product name'), next.genericName,
       next.genericName === null ? null : normalizeSearchText(next.genericName, 'generic name'),
       next.categoryId, next.manufacturer, next.description, next.trackingPolicy,
-      next.isSplittable ? 1 : 0, actorUserId, now, productId
+      next.isSplittable ? 1 : 0, next.requiresPrescription ? 1 : 0, actorUserId, now, productId
     );
     appendAuditEvent(db, {
       actorUserId, branchId, action:'catalog.product.updated', entityType:'product',
@@ -482,7 +486,7 @@ export function updateCatalogProduct(db, {
     });
     return { id:productId, ...next };
   }, { actorUserId, branchId, operation:'catalog.product.update', key:idempotencyKey,
-    request:{ productId, name, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable },
+    request:{ productId, name, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
     resourceType:'product', now });
 }
 

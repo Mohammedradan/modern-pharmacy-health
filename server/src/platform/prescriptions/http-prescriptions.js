@@ -121,7 +121,7 @@ export function createPrescriptionsHttpHandlers(db,{
     if(!row)return response(404,{error:'PRESCRIPTION_NOT_FOUND'});
     const bytes=await loadFile(row.storage_key);
     return response(200,bytes,{'content-type':row.mime_type,'content-disposition':'attachment; filename="prescription-'+prescriptionId+'.'+(row.mime_type==='image/png'?'png':'jpg')+'"',
-     'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"});
+     'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"});
    }
    if(staffReviewStart&&method==='POST'){
     const prescriptionId=decodeURIComponent(staffReviewStart[1]);

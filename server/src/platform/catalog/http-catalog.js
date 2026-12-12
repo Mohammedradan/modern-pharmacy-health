@@ -144,9 +144,10 @@ export function createCatalogHttpHandlers(db, {
         const productId=decodeURIComponent(productMatch[1]);
         const product=db.prepare(`SELECT id,sku,name,generic_name AS genericName,category_id AS categoryId,
           base_unit_id AS baseUnitId,tracking_policy AS trackingPolicy,is_splittable AS isSplittable,
-          is_active AS isActive,created_at AS createdAt,updated_at AS updatedAt
+          requires_prescription AS requiresPrescription,is_active AS isActive,created_at AS createdAt,updated_at AS updatedAt
           FROM products WHERE id=?`).get(productId);
         if(!product) return response(404,{error:'PRODUCT_NOT_FOUND'});
+        product.requiresPrescription=product.requiresPrescription===1;
         const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
           pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
           CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.is_base AS isBase,

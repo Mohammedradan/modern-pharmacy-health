@@ -37,6 +37,22 @@ function renderDetail(){
   el('span','status-chip',labels[item.status]||item.status));root.append(head);
  root.append(el('p','muted','رقم الوصفة: '+item.id),el('p','muted','الهاتف: '+(item.customer?.phone||item.customerPhone||'—')),
   el('p','muted','تاريخ الإرسال: '+date(item.submittedAt)));
+ const orderPanel=el('section','order-review-context');
+ if(item.order){
+  orderPanel.append(el('h4','', 'الطلب المرتبط: '+item.order.orderNumber+' · '+item.order.status));
+  orderPanel.append(el('p','muted','طريقة الاستلام: '+(item.order.deliveryMethod==='delivery'?'توصيل':'استلام من الفرع')));
+  orderPanel.append(el('p','notice','قارن الوصفة المرفقة مع أصناف وكميات هذا الطلب قبل اتخاذ قرار المراجعة.'));
+  const list=el('ul','order-review-lines');
+  for(const line of item.order.lines||[]){
+   list.append(el('li','',line.name+' · '+line.sku+' · الكمية '+line.quantityNumerator+'/'+line.quantityDenominator+
+    (line.requiresPrescription?' · يتطلب وصفة':' · لا يتطلب وصفة')));
+  }
+  orderPanel.append(list);
+ }else{
+  orderPanel.append(el('h4','','لا يوجد طلب مرتبط'));
+  orderPanel.append(el('p','notice','هذه الوصفة غير مرتبطة بطلب. اعتمادها لا يحقق شرط الوصفة لأي طلب يتطلب موافقة مرتبطة به.'));
+ }
+ root.append(orderPanel);
  const imageButton=el('button','secondary','عرض صورة الوصفة');imageButton.type='button';
  imageButton.addEventListener('click',()=>showImage(item.id).catch(error=>notify(error.message,true)));root.append(imageButton);
  const history=el('div','ticket-thread');

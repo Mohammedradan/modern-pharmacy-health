@@ -107,8 +107,10 @@ test('only branch pharmacists can review; ordinary support staff cannot read pre
  assert.equal(decided.status,200);assert.equal(decided.body.status,'rejected');
  const staffImage=await f.handler({method:'GET',path:'/api/v1/prescriptions/'+id+'/image',headers:pharmacist.headers});
  assert.equal(staffImage.status,200);assert.deepEqual(staffImage.body,bytes);
+ assert.equal(staffImage.headers['cache-control'],'private, no-store');
  const detail=await f.handler({method:'GET',path:'/api/v1/prescriptions/'+id,headers:pharmacist.headers});
  assert.equal(detail.body.prescription.history.length,3);
+ assert.equal(detail.body.prescription.order,null);
  assert.equal(detail.body.prescription.history.at(-1).eventType,'rejected');
  const again=await f.handler({method:'POST',path:'/api/v1/prescriptions/'+id+'/review/decision',headers:pharmacist.headers,body:{decision:'approved'}});
  assert.equal(again.status,409);

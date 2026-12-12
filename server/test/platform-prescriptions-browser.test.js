@@ -28,6 +28,9 @@ test('pharmacist review page uses the separate permission-protected queue and re
  assert.match(staffScript,/\/review\//);
  assert.match(staffScript,/decision==='rejected'&&note\.length<8/);
  assert.match(staffScript,/responseType:'blob'/);
+ assert.match(staffScript,/if\(item\.order\)/);
+ assert.match(staffScript,/item\.order\.lines/);
+ assert.match(staffScript,/قارن الوصفة المرفقة/);
  assert.match(staffScript,/URL\.revokeObjectURL/);
  assert.match(operations,/href="\/prescriptions\.html"/);
  assert.doesNotMatch(staffScript,/localStorage|sessionStorage|\/api\/orders/);

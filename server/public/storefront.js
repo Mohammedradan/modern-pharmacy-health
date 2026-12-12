@@ -162,6 +162,12 @@ function renderProducts() {
     availability.className = 'availability';
     availability.textContent = product.units.some(unit => unit.isAvailable) ? 'متوفر حالياً' : 'غير متوفر حالياً';
     card.append(availability);
+    if(product.requiresPrescription){
+      const prescriptionNotice=document.createElement('p');
+      prescriptionNotice.className='notice';
+      prescriptionNotice.textContent='يتطلب هذا الصنف وصفة طبية معتمدة من الصيدلي قبل قبول الطلب. بعد الإرسال، ارفع الوصفة واربطها برقم الطلب من صفحة «وصفاتي الطبية».';
+      card.append(prescriptionNotice);
+    }
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'primary';
