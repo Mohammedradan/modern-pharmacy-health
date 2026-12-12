@@ -452,7 +452,7 @@ test('archived products cannot regain stock through manual gains or movement rev
   headers:{...headers,'idempotency-key':'archive-restore-archive-001'},body:{isActive:false}});
  assert.equal(archived.status,200);
  assert.equal(db.prepare('SELECT on_hand_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
-  .get(branchId,location.id,product.id,batchId).on_hand_base,0n);
+  .get(branchId,location.id,product.id,batchId).on_hand_base,0);
 
  assert.throws(()=>adjustStock(db,{actorUserId:userId,branchId,batchId,productId:product.id,locationId:location.id,
   direction:'gain',quantityBase:1,reason:'Attempt to restore archived stock',
@@ -461,6 +461,6 @@ test('archived products cannot regain stock through manual gains or movement rev
   reason:'Attempt to reverse the stock loss after archive',idempotencyKey:'archive-restore-reversal-001',now}),
   /reactivated before a stock movement can restore inventory/);
  assert.equal(db.prepare('SELECT on_hand_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
-  .get(branchId,location.id,product.id,batchId).on_hand_base,0n);
+  .get(branchId,location.id,product.id,batchId).on_hand_base,0);
  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='manual_adjustment'").get().n,1);
 });
