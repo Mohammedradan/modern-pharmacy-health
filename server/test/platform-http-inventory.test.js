@@ -9,6 +9,8 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createInventoryHttpHandlers } from '../src/platform/inventory/http-inventory.js';
+import { reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
+import { reconcileAccounting } from '../src/platform/accounting/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
 function setup(t) {
@@ -142,6 +144,8 @@ test('inventory HTTP transfer and adjustment commands enforce idempotency and pr
   assert.equal(targetBalance.on_hand_base,'6');
   assert.equal(balances.body.balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),18n);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE branch_id=? AND status='posted'").get(branchId).n,3);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+  assert.equal(reconcileAccounting(db,{branchId}).reconciles,true);
 });
 
 test('inventory HTTP reservation endpoints use FEFO and do not change on-hand quantity',async t=>{
