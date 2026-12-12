@@ -12,5 +12,5 @@ export function normalizeYemeniPhone(value) {
   if (digits.startsWith('00967')) local = digits.slice(5);
   else if (digits.startsWith('967')) local = digits.slice(3);
   else if (digits.startsWith('0')) local = digits.slice(1);
-  return /^(70|71|73|77|78)\\d{7}$/.test(local) ? '+967' + local : null;
+  return /^(70|71|73|77|78)\d{7}$/.test(local) ? '+967' + local : null;
 }
