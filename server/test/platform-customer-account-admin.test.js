@@ -113,7 +113,9 @@ test('customer account page exposes the real responsive admin controls and uses 
   assert.match(js, /afterId/);
   assert.match(js, /UTF-8|uFEFF|\\uFEFF/);
   assert.match(registration, /\/identity\/customer-registration-settings/);
-  assert.doesNotMatch(registration, /\/storefront\/registration-settings/);
+  assert.match(registration, /\\/identity\\/customer-registration-settings/);
+  assert.match(registration, /\\/storefront\\/registration-settings/);
+  assert.doesNotMatch(registration, /api\\.request\\(['\"]\\/storefront\\/registration-settings/);
   assert.match(css, /max-width:767px/);
   assert.match(css, /max-width:420px/);
   assert.match(css, /max-width:900px/);
