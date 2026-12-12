@@ -7,6 +7,10 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
     throw new TypeError('Authentication, catalog, inventory and identity handlers are required.');
   }
   return request => {
+    if (request.method === 'GET' && request.path === '/api/v1/health') {
+      return { status:200, headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},
+        body:{service:'modern-pharmacy-platform',version:1} };
+    }
     if (request.path.startsWith('/api/v1/auth/')) return authHandler(request);
     if (request.path.startsWith('/api/v1/accounting/') || request.path === '/api/v1/inventory/valuation' || request.path.startsWith('/api/v1/inventory/valuation/')) {
       return typeof accountingHandler === 'function' ? accountingHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
