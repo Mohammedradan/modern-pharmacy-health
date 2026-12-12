@@ -4,6 +4,7 @@ import {mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
+import {execFileSync} from 'node:child_process';
 import {createPlatformWebServer} from '../src/platform/web-server.js';
 
 function listen(server){
@@ -61,4 +62,19 @@ test('platform landing page does not load the legacy demo application',()=>{
  assert.match(html,/operations\.html/);
  assert.match(html,/prescriptions\.html/);
  assert.doesNotMatch(html,/app\.js|data-act=|demo-roles/);
+});
+
+test('platform launchers are syntactically valid and npm start no longer selects the legacy runtime',()=>{
+ const root=new URL('../',import.meta.url);
+ for(const file of ['start-platform.mjs','start-phone.mjs','src/platform/web-server.js']){
+  execFileSync(process.execPath,['--check',new URL(file,root).pathname],{stdio:'pipe'});
+ }
+ const packageJson=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+ assert.equal(packageJson.scripts.start,'node start-platform.mjs');
+ assert.equal(packageJson.scripts['start:phone'],'node start-phone.mjs');
+ assert.equal(packageJson.scripts['start:legacy'],'node server.mjs');
+ const launcher=readFileSync(new URL('../start-platform.mjs',import.meta.url),'utf8');
+ assert.match(launcher,/api\/v1\/health/);
+ assert.match(launcher,/PHARMACY_ALLOWED_ORIGINS/);
+ assert.match(launcher,/PHARMACY_SECURE_COOKIES/);
 });
