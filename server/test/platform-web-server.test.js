@@ -93,7 +93,8 @@ test('platform launcher starts an isolated API and platform-only web origin end 
  const webPort=await freePort();
  let apiPort=await freePort();
  while(apiPort===webPort)apiPort=await freePort();
- const dbPath=join(mkdtempSync(join(tmpdir(),'platform-runtime-e2e-')),'platform.sqlite');
+ const runtimeDir=mkdtempSync(join(tmpdir(),'platform-runtime-e2e-'));
+ const dbPath=join(runtimeDir,'platform.sqlite');
  const child=spawn(process.execPath,[new URL('../start-platform.mjs',import.meta.url).pathname],{
   env:{...process.env,PHARMACY_WEB_HOST:'127.0.0.1',PHARMACY_WEB_PORT:String(webPort),
    PHARMACY_PLATFORM_PORT:String(apiPort),PHARMACY_V1_DB:dbPath,PHARMACY_ALLOWED_ORIGINS:'',
@@ -103,7 +104,7 @@ test('platform launcher starts an isolated API and platform-only web origin end 
  t.after(async()=>{
   if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,3000))]);}
   for(const suffix of ['', '-wal', '-shm'])rmSync(dbPath+suffix,{force:true});
-  rmSync(join(tmpdir(),dbPath.split(/[\\/]/).pop().replace('.sqlite','')), {recursive:true,force:true});
+  rmSync(runtimeDir,{recursive:true,force:true});
  });
  const base='http://127.0.0.1:'+webPort;
  let ready=false,lastError;
