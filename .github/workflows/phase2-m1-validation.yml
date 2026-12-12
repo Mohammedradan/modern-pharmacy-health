@@ -30,6 +30,7 @@ on:
       - feature/m9-18-supplier-returns
       - implementation/phase-2-m9-account-provisioning-ui
       - feature/customer-storefront-onboarding-m9.34
+      - feature/customer-storefront-ui-m9.34
   pull_request:
     branches:
       - main
