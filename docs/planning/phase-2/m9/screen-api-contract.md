@@ -379,3 +379,21 @@ The service versions the mapping by closing the prior open record and appending 
 The legacy `POST /api/orders` prescription-request flow accepts only `data:image/jpeg;base64,...` or `data:image/png;base64,...` payloads. The server enforces canonical base64 and a maximum decoded size of 5 MiB before inserting the BLOB. PNG parsing verifies signature, IHDR ordering/uniqueness, chunk bounds and CRCs, IDAT presence, terminal IEND and no trailing bytes. JPEG validation requires SOI, a frame marker prefix and terminal EOI. Client-supplied MIME metadata alone is never trusted.
 
 `GET /api/orders/:id/image` is authorized for the owning customer or an administrator only; unknown, non-owned and missing images return not-found. Successful responses use the stored validated MIME type, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox`. Images are not exposed through public storefront URLs.
+
+
+## 31. Branch-scoped support workflows (M9.25)
+
+Customer routes require the authenticated global `customer.self.read` permission and resolve customer identity exclusively through the active verified `customer_user_links` relation:
+
+- `GET /api/v1/customer/support/tickets` — list only the caller's tickets and customer-visible messages.
+- `POST /api/v1/customer/support/tickets` — create a ticket with `category`, `subject`, `message`, optional `orderId`, and `Idempotency-Key`. If an order is supplied, its ownership is checked and its branch is derived server-side.
+- `POST /api/v1/customer/support/tickets/:id/messages` — append a customer-visible message to the caller's own ticket.
+
+Staff routes require branch membership and permissions:
+
+- `GET /api/v1/support/tickets`, `GET /api/v1/support/tickets/:id` require `support.manage`.
+- `POST /api/v1/support/tickets/:id/messages` requires `support.reply`.
+- `PATCH /api/v1/support/tickets/:id` requires `support.manage` and accepts a validated status plus optional active branch assignee.
+- Clinical tickets are deliberately excluded from ordinary support queues and details. The isolated `/api/v1/support/clinical-tickets` list/detail routes require `prescriptions.read`; clinical replies and status changes require `prescriptions.review`. The support-agent role does not receive those prescription permissions.
+
+Ticket categories are `delivery`, `complaint`, `account`, `clinical` and `other`; statuses are `open`, `in_progress`, `waiting_customer`, `resolved` and `closed`. Message bodies are append-only and limited to 2,000 characters. All writes require the existing origin/CSRF policy. Ticket creation is idempotent, branch and customer ownership are checked server-side, and ticket/message/status changes produce immutable audit events. Clinical support is a human review queue only; no automated diagnosis, prescribing or dispensing approval is provided.
