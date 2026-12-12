@@ -1,9 +1,10 @@
 # M8 — General Ledger, FX Settlement and Inventory Valuation
 
-**Branch:** implementation/phase-2-m8-accounting-fx-wac  
+**Integration:** PR #34 and PR #35 merged into `main`; legacy implementation branch is superseded.  
 **Baseline:** merged M1–M7 platform, catalog, inventory, orders, sales, invoices, payments, cash shifts and customer credit.  
-**Status:** design and acceptance baseline in progress.  
-**Scope:** balanced double-entry accounting, accounting periods, exchange-rate snapshots and realized FX, moving weighted-average inventory costing, and source-event reconciliation.
+**Status:** complete and integrated into `main`; 187 automated tests pass, and fresh migration plus idempotent rerun pass.  
+**Migrations:** M8 base schema in `0010_accounting_fx_wac.sql`; compatibility and hardening in `0017_m8_accounting_hardening_compat.sql`, `0018_cash_variance_account.sql` and `0019_wac_event_sequence.sql` (M9 migrations `0011`–`0016` remain intact).  
+**Scope:** balanced double-entry accounting, accounting periods, exchange-rate snapshots and realized FX, moving weighted-average inventory costing, linked reversals and source-event reconciliation.
 
 ## Objective
 
@@ -23,6 +24,9 @@ Make every posted financial and inventory value traceable to immutable business 
 10. Journal posting rules for sales/invoices, payments, cash movements, inventory receipts/issues/adjustments, FX and credit movements.
 11. Read-only reconciliation for journals, source events, customer ledgers, cash movements and inventory valuation.
 12. Backup/restore regression for journal and cost-ledger integrity.
+13. Immutable account-version snapshots, owner-only WAC rebuild permission and bounded opening periods.
+14. Valuation-safe movement reversals with linked journal reversals and immutable sale issue cost reversals.
+15. Cash over/short journal postings and deterministic per-product WAC event sequencing.
 
 ## Non-negotiable invariants
 
@@ -102,7 +106,14 @@ Make every posted financial and inventory value traceable to immutable business 
 - Backup/restore verifies SQLite integrity, foreign keys, journal balance, source uniqueness and WAC rebuild equality.
 - CI, migration and all regression suites pass before PR merge.
 
-## Implementation sequence
+## Completion record
+
+- PR #34 restored the missing accounting service/API layer on the current M9 schema.
+- PR #35 completed WAC-safe movement reversals, quarantine release valuation, cashier variance journals and deterministic WAC event sequencing.
+- Final validation: 187 tests passed with zero failures; fresh database migration and idempotent rerun passed.
+- Legacy PR #18 is superseded by the integrated changes and is retained only until its closure/branch cleanup is verified.
+
+## Implementation sequence (completed)
 
 1. Freeze M8 account mapping, posting rules, base-currency and FX rounding policy.
 2. Add migration 0010 for accounts, periods, FX rates/snapshots, journal headers/lines/source links, WAC balances/events and valuation issue snapshots.
