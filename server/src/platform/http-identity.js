@@ -15,7 +15,7 @@ import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustom
        } from './customer-registration.js';
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
-
+}
 
 /**
  * Minimal branch-scoped identity administration API.
