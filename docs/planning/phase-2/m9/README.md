@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 prescription image validation and private delivery hardening is merged. M9.25 is in implementation: branch-scoped support tickets and pharmacist-only clinical support. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 prescription image validation and private delivery hardening is merged. M9.25 branch-scoped support workflows is merged. M9.26 is in implementation: customer and staff support interfaces. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -214,3 +214,17 @@ API surface:
 - `POST /api/v1/support/clinical-tickets/:id/messages`, `PATCH /api/v1/support/clinical-tickets/:id`
 
 Regression coverage exercises customer ownership isolation, idempotent ticket creation, branch-scoped staff access, clinical queue segregation, pharmacist permissions, append-only messages, CSRF enforcement and audit events.
+
+
+## 32. Customer and staff support interfaces (M9.26)
+
+The platform support API now has standalone browser interfaces:
+
+- `/customer-support.html` provides customer login, ticket creation, optional linking to one of the customer's own orders, ticket history and customer-visible threaded replies.
+- `/staff-support.html` provides staff login, a branch-scoped support queue, ticket detail, customer replies and status changes.
+- Staff UI first requests the ordinary support queue. If the account lacks `support.manage`, it requests the separate clinical queue; the server remains the authority and never trusts a UI role flag.
+- Clinical ticket detail, replies and status changes use the pharmacist-specific API paths and remain governed by `prescriptions.read` / `prescriptions.review`.
+- The customer storefront and staff operations workspace link to their respective support pages.
+- All text from tickets and messages is rendered as text, not interpreted as HTML. The pages use the shared same-origin platform API client and do not persist session or ticket content in browser storage.
+
+Browser contract tests verify the pages, API routes, queue separation, navigation links and absence of legacy support API calls.
