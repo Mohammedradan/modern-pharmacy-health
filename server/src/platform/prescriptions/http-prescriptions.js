@@ -1,5 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdir,writeFile,readFile,unlink,realpath} from 'node:fs/promises';
+import {mkdir,writeFile,readFile,unlink,realpath,chmod} from 'node:fs/promises';
 import {resolve,join,relative,sep} from 'node:path';
 import {authorizePlatformRequest,PlatformPolicyError} from '../request-policy.js';
 import {
@@ -39,9 +39,13 @@ export function createPrescriptionsHttpHandlers(db,{
  const root=resolve(storageDir),publicRoot=resolve(publicDir);
  async function ensurePrivateRoot(){
   await mkdir(join(root,'prescriptions'),{recursive:true,mode:0o700});
-  const [realRoot,realPublic]=await Promise.all([realpath(root),realpath(publicRoot)]);
-  if(inside(realPublic,realRoot))throw new Error('Prescription storage must be outside the public directory.');
-  return join(realRoot,'prescriptions');
+  await chmod(root,0o700);
+  const privateDirectory=join(root,'prescriptions');
+  await chmod(privateDirectory,0o700);
+  const [realRoot,realPublic,realPrivate]=await Promise.all([realpath(root),realpath(publicRoot),realpath(privateDirectory)]);
+  if(inside(realPublic,realRoot)||inside(realPublic,realPrivate)||!inside(realRoot,realPrivate))
+    throw new Error('Prescription storage must remain private and outside the public directory.');
+  return realPrivate;
  }
  function authorize(method,headers,permissionCode,resourceCheck=null){
   return authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,permissionCode,
@@ -77,7 +81,7 @@ export function createPrescriptionsHttpHandlers(db,{
     const storageKey=randomUUID(),directory=await ensurePrivateRoot(),file=join(directory,storageKey+'.bin');
     await writeFile(file,bytes,{flag:'wx',mode:0o600});
     try{
-     const result=createPrescriptionRecord(db,{userId:identity.userId,orderId:headers['x-prescription-order-id']||null,
+     const result=createPrescriptionRecord(db,{userId:identity.userId,orderId:typeof query.orderId==='string'&&query.orderId.trim()?query.orderId.trim():null,
       storageKey,mimeType,sizeBytes:bytes.length,contentHash:createHash('sha256').update(bytes).digest('hex'),
       idempotencyKey:idempotency(headers),now:clock().toISOString()});
      if(result.replayed)await removeFile(storageKey);
