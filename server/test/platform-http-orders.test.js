@@ -156,3 +156,41 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const completedAssignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
   assert.equal(completedAssignments.body.assignments.length,0);
 });
+
+test('orders containing prescription-required products cannot be accepted before pharmacist approval',async t=>{
+ const {db,userId,branchId,handler,headers}=setup(t);
+ const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'RX-ORDER-001',name:'دواء بوصفة',
+  baseUnitId:'unit-tablet',requiresPrescription:true,idempotencyKey:'rx-order-product-001',now});
+ addStock(db,userId,branchId,product);
+ const customer=await handler({method:'POST',path:'/api/v1/customers',headers:{...headers,'idempotency-key':'rx-order-customer-01'},
+  body:{displayName:'عميل دواء بوصفة',phone:'777123461'}});
+ assert.equal(customer.status,201);
+ const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'rx-order-create-01'},
+  body:{channel:'manual',customerId:customer.body.customer.id,deliveryMethod:'pickup',currencyCode:'YER',
+   contactName:'عميل دواء بوصفة',contactPhone:'777123461',
+   lines:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:1,quantityDenominator:1}]}});
+ assert.equal(created.status,201);
+ const orderId=created.body.order.id;
+ const detail=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
+ assert.equal(detail.body.order.lines[0].requiresPrescription,1);
+ const reviewed=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',
+  headers:{...headers,'idempotency-key':'rx-order-review-01'},body:{}});
+ assert.equal(reviewed.status,200);
+ const blocked=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/accept',
+  headers:{...headers,'idempotency-key':'rx-order-accept-01'},body:{}});
+ assert.equal(blocked.status,409);
+ assert.match(blocked.body.message,/pharmacist-approved prescription/i);
+ const pharmacistId='rx-order-pharmacist';
+ db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(pharmacistId,'Pharmacist',now,now);
+ db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run(branchId,pharmacistId,now,userId);
+ db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+  .run('rx-order-pharmacist-role',pharmacistId,'role-pharmacist',branchId,now,userId);
+ db.prepare(`INSERT INTO prescriptions(id,branch_id,customer_id,order_id,storage_key,mime_type,size_bytes,status,
+  submitted_by,submitted_at,reviewed_by,reviewed_at)
+  VALUES('00000000-0000-4000-8000-000000000001',?,?,?,?,?,100,'approved',?,?,?,?)`)
+  .run(branchId,customer.body.customer.id,orderId,'00000000-0000-4000-8000-000000000002','image/png',userId,now,pharmacistId,now);
+ const accepted=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/accept',
+  headers:{...headers,'idempotency-key':'rx-order-accept-01'},body:{}});
+ assert.equal(accepted.status,200);
+ assert.equal(accepted.body.result.status,'accepted');
+});
