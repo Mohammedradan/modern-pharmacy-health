@@ -63,7 +63,9 @@ async function showProductDetail(productId){
   $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
   $('#edit-splittable').checked=Boolean(p.isSplittable);
   const currentUnits=(data.units||[]).filter(u=>!u.validTo);
-  fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
+  fillSelect($('#conversion-unit'),state.unitRows.filter(u=>u.id!==p.baseUnitId).map(u=>option(u.id,u.name+(u.symbol?' ('+u.symbol+')':''))),'اختر وحدة بديلة');
+  $('#detail-unit-versions').innerHTML=(data.units||[]).length?(data.units||[]).map(u=>'<div class="unit-version-item"><strong>'+esc(unitNames.get(u.unitId)||u.code)+'</strong><span>التحويل: '+esc(u.toBaseNumerator)+' / '+esc(u.toBaseDenominator)+'</span><span>الإصدار '+esc(u.versionNo)+'</span><span>'+(u.validTo?'منتهي':'ساري')+'</span><span>'+(u.canPurchase?'شراء':'')+(u.canPurchase&&u.canSell?' · ':'')+(u.canSell?'بيع':'')+'</span><small>'+esc(u.validFrom)+(u.validTo?' — '+esc(u.validTo):'')+'</small></div>').join(''):'<p class="muted">لا توجد تحويلات وحدات.</p>';
+    fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='SKU: '+p.sku;
@@ -168,6 +170,17 @@ $('#product-edit-form').addEventListener('submit',async e=>{
  try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id),{method:'PATCH',body,idempotencyKey:commandKey(form)});
   resetCommandKey(form);msg('تم تحديث بيانات الصنف.');await load(true);await showProductDetail(state.detail.id);
  }catch(err){msg(err.message||'تعذر تحديث الصنف.',true);}finally{button.disabled=false;}
+});
+$('#product-unit-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const canPurchase=$('#conversion-purchase').checked,canSell=$('#conversion-sale').checked;
+ if(!canPurchase&&!canSell){msg('يجب تفعيل الشراء أو البيع على الأقل.',true);button.disabled=false;return;}
+ const body={unitId:$('#conversion-unit').value,numerator:$('#conversion-numerator').value,
+  denominator:$('#conversion-denominator').value,canPurchase,canSell,effectiveAt:new Date().toISOString()};
+ try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id)+'/units',{method:'POST',body,idempotencyKey:commandKey(form)});
+  resetCommandKey(form);form.reset();$('#conversion-denominator').value='1';
+  msg('تم حفظ إصدار تحويل الوحدة مع الاحتفاظ بالسجل السابق.');await showProductDetail(state.detail.id);
+ }catch(err){msg(err.message||'تعذر حفظ تحويل الوحدة.',true);}finally{button.disabled=false;}
 });
 $('#barcode-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
