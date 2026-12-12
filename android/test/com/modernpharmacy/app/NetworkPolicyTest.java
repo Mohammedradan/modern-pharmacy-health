@@ -29,6 +29,7 @@ public final class NetworkPolicyTest {
         rejects(null);
         rejects("");
         rejects("   ");
+        // Reject public HTTP and local addresses outside RFC1918 LAN ranges.
         rejects("http://example.com");
         rejects("http://8.8.8.8");
         rejects("http://127.0.0.1");
