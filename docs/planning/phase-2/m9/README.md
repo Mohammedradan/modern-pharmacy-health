@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 is in implementation: prescription image validation and private delivery hardening. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 prescription image validation and private delivery hardening is merged. M9.25 is in implementation: branch-scoped support tickets and pharmacist-only clinical support. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -191,3 +191,26 @@ The legacy customer prescription-request workflow remains JPG/PNG-only with a 5 
 Prescription image reads remain restricted to the owning customer or an administrator. Responses are private and non-cacheable and now include `X-Content-Type-Options: nosniff` plus a sandboxed content security policy. No public image URL is introduced.
 
 Regression tests cover valid PNG/JPEG samples, malformed data URIs, MIME mismatch, truncated/corrupt PNG chunks, trailing data and the 5 MiB boundary. Clinical interpretation and dispensing approval remain human pharmacy-team responsibilities; this change only validates image containers and protects access.
+
+
+## 31. Branch-scoped support workflows (M9.25)
+
+The new platform support workflow is implemented separately from the legacy support endpoints:
+
+- Customer self-service routes create and list only tickets belonging to the authenticated, verified customer-account link. Customers can append messages only to their own open tickets.
+- Ticket creation can optionally reference an order; the server verifies that the order belongs to the same customer and derives its branch rather than trusting a client-supplied branch.
+- Staff queues and ticket access are branch-scoped and require explicit support permissions. Support-agent access is limited to the support workflow.
+- Clinical tickets are excluded from ordinary support-agent lists and detail routes. Pharmacists use a separate clinical queue protected by `prescriptions.read`; replying or changing clinical ticket status requires `prescriptions.review`.
+- Customer-visible messages are append-only. Ticket creation, messages and status changes are recorded in the append-only platform audit log.
+- Ticket creation supports an idempotency key. The migration adds branch-scoped ticket records, append-only message records and the support command-key table.
+- The workflow does not interpret prescriptions, recommend medication, approve dispensing or expose prescription files to ordinary support staff.
+
+API surface:
+- `GET/POST /api/v1/customer/support/tickets`
+- `POST /api/v1/customer/support/tickets/:id/messages`
+- `GET /api/v1/support/tickets`, `GET /api/v1/support/tickets/:id`
+- `POST /api/v1/support/tickets/:id/messages`, `PATCH /api/v1/support/tickets/:id`
+- `GET /api/v1/support/clinical-tickets`, `GET /api/v1/support/clinical-tickets/:id`
+- `POST /api/v1/support/clinical-tickets/:id/messages`, `PATCH /api/v1/support/clinical-tickets/:id`
+
+Regression coverage exercises customer ownership isolation, idempotent ticket creation, branch-scoped staff access, clinical queue segregation, pharmacist permissions, append-only messages, CSRF enforcement and audit events.
