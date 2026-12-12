@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {readFileSync,lstatSync,realpathSync} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
 import {createPlatformProxy} from './http-proxy.js';
 
@@ -14,7 +14,7 @@ export function createPlatformWebServer({
  publicDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
 }={}){
  if(typeof publicDir!=='string'||!publicDir)throw new TypeError('A public directory is required.');
- const root=resolve(publicDir),proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
+ const root=realpathSync(resolve(publicDir)),proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
  return createServer((req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -45,7 +45,11 @@ export function createPlatformWebServer({
    const file=resolve(root,filename);
    if(!file.startsWith(root+sep)){res.writeHead(404);res.end();return;}
    let bytes;
-   try{bytes=readFileSync(file);}catch{res.writeHead(404);res.end();return;}
+   try{
+    const info=lstatSync(file),actual=realpathSync(file);
+    if(info.isSymbolicLink()||!actual.startsWith(root+sep))throw new Error('Static path escaped public root.');
+    bytes=readFileSync(actual);
+   }catch{res.writeHead(404);res.end();return;}
    res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length});
    res.end(method==='HEAD'?undefined:bytes);
   }catch(error){
