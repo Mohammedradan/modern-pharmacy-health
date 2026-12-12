@@ -367,10 +367,10 @@ export function listBranchCustomersForAccountManagement(db, {
     LEFT JOIN credentials cr ON cr.user_id=l.user_id
     WHERE a.branch_id=? AND (l.id IS NULL OR l.linked_branch_id=a.branch_id)
       AND (?='' OR instr(lower(c.display_name),?)>0 OR instr(COALESCE(c.phone_normalized,''),?)>0
-        OR instr(COALESCE(c.phone_display,''),?)>0)
+        OR instr(COALESCE(c.phone_display,''),?)>0 OR instr(lower(COALESCE(c.email,'')),?)>0)
       AND (? IS NULL OR c.id>?)
     ) SELECT * FROM directory WHERE (? IS NULL OR status=?) ORDER BY id LIMIT ?`)
-    .all(branchId, needle, needle, needle, needle, afterId, afterId, status, status, limit + 1);
+    .all(branchId, needle, needle, needle, needle, needle, afterId, afterId, status, status, limit + 1);
   const stats = db.prepare(`SELECT count(*) AS total,
       sum(CASE WHEN u.is_active=1 AND cr.user_id IS NOT NULL THEN 1 ELSE 0 END) AS active,
       sum(CASE WHEN l.id IS NOT NULL AND u.is_active=0 THEN 1 ELSE 0 END) AS suspended,
