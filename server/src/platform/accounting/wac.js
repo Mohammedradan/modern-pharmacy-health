@@ -211,6 +211,8 @@ export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,o
     const costs=readBig(db.prepare(`SELECT ic.sale_issue_line_id,ic.quantity_base,ic.cogs_value_scaled
       FROM inventory_issue_costs ic JOIN sale_issue_lines sil ON sil.id=ic.sale_issue_line_id AND sil.branch_id=ic.branch_id
       WHERE ic.branch_id=? AND sil.sale_issue_id=? ORDER BY sil.id`)).all(branchId,issue.id);
+    const expectedCosts=db.prepare('SELECT COUNT(*) AS n FROM sale_issue_lines WHERE branch_id=? AND sale_issue_id=?').get(branchId,issue.id).n;
+    if(costs.length!==expectedCosts) throw new Error('Sale issue cost snapshots are incomplete; movement reversal is unsafe.');
     for(const cost of costs) {
       db.prepare('INSERT INTO inventory_issue_cost_reversals(id,branch_id,reversal_movement_id,sale_issue_line_id,quantity_base,cogs_value_scaled,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)')
         .run(randomUUID(),branchId,reversalMovementId,cost.sale_issue_line_id,BigInt(cost.quantity_base),
@@ -220,9 +222,12 @@ export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,o
     events=readBig(db.prepare(`SELECT product_id,quantity_delta_base,value_delta_scaled,unit_cost_scaled
       FROM inventory_cost_events WHERE branch_id=? AND source_type='stock_movement' AND source_id=? ORDER BY event_no`))
       .all(branchId,originalMovementId);
-    if(events.length) journalSource={sourceType:'stock_movement',sourceId:originalMovementId,postingKind:'inventory_adjustment'};
-  } else {
+    if(!events.length) throw new Error('Stock adjustment WAC event history is unavailable; movement reversal is unsafe.');
+    journalSource={sourceType:'stock_movement',sourceId:originalMovementId,postingKind:'inventory_adjustment'};
+  } else if(sourceType==='transfer') {
     return {productsReversed:0,journalReversed:false};
+  } else {
+    throw new Error('Unsupported stock movement source for WAC-safe reversal.');
   }
   const grouped=new Map();
   for(const event of events) {
