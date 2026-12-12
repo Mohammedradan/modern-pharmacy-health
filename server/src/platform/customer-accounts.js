@@ -330,7 +330,7 @@ export function listCustomerSelfAddresses(db, { userId }) {
     ORDER BY is_default DESC,updated_at DESC,id`).all(customer.id);
 }
 export function listBranchCustomersForAccountManagement(db, {
-  actorUserId, branchId, search = '', status = null, limit = 50, afterId = null
+  actorUserId, branchId, search = '', status = null, limit = 50, afterId = null, now = new Date().toISOString()
 }) {
   assertPermission(db, {
     userId: actorUserId, permissionCode: 'customers.account.link', branchId
@@ -351,12 +351,13 @@ export function listBranchCustomersForAccountManagement(db, {
   // An order can give a second branch historical access. It does not transfer
   // administration of the login or expose the customer's other branch orders.
   const rows = db.prepare(`WITH directory AS (
-    SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,c.created_at AS createdAt,
+    SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,c.email,c.created_at AS createdAt,
       b.id AS branchId,b.name AS branchName,l.id IS NOT NULL AS accountLinked,
       cr.user_id IS NOT NULL AS hasCredentials,
       CASE WHEN u.is_active=0 THEN 'suspended' WHEN cr.user_id IS NULL THEN 'pending'
         ELSE 'active' END AS status,
       (SELECT count(*) FROM orders o WHERE o.customer_id=c.id AND o.branch_id=b.id) AS orderCount,
+      (SELECT max(o.submitted_at) FROM orders o WHERE o.customer_id=c.id AND o.branch_id=b.id) AS lastOrderAt,
       (SELECT max(s.created_at) FROM sessions s WHERE s.user_id=l.user_id) AS lastLoginAt
     FROM customer_branch_access a
     JOIN branches b ON b.id=a.branch_id AND b.is_active=1
@@ -370,6 +371,17 @@ export function listBranchCustomersForAccountManagement(db, {
       AND (? IS NULL OR c.id>?)
     ) SELECT * FROM directory WHERE (? IS NULL OR status=?) ORDER BY id LIMIT ?`)
     .all(branchId, needle, needle, needle, needle, afterId, afterId, status, status, limit + 1);
+  const stats = db.prepare(`SELECT count(*) AS total,
+      sum(CASE WHEN u.is_active=1 AND cr.user_id IS NOT NULL THEN 1 ELSE 0 END) AS active,
+      sum(CASE WHEN l.id IS NOT NULL AND u.is_active=0 THEN 1 ELSE 0 END) AS suspended,
+      sum(CASE WHEN l.id IS NULL OR cr.user_id IS NULL THEN 1 ELSE 0 END) AS pending,
+      sum(CASE WHEN c.created_at >= datetime(?, '-30 days') THEN 1 ELSE 0 END) AS newLast30Days
+    FROM customer_branch_access a
+    JOIN customers c ON c.id=a.customer_id AND c.is_active=1
+    LEFT JOIN customer_user_links l ON l.customer_id=c.id AND l.revoked_at IS NULL
+    LEFT JOIN users u ON u.id=l.user_id
+    LEFT JOIN credentials cr ON cr.user_id=l.user_id
+    WHERE a.branch_id=? AND (l.id IS NULL OR l.linked_branch_id=a.branch_id)`).get(now, branchId);
   return {
     customers: rows.slice(0, limit).map(row => ({
       ...row,
@@ -377,8 +389,36 @@ export function listBranchCustomersForAccountManagement(db, {
       hasCredentials: row.hasCredentials === 1,
       needsActivation: row.accountLinked === 1 && row.hasCredentials !== 1
     })),
+    stats: Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, Number(value || 0)])),
     nextCursor: rows.length > limit ? rows[limit - 1].id : null
   };
+}
+
+export function getBranchCustomerManagementDetails(db, { actorUserId, branchId, customerId }) {
+  assertPermission(db, { userId: actorUserId, permissionCode: 'customers.account.link', branchId });
+  const customer = db.prepare(`SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,c.email,
+      c.created_at AS createdAt,c.updated_at AS updatedAt,b.name AS branchName,
+      l.user_id AS userId,u.is_active AS userActive,cr.user_id IS NOT NULL AS hasCredentials,
+      CASE WHEN l.id IS NULL THEN 'unlinked' WHEN u.is_active=0 THEN 'suspended'
+        WHEN cr.user_id IS NULL THEN 'pending' ELSE 'active' END AS status,
+      (SELECT count(*) FROM orders o WHERE o.customer_id=c.id AND o.branch_id=b.id) AS orderCount,
+      (SELECT max(o.submitted_at) FROM orders o WHERE o.customer_id=c.id AND o.branch_id=b.id) AS lastOrderAt,
+      (SELECT max(s.created_at) FROM sessions s WHERE s.user_id=l.user_id) AS lastLoginAt
+    FROM customer_branch_access a
+    JOIN customers c ON c.id=a.customer_id AND c.is_active=1
+    JOIN branches b ON b.id=a.branch_id
+    LEFT JOIN customer_user_links l ON l.customer_id=c.id AND l.revoked_at IS NULL
+    LEFT JOIN users u ON u.id=l.user_id
+    LEFT JOIN credentials cr ON cr.user_id=l.user_id
+    WHERE a.branch_id=? AND c.id=? AND (l.id IS NULL OR l.linked_branch_id=a.branch_id)`).get(branchId, customerId);
+  if (!customer) return null;
+  const addresses = db.prepare(`SELECT id,label,contact_name AS contactName,contact_phone AS contactPhone,
+      address_text AS addressText,city,delivery_notes AS deliveryNotes,is_default AS isDefault
+    FROM customer_addresses WHERE customer_id=? AND is_active=1 ORDER BY is_default DESC,updated_at DESC LIMIT 20`).all(customerId);
+  const orders = db.prepare(`SELECT id,order_number AS orderNumber,status,delivery_method AS deliveryMethod,
+      submitted_at AS submittedAt,updated_at AS updatedAt
+    FROM orders WHERE customer_id=? AND branch_id=? ORDER BY submitted_at DESC,id DESC LIMIT 10`).all(customerId, branchId);
+  return { customer: { ...customer, userActive: customer.userActive === 1, hasCredentials: customer.hasCredentials === 1 }, addresses, orders };
 }
 
 function customerDetails(db, { displayName, phone }, customerId = null, userId = null) {
