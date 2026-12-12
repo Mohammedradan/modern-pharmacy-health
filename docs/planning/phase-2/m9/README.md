@@ -243,3 +243,13 @@ Prescription images are now handled by the platform API rather than relying only
 - Customer and pharmacist interfaces are linked from the storefront and operations workspaces. Approval is a review record only; it does not create a sale, dispense medicine or provide automated clinical advice.
 
 Regression coverage includes raw upload limits, file validation, private storage and permissions, customer isolation, idempotency, pharmacist-only review transitions, audit history and browser contracts.
+
+## 34. Prescription-required product enforcement (M9.28)
+
+The catalog now records whether each product requires a prescription. This policy is managed through the existing audited product create/update APIs and catalog interface, exposed in product detail/list and storefront product data, and disclosed to customers before they add the product to a cart.
+
+Order creation snapshots the prescription requirement into each immutable order line. Later catalog edits do not rewrite historical order requirements. Order acceptance is blocked when any line requires a prescription unless an approved prescription exists for the same order, customer and branch. The approval must come from the pharmacist-only M9.27 review workflow; an unrelated customer's or order's approval cannot satisfy the check.
+
+The acceptance guard runs before stock reservation, so a blocked order does not reserve inventory. Existing products default to not requiring a prescription, preserving current catalog behavior. The system does not infer prescription requirements from medicine names or provide clinical advice.
+
+Regression tests cover catalog create/read/update validation and audit, order-line snapshots after catalog changes, blocking acceptance without approval, and acceptance after a correctly linked pharmacist approval. Migration 0022 is included in fresh database and backup readiness expectations.
