@@ -8,6 +8,8 @@ const styles = readFileSync(new URL('../public/storefront.css', import.meta.url)
 const enrollHtml = readFileSync(new URL('../public/enroll.html', import.meta.url), 'utf8');
 const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url), 'utf8');
 const accountAdminHtml = readFileSync(new URL('../public/customer-account-admin.html', import.meta.url), 'utf8');
+const homeHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const adminHtml = readFileSync(new URL('../public/admin.html', import.meta.url), 'utf8');
 const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
 
 test('storefront is public, keeps customer API protected and persists guest cart', () => {
@@ -20,7 +22,7 @@ test('storefront is public, keeps customer API protected and persists guest cart
   assert.match(script, /api\.request\('\/storefront\/orders'/);
   assert.match(script, /api\.request\('\/customer\/orders'/);
   assert.doesNotMatch(script, /\/api\/(?:login|register|orders|products|me)(?:['"?/])/);
-  assert.match(script, /localStorage/); assert.match(script, /modern-pharmacy\\.guest-cart\\.v1/); assert.match(script, /sessionUser\\(api\\)/);
+  assert.match(script, /localStorage/); assert.match(script, /modern-pharmacy\.guest-cart\.v1/); assert.match(script, /sessionUser\(api\)/);
   assert.match(html, /delivery-region/); assert.match(html, /delivery-neighborhood/); assert.match(html, /store-whatsapp/); assert.match(html, /demo-banner/);
   assert.match(styles, /max-width:600px/); assert.match(styles, /min-width:1200px/);
   assert.match(styles, /\.product-grid/);
@@ -51,4 +53,11 @@ test('staff account provisioning page uses branch-scoped platform APIs and does 
   assert.match(accountAdminScript, /credential-enrollment/);
   assert.match(accountAdminScript, /navigator\.clipboard\.writeText/);
   assert.doesNotMatch(accountAdminScript, /localStorage|sessionStorage|innerHTML/);
+});
+
+
+test('root route is the public storefront and the staff dashboard remains on a protected named route',()=>{
+ assert.match(homeHtml,/src="\\/storefront\\.js"/);assert.doesNotMatch(homeHtml,/platform-home\\.js/);
+ assert.match(adminHtml,/platform-home\\.js/);assert.match(adminHtml,/id="shortcuts"/);
+ assert.match(script,/login\\.html\\?returnTo/);assert.match(script,/customer\\.self/);
 });
