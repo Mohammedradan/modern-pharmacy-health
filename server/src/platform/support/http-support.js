@@ -2,7 +2,7 @@ import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.
 import { hasPermission } from '../authorization.js';
 import {
  createCustomerSupportTicket,listCustomerSupportTickets,listBranchSupportTickets,
- addCustomerSupportMessage,addStaffSupportMessage,updateSupportTicketStatus,getBranchSupportTicket,
+ addCustomerSupportMessage,addStaffSupportMessage,updateSupportTicketStatus,getBranchSupportTicket,listClinicalSupportTickets,
  SupportConflictError
 } from './service.js';
 
@@ -28,7 +28,7 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
  });
  return async function handleSupport({method,path,headers={},body={},query={}}){
   const customerMessage=/^\/api\/v1\/customer\/support\/tickets\/([^/]+)\/messages$/.exec(path);
-  const staffMessage=/^\/api\/v1\/support\/tickets\/([^/]+)\/messages$/.exec(path);
+  const staffMessage=/^\/api\/v1\/support\/tickets\/([^/]+)\/messages$/.exec(path);\n  const clinicalMessage=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)\/messages$/.exec(path);\n  const clinicalTicket=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)$/.exec(path);
   const staffTicket=/^\/api\/v1\/support\/tickets\/([^/]+)$/.exec(path);
   try{
    if(path==='/api/v1/customer/support/tickets'&&method==='GET'){
@@ -48,6 +48,32 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
       JOIN customer_user_links l ON l.customer_id=t.customer_id AND l.user_id=? AND l.revoked_at IS NULL
       WHERE t.id=?`).get(userId,ticketId)));
     return response(201,addCustomerSupportMessage(db,{userId:identity.userId,ticketId,body:body.message,now:clock().toISOString()}));
+   }
+   if(path==='/api/v1/support/clinical-tickets'&&method==='GET'){
+    const {identity,branch}=authorize(method,headers,'prescriptions.read');
+    return response(200,{tickets:listClinicalSupportTickets(db,{actorUserId:identity.userId,branchId:branch.id,
+      limit:query.limit===undefined?100:Number(query.limit)})});
+   }
+   if(clinicalTicket&&method==='GET'){
+    const ticketId=decodeURIComponent(clinicalTicket[1]);
+    const {identity,branch}=authorize(method,headers,'prescriptions.read',
+     ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM support_tickets WHERE id=? AND branch_id=? AND category='clinical'").get(ticketId,branchId)));
+    const ticket=getBranchSupportTicket(db,{branchId:branch.id,ticketId,actorUserId:identity.userId});
+    return ticket?response(200,{ticket}):response(404,{error:'TICKET_NOT_FOUND'});
+   }
+   if(clinicalMessage&&method==='POST'){
+    const ticketId=decodeURIComponent(clinicalMessage[1]);
+    const {identity,branch}=authorize(method,headers,'prescriptions.review',
+     ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM support_tickets WHERE id=? AND branch_id=? AND category='clinical'").get(ticketId,branchId)));
+    return response(201,addStaffSupportMessage(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
+      body:body.message,now:clock().toISOString()}));
+   }
+   if(clinicalTicket&&method==='PATCH'){
+    const ticketId=decodeURIComponent(clinicalTicket[1]);
+    const {identity,branch}=authorize(method,headers,'prescriptions.review',
+     ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM support_tickets WHERE id=? AND branch_id=? AND category='clinical'").get(ticketId,branchId)));
+    return response(200,updateSupportTicketStatus(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
+      status:body.status,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
    }
    if(path==='/api/v1/support/tickets'&&method==='GET'){
     const {identity,branch}=authorize(method,headers,'support.manage');
