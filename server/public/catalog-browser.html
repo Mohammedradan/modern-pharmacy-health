@@ -31,6 +31,34 @@
   <button class="primary" type="submit">إنشاء الصنف</button>
  </form>
 </section>
+<section class="panel taxonomy-panel">
+ <h2>إدارة التصنيفات ووحدات القياس</h2>
+ <p class="muted">تغييرات التعريفات لا تعدّل كميات المخزون أو تحويلات الوحدات التاريخية. لا يمكن تعطيل تعريف ما زال مستخدماً.</p>
+ <div class="taxonomy-columns">
+  <section>
+   <h3>التصنيفات</h3>
+   <form id="category-create-form" class="catalog-form">
+    <label for="category-code">رمز التصنيف</label><input id="category-code" maxlength="64" required>
+    <label for="category-name">اسم التصنيف</label><input id="category-name" maxlength="128" required>
+    <label for="category-parent">التصنيف الأب</label><select id="category-parent"></select>
+    <label for="category-tracking">سياسة التتبع الافتراضية</label><select id="category-tracking"><option value="not_tracked">غير متتبع بالدفعات</option><option value="batch_required_only">رقم دفعة إلزامي</option><option value="batch_expiry_required" selected>دفعة وصلاحية إلزاميتان</option></select>
+    <button class="primary" type="submit">إضافة تصنيف</button>
+   </form>
+   <div id="category-list" class="taxonomy-list"></div>
+  </section>
+  <section>
+   <h3>وحدات القياس</h3>
+   <form id="unit-create-form" class="catalog-form">
+    <label for="unit-code">رمز الوحدة</label><input id="unit-code" maxlength="64" required>
+    <label for="unit-name">اسم الوحدة</label><input id="unit-name" maxlength="128" required>
+    <label for="unit-symbol">الرمز المختصر</label><input id="unit-symbol" maxlength="24">
+    <label for="unit-precision">دقة الكمية</label><select id="unit-precision"><option value="integer">أعداد صحيحة</option><option value="decimal">كسور مسموحة</option></select>
+    <button class="primary" type="submit">إضافة وحدة</button>
+   </form>
+   <div id="unit-list" class="taxonomy-list"></div>
+  </section>
+ </div>
+</section>
 <div class="toolbar"><label for="search">بحث بالاسم أو الاسم العلمي أو SKU</label><input id="search" type="search" placeholder="اكتب اسم الصنف أو رمزه">
 <span id="count" class="muted"></span></div>
 <div id="products" class="product-grid" aria-live="polite"></div>
