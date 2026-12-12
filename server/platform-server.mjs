@@ -13,6 +13,7 @@ import { createFinanceHttpHandlers } from './src/platform/finance/http-finance.j
 import { createAccountingHttpHandlers } from './src/platform/accounting/http-accounting.js';
 import { createStorefrontHttpHandlers } from './src/platform/http-storefront.js';
 import { createSupportHttpHandlers } from './src/platform/support/http-support.js';
+import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/http-prescriptions.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -51,10 +52,14 @@ const financeHandler = createFinanceHttpHandlers(db, { allowedOrigins, secureCoo
 const accountingHandler = createAccountingHttpHandlers(db, { allowedOrigins, secureCookies });
 const storefrontHandler = createStorefrontHttpHandlers(db, { allowedOrigins, secureCookies });
 const supportHandler = createSupportHttpHandlers(db, { allowedOrigins, secureCookies });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, identityHandler });
+const prescriptionsHandler = createPrescriptionsHttpHandlers(db, { allowedOrigins, secureCookies,
+  storageDir:process.env.PHARMACY_PRIVATE_FILES_DIR || join(serverDir,'data','private'),
+  publicDir:join(serverDir,'public') });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, identityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,
+  maxBodyBytesForPath:({method,path})=>method==='POST'&&path==='/api/v1/customer/prescriptions'?5*1024*1024:16*1024,
   logger: error => console.error('Platform HTTP request failed:', error.message)
 });
 
