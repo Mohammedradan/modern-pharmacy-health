@@ -33,7 +33,7 @@ export function createPlatformWebServer({
     res.writeHead(405,{allow:'GET, HEAD'});res.end();return;
    }
    let filename;
-   try{filename=decodeURIComponent(url.pathname==='/ ' ? '/' : url.pathname);}
+   try{filename=decodeURIComponent(url.pathname==='/' ? '/' : url.pathname);}
    catch{res.writeHead(400);res.end();return;}
    if(filename==='/')filename='index.html';
    else filename=filename.slice(1);
