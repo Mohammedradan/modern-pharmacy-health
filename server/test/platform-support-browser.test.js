@@ -28,7 +28,7 @@ test('staff support desk selects only the permission-authorized general or clini
  assert.match(staffHtml,/id="queue"/);
  assert.match(staffScript,/api\.request\('\/support\/tickets'/);
  assert.match(staffScript,/api\.request\('\/support\/clinical-tickets'/);
- assert.match(staffScript,/ticket\.category==='clinical'/);
+ assert.match(staffScript,/state\.selected\.category==='clinical'/);
  assert.match(staffScript,/method:'PATCH'/);
  assert.match(staffScript,/textContent/);
  assert.doesNotMatch(staffScript,/localStorage|sessionStorage|\/api\/support/);
