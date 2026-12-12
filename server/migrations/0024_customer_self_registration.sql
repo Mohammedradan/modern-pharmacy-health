@@ -19,13 +19,17 @@ CREATE TABLE customer_registration_requests (
   normalized_phone TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','approved','rejected','cancelled')),
+  decision_source TEXT NOT NULL DEFAULT 'pending'
+    CHECK (decision_source IN ('pending','self_service','administrator')),
   requested_at TEXT NOT NULL,
   reviewed_at TEXT,
   reviewed_by TEXT REFERENCES users(id),
   review_note TEXT,
   CHECK (
-    (status='pending' AND reviewed_at IS NULL AND reviewed_by IS NULL AND review_note IS NULL) OR
-    (status<>'pending' AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL
+    (status='pending' AND decision_source='pending' AND reviewed_at IS NULL AND reviewed_by IS NULL AND review_note IS NULL) OR
+    (status='approved' AND decision_source='self_service' AND reviewed_at IS NOT NULL AND reviewed_by IS NULL AND review_note IS NULL) OR
+    (status IN ('approved','rejected','cancelled') AND decision_source='administrator'
+      AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL
       AND length(trim(COALESCE(review_note,''))) BETWEEN 8 AND 500)
   )
 ) STRICT;
