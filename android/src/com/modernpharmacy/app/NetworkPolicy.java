@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Locale;
 
 /** Pure-Java URL policy shared by the Android connection screen and host-side tests. */
+/** Cleartext HTTP is permitted only for RFC1918 private IPv4 LAN hosts. */
 final class NetworkPolicy {
     private NetworkPolicy() {}
 
