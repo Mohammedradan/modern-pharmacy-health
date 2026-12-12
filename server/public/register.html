@@ -8,6 +8,7 @@
   <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
   <link rel="stylesheet" href="/auth.css">
+  <link rel="stylesheet" href="/design.css">
   <script type="module" src="/register.js"></script>
 </head>
 <body class="auth-page">
@@ -18,17 +19,27 @@
         <h1 id="title">إنشاء حساب عميل</h1>
         <p class="auth-intro">أنشئ حسابك لمتابعة منتجات الصيدلية وطلباتك.</p>
         <form id="register-form" method="post">
-          <label for="display-name">الاسم الكامل</label>
-          <input id="display-name" name="displayName" autocomplete="name" maxlength="120" required minlength="2">
-          <label for="phone">رقم الهاتف اليمني</label>
-          <input id="phone" name="phone" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="77xxxxxxx" aria-describedby="phone-help">
-          <small id="phone-help" class="muted">تُقبل الصيغ المحلية والدولية وأرقام الهاتف العربية.</small>
-          <label for="branch-id">فرع الصيدلية</label>
-          <select id="branch-id" name="branchId" required><option value="">جارٍ تحميل الفروع…</option></select>
-          <label for="password">كلمة المرور</label>
-          <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
-          <label for="password-confirm">تأكيد كلمة المرور</label>
-          <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
+          <div class="field">
+            <label for="display-name">الاسم الكامل</label>
+            <input id="display-name" name="displayName" autocomplete="name" maxlength="120" required minlength="2">
+          </div>
+          <div class="field">
+            <label for="phone">رقم الهاتف اليمني</label>
+            <input id="phone" name="phone" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="77xxxxxxx" aria-describedby="phone-help">
+            <small id="phone-help" class="muted">تُقبل الصيغ المحلية والدولية وأرقام الهاتف العربية.</small>
+          </div>
+          <div class="field">
+            <label for="branch-id">فرع الصيدلية</label>
+            <select id="branch-id" name="branchId" required><option value="">جارٍ تحميل الفروع…</option></select>
+          </div>
+          <div class="field">
+            <label for="password">كلمة المرور</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
+          </div>
+          <div class="field">
+            <label for="password-confirm">تأكيد كلمة المرور</label>
+            <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
+          </div>
           <button class="primary auth-submit" type="submit">إنشاء الحساب</button>
         </form>
         <p id="message" class="auth-error" role="status" aria-live="polite"></p>

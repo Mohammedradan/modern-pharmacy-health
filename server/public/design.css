@@ -1,0 +1,386 @@
+/* Shared UI contract. Keep the original aliases for page-specific components. */
+:root {
+  --color-primary: #087c68;
+  --color-primary-hover: #075e55;
+  --color-bg: #f8fafc;
+  --color-surface: #fff;
+  --color-border: #e2e8f0;
+  --success: #08754f;
+  --warning: #895313;
+  --danger: #b42338;
+  --info: #28547a;
+  --ink: #142e39;
+  --muted: #566b7b;
+  --brand: var(--color-primary);
+  --brand-dark: var(--color-primary-hover);
+  --brand-soft: #e6f7f1;
+  --surface: var(--color-surface);
+  --line: var(--color-border);
+  --page: var(--color-bg);
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --shadow: 0 3px 12px #163b4e06, 0 1px 2px #163b4e05;
+  --focus-ring: 0 0 0 3px rgb(8 124 104 / 17%);
+}
+body {
+  font:
+    400 15px/1.7 Alexandria,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.page {
+  padding-inline: clamp(12px, 2.3vw, 32px);
+}
+.page :where(div, section, form, label, article),
+.field {
+  min-width: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+h1 {
+  font-size: clamp(1.3rem, 2vw, 1.65rem);
+}
+h2 {
+  font-size: 1.1rem;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.panel,
+.toolbar,
+.summary-card,
+.product-card,
+.kpi-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.panel {
+  padding: clamp(16px, 2vw, 24px);
+}
+label,
+.field label {
+  font-size: 0.83rem;
+  font-weight: 550;
+  color: #304957;
+}
+.field label {
+  margin: 0 0 6px;
+}
+label:has(+ :required, + .auth-input :required)::after,
+label:has(> :required)::before {
+  content: ' * ';
+  color: var(--danger);
+}
+body
+  :is(.page, .auth-content, dialog)
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding-block: 7px;
+  border-radius: var(--radius-control);
+  border: 1px solid #cdd9df;
+  color: var(--ink);
+  background-color: white;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  font-weight: 400;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+body .page textarea {
+  height: auto;
+  vertical-align: top;
+}
+body .page :is(select, input, textarea):is(:disabled, [readonly]) {
+  background-color: #f4f7f9;
+  color: var(--muted);
+}
+body :is(.page, .auth-content, dialog) :is(input, select, textarea):focus {
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring);
+  outline: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+input:is(
+  [type='email'],
+  [type='date'],
+  [type='number'],
+  [type='tel'],
+  [inputmode='numeric'],
+  [inputmode='decimal'],
+  [inputmode='tel'],
+  [id$='phone'],
+  [id$='code'],
+  [id$='sku'],
+  [id$='number'],
+  [id$='reference'],
+  #currency,
+  #supplier-tax,
+  #batch
+) {
+  direction: ltr;
+  text-align: right;
+}
+input:is([type='checkbox'], [type='radio']) {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: var(--brand);
+  flex: none;
+}
+select {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.toolbar .field {
+  flex: 1 1 260px;
+}
+.toolbar .field input {
+  width: 100%;
+  min-width: 0;
+}
+button {
+  border-radius: var(--radius-control);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+button:is(.primary, .secondary, .ghost, .danger, .danger-button) {
+  min-height: 42px;
+}
+button.secondary,
+.ghost {
+  color: var(--brand-dark);
+  background: var(--surface);
+  border: 1px solid #c9e1db;
+}
+button.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+button.ghost:hover,
+.secondary:hover:enabled {
+  background: var(--brand-soft);
+}
+button:is(.danger, .danger-button, .remove) {
+  color: var(--danger);
+  background: #fff1f2;
+}
+button:is(.danger, .danger-button, .remove):hover:enabled {
+  background: #ffdee2;
+}
+button:enabled:active {
+  transform: scale(0.98);
+}
+button:disabled {
+  opacity: 0.58;
+}
+#refresh,
+.view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+}
+#refresh .icon,
+.view-tabs .icon {
+  width: 18px;
+  height: 18px;
+}
+button[aria-busy='true']::before,
+:is(
+    #login-form .auth-submit,
+    #enroll-form .auth-submit,
+    #register-form:not(:has(~ .auth-error:not(:empty))) .auth-submit,
+    #refresh,
+    .logout,
+    .purchasing-page button[type='submit'],
+    .catalog-form button[type='submit']
+  ):disabled::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.view-tabs,
+.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  gap: var(--s1);
+  padding: var(--s1);
+  max-width: 100%;
+}
+.view-tabs {
+  margin-bottom: var(--s4);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.view-tabs button,
+.tabs button {
+  color: var(--muted);
+  background: none;
+  white-space: nowrap;
+  flex: none;
+  min-height: 44px;
+}
+.view-tabs button:hover,
+.tabs button:hover {
+  background: var(--page);
+  color: var(--brand);
+}
+.view-tabs [aria-selected='true'],
+.view-tabs [aria-selected='true']:hover,
+.tabs button[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-weight: 700;
+}
+.view-group.is-inactive {
+  display: none;
+}
+.table-scroll,
+.table-wrap,
+#detail:has(.line-table) {
+  overflow: auto;
+  max-width: 100%;
+  max-height: 65vh;
+  border-radius: 10px;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.84rem;
+}
+th,
+td {
+  text-align: start;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+thead th {
+  position: sticky;
+  top: 0;
+  background: #eff6f6;
+  color: #31595e;
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 1;
+}
+tbody tr:hover {
+  background: #f6fbf9;
+}
+.status-chip,
+.assignment-card .status {
+  color: var(--success);
+  background: var(--brand-soft);
+  padding: 4px 10px;
+  border-radius: 24px;
+  font-size: 0.78rem;
+}
+.empty,
+.empty-state,
+td[colspan] {
+  padding: var(--s6);
+  text-align: center;
+  color: var(--muted);
+  background: var(--page);
+  border-radius: 12px;
+  white-space: normal;
+}
+.empty,
+.empty-state {
+  grid-column: 1/-1;
+  border: 1px dashed #ccdbe2;
+  margin: 0;
+}
+.auth-error:not(:empty),
+.page-error {
+  padding: 12px;
+  background: #fff1f2;
+  color: var(--danger);
+  border-radius: 8px;
+}
+.notice {
+  font-size: 0.8rem;
+  color: var(--warning);
+}
+.message {
+  font-size: 0.86rem;
+  box-shadow: 0 6px 24px #102b3930;
+}
+@media (max-width: 680px) {
+  .page {
+    margin-top: 14px;
+  }
+  .section-heading,
+  .dashboard-heading,
+  .table-heading,
+  .header-actions {
+    flex-wrap: wrap;
+  }
+  .page
+    :is(.catalog-form, .two-fields, .customer-form-grid, .taxonomy-columns) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .view-tabs button,
+  .tabs button {
+    font-size: 0.8rem;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Busy state supplied by the existing workspace while it loads. */
+main[aria-busy='true'] .topbar::after {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
