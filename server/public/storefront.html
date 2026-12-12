@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/platform-shell.css">
   <link rel="stylesheet" href="/design.css">
   <link rel="stylesheet" href="/shop.css">
+  <link rel="stylesheet" href="/offers-section.css">
   <script type="module" src="/storefront.js"></script>
   <script type="module" src="/navigation.js"></script>
 </head>
@@ -63,9 +64,20 @@
           <button id="submit-order" class="primary" type="button" disabled>إرسال الطلب للصيدلية</button>
           <p class="notice">إرسال الطلب لا يعني إتمام البيع ولا يحجز المخزون. يبقى الطلب «مرسلاً» حتى يراجعه موظف الصيدلية ويقبله؛ عند القبول يُعاد التحقق من التوفر ويُنفذ الحجز.</p>
         </section>
-
       </div>
+
+      <section class="panel offers-section" id="offers-section" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>عروض وخدمات معتمدة</h2>
+            <p class="muted">عروض منشورة من الصيدليات والشركات المعتمدة عبر المنصة</p>
+          </div>
+        </div>
+        <div id="offer-filters" class="offer-filters" role="group" aria-label="تصفية العروض حسب الفئة"></div>
+        <div id="offers-grid" class="offer-grid" aria-live="polite"></div>
+      </section>
     </div>
+
     <div class="view-group" id="view-orders" data-label="طلباتي السابقة" data-icon="orders">
       <section id="customer-orders-panel" class="panel" hidden>
         <h2>طلباتي السابقة</h2>

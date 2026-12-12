@@ -28,8 +28,8 @@ const NAV_GROUPS = [
     label: 'الإدارة والتحكم',
     icon: 'settings',
     paths: [
-      '/staff-admin.html', '/branches-admin.html', '/customer-account-admin.html',
-      '/settings-admin.html', '/audit-logs.html'
+      '/staff-admin.html', '/branches-admin.html', '/entities-admin.html', '/categories-admin.html',
+      '/publishing-admin.html', '/customer-account-admin.html', '/settings-admin.html', '/audit-logs.html'
     ]
   }
 ];

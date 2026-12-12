@@ -1,0 +1,13 @@
+/* Categories management */
+.module-checks { display:flex; flex-wrap:wrap; gap:14px 22px; margin-top:6px }
+.check-field { display:flex; align-items:center; gap:8px; font-size:.86rem; margin:0 }
+.tag.off { background:#fdecec; color:#7d2222 }
+.tag.on { background:#e9f6ef; color:var(--brand-dark) }
+.badge { display:inline-block; font-size:.7rem; font-weight:700; padding:3px 10px; border-radius:20px; margin-inline-start:6px }
+.badge.on { background:#e9f6ef; color:var(--brand-dark) }
+.badge.off { background:#fdecec; color:#7d2222 }
+.cell-main { font-weight:700 }
+.cell-sub { display:block; color:var(--muted); font-size:.74rem; margin-top:2px }
+.table-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end }
+.table-actions button { padding:7px 12px; font-size:.76rem; min-height:36px }
+.badge.status-pending_review { background:#fdf1e3; color:#6d4b15 }

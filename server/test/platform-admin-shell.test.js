@@ -10,11 +10,13 @@ const ADMIN_PAGES = [
   'purchasing.html', 'receiving.html', 'prescriptions.html',
   'customer-account-admin.html', 'staff-support.html', 'courier.html',
   'staff-admin.html', 'branches-admin.html', 'reports.html',
-  'settings-admin.html', 'audit-logs.html'
+  'settings-admin.html', 'audit-logs.html', 'categories-admin.html',
+  'publishing-admin.html', 'entities-admin.html'
 ];
 
 const NEW_PAGES = ['staff-admin.html', 'branches-admin.html', 'reports.html',
-  'settings-admin.html', 'audit-logs.html'];
+  'settings-admin.html', 'audit-logs.html', 'categories-admin.html',
+  'publishing-admin.html', 'entities-admin.html'];
 
 test('every admin page loads the executive shell stylesheet', () => {
   for (const page of ADMIN_PAGES) {
@@ -40,7 +42,10 @@ test('every admin page script starts the admin shell workspace', () => {
     'branches-admin.html': 'branches-admin.js',
     'reports.html': 'reports.js',
     'settings-admin.html': 'settings-admin.js',
-    'audit-logs.html': 'audit-logs.js'
+    'audit-logs.html': 'audit-logs.js',
+    'categories-admin.html': 'categories-admin.js',
+    'publishing-admin.html': 'publishing-admin.js',
+    'entities-admin.html': 'entities-admin.js'
   };
   for (const [page, script] of Object.entries(scripts)) {
     const source = read(script);
@@ -58,7 +63,8 @@ test('admin shell navigation groups cover every console page exactly once', () =
     'operations.html', 'prescriptions.html', 'courier.html', 'staff-support.html',
     'catalog-browser.html', 'inventory.html', 'purchasing.html', 'receiving.html',
     'staff-admin.html', 'branches-admin.html', 'customer-account-admin.html',
-    'settings-admin.html', 'audit-logs.html'
+    'settings-admin.html', 'audit-logs.html',
+    'categories-admin.html', 'publishing-admin.html', 'entities-admin.html'
   ];
   assert.deepEqual([...grouped].sort(), [...expected].sort());
   assert.equal(new Set(grouped).size, grouped.length, 'no page may appear twice');

@@ -11,8 +11,14 @@ const owner = {
     'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
     'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
     'support.manage', 'fulfillment.deliver.assigned',
-    'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read'
+    'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read',
+    'categories.manage', 'entities.manage', 'offers.publish'
   ]
+};
+const entity = {
+  roles: ['entity'],
+  permissions: [],
+  entity: { categoryName: 'صيدلية', categoryCode: 'pharmacy' }
 };
 const customer = { roles: ['customer'], permissions: ['customer.self.read'] };
 const courier = { roles: ['courier'], permissions: ['fulfillment.deliver.assigned'] };
@@ -24,8 +30,9 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
     '/staff-support.html', '/courier.html',
     '/reports.html', '/staff-admin.html', '/branches-admin.html', '/settings-admin.html',
-    '/audit-logs.html'
+    '/audit-logs.html', '/categories-admin.html', '/publishing-admin.html', '/entities-admin.html'
   ]);
+  assert.deepEqual(paths(entity), ['/entity-portal.html']);
   assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
   assert.deepEqual(paths(courier), ['/admin.html', '/courier.html']);
   assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read'] }),
@@ -90,7 +97,7 @@ test('one sign-in form and one shared guard cover every platform HTML entry poin
   assert.match(read('login.js'), /api\.login\(/);
   assert.match(read('auth-form.js'), /sessionUser\(api\)/);
   assert.match(read('platform-shell.js'), /api\.logout\(/);
-  const protectedFiles = [...paths(owner), ...paths(customer)].map(path => path.slice(1)).filter(file => file !== 'storefront.html');
+  const protectedFiles = [...paths(owner), ...paths(customer), ...paths(entity)].map(path => path.slice(1)).filter(file => file !== 'storefront.html');
   assert.deepEqual(files.sort(), ['index.html', 'login.html', 'enroll.html', 'register.html', 'storefront.html', ...protectedFiles].sort());
   const registration = read('register.html');
   assert.ok(registration.includes('id="register-form"'));

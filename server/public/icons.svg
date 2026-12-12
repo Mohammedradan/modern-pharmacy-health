@@ -75,4 +75,29 @@
   <symbol id="print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 18H4v-6h16v6h-3"/><rect x="7" y="14" width="10" height="7"/></symbol>
   <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m4 12.5 5 5L20 6.5"/></symbol>
+
+  <symbol id="building" viewBox="0 0 24 24">
+    <rect x="4" y="3" width="16" height="18" rx="1.5"/>
+    <path d="M9 7.5h1.8m3.4 0H15m-6.4 4h1.8m3.4 0H15m-6.4 4h1.8m3.4 0H15m-6.4 4h1.8m3.4 0H15"/>
+    <path d="M10 21v-3.5h4V21"/>
+  </symbol>
+  <symbol id="bank" viewBox="0 0 24 24">
+    <path d="M3 10 12 3l9 7m-2 0V20h-2.5V10m-11 0V20H5V10m4.5 0V20m5 0V10"/>
+    <path d="M2 20.5h20"/>
+  </symbol>
+  <symbol id="gift" viewBox="0 0 24 24">
+    <path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14m0-14S10 2.5 7.5 2.5A2 2 0 0 0 7.5 7m4.5 0S14 4.5 16.5 4.5A2 2 0 0 1 16.5 7.5"/>
+  </symbol>
+  <symbol id="star" viewBox="0 0 24 24">
+    <path d="m12 3 3 6 6.5.9-4.75 4.6 1.2 6.3L12 17.3 5.75 20.8l1.2-6.3L2.4 9.9 8.9 9z"/>
+  </symbol>
+  <symbol id="pause" viewBox="0 0 24 24">
+    <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+  </symbol>
+  <symbol id="play" viewBox="0 0 24 24">
+    <path d="m8 5 11 7-11 7z"/>
+  </symbol>
+  <symbol id="globe" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9a14 14 0 0 1 0 18m0-18a14 14 0 0 0 0 18"/>
+  </symbol>
 </svg>

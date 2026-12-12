@@ -35,6 +35,11 @@ function validOrigin(origin, allowedOrigins) {
 function response(status, body, headers = {}) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...headers }, body };
 }
+function safeJsonArray(text) {
+  try { const parsed = JSON.parse(text ?? '[]'); return Array.isArray(parsed) ? parsed.filter(v => typeof v === 'string') : []; }
+  catch { return []; }
+}
+
 function publicError() {
   return response(401, { error: 'INVALID_CREDENTIALS', message: 'بيانات الدخول غير صحيحة.' });
 }
@@ -359,7 +364,25 @@ export function createAuthHttpHandlers(db, {
       const user = db.prepare('SELECT id,display_name,phone,email FROM users WHERE id = ? AND is_active = 1')
         .get(current.identity.userId);
       if (!user) return response(200, { authenticated: false });
-      return response(200, { authenticated: true, user: { ...user, ...sessionNavigation(db, user.id) } });
+      const entityRow = db.prepare(`SELECT p.id AS profile_id, p.category_code, p.status, p.business_name,
+        c.name_ar AS category_name, c.default_landing_route, c.enabled_modules, c.theme_accent, c.icon
+        FROM entity_profiles p JOIN entity_categories c ON c.code = p.category_code WHERE p.user_id = ?`)
+        .get(user.id);
+      let entity = null;
+      if (entityRow) {
+        entity = {
+          profileId: entityRow.profile_id,
+          categoryCode: entityRow.category_code,
+          categoryName: entityRow.category_name,
+          status: entityRow.status,
+          businessName: entityRow.business_name,
+          landingRoute: entityRow.default_landing_route,
+          enabledModules: safeJsonArray(entityRow.enabled_modules),
+          themeAccent: entityRow.theme_accent,
+          icon: entityRow.icon
+        };
+      }
+      return response(200, { authenticated: true, user: { ...user, ...sessionNavigation(db, user.id), entity } });
     }
 
     return response(404, { error: 'NOT_FOUND' });
