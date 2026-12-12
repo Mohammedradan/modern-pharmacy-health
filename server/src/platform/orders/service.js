@@ -287,12 +287,12 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,'submitted',deliveryMethod,
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),at,actorUserId,actorUserId,at,at);
-    const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,requires_prescription,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const savedLines=[];
     const requestedBaseByProduct = new Map();
     for(let index=0;index<normalizedLines.length;index++) {
       const line=normalizedLines[index];
-      const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,pu.id AS product_unit_id,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
+      const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,p.requires_prescription,pu.id AS product_unit_id,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
         .get(line.productId,line.productUnitId);
       if(!product||product.is_active!==1||product.unit_active!==1||product.can_sell!==1||
         product.valid_from>at||(product.valid_to!==null&&product.valid_to<=at)) throw new OrderConflictError('Product or sellable unit is unavailable.');
@@ -308,9 +308,10 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       if(amount!==null&&amount>MAX) throw new RangeError('Quoted price exceeds SQLite integer range.');
       insertLine.run(randomUUID(),orderId,branchId,index+1,line.productId,line.productUnitId,product.version_no,
         BigInt(product.to_base_numerator),BigInt(product.to_base_denominator),BigInt(line.quantityNumerator),BigInt(line.quantityDenominator),
-        base,product.sku,product.name,amount,currencyCode,price?.source??null,price?at:null,at);
+        base,product.sku,product.name,product.requires_prescription,amount,currencyCode,price?.source??null,price?at:null,at);
       savedLines.push({productId:line.productId,productUnitId:line.productUnitId,baseQuantity:String(base),
-        quotedUnitPriceMinor:amount===null?null:amount.toString(),priceSource:price?.source??null});
+        quotedUnitPriceMinor:amount===null?null:amount.toString(),priceSource:price?.source??null,
+        requiresPrescription:product.requires_prescription===1});
     }
     if (selfService) {
       for (const [productId, requestedBase] of requestedBaseByProduct) {
@@ -347,7 +348,7 @@ export function listOrders(db,{branchId,limit=50,status=null}={}) {
 export function getOrder(db,{branchId,orderId}) {
   const order=db.prepare('SELECT * FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) return null;
-  const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
+  const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,requires_prescription AS requiresPrescription,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
   const lines=lineStmt.all(orderId);
   const events=db.prepare('SELECT event_type AS eventType,from_status AS fromStatus,to_status AS toStatus,reason,event_json AS event,actor_user_id AS actorUserId,occurred_at AS occurredAt FROM order_events WHERE order_id=? ORDER BY occurred_at,id').all(orderId);
   const fulfillment=db.prepare(`SELECT f.id,f.status,f.delivery_method AS deliveryMethod,
@@ -441,6 +442,11 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
       ()=>({id:orderId,status:'accepted',reservation:current,alreadyAccepted:true}));
   }
   if(order.status!=='under_review') throw new OrderConflictError('Only an order under review can be accepted.');
+  const requiresPrescription=db.prepare('SELECT 1 FROM order_lines WHERE order_id=? AND requires_prescription=1 LIMIT 1').get(orderId);
+  if(requiresPrescription){
+    const approved=db.prepare("SELECT 1 FROM prescriptions WHERE order_id=? AND branch_id=? AND status='approved' LIMIT 1").get(orderId,branchId);
+    if(!approved)throw new OrderConflictError('A pharmacist-approved prescription is required before this order can be accepted.');
+  }
   const lines=orderLinesForReservation(db,orderId);
   const reservation=reserveStockFefo(db,{actorUserId,branchId,sourceType:'order',sourceId:orderId,lines,
     expiresAt:new Date(Date.parse(at)+ttl).toISOString(),idempotencyKey:key(idempotencyKey),now:at,assertSourceAccess:sourceAccess});
