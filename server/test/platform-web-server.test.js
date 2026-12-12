@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,symlinkSync,rmSync} from 'node:fs';
+import {mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -56,7 +56,6 @@ test('platform web runtime serves only public platform pages and proxies only ve
 });
 
 test('platform landing page does not load the legacy demo application',()=>{
- const {readFileSync}=require('node:fs');
  const html=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
  assert.match(html,/storefront\.html/);
  assert.match(html,/operations\.html/);
