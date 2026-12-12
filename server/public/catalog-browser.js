@@ -61,7 +61,7 @@ async function showProductDetail(productId){
   state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
   $('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
   $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
-  $('#edit-splittable').checked=Boolean(p.isSplittable);
+  $('#edit-splittable').checked=Boolean(p.isSplittable);$('#edit-prescription').checked=Boolean(p.requiresPrescription);
   const currentUnits=(data.units||[]).filter(u=>!u.validTo);
   fillSelect($('#conversion-unit'),state.unitRows.filter(u=>u.id!==p.baseUnitId).map(u=>option(u.id,u.name+(u.symbol?' ('+u.symbol+')':''))),'اختر وحدة بديلة');
   $('#detail-unit-versions').innerHTML=(data.units||[]).length?(data.units||[]).map(u=>'<div class="unit-version-item"><strong>'+esc(unitNames.get(u.unitId)||u.code)+'</strong><span>التحويل: '+esc(u.toBaseNumerator)+' / '+esc(u.toBaseDenominator)+'</span><span>الإصدار '+esc(u.versionNo)+'</span><span>'+(u.validTo?'منتهي':'ساري')+'</span><span>'+(u.canPurchase?'شراء':'')+(u.canPurchase&&u.canSell?' · ':'')+(u.canSell?'بيع':'')+'</span><small>'+esc(u.validFrom)+(u.validTo?' — '+esc(u.validTo):'')+'</small></div>').join(''):'<p class="muted">لا توجد تحويلات وحدات.</p>';
@@ -71,7 +71,7 @@ async function showProductDetail(productId){
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='SKU: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
    '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNames.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
-   '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+
+   '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+\n   '<div><span>الوصفة الطبية</span><strong>'+(p.requiresPrescription?'مطلوبة قبل قبول الطلب':'غير مطلوبة')+'</strong></div>'+
    '<div><span>الحالة</span><strong>'+ (p.isActive?'نشط':'موقوف')+'</strong></div>';
   const bars=(data.barcodes||[]).filter(b=>!b.validTo);
   $('#detail-barcodes').innerHTML=bars.length?bars.map(b=>'<div class="detail-list-item"><strong>'+esc(b.code)+'</strong><span>'+esc(unitNames.get(b.productUnitId)||'وحدة غير معروفة')+'</span>'+(b.isPrimary?'<i class="pill">رئيسي</i>':'')+'</div>').join(''):'<p class="muted">لا يوجد باركود ساري لهذا الصنف.</p>';
@@ -86,7 +86,7 @@ function render(){
   const category=state.categories.get(p.categoryId)||'—',unit=state.units.get(p.baseUnitId)||p.baseUnitId;
   return `<article class="product-card"><h2>${esc(p.name)}</h2><div class="sku">SKU: ${esc(p.sku)}</div>
    <div class="product-meta"><span>الاسم العلمي</span><span>${esc(p.genericName||'—')}</span><span>التصنيف</span><span>${esc(category)}</span>
-   <span>الوحدة الأساسية</span><span>${esc(unit)}</span><span>تتبع المخزون</span><span>${esc(tracking[p.trackingPolicy]||p.trackingPolicy)}</span>
+   <span>الوحدة الأساسية</span><span>${esc(unit)}</span><span>تتبع المخزون</span><span>${esc(tracking[p.trackingPolicy]||p.trackingPolicy)}</span><span>الوصفة الطبية</span><span>${p.requiresPrescription?'مطلوبة':'غير مطلوبة'}</span>
    <span>الحالة</span><span><i class="pill ${p.isActive?'':'off'}">${p.isActive?'نشط':'موقوف'}</i></span></div>
    <button class="secondary detail-button" type="button" data-product-id="${esc(p.id)}">عرض الباركود والأسعار والتفاصيل</button></article>`;
  }).join(''):'<div class="empty">لا توجد أصناف مطابقة.</div>';
@@ -158,15 +158,15 @@ $('#product-create-form').addEventListener('submit',async e=>{
  const body={sku:$('#create-sku').value.trim(),name:$('#create-name').value.trim(),
   genericName:$('#create-generic').value.trim()||null,categoryId:$('#create-category').value||null,
   baseUnitId:$('#create-unit').value,trackingPolicy:$('#create-tracking').value,
-  isSplittable:$('#create-splittable').checked};
+  isSplittable:$('#create-splittable').checked,requiresPrescription:$('#create-prescription').checked};
  try{const result=await api.request('/catalog/products',{method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();$('#create-splittable').checked=true;msg('تم إنشاء الصنف: '+result.product.sku);await load(true);await showProductDetail(result.product.id);
+  resetCommandKey(form);form.reset();$('#create-splittable').checked=true;$('#create-prescription').checked=false;msg('تم إنشاء الصنف: '+result.product.sku);await load(true);await showProductDetail(result.product.id);
  }catch(err){msg(err.message||'تعذر إنشاء الصنف.',true);}finally{button.disabled=false;}
 });
 $('#product-edit-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
  const body={name:$('#edit-name').value.trim(),genericName:$('#edit-generic').value.trim()||null,
-  categoryId:$('#edit-category').value||null,trackingPolicy:$('#edit-tracking').value,isSplittable:$('#edit-splittable').checked};
+  categoryId:$('#edit-category').value||null,trackingPolicy:$('#edit-tracking').value,isSplittable:$('#edit-splittable').checked,requiresPrescription:$('#edit-prescription').checked};
  try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id),{method:'PATCH',body,idempotencyKey:commandKey(form)});
   resetCommandKey(form);msg('تم تحديث بيانات الصنف.');await load(true);await showProductDetail(state.detail.id);
  }catch(err){msg(err.message||'تعذر تحديث الصنف.',true);}finally{button.disabled=false;}
