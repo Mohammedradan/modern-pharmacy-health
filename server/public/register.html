@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>إنشاء حساب عميل - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/auth.css">
+  <script type="module" src="/register.js"></script>
+</head>
+<body class="auth-page">
+  <main hidden>
+    <div class="auth-card">
+      <section class="auth-content" aria-labelledby="title">
+        <div class="app-brand"><img src="/pharmacy.svg" alt=""><span>الصيدلية الحديثة<small>MODERN PHARMACY</small></span></div>
+        <h1 id="title">إنشاء حساب عميل</h1>
+        <p class="auth-intro">أنشئ حسابك لمتابعة منتجات الصيدلية وطلباتك.</p>
+        <form id="register-form" method="post">
+          <label for="display-name">الاسم الكامل</label>
+          <input id="display-name" name="displayName" autocomplete="name" maxlength="120" required minlength="2">
+          <label for="phone">رقم الهاتف اليمني</label>
+          <input id="phone" name="phone" inputmode="tel" autocomplete="tel" dir="ltr" required maxlength="32" placeholder="77xxxxxxx" aria-describedby="phone-help">
+          <small id="phone-help" class="muted">تُقبل الصيغ المحلية والدولية وأرقام الهاتف العربية.</small>
+          <label for="branch-id">فرع الصيدلية</label>
+          <select id="branch-id" name="branchId" required><option value="">جارٍ تحميل الفروع…</option></select>
+          <label for="password">كلمة المرور</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
+          <label for="password-confirm">تأكيد كلمة المرور</label>
+          <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required>
+          <button class="primary auth-submit" type="submit">إنشاء الحساب</button>
+        </form>
+        <p id="message" class="auth-error" role="status" aria-live="polite"></p>
+        <p id="next-step" class="notice" hidden></p>
+        <p class="auth-switch">لديك حساب بالفعل؟ <a href="/login.html">تسجيل الدخول</a></p>
+      </section>
+      <div class="auth-art" aria-hidden="true"><p>رعايتك الصحية<br><span>تبدأ من هنا</span></p><img src="/hero.jpg" alt=""></div>
+    </div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لإنشاء الحساب.</noscript>
+</body>
+</html>
