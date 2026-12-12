@@ -440,3 +440,8 @@ The pharmacist-only prescription detail response includes the linked order (when
 Deactivation is rejected with HTTP 409 while any branch has non-zero on-hand/reserved inventory, an active stock reservation, a non-terminal order line, or a draft goods-receipt line for the product. A successful deactivation sets the shared product master inactive, hides all `branch_storefront_products` publication rows, and appends a global product audit event and per-branch visibility audit events. No historical records are deleted.
 
 Reactivation sets the shared master active but deliberately leaves all storefront rows hidden. Branches must explicitly republish the product. Branch staff use the existing branch-scoped storefront visibility operation and cannot change global product lifecycle.
+
+
+## 38. Archived-product stock restoration guard (M9.32)
+
+The inventory adjustment command rejects `direction: "gain"` for an inactive product master. Loss adjustments remain permitted for controlled correction. The stock movement reversal command rejects any reversal line that would restore quantity to an inactive product, regardless of whether the destination is saleable or quarantine stock. The caller must reactivate the shared catalog product before restoring inventory. This server-side rule applies across branches and does not rely on UI visibility.
