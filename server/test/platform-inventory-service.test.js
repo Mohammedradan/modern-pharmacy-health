@@ -430,7 +430,7 @@ test('M8 values a multi-batch sale at one pre-issue WAC snapshot per product',t=
   assert.equal(events.at(-1).balance_value,'166666666');
   assert.equal(events[0].wac_after,'166666667');
   assert.equal(events[1].wac_after,'166666667');
-  assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.productId===p.id).reconciles,true);
+  assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.product_id===p.id).reconciles,true);
 });
 
 test('M8 WAC projection can be reconstructed from ordered immutable events',t=>{
