@@ -47,6 +47,10 @@ test('customer prescription upload is private, validated, idempotent and limited
  assert.equal(invalid.status,415);
  const corrupt=await f.handler({method:'POST',path:'/api/v1/customer/prescriptions',headers,body:Buffer.from('not a png')});
  assert.equal(corrupt.status,400);
+ const wrongOrder=await f.handler({method:'POST',path:'/api/v1/customer/prescriptions?orderId=not-owned-order',
+  headers:{...headers,'idempotency-key':'rx-upload-wrong-order'},body:bytes});
+ assert.equal(wrongOrder.status,409);
+ assert.equal(f.db.prepare('SELECT count(*) AS n FROM prescriptions').get().n,0);
  const created=await f.handler({method:'POST',path:'/api/v1/customer/prescriptions',headers,body:bytes});
  assert.equal(created.status,201);
  const id=created.body.prescription.id;
