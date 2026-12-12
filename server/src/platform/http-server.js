@@ -4,11 +4,12 @@ import { isIP } from 'node:net';
 export function createPlatformHttpServer({
   handler,
   maxBodyBytes = 16 * 1024,
+  maxBodyBytesForPath = () => maxBodyBytes,
   trustedProxyAddresses = [],
   logger = () => {}
 }) {
   if (typeof handler !== 'function' || !Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1024 ||
-      !Array.isArray(trustedProxyAddresses) || trustedProxyAddresses.some(value => typeof value !== 'string' || !isIP(value))) {
+      typeof maxBodyBytesForPath !== 'function' || !Array.isArray(trustedProxyAddresses) || trustedProxyAddresses.some(value => typeof value !== 'string' || !isIP(value))) {
     throw new TypeError('A request handler and a body limit of at least 1024 bytes are required.');
   }
 
@@ -35,29 +36,45 @@ export function createPlatformHttpServer({
 
       let body = {};
       if (method !== 'GET') {
-        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
-          res.writeHead(415, { 'content-type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'JSON_REQUIRED' }));
+        const contentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase();
+        const binaryPrescriptionUpload=method==='POST'&&url.pathname==='/api/v1/customer/prescriptions';
+        if(binaryPrescriptionUpload&&!['image/jpeg','image/png'].includes(contentType)){
+          res.writeHead(415,{'content-type':'application/json; charset=utf-8'});
+          res.end(JSON.stringify({error:'PRESCRIPTION_IMAGE_REQUIRED'}));
           return;
         }
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > maxBodyBytes) {
-            res.writeHead(413, { 'content-type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ error: 'BODY_TOO_LARGE' }));
+        if(!binaryPrescriptionUpload&&contentType!=='application/json'){
+          res.writeHead(415,{'content-type':'application/json; charset=utf-8'});
+          res.end(JSON.stringify({error:'JSON_REQUIRED'}));
+          return;
+        }
+        const requestLimit=maxBodyBytesForPath({method,path:url.pathname,headers:req.headers});
+        if(!Number.isSafeInteger(requestLimit)||requestLimit<1024||requestLimit>10*1024*1024){
+          throw new TypeError('Invalid request body limit.');
+        }
+        const chunks=[];
+        let size=0;
+        for await(const chunk of req){
+          size+=chunk.length;
+          if(size>requestLimit){
+            res.writeHead(413,{'content-type':'application/json; charset=utf-8'});
+            res.end(JSON.stringify({error:'BODY_TOO_LARGE'}));
             return;
           }
           chunks.push(chunk);
         }
-        try {
-          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid object');
-        } catch {
-          res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'INVALID_JSON' }));
-          return;
+        const raw=Buffer.concat(chunks);
+        if(binaryPrescriptionUpload){
+          body=raw;
+        }else{
+          try{
+            body=JSON.parse(raw.toString('utf8'));
+            if(!body||typeof body!=='object'||Array.isArray(body))throw new Error('Invalid object');
+          }catch{
+            res.writeHead(400,{'content-type':'application/json; charset=utf-8'});
+            res.end(JSON.stringify({error:'INVALID_JSON'}));
+            return;
+          }
         }
       }
 
@@ -71,7 +88,7 @@ export function createPlatformHttpServer({
       if (result.status === 204 || result.body === null || result.body === undefined) {
         res.end();
       } else {
-        res.end(JSON.stringify(result.body));
+        res.end(Buffer.isBuffer(result.body)?result.body:JSON.stringify(result.body));
       }
     } catch (error) {
       logger(error);
