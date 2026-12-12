@@ -1,5 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdir,writeFile,readFile,unlink,realpath,chmod} from 'node:fs/promises';
+import {mkdir,writeFile,readFile,unlink,realpath,chmod,lstat} from 'node:fs/promises';
 import {resolve,join,relative,sep} from 'node:path';
 import {authorizePlatformRequest,PlatformPolicyError} from '../request-policy.js';
 import {
@@ -99,7 +99,7 @@ export function createPrescriptionsHttpHandlers(db,{
     const mime=db.prepare('SELECT mime_type FROM prescriptions WHERE id=?').get(prescriptionId).mime_type;
     const bytes=await loadFile(key);
     return response(200,bytes,{'content-type':mime,'content-disposition':'attachment; filename="prescription-'+prescriptionId+'.'+(mime==='image/png'?'png':'jpg')+'"',
-     'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"});
+     'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"});
    }
    if(path==='/api/v1/prescriptions'&&method==='GET'){
     const {identity,branch}=authorize(method,headers,'prescriptions.read');
