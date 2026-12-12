@@ -256,3 +256,10 @@ Regression tests cover catalog create/read/update validation and audit, order-li
 
 
 Pharmacist review detail now includes the linked order number, status, and immutable line snapshots (product names/SKUs and quantities). This gives the reviewer the context needed to compare the submitted image with the requested order before approval; unlinked prescriptions are clearly identified and cannot satisfy an order's approval gate. Pharmacist image responses are explicitly private and non-cacheable.
+
+
+## 35. Android/LAN regression hardening (M9.29)
+
+The Android connection-origin policy is extracted into a pure-Java helper so it can be tested on the host runner without an Android emulator. Every APK build now executes assertions for HTTPS origins, private RFC1918 IPv4 LAN addresses, normalization, and rejection of public HTTP, loopback, link-local, invalid ranges, credentials, non-root paths, query/fragment data and invalid ports before compiling the application.
+
+The Android README now contains a physical-device acceptance checklist covering secure and LAN APK behavior, WebView origin boundaries, the JPEG/PNG document picker, network loss/recovery, and the cleartext-disabled release manifest. Automated CI can build both APK variants and run the deterministic origin-policy suite; it cannot prove behavior on the pharmacy's actual handset/Wi-Fi. Device acceptance therefore remains a documented pre-production gate and must be recorded with synthetic data.
