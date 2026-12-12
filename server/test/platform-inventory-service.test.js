@@ -422,9 +422,14 @@ test('M8 values a multi-batch sale at one pre-issue WAC snapshot per product',t=
   assert.equal(costs[0].unit_cost,'166666667');
   assert.equal(costs[1].unit_cost,'166666667');
   assert.equal(costs.reduce((sum,row)=>sum+BigInt(row.cogs),0n),333333334n);
-  const event=db.prepare("SELECT CAST(quantity_delta_base AS TEXT) AS quantity_delta,CAST(balance_quantity_after AS TEXT) AS balance_quantity,CAST(balance_value_after AS TEXT) AS balance_value FROM inventory_cost_events WHERE branch_id=? AND product_id=? AND event_type='issue_out'")
-    .get(branchId,p.id);
-  assert.deepEqual({...event},{quantity_delta:'-2',balance_quantity:'1',balance_value:'166666666'});
+  const events=db.prepare("SELECT CAST(quantity_delta_base AS TEXT) AS quantity_delta,CAST(balance_quantity_after AS TEXT) AS balance_quantity,CAST(balance_value_after AS TEXT) AS balance_value,CAST(wac_after_scaled AS TEXT) AS wac_after FROM inventory_cost_events WHERE branch_id=? AND product_id=? AND event_type='issue_out' ORDER BY event_no")
+    .all(branchId,p.id);
+  assert.equal(events.length,2);
+  assert.equal(events.reduce((sum,event)=>sum+BigInt(event.quantity_delta),0n),-2n);
+  assert.equal(events.at(-1).balance_quantity,'1');
+  assert.equal(events.at(-1).balance_value,'166666666');
+  assert.equal(events[0].wac_after,'166666667');
+  assert.equal(events[1].wac_after,'166666667');
   assert.equal(reconcileInventoryValuation(db,{branchId}).find(x=>x.productId===p.id).reconciles,true);
 });
 
@@ -442,8 +447,8 @@ test('M8 WAC projection can be reconstructed from ordered immutable events',t=>{
   postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,idempotencyKey:'m8-wac-rebuild-post',now});
   const eventCount=db.prepare('SELECT COUNT(*) AS n FROM inventory_cost_events WHERE branch_id=? AND product_id=?').get(branchId,p.id).n;
   assert.equal(eventCount,1);
-  db.exec('DROP TRIGGER inventory_cost_balance_no_delete');
-  db.prepare('DELETE FROM inventory_cost_balances WHERE branch_id=? AND product_id=?').run(branchId,p.id);
+  db.prepare('UPDATE inventory_cost_balances SET quantity_base=0,inventory_value_scaled=0,wac_unit_cost_scaled=0,last_unit_cost_scaled=0 WHERE branch_id=? AND product_id=?')
+    .run(branchId,p.id);
   const preview=planInventoryValuationRebuild(db,{branchId,productId:p.id});
   assert.equal(preview[0].rebuildable,true);
   assert.equal(preview[0].reconciles,false);
