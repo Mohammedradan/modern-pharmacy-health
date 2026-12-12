@@ -1,5 +1,5 @@
 // One list for navigation, dashboard shortcuts and permitted post-login destinations.
-export const dashboard = { path: '/', label: 'لوحة الإدارة', icon: 'dashboard' };
+export const dashboard = { path: '/admin.html', label: 'لوحة الإدارة', icon: 'dashboard' };
 const staffPages = [
   { path: '/operations.html', label: 'الطلبات والعمليات', icon: 'orders',
     available: can => can('orders.read'),
@@ -59,7 +59,7 @@ export function pagesFor(user) {
 }
 
 export function pagePath(pathname) {
-  return pathname === '/index.html' ? '/' : pathname;
+  return pathname === '/index.html' ? '/admin.html' : pathname;
 }
 
 // Only literal, known local HTML paths. Never send the browser to an arbitrary URL,
