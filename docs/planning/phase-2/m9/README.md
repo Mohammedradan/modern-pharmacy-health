@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 is in implementation: category and unit-of-measure administration. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 is in implementation: effective-dated product-unit conversion management. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,7 +112,7 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-After M9.22, complete remaining catalog administration gaps (product-unit conversion versioning and controlled product lifecycle), then design and implement the dedicated support and prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+After M9.23, complete remaining catalog lifecycle gaps and then design and implement the dedicated support and prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
 
 ## 25. Controlled inventory transfers and adjustments (M9.19)
 
@@ -165,3 +165,14 @@ The staff catalog browser now exposes the existing audited category and unit API
 All mutations retain server-side permission checks, audit events, CSRF protection and idempotency keys. No existing product-unit conversion history is rewritten, and no inventory balance or movement is affected. The catalog form's tracking options use the canonical domain enum (`batch_required_only`) to avoid invalid submissions.
 
 Regression coverage includes browser controls and authenticated HTTP creation, update, and safe deactivation flows. Physical-device Android/LAN regression and final cutover remain outstanding.
+
+
+## 29. Effective-dated product-unit conversions (M9.23)
+
+The staff catalog product-detail panel now shows the complete product-unit conversion history, including unit, exact numerator/denominator ratio to the base unit, version number, purchase/sale eligibility and validity interval.
+
+Authorized catalog managers can add a new conversion version using the existing `POST /api/v1/catalog/products/:id/units` command. The browser submits exact integer numerator and denominator values, purchase/sale eligibility and a normalized UTC effective timestamp. The service closes the prior open version and appends the replacement; prior conversion records remain immutable. The base unit remains exactly 1:1 and cannot be converted to a different ratio.
+
+The detail API now includes purchase and sale flags for every conversion version. The UI offers only active alternative units and rejects a submission that enables neither purchasing nor selling. It does not rewrite historical stock movements, receipts, sale lines, WAC events or inventory quantities; historical transactions retain their recorded product-unit version.
+
+Regression coverage verifies two successive conversion versions, preservation of the old version, the purchase/sale flags, and rejection of a non-1:1 base-unit conversion.
