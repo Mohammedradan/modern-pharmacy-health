@@ -15,61 +15,92 @@
   <script type="module" src="/navigation.js"></script>
 </head>
 <body>
-  <main class="page" hidden>
-    <div class="workspace-heading"><h1>حسابات العملاء</h1></div>
-    <section class="panel">
+  <main class="page ca-page" hidden>
+    <header class="workspace-heading ca-heading">
+      <div><h1>إدارة حسابات العملاء</h1><p class="muted">متابعة حسابات العملاء وحالات التفعيل وإدارة الوصول بأمان.</p></div>
+      <div class="ca-heading-actions">
+        <button id="refresh-customers" class="secondary" type="button">تحديث البيانات</button>
+        <button id="export-customers" class="secondary" type="button">تصدير CSV</button>
+        <button id="create-customer-toggle" class="primary" type="button">إضافة عميل</button>
+      </div>
+    </header>
 
-      <label for="branch-select">الفرع</label>
-      <select id="branch-select"></select>
-      <label for="customer-search">البحث بالاسم أو رقم الهاتف</label>
-      <input id="customer-search" type="search" placeholder="ابحث باسم العميل أو رقم هاتفه">
-      <div class="admin-filters"><label for="customer-status-filter">حالة الحساب</label><select id="customer-status-filter"><option value="">كل الحالات</option><option value="active">نشط</option><option value="suspended">موقوف</option><option value="pending">بانتظار التفعيل</option></select><button id="create-customer-toggle" type="button" class="primary">إضافة عميل</button></div>
-      <form id="create-customer-form" class="customer-create-form" hidden>
-        <h2>تسجيل عميل جديد</h2><p class="muted">يُنشأ حساب العميل في الفرع المحدد بعد التحقق من رقم هاتفه.</p>
-        <div class="customer-form-grid"><label>الاسم الكامل<input name="displayName" maxlength="160" required autocomplete="name"></label><label>رقم الهاتف<input name="phone" inputmode="tel" autocomplete="tel" required placeholder="77xxxxxxx"></label>
-        <div id="initial-password-slot"></div><button id="toggle-initial-password" type="button" class="text-button">أريد تفعيل الحساب بكلمة مرور الآن</button><label>ملاحظة التحقق<input name="verificationNote" required minlength="8" maxlength="500" placeholder="تم التحقق من الهوية ورقم الهاتف"></label></div>
-        <div class="admin-form-actions"><button class="primary" type="submit">حفظ وإنشاء الحساب</button><button class="secondary" id="cancel-create-customer" type="button">إلغاء</button></div>
-      </form>
-      <label for="verification-note">ملاحظة التحقق الحضوري</label>
-      <textarea id="verification-note" rows="2" maxlength="500" placeholder="مثال: تم التحقق من هوية العميل ورقم هاتفه حضورياً في الصيدلية."></textarea>
-      <p class="muted">تُحفظ الملاحظة ضمن سجل الربط والتدقيق. لا تنشئ حساباً قبل التحقق من هوية العميل.</p>
-      <div id="customers" class="history-list"></div>
+    <section class="ca-branch-row panel" aria-label="اختيار الفرع">
+      <label for="branch-select">الفرع المحدد</label><select id="branch-select"></select>
+      <span id="ca-updated-at" class="muted">لم يتم التحديث بعد</span>
     </section>
+
+    <section class="ca-kpi-grid" aria-label="مؤشرات حسابات العملاء">
+      <article class="ca-kpi"><span>إجمالي العملاء</span><strong id="kpi-total">—</strong><small>في الفرع المحدد</small></article>
+      <article class="ca-kpi"><span>الحسابات النشطة</span><strong id="kpi-active">—</strong><small>لديها بيانات دخول فعالة</small></article>
+      <article class="ca-kpi ca-kpi-warning"><span>موقوفة أو بانتظار التفعيل</span><strong id="kpi-attention">—</strong><small>تحتاج إلى متابعة</small></article>
+      <article class="ca-kpi"><span>عملاء جدد خلال 30 يوماً</span><strong id="kpi-new">—</strong><small>حسب تاريخ التسجيل</small></article>
+    </section>
+
+    <section class="panel ca-toolbar" aria-label="البحث والتصفية">
+      <label class="ca-search">البحث عن عميل
+        <input id="customer-search" type="search" placeholder="الاسم أو رقم الهاتف أو البريد الإلكتروني" autocomplete="off">
+      </label>
+      <label>حالة الحساب
+        <select id="customer-status-filter">
+          <option value="">كل الحالات</option><option value="active">نشط</option>
+          <option value="suspended">موقوف</option><option value="pending">بانتظار التفعيل</option>
+        </select>
+      </label>
+      <button id="reset-customer-filters" class="text-button" type="button">إعادة ضبط الفلاتر</button>
+    </section>
+
+    <section class="panel ca-table-panel">
+      <div class="ca-table-heading"><div><h2>قائمة العملاء</h2><p id="ca-result-count" class="muted">جارٍ تحميل البيانات…</p></div><span id="ca-list-state" class="muted" role="status" aria-live="polite"></span></div>
+      <div id="customers" class="ca-table-wrap" aria-live="polite" aria-busy="true">
+        <div class="ca-loading"><span></span><span></span><span></span></div>
+      </div>
+      <nav class="ca-pagination" aria-label="التنقل بين صفحات العملاء">
+        <button id="customers-prev" class="secondary" type="button" disabled>السابق</button>
+        <span id="customers-page-label">الصفحة 1</span>
+        <button id="customers-next" class="secondary" type="button" disabled>التالي</button>
+      </nav>
+    </section>
+
+    <form id="create-customer-form" class="panel customer-create-form" hidden>
+      <h2>تسجيل عميل جديد</h2><p class="muted">يُنشأ حساب العميل في الفرع المحدد بعد التحقق من رقم هاتفه.</p>
+      <div class="customer-form-grid"><label>الاسم الكامل<input name="displayName" maxlength="160" required autocomplete="name"></label><label>رقم الهاتف<input name="phone" inputmode="tel" autocomplete="tel" required placeholder="77xxxxxxx"></label>
+      <div id="initial-password-slot"></div><button id="toggle-initial-password" type="button" class="text-button">تفعيل الحساب بكلمة مرور الآن</button><label>ملاحظة التحقق<input name="verificationNote" required minlength="8" maxlength="500" placeholder="تم التحقق من هوية العميل ورقم الهاتف"></label></div>
+      <div class="admin-form-actions"><button class="primary" type="submit">حفظ وإنشاء الحساب</button><button class="secondary" id="cancel-create-customer" type="button">إلغاء</button></div>
+    </form>
 
     <section id="registration-settings-panel" class="panel" data-requires="branches.manage" hidden>
-      <h2>التسجيل الذاتي للعملاء</h2>
-      <p class="muted">اختر طريقة استقبال طلبات التسجيل الجديدة.</p>
-      <label for="registration-mode">وضع التسجيل</label>
-      <select id="registration-mode">
-        <option value="auto_approve">تفعيل تلقائي</option>
-        <option value="manual_approval">موافقة يدوية</option>
-        <option value="disabled">متوقف</option>
-      </select>
-      <p id="registration-mode-help" class="muted"></p>
-      <button id="save-registration-mode" type="button" class="primary">حفظ إعداد التسجيل</button>
+      <h2>التسجيل الذاتي للعملاء</h2><p class="muted">اختر طريقة استقبال طلبات التسجيل الجديدة.</p>
+      <label for="registration-mode">وضع التسجيل</label><select id="registration-mode"><option value="auto_approve">تفعيل تلقائي</option><option value="manual_approval">موافقة يدوية</option><option value="disabled">متوقف</option></select>
+      <p id="registration-mode-help" class="muted"></p><button id="save-registration-mode" type="button" class="primary">حفظ إعداد التسجيل</button>
     </section>
     <section id="registration-queue-panel" class="panel" hidden>
-      <h2>طلبات التسجيل الذاتي</h2>
-      <label for="registration-status-filter">حالة الطلب</label>
-      <select id="registration-status-filter">
-        <option value="pending">بانتظار المراجعة</option><option value="all">كل الطلبات</option>
-        <option value="approved">المقبولة</option><option value="rejected">المرفوضة</option>
-      </select>
-      <label for="registration-review-note">ملاحظة المراجعة أو سبب تغيير حالة الحساب (8 أحرف على الأقل)</label>
-      <textarea id="registration-review-note" rows="2" minlength="8" maxlength="500" placeholder="اكتب سبب القرار أو التعليق"></textarea>
+      <h2>طلبات التسجيل الذاتي</h2><label for="registration-status-filter">حالة الطلب</label>
+      <select id="registration-status-filter"><option value="pending">بانتظار المراجعة</option><option value="all">كل الطلبات</option><option value="approved">المقبولة</option><option value="rejected">المرفوضة</option></select>
+      <label for="registration-review-note">ملاحظة المراجعة أو سبب تغيير الحالة (8 أحرف على الأقل)</label><textarea id="registration-review-note" rows="2" minlength="8" maxlength="500"></textarea>
       <div id="registration-queue" class="history-list"></div>
     </section>
-    <div id="registration-admin-message" class="message" role="status" aria-live="polite"></div>
-    <section id="enrollment-panel" class="panel" hidden>
-      <h2>بيانات تفعيل الحساب</h2>
-      <p class="notice">رابط التفعيل صالح لمدة 15 دقيقة ويُستخدم مرة واحدة. أرسله للعميل بقناة خاصة موثوقة.</p>
-      <label for="activation-link">رابط تفعيل آمن</label><input id="activation-link" dir="ltr" readonly>
-      <button id="copy-activation-link" type="button" class="primary">نسخ رابط التفعيل</button>
-      <input id="enrollment-user-id" hidden><input id="enrollment-token" hidden>
-      <p id="enrollment-expiry" class="muted"></p>
-      <p>يختار العميل كلمة مرور جديدة عند فتح الرابط. لا تُعرض كلمة المرور الحالية أو الجديدة لموظفي الصيدلية.</p>
+
+    <section id="customer-detail-panel" class="ca-detail-panel" hidden aria-labelledby="ca-detail-title">
+      <div class="ca-detail-backdrop" id="close-customer-detail"></div>
+      <aside class="ca-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="ca-detail-title">
+        <header class="ca-detail-header"><div><small>ملف العميل</small><h2 id="ca-detail-title">تفاصيل العميل</h2></div><button id="close-customer-detail-button" class="secondary" type="button" aria-label="إغلاق التفاصيل">إغلاق</button></header>
+        <div id="ca-detail-content" class="ca-detail-content"><p class="muted">جارٍ تحميل التفاصيل…</p></div>
+        <div id="ca-detail-actions" class="ca-detail-actions"></div>
+      </aside>
     </section>
-    <dialog id="edit-customer-dialog" class="password-dialog"><form id="edit-customer-form" method="dialog"><h2>تعديل بيانات العميل</h2><label for="edit-customer-name">الاسم الكامل</label><input id="edit-customer-name" name="displayName" maxlength="160" required><label for="edit-customer-phone">رقم الهاتف</label><input id="edit-customer-phone" name="phone" inputmode="tel" required><label for="edit-customer-branch">الفرع المرتبط</label><select id="edit-customer-branch" name="targetBranchId" required></select><p class="muted">يُحتفظ بسجل الطلبات والفرع السابق عند تغيير الارتباط.</p><div class="dialog-actions"><button class="primary" type="submit">حفظ التعديلات</button><button id="cancel-edit-customer" class="secondary" type="button">إلغاء</button></div></form></dialog>
+
+    <div id="registration-admin-message" class="message" role="status" aria-live="polite"></div>
+    <section id="enrollment-panel" class="panel" hidden><h2>بيانات تفعيل الحساب</h2><p class="notice">رابط التفعيل صالح لمدة 15 دقيقة ويُستخدم مرة واحدة. أرسله للعميل بقناة خاصة موثوقة.</p>
+      <label for="activation-link">رابط تفعيل آمن</label><input id="activation-link" dir="ltr" readonly><button id="copy-activation-link" type="button" class="primary">نسخ رابط التفعيل</button>
+      <input id="enrollment-user-id" hidden><input id="enrollment-token" hidden><p id="enrollment-expiry" class="muted"></p><p>لا تُعرض كلمات المرور الحالية أو الجديدة لموظفي الصيدلية.</p>
+    </section>
+    <dialog id="edit-customer-dialog" class="password-dialog"><form id="edit-customer-form" method="dialog"><h2>تعديل بيانات العميل</h2>
+      <label for="edit-customer-name">الاسم الكامل</label><input id="edit-customer-name" name="displayName" maxlength="160" required>
+      <label for="edit-customer-phone">رقم الهاتف</label><input id="edit-customer-phone" name="phone" inputmode="tel" required>
+      <label for="edit-customer-branch">الفرع المرتبط</label><select id="edit-customer-branch" name="targetBranchId" required></select>
+      <p class="muted">يُحتفظ بسجل الطلبات والفرع السابق عند تغيير الارتباط.</p><div class="dialog-actions"><button class="primary" type="submit">حفظ التعديلات</button><button id="cancel-edit-customer" class="secondary" type="button">إلغاء</button></div>
+    </form></dialog>
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
