@@ -34,8 +34,8 @@ function setup(t, limits={}) {
 }
 const regBody=(branchId,extra={})=>({displayName:'Customer One',phone:'0771234567',email:'customer@example.test',
   password:'customer-pass-8',branchId,...extra});
-const call=(handler,method,path,headers,body={},remoteAddress='192.0.2.20')=>
-  handler({method,path,headers,body,remoteAddress});
+const call=(handler,method,path,headers,body={},remoteAddress='192.0.2.20',query={})=>
+  handler({method,path,headers,body,query,remoteAddress});
 
 test('normalizes supported Yemeni mobile forms and rejects malformed numbers',()=>{
   for(const value of ['771234567','0771234567','967771234567','+967771234567','00967771234567','٠٧٧١٢٣٤٥٦٧'])
