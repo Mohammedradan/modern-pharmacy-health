@@ -65,6 +65,30 @@ test('platform client refuses mutations without CSRF and does not attempt a netw
   assert.equal(called, false);
 });
 
+test('only login, enrollment and customer registration may start without a CSRF cookie', async () => {
+  const calls = [];
+  const api = createPlatformApi({
+    cookieReader: () => '',
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(201, { authenticated: true });
+    }
+  });
+  for (const path of ['/auth/login', '/auth/enroll', '/auth/register']) {
+    await api.request(path, { method: 'POST', body: {} });
+  }
+  assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.equal(call.options.headers['X-CSRF-Token'], undefined);
+    assert.equal(call.options.credentials, 'same-origin');
+  }
+  await assert.rejects(api.request('/auth/refresh', { method: 'POST', body: {} }), error =>
+    error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
+  await assert.rejects(api.request('/orders', { method: 'POST', body: {} }), error =>
+    error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
+  assert.equal(calls.length, 3);
+});
+
 test('platform client surfaces server conflicts without retrying', async () => {
   let calls = 0;
   const api = createPlatformApi({
