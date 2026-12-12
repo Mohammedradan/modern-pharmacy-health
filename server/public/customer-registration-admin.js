@@ -1,6 +1,13 @@
 import { api } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
+function friendlyError(error, fallback) {
+  if (error?.code === 'NOT_FOUND') return 'تعذر الوصول إلى إعدادات التسجيل. تحقق من تحديث المنصة ثم أعد المحاولة.';
+  if (error?.status === 401) return 'انتهت الجلسة. يرجى تسجيل الدخول مجدداً.';
+  if (error?.status === 403) return 'لا تملك الصلاحية اللازمة لإدارة تسجيل العملاء.';
+  if (error?.status === 0) return 'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مجدداً.';
+  return error?.message && !/^[A-Z][A-Z0-9_]+$/.test(error.message) ? error.message : fallback;
+}
 const modeLabels = {
   auto_approve: 'تفعيل تلقائي: يُنشأ الحساب ويُفعّل فور نجاح التسجيل.',
   manual_approval: 'موافقة يدوية: يبقى الحساب غير نشط حتى تراجعه الإدارة وتوافق عليه.',
@@ -24,8 +31,10 @@ function button(text, cls, action) {
   node.addEventListener('click', () => action(node));
   return node;
 }
+// Legacy /storefront/registration-settings remains available to direct identity-handler callers.
+// This page uses /identity/customer-registration-settings because the API dispatcher reserves /storefront/* for the storefront handler.
 async function loadMode() {
-  const data = await api.request('/storefront/registration-settings');
+  const data = await api.request('/identity/customer-registration-settings');
   $('#registration-mode').value = data.mode;
   $('#registration-mode-help').textContent = modeLabels[data.mode] || '';
 }
@@ -33,13 +42,13 @@ async function saveMode() {
   const select = $('#registration-mode'), save = $('#save-registration-mode');
   save.disabled = true;
   try {
-    const result = await api.request('/storefront/registration-settings', {
+    const result = await api.request('/identity/customer-registration-settings', {
       method: 'PATCH', body: { mode: select.value }
     });
     select.value = result.result.mode;
     $('#registration-mode-help').textContent = modeLabels[result.result.mode];
     message('تم حفظ وضع التسجيل الذاتي: ' + modeNames[result.result.mode] + '.');
-  } catch (error) { message(error.message || 'تعذر حفظ إعداد التسجيل.', true); }
+  } catch (error) { message(friendlyError(error, 'تعذر حفظ إعداد التسجيل.'), true); }
   finally { save.disabled = false; }
 }
 async function loadQueue() {
@@ -94,7 +103,7 @@ async function decide(item, decision, node) {
     });
     message(decision === 'approve' ? 'تمت الموافقة وتفعيل حساب العميل.' : 'تم رفض الطلب وإبطال أي جلسات مرتبطة به.');
     await loadQueue();
-  } catch (error) { message(error.message || 'تعذر اتخاذ قرار التسجيل.', true); node.disabled = false; }
+  } catch (error) { message(friendlyError(error, 'تعذر اتخاذ قرار التسجيل.'), true); node.disabled = false; }
 }
 async function setAccountStatus(item, isActive, node) {
   const note = $('#registration-review-note').value.trim();
@@ -106,7 +115,7 @@ async function setAccountStatus(item, isActive, node) {
     });
     message(isActive ? 'تمت إعادة تفعيل حساب العميل.' : 'تم تعليق حساب العميل وإنهاء جلساته النشطة.');
     await loadQueue();
-  } catch (error) { message(error.message || 'تعذر تغيير حالة الحساب.', true); node.disabled = false; }
+  } catch (error) { message(friendlyError(error, 'تعذر تغيير حالة الحساب.'), true); node.disabled = false; }
 }
 export async function installCustomerRegistrationAdmin(user, branches) {
   branchId = $('#branch-select').value;
@@ -116,7 +125,7 @@ export async function installCustomerRegistrationAdmin(user, branches) {
   if (canManageMode) await loadMode();
   if (!$('#registration-queue-panel').hidden) await loadQueue();
   $('#save-registration-mode').addEventListener('click', saveMode);
-  $('#registration-status-filter').addEventListener('change', () => loadQueue().catch(error => message(error.message, true)));
+  $('#registration-status-filter').addEventListener('change', () => loadQueue().catch(error => message(friendlyError(error, 'تعذر تحميل طلبات التسجيل.'), true)));
   $('#registration-review-note').addEventListener('input', () => {});
   $('#branch-select').addEventListener('change', async event => {
     branchId = event.target.value;
