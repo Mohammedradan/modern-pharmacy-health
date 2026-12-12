@@ -59,6 +59,11 @@ async function showProductDetail(productId){
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
   const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
   state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
+  const statusButton=$('#product-status-button');
+  statusButton.hidden=!p.canManageLifecycle;
+  statusButton.textContent=p.isActive?'أرشفة الصنف':'إعادة تفعيل الصنف';
+  statusButton.className=p.isActive?'danger':'secondary';
+  $('.detail-admin').hidden=!p.isActive;
   $('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
   $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
   $('#edit-splittable').checked=Boolean(p.isSplittable);$('#edit-prescription').checked=Boolean(p.requiresPrescription);
@@ -204,6 +209,24 @@ $('#branch-price-form').addEventListener('submit',async e=>{
 $('#products').addEventListener('click',e=>{
  const button=e.target.closest('[data-product-id]');
  if(button)showProductDetail(button.dataset.productId);
+});
+$('#product-status-button').addEventListener('click',async()=>{
+ if(!state.detail?.canManageLifecycle)return;
+ const productId=state.detail.id,isActive=!state.detail.isActive;
+ const warning=isActive
+  ?'سيُعاد تفعيل الصنف في الكتالوج، لكنه لن يُنشر تلقائياً في أي فرع. هل تريد المتابعة؟'
+  :'الأرشفة عامة على جميع الفروع، وتخفي الصنف من المتاجر. يجب أن يكون رصيده وحجوزاته صفراً وألا توجد طلبات مفتوحة أو استلامات مسودة. هل تريد المتابعة؟';
+ if(!window.confirm(warning))return;
+ const button=$('#product-status-button');button.disabled=true;
+ try{
+  const result=await api.request('/catalog/products/'+encodeURIComponent(productId)+'/status',{
+   method:'PATCH',body:{isActive},idempotencyKey:idempotencyKey()
+  });
+  msg(isActive?'تمت إعادة تفعيل الصنف. أعد نشره يدوياً في الفروع المطلوبة.':
+   'تمت أرشفة الصنف وإخفاؤه من '+result.result.storefrontsHidden+' متجر.');
+  await load(true);await showProductDetail(productId);
+ }catch(error){msg(error.message||'تعذر تغيير حالة الصنف.',true);}
+ finally{button.disabled=false;}
 });
 $('#detail-close').addEventListener('click',()=>{$('#product-detail').hidden=true;});
 
