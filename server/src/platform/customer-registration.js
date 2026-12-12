@@ -99,7 +99,8 @@ export function listCustomerRegistrationRequests(db,{actorUserId,branchId,status
     throw new CustomerRegistrationError('INVALID_REGISTRATION_QUERY');
   const requests=db.prepare(`SELECT r.id AS registrationId,r.status,r.requested_at AS requestedAt,
     r.reviewed_at AS reviewedAt,r.review_note AS reviewNote,u.id AS userId,
-    u.display_name AS displayName,u.phone,u.email,c.id AS customerId
+    u.display_name AS displayName,u.phone,u.email,c.id AS customerId,
+    u.is_active=1 AND c.is_active=1 AS isActive
     FROM customer_registration_requests r JOIN users u ON u.id=r.user_id
     JOIN customers c ON c.id=r.customer_id WHERE r.branch_id=? AND (?='all' OR r.status=?)
     ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.requested_at LIMIT ?`)
