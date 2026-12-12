@@ -68,7 +68,9 @@ async function loadBranches() {
   select.replaceChildren();
   for (const branch of state.branches) select.add(new Option(branch.name, branch.id));
   if (!state.branches.length) {
-    $('#customers').innerHTML = '<p class="ca-empty">لا توجد فروع متاحة لحسابك بصلاحية إدارة حسابات العملاء.</p>';
+    const empty = document.createElement('p'); empty.className = 'ca-empty';
+    empty.textContent = 'لا توجد فروع متاحة لحسابك بصلاحية إدارة حسابات العملاء.';
+    $('#customers').replaceChildren(empty);
     updateStats({});
     return false;
   }
@@ -115,12 +117,17 @@ function renderCustomers() {
   container.replaceChildren();
   if (!state.customers.length) {
     const empty = document.createElement('div'); empty.className = 'ca-empty';
-    empty.innerHTML = '<strong>لا توجد حسابات مطابقة</strong><span>جرّب تغيير عبارة البحث أو حالة الحساب.</span>';
-    container.append(empty);
+    const title = document.createElement('strong'); title.textContent = 'لا توجد حسابات مطابقة';
+    const hint = document.createElement('span'); hint.textContent = 'جرّب تغيير عبارة البحث أو حالة الحساب.';
+    empty.append(title, hint); container.append(empty);
     return;
   }
   const table = document.createElement('table'); table.className = 'ca-table';
-  table.innerHTML = '<thead><tr><th scope="col">العميل</th><th scope="col">الحالة</th><th scope="col">الطلبات / آخر طلب</th><th scope="col">تاريخ التسجيل</th><th scope="col">الإجراءات</th></tr></thead>';
+  const head = document.createElement('thead'), headRow = document.createElement('tr');
+  for (const label of ['العميل', 'الحالة', 'الطلبات / آخر طلب', 'تاريخ التسجيل', 'الإجراءات']) {
+    const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; headRow.append(th);
+  }
+  head.append(headRow); table.append(head);
   const body = document.createElement('tbody');
   for (const customer of state.customers) {
     const row = document.createElement('tr');
@@ -147,7 +154,9 @@ async function openDetails(customer) {
   $('#customer-detail-panel').hidden = false;
   document.body.classList.add('ca-drawer-open');
   $('#ca-detail-title').textContent = customer.displayName || 'تفاصيل العميل';
-  $('#ca-detail-content').innerHTML = '<p class="muted">جارٍ تحميل بيانات الحساب والعناوين والطلبات…</p>';
+  const loading = document.createElement('p'); loading.className = 'muted';
+  loading.textContent = 'جارٍ تحميل بيانات الحساب والعناوين والطلبات…';
+  $('#ca-detail-content').replaceChildren(loading);
   $('#ca-detail-actions').replaceChildren();
   try {
     state.detail = await api.request(route('/' + encodeURIComponent(customer.id) + '/details'));
@@ -238,11 +247,11 @@ function displayEnrollment(result, phone = '') {
   $('#enrollment-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function provisionAccount(customer, button) {
-  const verificationNote = prompt('أدخل ملاحظة التحقق الحضوري من هوية العميل ورقم هاتفه:');
-  if (!verificationNote || verificationNote.trim().length < 8) return showMessage('أدخل ملاحظة تحقق لا تقل عن 8 أحرف.', true);
+  const verificationNote = $('#verification-note').value.trim();
+  if (verificationNote.length < 8) return showMessage('أدخل ملاحظة تحقق حضوري لا تقل عن 8 أحرف قبل إنشاء الحساب.', true);
   button.disabled = true;
   try {
-    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/account-provision'), { method: 'POST', body: { verificationNote: verificationNote.trim() } });
+    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/account-provision'), { method: 'POST', body: { verificationNote } });
     if (result.result.enrollmentIssued) { displayEnrollment(result.result); showMessage('تم إنشاء الحساب وإصدار رابط تفعيل لمرة واحدة.'); }
     else showMessage('تم ربط الحساب بنجاح.');
     await loadCustomers();
