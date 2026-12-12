@@ -173,7 +173,8 @@ export function createCatalogHttpHandlers(db, {
             AND pp.currency_code=c.code AND pp.valid_from<=? AND (pp.valid_to IS NULL OR pp.valid_to>?)
           WHERE pu.product_id=? AND pu.valid_to IS NULL AND (bp.id IS NOT NULL OR pp.id IS NOT NULL)
           ORDER BY u.code,c.code`).all(branch.id,at,at,at,at,productId);
-        return response(200,{product,units,barcodes,prices});
+        const currencies=db.prepare('SELECT code,name,minor_unit_scale AS minorUnitScale FROM currencies WHERE is_active=1 ORDER BY code').all();
+        return response(200,{product,units,barcodes,prices,currencies});
       }
       if (unitMatch && method === 'GET') {
         authorizePlatformRequest(db, {
