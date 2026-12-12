@@ -45,7 +45,7 @@ function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
 function showLogin(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
 function showWorkspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;}
-const tracking={not_tracked:'غير متتبع بالدفعات',batch_required:'يتطلب رقم دفعة',batch_expiry_required:'دفعة مع تاريخ صلاحية'};
+const tracking={not_tracked:'غير متتبع بالدفعات',batch_required_only:'يتطلب رقم دفعة',batch_expiry_required:'دفعة مع تاريخ صلاحية'};
 function formatMinor(value,scale){
  const n=BigInt(value),digits=Number(scale),divisor=10n**BigInt(digits),whole=n/divisor;
  if(!digits)return whole.toLocaleString('en-US');
