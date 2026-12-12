@@ -89,4 +89,4 @@ $('refresh').addEventListener('click',()=>loadQueue().catch(error=>notify(error.
 startWorkspace(user => {
   state.permissions = user.permissions;
   return loadQueue();
-});
+}, { shell: 'admin' });

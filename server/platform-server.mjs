@@ -14,6 +14,7 @@ import { createAccountingHttpHandlers } from './src/platform/accounting/http-acc
 import { createStorefrontHttpHandlers } from './src/platform/http-storefront.js';
 import { createSupportHttpHandlers } from './src/platform/support/http-support.js';
 import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/http-prescriptions.js';
+import { createAdminHttpHandlers } from './src/platform/http-admin.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -55,7 +56,8 @@ const supportHandler = createSupportHttpHandlers(db, { allowedOrigins, secureCoo
 const prescriptionsHandler = createPrescriptionsHttpHandlers(db, { allowedOrigins, secureCookies,
   storageDir:process.env.PHARMACY_PRIVATE_FILES_DIR || join(serverDir,'data','private'),
   publicDir:join(serverDir,'public') });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, identityHandler });
+const adminHandler = createAdminHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, identityHandler, adminHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,

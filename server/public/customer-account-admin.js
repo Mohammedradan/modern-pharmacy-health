@@ -72,4 +72,4 @@ $('#create-customer-form').addEventListener('submit', async e => { e.preventDefa
 startWorkspace(async user => {
  await loadBranches();
  await installCustomerRegistrationAdmin(user, state.branches);
-});
+}, { shell: 'admin' });

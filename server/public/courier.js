@@ -51,4 +51,4 @@ async function complete(button){
 }
 $('#refresh').addEventListener('click',()=>loadAssignments().catch(e=>message(e.message,true)));
 
-startWorkspace(loadAssignments);
+startWorkspace(loadAssignments, { shell: 'admin' });

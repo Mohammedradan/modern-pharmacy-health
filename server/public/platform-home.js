@@ -3,52 +3,241 @@ import { dashboard } from './platform-session.js';
 
 const $ = selector => document.querySelector(selector);
 const fmt = n => new Intl.NumberFormat('ar-YE').format(Number(n || 0));
-const definitions = [
-  ['orders', 'submitted', 'طلبات جديدة', '/operations.html?status=submitted', 'orders'],
-  ['orders', 'underReview', 'طلبات قيد المراجعة', '/operations.html?status=under_review', 'orders'],
-  ['inventory', 'lowStock', 'أصناف منخفضة المخزون', '/inventory.html', 'inventory'],
-  ['inventory', 'nearExpiry', 'دفعات قريبة الانتهاء', '/inventory.html', 'calendar'],
-  [null, 'pendingPrescriptions', 'وصفات بانتظار المراجعة', '/prescriptions.html', 'prescription'],
-  [null, 'activeCustomers', 'حسابات عملاء نشطة', '/customer-account-admin.html', 'customers'],
-  [null, 'openTickets', 'تذاكر دعم مفتوحة', '/staff-support.html', 'support']
-];
+const fmtMoney = minor =>
+  new Intl.NumberFormat('ar-YE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .format(Number(minor || 0) / 100);
+
+const ORDER_LABELS = {
+  submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول', preparing: 'قيد التجهيز',
+  ready: 'جاهز', dispatched: 'خرج للتوصيل', delivered: 'تم التسليم', rejected: 'مرفوض',
+  cancelled: 'ملغي', delivery_failed: 'تعذر التسليم', needs_revalidation: 'يتطلب إعادة تحقق'
+};
+
+// Eight balanced KPI cards (4 × 2 on wide screens). Each card is a real link
+// into the workspace that already applies the matching server-side filter.
+function kpiDefinitions() {
+  return [
+    { group: 'orders', key: 'submitted', title: 'طلبات جديدة', href: '/operations.html?status=submitted',
+      glyph: 'orders', tone: value => value > 0 ? 'fresh' : null },
+    { group: 'orders', key: 'underReview', title: 'طلبات قيد المراجعة', href: '/operations.html?status=under_review',
+      glyph: 'eye', tone: value => value > 0 ? 'warning' : null },
+    { group: 'today', key: 'orders', title: 'طلبات اليوم', href: '/operations.html',
+      glyph: 'calendar', tone: () => null },
+    { group: 'today', key: 'salesTotalMinor', title: 'مبيعات اليوم', href: '/reports.html',
+      glyph: 'reports', tone: () => null, money: true },
+    { group: 'inventory', key: 'lowStock', title: 'أصناف منخفضة المخزون', href: '/inventory.html',
+      glyph: 'inventory', tone: value => value > 0 ? 'critical' : null },
+    { group: 'inventory', key: 'nearExpiry', title: 'دفعات قريبة الانتهاء', href: '/inventory.html#batches',
+      glyph: 'warning', tone: value => value > 0 ? 'warning' : null },
+    { group: null, key: 'pendingPrescriptions', title: 'وصفات بانتظار المراجعة', href: '/prescriptions.html',
+      glyph: 'prescription', tone: value => value > 0 ? 'warning' : null },
+    { group: null, key: 'openTickets', title: 'تذاكر دعم مفتوحة', href: '/staff-support.html',
+      glyph: 'support', tone: value => value > 0 ? 'warning' : null }
+  ];
+}
+
 function renderKpis(data, pages) {
-  const root = $('#kpis'), allowed = new Set(pages.map(page => page.path));
+  const root = $('#kpis');
+  const allowed = new Set(pages.map(page => page.path));
   root.replaceChildren();
-  for (const [group, key, title, href, glyph] of definitions) {
-    if (!allowed.has(href.split('?')[0])) continue;
-    if (group && !data[group] || !group && data[key] === undefined) continue;
-    const value = group ? data[group][key] : data[key];
-    const link = document.createElement('a'); link.className = 'kpi-card'; link.href = href;
-    const label = document.createElement('span'); label.textContent = title;
-    const number = document.createElement('strong'); number.textContent = fmt(value);
-    link.append(icon(glyph), label, number); root.append(link);
+  let rendered = 0;
+  for (const def of kpiDefinitions()) {
+    if (!allowed.has(def.href.split('?')[0].split('#')[0])) continue;
+    const value = def.group ? data[def.group]?.[def.key] : data[def.key];
+    if (value === undefined || value === null) continue;
+    const link = document.createElement('a');
+    const tone = def.tone(Number(value));
+    link.className = 'kpi-card' + (tone ? ` kpi-${tone}` : '');
+    link.href = def.href;
+    link.append(icon(def.glyph));
+    const label = document.createElement('span');
+    label.className = 'kpi-label';
+    label.textContent = def.title;
+    const number = document.createElement('strong');
+    number.className = 'kpi-value';
+    number.textContent = def.money ? fmtMoney(value) : fmt(value);
+    link.append(label, number);
+    root.append(link);
+    rendered += 1;
   }
+  root.hidden = rendered === 0;
 }
-function renderOrders(orders = []) {
-  const root = $('#recent-orders'); root.replaceChildren();
-  if (!orders.length) { const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = 'لا توجد طلبات حديثة.'; root.append(empty); return; }
-  const labels = { submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول', preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل', delivered: 'تم التسليم' };
+
+function relativeTime(iso) {
+  const stamp = Date.parse(iso);
+  if (!Number.isFinite(stamp)) return '';
+  const minutes = Math.max(0, Math.round((Date.now() - stamp) / 60000));
+  if (minutes < 1) return 'الآن';
+  if (minutes < 60) return `منذ ${fmt(minutes)} د`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `منذ ${fmt(hours)} س`;
+  return `منذ ${fmt(Math.round(hours / 24))} يوم`;
+}
+
+function renderOrders(data) {
+  const root = $('#recent-orders');
+  const orders = data.recentOrders;
+  if (!data.orders || !orders) {
+    root.closest('.panel').hidden = true;
+    return;
+  }
+  root.replaceChildren();
+  if (!orders.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = 'لا توجد طلبات حديثة.';
+    root.append(empty);
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'orders-mini-table';
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const title of ['الطلب', 'العميل', 'الحالة', 'الوقت', 'المبلغ', 'إجراء']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = title;
+    headRow.append(th);
+  }
+  head.append(headRow);
+  const body = document.createElement('tbody');
   for (const order of orders) {
-    const row = document.createElement('a'); row.className = 'recent-order'; row.href = '/operations.html';
-    const name = document.createElement('strong'); name.textContent = order.orderNumber;
-    const customer = document.createElement('span'); customer.textContent = order.name;
-    const status = document.createElement('span'); status.className = 'status-chip'; status.textContent = labels[order.status] || 'قيد المتابعة';
-    row.append(name, customer, status); root.append(row);
+    const row = document.createElement('tr');
+    const number = document.createElement('td');
+    const numberLink = document.createElement('a');
+    numberLink.href = '/operations.html';
+    numberLink.textContent = order.orderNumber;
+    number.append(numberLink);
+    const customer = document.createElement('td');
+    customer.textContent = order.name || '—';
+    const status = document.createElement('td');
+    const chip = document.createElement('span');
+    chip.className = `status-chip status-${order.status}`;
+    chip.textContent = ORDER_LABELS[order.status] || 'قيد المتابعة';
+    status.append(chip);
+    const time = document.createElement('td');
+    const timeEl = document.createElement('time');
+    timeEl.dateTime = order.submittedAt || '';
+    timeEl.textContent = relativeTime(order.submittedAt);
+    time.append(timeEl);
+    const amount = document.createElement('td');
+    amount.className = 'order-amount';
+    amount.textContent = fmtMoney(order.totalMinor);
+    const action = document.createElement('td');
+    const open = document.createElement('a');
+    open.className = 'text-link';
+    open.href = '/operations.html';
+    open.textContent = 'فتح';
+    action.append(open);
+    row.append(number, customer, status, time, amount, action);
+    body.append(row);
+  }
+  table.append(head, body);
+  root.append(table);
+}
+
+function renderAlerts(data) {
+  const panel = $('#alerts-panel');
+  const list = $('#stock-alerts');
+  const alerts = data.inventory?.alerts ?? [];
+  const hasOrders = Boolean(data.today);
+  if (!alerts.length && !hasOrders) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  list.replaceChildren();
+  if (alerts.length) {
+    for (const alert of alerts) {
+      const li = document.createElement('li');
+      li.className = alert.kind === 'lowStock' ? 'alert-critical' : 'alert-warning';
+      li.textContent = alert.kind === 'lowStock'
+        ? `${alert.name} — المتاح ${alert.quantity} ${alert.unit}`
+        : `${alert.name} — ينتهي ${alert.expiryDate}`;
+      const link = document.createElement('a');
+      link.href = alert.kind === 'lowStock' ? '/inventory.html' : '/inventory.html#batches';
+      link.textContent = ' ←';
+      li.append(link);
+      list.append(li);
+    }
+  } else {
+    const li = document.createElement('li');
+    li.className = 'alert-ok';
+    li.textContent = 'لا توجد تنبيهات مخزون حرجة حالياً.';
+    list.append(li);
+  }
+
+  const summary = $('#day-summary');
+  summary.replaceChildren();
+  if (hasOrders) {
+    const chips = [
+      ['طلبات اليوم', fmt(data.today.orders), '/operations.html'],
+      ['مبيعات اليوم', fmtMoney(data.today.salesTotalMinor), '/reports.html'],
+      ['مخزون منخفض', fmt(data.inventory?.lowStock ?? 0), '/inventory.html'],
+      ['قريب الانتهاء', fmt(data.inventory?.nearExpiry ?? 0), '/inventory.html']
+    ];
+    for (const [label, value, href] of chips) {
+      const chip = document.createElement('a');
+      chip.className = 'summary-chip';
+      chip.href = href;
+      const chipLabel = document.createElement('span');
+      chipLabel.textContent = label;
+      const chipValue = document.createElement('strong');
+      chipValue.textContent = value;
+      chip.append(chipLabel, chipValue);
+      summary.append(chip);
+    }
+    summary.hidden = false;
   }
 }
+
+function renderQuickActions(pages) {
+  const root = $('#quick-actions');
+  root.replaceChildren();
+  const allowed = new Set(pages.map(page => page.path));
+  const actions = [
+    { label: 'إضافة منتج', href: '/catalog-browser.html#product-create-form', needs: '/catalog-browser.html' },
+    { label: 'إضافة عميل', href: '/customer-account-admin.html', needs: '/customer-account-admin.html' },
+    { label: 'مراجعة الطلبات ←', href: '/operations.html?status=submitted', needs: '/operations.html' },
+    { label: 'استلام مشتريات ←', href: '/receiving.html', needs: '/receiving.html' },
+    { label: 'التقارير والتحليلات ←', href: '/reports.html', needs: '/reports.html' },
+    { label: 'سجل الرقابة ←', href: '/audit-logs.html', needs: '/audit-logs.html' }
+  ];
+  for (const action of actions) {
+    if (!allowed.has(action.needs)) continue;
+    const link = document.createElement('a');
+    link.href = action.href;
+    link.textContent = action.label;
+    root.append(link);
+  }
+  root.hidden = !root.children.length;
+}
+
 startWorkspace(async (user, pages) => {
   $('#greeting').textContent = user.display_name;
-  $('#today').textContent = new Intl.DateTimeFormat('ar-YE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  $('#today').textContent = new Intl.DateTimeFormat('ar-YE', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }).format(new Date());
+
   const shortcuts = $('#shortcuts');
-  for (const page of pages) { if (page === dashboard) continue; const a = document.createElement('a'); a.href = page.path; a.className = 'shortcut'; a.append(icon(page.icon)); const title = document.createElement('strong'); title.textContent = page.label; const desc = document.createElement('span'); desc.textContent = page.description || ''; a.append(icon('arrow'), title, desc); shortcuts.append(a); }
-  if (!pages.some(p => p.path === '/operations.html')) { const actions = document.querySelector('.quick-actions'); actions.hidden = true; }
+  for (const page of pages) {
+    if (page === dashboard) continue;
+    const a = document.createElement('a');
+    a.href = page.path;
+    a.className = 'shortcut';
+    a.append(icon(page.icon));
+    const title = document.createElement('strong');
+    title.textContent = page.label;
+    const desc = document.createElement('span');
+    desc.textContent = page.description || '';
+    a.append(icon('arrow'), title, desc);
+    shortcuts.append(a);
+  }
+
   const data = await api.request('/dashboard');
-  $('#branch-name').textContent = data.branchName;
-  renderKpis(data, pages); renderOrders(data.recentOrders);
-  if (data.inventory?.alerts?.length) {
-    const root = $('#stock-alerts'); root.replaceChildren();
-    for (const alert of data.inventory.alerts) { const li = document.createElement('li'); li.textContent = alert.name + ' — ' + (alert.kind === 'lowStock' ? 'المتاح ' + alert.quantity + ' ' + alert.unit : 'ينتهي ' + alert.expiryDate); root.append(li); }
-  } else $('#stock-panel').hidden = true;
-});
-$('#refresh-dashboard')?.addEventListener('click', async event => { event.currentTarget.disabled = true; try { window.location.reload(); } finally { event.currentTarget.disabled = false; } });
+  $('#branch-context').textContent = `الفرع النشط: ${data.branchName}`;
+  renderKpis(data, pages);
+  renderOrders(data);
+  renderAlerts(data);
+  renderQuickActions(pages);
+}, { shell: 'admin' });

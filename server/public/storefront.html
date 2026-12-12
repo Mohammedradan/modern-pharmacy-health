@@ -17,6 +17,7 @@
   <main class="page shop" hidden>
     <header class="store-header panel"><a class="app-brand" href="/"><img src="/pharmacy.svg" alt=""><span><bdi id="store-pharmacy-name">الصيدلية الحديثة</bdi><small>MODERN PHARMACY</small><small id="store-pharmacy-phone"></small></span></a><div class="store-header-actions"><a id="store-whatsapp" hidden rel="noopener noreferrer">واتساب الصيدلية</a><a id="store-login" href="/login.html?returnTo=%2Fstorefront.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user"></use></svg>تسجيل الدخول</a><a id="store-register" href="/register.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signup"></use></svg>إنشاء حساب</a><a id="store-admin" href="/admin.html" hidden>بوابة الإدارة</a></div><a class="cart-link" href="#shop-cart" aria-label="سلة الطلب"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cart"></use></svg></a></header>
     <p id="demo-banner" class="demo-note" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>بيئة تجريبية. استخدم بيانات وهمية فقط، ولا ترفع وصفات حقيقية.</p>
+    <p id="announcement-banner" class="announcement-banner" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg><span id="announcement-text"></span></p>
     <div class="view-group" id="view-shop" data-label="المتجر" data-icon="store">
       <section class="panel shop-hero">
         <div class="section-heading">
@@ -58,6 +59,7 @@
           <label for="delivery-notes">ملاحظات إضافية (اختياري)</label>
           <textarea id="delivery-notes" rows="2" maxlength="500"></textarea>
           <p id="customer-identity" class="muted" hidden>صاحب الطلب: <strong id="customer-name"></strong> <bdi id="customer-phone"></bdi></p>
+          <p id="orders-paused" class="notice" hidden></p>
           <button id="submit-order" class="primary" type="button" disabled>إرسال الطلب للصيدلية</button>
           <p class="notice">إرسال الطلب لا يعني إتمام البيع ولا يحجز المخزون. يبقى الطلب «مرسلاً» حتى يراجعه موظف الصيدلية ويقبله؛ عند القبول يُعاد التحقق من التوفر ويُنفذ الحجز.</p>
         </section>

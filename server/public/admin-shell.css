@@ -1,0 +1,266 @@
+/* Executive admin shell: grouped sidebar + topbar (breadcrumb, branch
+ * switcher, quick actions, account menu). RTL-first, mobile-safe. */
+
+.admin-nav {
+  gap: 18px;
+}
+.nav-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.nav-group-title {
+  margin: 0 0 4px;
+  padding-inline: 12px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: none;
+}
+.nav-group .sidebar-links a,
+.admin-nav .nav-group a {
+  margin: 0;
+}
+.admin-nav .nav-group a {
+  padding-block: 9px;
+}
+.compact-nav .nav-group-title {
+  display: none;
+}
+.compact-nav .nav-group {
+  gap: 2px;
+}
+
+.sidebar-top .collapse-nav {
+  display: grid;
+}
+@media (max-width: 1023px) {
+  .sidebar-top .collapse-nav {
+    display: none;
+  }
+}
+
+/* ---------- Topbar ---------- */
+.admin-topbar {
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--page);
+  padding-top: 10px;
+  margin-top: 0;
+}
+.admin-topbar .breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.breadcrumb a.crumb {
+  color: var(--brand-dark);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.breadcrumb .crumb.current {
+  color: var(--ink);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumb-sep {
+  color: var(--muted);
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.topbar-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 13px;
+  text-decoration: none;
+  color: var(--brand-dark);
+  background: var(--surface);
+  border: 1px solid #c9e1db;
+  border-radius: var(--radius-control);
+  font-size: 0.83rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.topbar-action:hover {
+  background: var(--brand-soft);
+}
+.topbar-action .icon {
+  width: 17px;
+  height: 17px;
+}
+.branch-switcher-holder {
+  display: flex;
+}
+.branch-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.branch-switcher select {
+  height: 40px;
+  min-height: 40px;
+  max-width: 230px;
+  padding-block: 4px;
+  font-weight: 650;
+  color: var(--brand-dark);
+  border-color: #c9e1db;
+}
+.branch-switcher select:focus {
+  border-color: var(--brand);
+}
+
+/* ---------- Account menu ---------- */
+.account-menu {
+  position: relative;
+  flex: none;
+}
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  max-width: 240px;
+}
+.account-summary::-webkit-details-marker {
+  display: none;
+}
+.account-summary:hover,
+.account-menu[open] .account-summary {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.account-summary .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+.account-who {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.account-who bdi {
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-who small {
+  font-size: 0.7rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  min-width: 230px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px #102b3926;
+}
+.account-panel button {
+  justify-content: flex-start;
+  text-align: start;
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 12px;
+}
+.account-logout {
+  color: var(--danger);
+}
+.account-panel .logout-error {
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+/* ---------- Message toast fired by shell events ---------- */
+.admin-shell-message {
+  position: fixed;
+  bottom: 24px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: 90vw;
+  z-index: 60;
+  background: #fff1f2;
+  color: var(--danger);
+  border: 1px solid #ffd7dd;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 0.85rem;
+  box-shadow: 0 10px 30px #102b3930;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1023px) {
+  .admin-topbar {
+    position: static;
+    gap: 10px;
+  }
+  .branch-switcher select {
+    max-width: 170px;
+  }
+  .account-who {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .admin-topbar {
+    flex-wrap: wrap;
+  }
+  .topbar-actions {
+    order: 3;
+    width: 100%;
+  }
+  .topbar-action {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .branch-switcher {
+    flex: 1 1 auto;
+  }
+  .branch-switcher select {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+  .account-summary {
+    max-width: none;
+  }
+}

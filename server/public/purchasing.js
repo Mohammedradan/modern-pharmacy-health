@@ -100,4 +100,4 @@ $('#supplier-return-form').addEventListener('submit',async e=>{e.preventDefault(
 
 $('#refresh').addEventListener('click',()=>load().catch(e=>msg(e.message,true)));
 
-startWorkspace(load);
+startWorkspace(load, { shell: 'admin' });

@@ -1,7 +1,7 @@
 /**
  * Routes the isolated v1 platform API to authentication, catalog, inventory, orders and identity handlers.
  */
-export function createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, identityHandler, ordersHandler = null, salesHandler = null, financeHandler = null, accountingHandler = null, storefrontHandler = null, supportHandler = null, prescriptionsHandler = null }) {
+export function createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, identityHandler, ordersHandler = null, salesHandler = null, financeHandler = null, accountingHandler = null, storefrontHandler = null, supportHandler = null, prescriptionsHandler = null, adminHandler = null }) {
   if (typeof authHandler !== 'function' || typeof catalogHandler !== 'function' ||
       typeof inventoryHandler !== 'function' || typeof identityHandler !== 'function') {
     throw new TypeError('Authentication, catalog, inventory and identity handlers are required.');
@@ -46,6 +46,9 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
         request.path.startsWith('/api/v1/fulfillments/') || request.path.startsWith('/api/v1/courier/') ||
         request.path === '/api/v1/couriers') {
       return typeof ordersHandler === 'function' ? ordersHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
+    }
+    if (request.path.startsWith('/api/v1/admin/') || request.path === '/api/v1/settings') {
+      return typeof adminHandler === 'function' ? adminHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/catalog/') ||
         /^\/api\/v1\/branches\/[^/]+\/catalog\//.test(request.path)) {

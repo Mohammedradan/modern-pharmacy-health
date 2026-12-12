@@ -9,13 +9,39 @@ const $ = selector => document.querySelector(selector);
 const state = {
   branches: [], branchId: '', products: [],
   addresses: [], cart: new Map(), quote: null, checkoutKey: null,
-  quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''}
+  quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''},
+  settings: null
 };
 function persistCart(){try{localStorage.setItem(CART_KEY,JSON.stringify({branchId:state.branchId,lines:[...state.cart.values()]}));}catch{}}
 function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\d+(?:\.\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
 function persistAddress(){const a={region:$('#delivery-region').value.trim(),neighborhood:$('#delivery-neighborhood').value.trim(),address:$('#delivery-address').value.trim()};state.localAddress=a;if($('#save-delivery-address').checked){try{localStorage.setItem(ADDRESS_KEY,JSON.stringify(a));}catch{}}else{try{localStorage.removeItem(ADDRESS_KEY);}catch{}}}
 function restoreAddress(){try{const a=JSON.parse(localStorage.getItem(ADDRESS_KEY)||'null');if(a&&typeof a==='object')state.localAddress={region:String(a.region||''),neighborhood:String(a.neighborhood||''),address:String(a.address||'')};}catch{}$('#delivery-region').value=state.localAddress.region;$('#delivery-neighborhood').value=state.localAddress.neighborhood;$('#delivery-address').value=state.localAddress.address;$('#save-delivery-address').checked=Boolean(state.localAddress.region||state.localAddress.neighborhood||state.localAddress.address);}
 function applyStoreBranding(b){$('#store-pharmacy-name').textContent=b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة';$('#store-pharmacy-phone').textContent=b?.pharmacyPhone||'';const link=$('#store-whatsapp');const phone=normalizeYemeniPhone(b?.whatsappPhone||'');const url=b?.whatsappUrl||(phone?'https://wa.me/'+phone.replace(/^\+/,''):'');if(url&&/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
+
+// Store-wide controls published by the admin settings console.
+function intakeClosed() {
+  const quote = state.quote;
+  if (quote && (quote.ordersEnabled === false || quote.maintenanceMode === true)) return true;
+  const settings = state.settings;
+  return Boolean(settings && (!settings.ordersEnabled || settings.maintenanceMode));
+}
+function applyPublicSettings() {
+  const settings = state.settings;
+  const banner = $('#announcement-banner');
+  if (settings && settings.announcement) {
+    $('#announcement-text').textContent = settings.announcement;
+    banner.hidden = false;
+  } else banner.hidden = true;
+  const paused = $('#orders-paused');
+  if (settings && settings.maintenanceMode) {
+    paused.textContent = 'المتجر في وضع الصيانة حالياً؛ لا يمكن إرسال طلبات جديدة حتى انتهاء الصيانة.';
+    paused.hidden = false;
+  } else if (settings && !settings.ordersEnabled) {
+    paused.textContent = 'استقبال الطلبات متوقف مؤقتاً. تواصل مع الصيدلية مباشرة لطلبك.';
+    paused.hidden = false;
+  } else paused.hidden = true;
+  renderQuoteSummary();
+}
 
 function showMessage(message, isError = false) {
   const box = $('#message');
@@ -297,6 +323,39 @@ function renderQuoteSummary() {
     total.textContent = 'الإجمالي التقديري: ' +
       formatMinor(quote.totalMinor, quote.minorUnitScale, quote.currencyCode);
     box.append(total);
+    // Checkout controls configured in the admin settings console.
+    const isDelivery = $('#delivery-method').value === 'delivery';
+    const feeMinor = Number(quote.deliveryFeeMinor || 0);
+    if (isDelivery && feeMinor > 0) {
+      const feeRow = document.createElement('div');
+      feeRow.className = 'quote-line';
+      const feeLabel = document.createElement('span');
+      feeLabel.textContent = 'رسوم التوصيل (تُضاف لقيمة الطلب)';
+      const feeValue = document.createElement('strong');
+      feeValue.textContent = formatMinor(feeMinor, quote.minorUnitScale, quote.currencyCode);
+      feeRow.append(feeLabel, feeValue);
+      box.append(feeRow);
+    }
+    const taxMinor = Number(quote.taxMinor || 0);
+    if (taxMinor > 0) {
+      const taxRow = document.createElement('div');
+      taxRow.className = 'quote-line';
+      const taxLabel = document.createElement('span');
+      taxLabel.textContent = `الضريبة (${(Number(quote.taxRateBp || 0) / 100).toLocaleString('ar-YE')}%)`;
+      const taxValue = document.createElement('strong');
+      taxValue.textContent = formatMinor(taxMinor, quote.minorUnitScale, quote.currencyCode);
+      taxRow.append(taxLabel, taxValue);
+      box.append(taxRow);
+    }
+    const minimumMinor = Number(quote.minimumOrderMinor || 0);
+    if (minimumMinor > 0) {
+      const minimum = document.createElement('p');
+      minimum.className = Number(quote.totalMinor) < minimumMinor ? 'notice' : 'muted';
+      minimum.textContent = 'الحد الأدنى للطلب: ' +
+        formatMinor(minimumMinor, quote.minorUnitScale, quote.currencyCode) +
+        (Number(quote.totalMinor) < minimumMinor ? ' — أضف منتجات للوصول إليه.' : '');
+      box.append(minimum);
+    }
     if (!quote.allAvailable) {
       const unavailable = document.createElement('p');
       unavailable.className = 'muted';
@@ -305,7 +364,7 @@ function renderQuoteSummary() {
     }
   }
   const deliveryValid = $('#delivery-method').value !== 'delivery' || ($('#delivery-region').value.trim() && $('#delivery-neighborhood').value.trim() && $('#delivery-address').value.trim());
-  $('#submit-order').disabled = !state.cart.size || (Boolean(state.user) && (!quote || !quote.allAvailable)) || !deliveryValid;
+  $('#submit-order').disabled = !state.cart.size || (Boolean(state.user) && (!quote || !quote.allAvailable)) || !deliveryValid || intakeClosed();
 }
 
 async function refreshQuote() {
@@ -539,5 +598,5 @@ $('#submit-order').addEventListener('click', async () => {
   }
 });
 
-async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();}
+async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;try{const pub=await api.request('/storefront/public-settings');state.settings=pub.settings||null;}catch{state.settings=null;}applyPublicSettings();let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();}
 initializeStorefront().catch(error=>showMessage(error.message||'تعذر تحميل المتجر.',true));

@@ -1,0 +1,310 @@
+import { randomUUID } from 'node:crypto';
+import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
+import { verifyCsrfToken } from './authentication.js';
+import { appendAuditEvent } from './audit.js';
+import { listUserBranches, resolveActiveBranchId } from './branches.js';
+import { AuthorizationError } from './authorization.js';
+import { listStaff, createStaffUser, updateStaffUser, resetStaffPassword,
+         readRolesMatrix, updateRolePermissions, StaffAdminError } from './staff-admin.js';
+import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from './branches-admin.js';
+import { listAuditLogs, AuditViewError } from './audit-view.js';
+import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from './reports.js';
+import { readStoreSettings, updateStoreSettings, SettingsError } from './settings.js';
+
+function response(status, body, headers = {}) {
+  return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...headers }, body };
+}
+
+function originAllowed(origin, allowedOrigins) {
+  if (typeof origin !== 'string') return false;
+  try {
+    return new URL(origin).origin === origin && allowedOrigins.includes(origin);
+  } catch { return false; }
+}
+
+const STATUS_BY_CODE = Object.freeze({
+  CONTACT_TAKEN: 409, STAFF_NOT_FOUND: 404, BRANCH_NOT_FOUND: 404,
+  ROLE_UNAVAILABLE: 409, OWNER_ROLE_PROTECTED: 409, INVALID_ROLE_REQUEST: 400,
+  BRANCH_CODE_TAKEN: 409, DEFAULT_BRANCH_REQUIRED: 409, LAST_ACTIVE_BRANCH: 409,
+  INVALID_BRANCH_REQUEST: 400, INVALID_STAFF_REQUEST: 400, INVALID_PASSWORD: 400,
+  CONTACT_REQUIRED: 400, STAFF_NOT_IN_BRANCH: 404, BRANCH_UNAVAILABLE: 404,
+  CURRENCY_UNAVAILABLE: 409, INVALID_FILTER: 400, UNKNOWN_TAB: 400, INVALID_RANGE: 400
+});
+
+function mapAdminError(error, onError) {
+  if (error instanceof PlatformPolicyError) {
+    return response(error.status, { error: error.code, message: error.message });
+  }
+  if (error instanceof AuthorizationError) {
+    return response(403, { error: 'FORBIDDEN', message: 'لا تملك صلاحية تنفيذ هذا الإجراء.' });
+  }
+  if (error instanceof StaffAdminError || error instanceof BranchAdminError ||
+      error instanceof AuditViewError || error instanceof ReportError || error instanceof SettingsError) {
+    const status = STATUS_BY_CODE[error.code] ?? 400;
+    const message = error.code === 'OWNER_ROLE_PROTECTED'
+      ? 'صلاحيات دور المالك محمية ولا يمكن تعديلها.'
+      : error.code === 'CONTACT_TAKEN'
+        ? 'رقم الهاتف أو البريد الإلكتروني مستخدم لحساب آخر.'
+        : error.code === 'BRANCH_CODE_TAKEN'
+          ? 'كود الفرع مستخدم مسبقاً.'
+          : error.message;
+    return response(status, { error: error.code, message });
+  }
+  if (error instanceof TypeError || error instanceof RangeError) {
+    return response(400, { error: 'INVALID_ADMIN_REQUEST', message: error.message });
+  }
+  onError(error);
+  return response(500, { error: 'INTERNAL_ERROR' });
+}
+
+function bodyString(value, name, max) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || value.length > max) {
+    throw new TypeError(`${name} must be a string of at most ${max} characters.`);
+  }
+  return value;
+}
+
+/**
+ * Admin console API: staff, RBAC matrix, branches, audit trail, reports and
+ * settings. Every route re-derives identity from the verified session cookie
+ * and re-checks its permission on the server; the UI never decides access.
+ */
+export function createAdminHttpHandlers(db, {
+  allowedOrigins, secureCookies = true, clock = () => new Date(),
+  requestId = () => randomUUID(), onError = () => {}
+} = {}) {
+  if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
+    throw new TypeError('Database and explicit allowedOrigins are required.');
+  }
+  const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
+
+  // Session-only gate for the branch switcher: identity from the opaque
+  // session cookie, plus Origin and CSRF on the write, then membership check.
+  function sessionGate(method, headers) {
+    const now = clock().toISOString();
+    const identity = readSessionIdentity(db, { headers, cookieName, now });
+    if (method !== 'GET') {
+      if (!originAllowed(headers.origin, allowedOrigins)) {
+        throw new PlatformPolicyError(403, 'ORIGIN_REJECTED', 'مصدر الطلب غير مسموح.');
+      }
+      if (!verifyCsrfToken(db, { sessionId: identity.sessionId, csrfToken: headers['x-csrf-token'] })) {
+        throw new PlatformPolicyError(403, 'CSRF_REJECTED', 'رمز حماية الطلب غير صالح.');
+      }
+    }
+    return identity;
+  }
+
+  function authorize(method, headers, permissionCode, requestedBranchId = null) {
+    return authorizePlatformRequest(db, {
+      method, headers, allowedOrigins, cookieName, permissionCode,
+      ...(requestedBranchId ? { requestedBranchId } : {}),
+      now: clock().toISOString()
+    });
+  }
+
+  function branchIdFrom(query, headers, method, permissionCode) {
+    const requested = typeof query.branchId === 'string' && query.branchId.trim()
+      ? query.branchId.trim() : null;
+    return authorize(method, headers, permissionCode, requested);
+  }
+
+  return async function handleAdmin({ method, path, headers = {}, body = {}, query = {} }) {
+    try {
+      if (path === '/api/v1/admin/branch-context') {
+        if (method !== 'GET' && method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const identity = sessionGate(method, headers);
+        if (method === 'GET') {
+          return response(200, {
+            branches: listUserBranches(db, identity.userId),
+            activeBranchId: resolveActiveBranchId(db, identity.userId)
+          });
+        }
+        const branchId = typeof body.branchId === 'string' ? body.branchId.trim() : '';
+        const membership = db.prepare(`
+          SELECT b.id FROM branches b
+          JOIN branch_users bu ON bu.branch_id = b.id AND bu.user_id = ? AND bu.is_active = 1
+          JOIN users u ON u.id = bu.user_id AND u.is_active = 1
+          WHERE b.id = ? AND b.is_active = 1`).get(identity.userId, branchId);
+        if (!membership) {
+          return response(403, { error: 'BRANCH_FORBIDDEN', message: 'لا تملك صلاحية الوصول إلى هذا الفرع.' });
+        }
+        const now = clock().toISOString();
+        const previous = resolveActiveBranchId(db, identity.userId);
+        db.prepare(`INSERT INTO user_branch_preferences(user_id, branch_id, updated_at)
+          VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET
+            branch_id=excluded.branch_id, updated_at=excluded.updated_at`)
+          .run(identity.userId, branchId, now);
+        appendAuditEvent(db, {
+          actorUserId: identity.userId, branchId, action: 'user.branch_context.changed',
+          entityType: 'user_branch_preference', entityId: identity.userId,
+          before: { branchId: previous }, after: { branchId },
+          requestId: requestId(), occurredAt: now
+        });
+        return response(200, { activeBranchId: branchId });
+      }
+
+      if (path === '/api/v1/admin/staff') {
+        if (method !== 'GET' && method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        if (method === 'GET') {
+          const { identity, branch } = branchIdFrom(query, headers, 'GET', 'users.read');
+          const result = listStaff(db, {
+            actorUserId: identity.userId, branchId: branch.id,
+            search: typeof query.search === 'string' ? query.search : '',
+            roleCode: typeof query.role === 'string' && query.role ? query.role : null,
+            status: typeof query.status === 'string' && query.status ? query.status : null
+          });
+          return response(200, result);
+        }
+        const { identity, branch } = authorize(method, headers, 'users.manage',
+          typeof body.branchId === 'string' && body.branchId.trim() ? body.branchId.trim() : null);
+        const created = await createStaffUser(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          displayName: body.displayName, phone: body.phone, email: body.email,
+          password: body.password, roleCode: body.roleCode,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(201, { staff: created });
+      }
+
+      const staffMember = /^\/api\/v1\/admin\/staff\/([^/]+)(\/password)?$/.exec(path);
+      if (staffMember) {
+        let userId;
+        try { userId = decodeURIComponent(staffMember[1]); }
+        catch { return response(400, { error: 'INVALID_USER_ID' }); }
+        const isPassword = Boolean(staffMember[2]);
+        if (isPassword && method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        if (!isPassword && method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity, branch } = authorize(method, headers, 'users.manage',
+          typeof query.branchId === 'string' && query.branchId.trim() ? query.branchId.trim() : null);
+        if (isPassword) {
+          const result = await resetStaffPassword(db, {
+            actorUserId: identity.userId, branchId: branch.id, userId,
+            password: body.password, requestId: requestId(), now: clock().toISOString()
+          });
+          return response(200, { result });
+        }
+        const result = updateStaffUser(db, {
+          actorUserId: identity.userId, branchId: branch.id, userId,
+          displayName: body.displayName, phone: body.phone, email: body.email,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { result });
+      }
+
+      if (path === '/api/v1/admin/roles-matrix') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity, branch } = branchIdFrom(query, headers, 'GET', 'roles.read');
+        return response(200, readRolesMatrix(db, { actorUserId: identity.userId, branchId: branch.id }));
+      }
+
+      const roleMatrix = /^\/api\/v1\/admin\/roles-matrix\/([^/]+)$/.exec(path);
+      if (roleMatrix) {
+        if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        let roleCode;
+        try { roleCode = decodeURIComponent(roleMatrix[1]); }
+        catch { return response(400, { error: 'INVALID_ROLE_CODE' }); }
+        const { identity } = authorize(method, headers, 'roles.manage');
+        const result = updateRolePermissions(db, {
+          actorUserId: identity.userId, roleCode,
+          permissionCodes: body.permissionCodes,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { result });
+      }
+
+      if (path === '/api/v1/admin/branches') {
+        if (method !== 'GET' && method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        if (method === 'GET') {
+          const { identity } = authorize(method, headers, 'branches.manage');
+          return response(200, listBranchesAdmin(db, { actorUserId: identity.userId }));
+        }
+        const { identity } = authorize(method, headers, 'branches.manage');
+        const created = createBranch(db, {
+          actorUserId: identity.userId, code: body.code, name: body.name,
+          addressText: body.addressText, phone: body.phone, hoursText: body.hoursText,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(201, { branch: created });
+      }
+
+      const branchAdmin = /^\/api\/v1\/admin\/branches\/([^/]+)$/.exec(path);
+      if (branchAdmin) {
+        if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        let branchId;
+        try { branchId = decodeURIComponent(branchAdmin[1]); }
+        catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
+        const { identity } = authorize(method, headers, 'branches.manage');
+        const updated = updateBranch(db, {
+          actorUserId: identity.userId, branchId,
+          code: bodyString(body.code, 'code', 16),
+          name: bodyString(body.name, 'name', 80),
+          addressText: bodyString(body.addressText, 'addressText', 240),
+          phone: bodyString(body.phone, 'phone', 32),
+          hoursText: bodyString(body.hoursText, 'hoursText', 120),
+          isActive: body.isActive, isDefault: body.isDefault,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { branch: updated });
+      }
+
+      if (path === '/api/v1/admin/audit-logs') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity, branch } = branchIdFrom(query, headers, 'GET', 'audit.read');
+        const result = listAuditLogs(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          action: query.action, actor: query.actor, entityType: query.entityType,
+          from: query.from, to: query.to,
+          limit: query.limit === undefined ? 50 : Number(query.limit),
+          after: query.after ?? null
+        });
+        return response(200, result);
+      }
+
+      if (path === '/api/v1/admin/reports') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity, branch } = branchIdFrom(query, headers, 'GET', 'reports.read');
+        const report = runReport(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          tab: typeof query.tab === 'string' ? query.tab : '',
+          from: query.from, to: query.to, now: clock().toISOString()
+        });
+        if (query.format === 'csv') {
+          const csv = toCsv(reportCsvRows(report));
+          return {
+            status: 200,
+            headers: {
+              'cache-control': 'no-store',
+              'content-type': 'text/csv; charset=utf-8',
+              'content-disposition': `attachment; filename="report-${report.tab}.csv"`
+            },
+            body: Buffer.from(csv, 'utf8')
+          };
+        }
+        return response(200, { report });
+      }
+
+      if (path === '/api/v1/settings') {
+        if (method !== 'GET' && method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity } = authorize(method, headers, 'settings.manage');
+        if (method === 'GET') {
+          return response(200, {
+            settings: readStoreSettings(db),
+            currencies: db.prepare('SELECT code, name FROM currencies WHERE is_active = 1 ORDER BY is_base DESC, code').all()
+          });
+        }
+        const settings = updateStoreSettings(db, {
+          actorUserId: identity.userId, patch: body,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { settings });
+      }
+
+      return response(404, { error: 'NOT_FOUND' });
+    } catch (error) {
+      return mapAdminError(error, onError);
+    }
+  };
+}
+
+export { REPORT_TABS };

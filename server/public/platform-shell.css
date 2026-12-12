@@ -131,7 +131,7 @@ body > .sidebar {
   padding-inline-start: 16px;
   border-inline-start: 1px solid var(--line);
 }
-@media (min-width: 1061px) {
+@media (min-width: 1024px) {
   .compact-nav {
     --rail: 76px;
   }
@@ -147,7 +147,7 @@ body > .sidebar {
     justify-content: center;
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1023px) {
   .shell {
     padding: 0;
     --rail: min(86vw, 310px);
@@ -196,7 +196,7 @@ body > .sidebar {
     transform: translateX(100%);
   }
 }
-@media (max-width: 1060px) {
+@media (max-width: 1023px) {
   .in-app .mobile-bar { display: contents;
   }
   .in-app .mobile-bar .app-brand {

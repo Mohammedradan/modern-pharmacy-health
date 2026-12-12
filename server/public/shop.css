@@ -59,6 +59,26 @@
   color: var(--info);
   font-size: 0.76rem;
 }
+.shop .announcement-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 16px;
+  padding: 10px 14px;
+  background: #eef7ff;
+  border: 1px solid #cfe3f7;
+  border-radius: 10px;
+  color: #1d4f8f;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.shop .announcement-banner[hidden] {
+  display: none;
+}
+.shop .announcement-banner .icon {
+  color: #28547a;
+  flex: none;
+}
 .shop-hero {
   border: none;
   box-shadow: none;

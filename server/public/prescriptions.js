@@ -111,4 +111,4 @@ window.addEventListener('pagehide', () => {
 startWorkspace(user => {
   state.canReview = user.roles.includes('pharmacist') && user.permissions.includes('prescriptions.review');
   return loadQueue();
-});
+}, { shell: 'admin' });

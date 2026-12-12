@@ -1,4 +1,5 @@
 import { createPlatformApi } from './platform-api.js';
+import { mountAdminNavigation } from './admin-shell.js';
 import {
   authPath, dashboard, destinationFor, pagePath, pagesFor, preparePage, roleLabel, sessionUser
 } from './platform-session.js';
@@ -49,7 +50,7 @@ function brand(path) {
   return link;
 }
 
-function openPasswordDialog() {
+export function openPasswordDialog() {
   let dialog = document.querySelector('#account-password-dialog');
   if (!dialog) {
     dialog = element('dialog', 'password-dialog'); dialog.id = 'account-password-dialog';
@@ -171,7 +172,16 @@ function showFailure(message) {
   main.hidden = false;
 }
 
-export async function startWorkspace(load) {
+export function redirectAfterLogout() {
+  goToLogin(false);
+}
+
+/**
+ * Boots a protected workspace. `{ shell: 'admin' }` renders the executive
+ * admin shell (grouped sidebar + topbar with branch switcher); the default
+ * shell keeps the classic single-list navigation used by customer screens.
+ */
+export async function startWorkspace(load, options = {}) {
   preparePage();
   let user;
   try {
@@ -188,7 +198,14 @@ export async function startWorkspace(load) {
     window.location.replace(destinationFor(user));
     return;
   }
-  mountNavigation(user, pages, current);
+  if (options.shell === 'admin') {
+    mountAdminNavigation({
+      user, pages, current, api, icon,
+      openPasswordDialog, redirectAfterLogout
+    });
+  } else {
+    mountNavigation(user, pages, current);
+  }
   if (!current || (current === dashboard && pages.length === 1)) {
     showFailure('لا توجد أقسام متاحة لحسابك حالياً. راجع مسؤول الصيدلية للتحقق من دورك والفرع المرتبط بحسابك.');
     return;

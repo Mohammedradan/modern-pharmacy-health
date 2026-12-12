@@ -238,6 +238,15 @@ async function seedDemo() {
     }
     db.prepare('INSERT OR IGNORE INTO app_settings(key,value_json,updated_at,updated_by) VALUES(?,?,?,?)')
       .run('pharmacy', JSON.stringify({ name: 'الصيدلية الحديثة', city: 'صنعاء', currencyCode: 'YER' }), start, actorUserId);
+    // Store settings consumed by the admin settings console and storefront checkout.
+    db.prepare('INSERT OR IGNORE INTO app_settings(key,value_json,updated_at,updated_by) VALUES(?,?,?,?)')
+      .run('store.settings', JSON.stringify({
+        pharmacyName: 'الصيدلية الحديثة',
+        contactPhone: '+967770900000',
+        addressText: 'صنعاء - شارع الستين',
+        workingHours: 'السبت – الخميس: 8 ص – 10 م',
+        currencyCode: 'YER'
+      }), start, actorUserId);
     const profile = createManagedCustomer(db, { ...context, displayName: customer.name, phone: customer.phone,
       verificationNote: 'حساب عرض تجريبي فقط', passwordHash: customer.passwordHash });
     const products = stockPharmacy(db, context);
