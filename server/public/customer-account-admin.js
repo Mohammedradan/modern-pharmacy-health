@@ -1,6 +1,5 @@
-import { createPlatformApi } from './platform-api.js';
+import { api, startWorkspace } from './platform-shell.js';
 
-const api = createPlatformApi();
 const state = { branches: [], branchId: '', customers: [], searchTimer: null };
 const $ = selector => document.querySelector(selector);
 
@@ -10,17 +9,6 @@ function showMessage(text, isError = false) {
   box.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(showMessage.timer);
   showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000);
-}
-
-function showLogin(message = '') {
-  $('#login-panel').hidden = false;
-  $('#admin-panel').hidden = true;
-  if (message) showMessage(message, true);
-}
-
-function showAdmin() {
-  $('#login-panel').hidden = true;
-  $('#admin-panel').hidden = false;
 }
 
 function formatDate(value) {
@@ -162,56 +150,6 @@ async function issueEnrollment(customer, button) {
   }
 }
 
-async function activateStaff(user) {
-  $('#operator-name').textContent = user.displayName || 'الموظف';
-  showAdmin();
-  await loadBranches();
-}
-
-async function startSession() {
-  try {
-    const session = await api.session();
-    if (!session?.authenticated || !session.user) {
-      showLogin();
-      return;
-    }
-    await activateStaff(session.user);
-  } catch {
-    showLogin();
-  }
-}
-
-$('#login-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    await api.login(String(form.get('identifier') || '').trim(), String(form.get('password') || ''));
-    const session = await api.session();
-    if (!session?.authenticated || !session.user) throw new Error('تعذر إنشاء جلسة دخول.');
-    await activateStaff(session.user);
-    showMessage('تم تسجيل الدخول.');
-  } catch (error) {
-    showLogin(error.message || 'تعذر تسجيل الدخول أو لا تملك صلاحية إدارة الحسابات.');
-  } finally {
-    button.disabled = false;
-  }
-});
-
-$('#logout-button').addEventListener('click', async () => {
-  try {
-    await api.logout();
-    state.branches = [];
-    state.customers = [];
-    state.branchId = '';
-    $('#enrollment-panel').hidden = true;
-    showLogin('تم تسجيل الخروج.');
-  } catch (error) {
-    showMessage(error.message || 'تعذر تسجيل الخروج.', true);
-  }
-});
-
 $('#branch-select').addEventListener('change', async event => {
   state.branchId = event.target.value;
   $('#enrollment-panel').hidden = true;
@@ -236,4 +174,4 @@ $('#copy-enrollment-token').addEventListener('click', async () => {
   catch { showMessage('تعذر النسخ؛ انسخ الرمز يدوياً.', true); }
 });
 
-startSession();
+startWorkspace(loadBranches);

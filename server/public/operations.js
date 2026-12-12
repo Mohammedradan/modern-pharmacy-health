@@ -1,8 +1,7 @@
-import { createPlatformApi } from './platform-api.js';
+import { api, startWorkspace } from './platform-shell.js';
 
-const api = createPlatformApi();
 const $ = selector => document.querySelector(selector);
-const state = { user: null, orders: [], selectedId: null, detail: null, busy: false, couriers: [] };
+const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false };
 const labels = {
   submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول',
   preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل',
@@ -16,14 +15,6 @@ function message(text, error=false) {
 }
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function showLogin(text='') {
-  $('#login-panel').hidden=false; $('#workspace').hidden=true;
-  if(text) message(text,true);
-}
-function showWorkspace() {
-  $('#login-panel').hidden=true; $('#workspace').hidden=false;
-  $('#identity').textContent=state.user?.displayName || state.user?.phone || 'حساب موظف';
 }
 function key() { return crypto.randomUUID(); }
 function renderOrders() {
@@ -47,13 +38,13 @@ function renderDetail() {
   const lines=(order.lines||[]).map(line=>`<tr><td>${escapeHtml(line.name)}</td><td>${escapeHtml(line.sku)}</td><td>${escapeHtml(line.enteredQuantityNumerator)}/${escapeHtml(line.enteredQuantityDenominator)}</td><td>${escapeHtml(line.currencyCode)}</td></tr>`).join('');
   const f=order.fulfillment;
   let actions='';
-  if(order.status==='submitted') actions=actionButton('بدء المراجعة','review');
-  if(order.status==='under_review') actions=actionButton('قبول وحجز المخزون','accept')+actionButton('رفض الطلب','reject',true);
-  if(order.status==='accepted' && f?.status==='pending') actions=actionButton('بدء التجهيز','prepare');
-  if(order.status==='preparing' && f?.status==='preparing') actions=actionButton('تأكيد الجاهزية','ready');
-  if(order.status==='ready' && f?.deliveryMethod==='pickup') actions=actionButton('تأكيد استلام العميل','collect');
+  if(state.canReview && order.status==='submitted') actions=actionButton('بدء المراجعة','review');
+  if(state.canReview && order.status==='under_review') actions=actionButton('قبول وحجز المخزون','accept')+actionButton('رفض الطلب','reject',true);
+  if(state.canDispatch && order.status==='accepted' && f?.status==='pending') actions=actionButton('بدء التجهيز','prepare');
+  if(state.canDispatch && order.status==='preparing' && f?.status==='preparing') actions=actionButton('تأكيد الجاهزية','ready');
+  if(state.canDispatch && order.status==='ready' && f?.deliveryMethod==='pickup') actions=actionButton('تأكيد استلام العميل','collect');
   let deliveryControls='';
-  if(order.status==='ready'&&f?.deliveryMethod==='delivery') {
+  if(state.canDispatch && order.status==='ready'&&f?.deliveryMethod==='delivery') {
     if(f.courierUserId) {
       deliveryControls=`<p class="notice">المندوب المسند: <strong>${escapeHtml(f.courierName || f.courierUserId)}</strong></p>${actionButton('إطلاق التوصيل','dispatch')}`;
     } else if(state.couriers.length) {
@@ -92,7 +83,7 @@ async function loadDetail(id) {
     const data=await api.request('/orders/'+encodeURIComponent(id));
     state.detail=data.order;
     state.couriers=[];
-    if(state.detail?.status==='ready'&&state.detail?.fulfillment?.deliveryMethod==='delivery'&&!state.detail.fulfillment.courierUserId) {
+    if(state.canDispatch && state.detail?.status==='ready'&&state.detail?.fulfillment?.deliveryMethod==='delivery'&&!state.detail.fulfillment.courierUserId) {
       try { const roster=await api.request('/couriers'); state.couriers=roster.couriers||[]; } catch { state.couriers=[]; }
     }
     renderOrders();renderDetail();
@@ -128,24 +119,11 @@ async function perform(action,button) {
     message(error.message || 'تعذر تنفيذ الإجراء.',true);
   } finally {state.busy=false;if(button.isConnected)button.disabled=false;}
 }
-$('#login-form').addEventListener('submit',async event=>{
-  event.preventDefault();const data=new FormData(event.currentTarget);
-  const button=event.currentTarget.querySelector('button');button.disabled=true;
-  try {
-    await api.login(String(data.get('identifier')||'').trim(),String(data.get('password')||''));
-    const session=await api.session();
-    if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');
-    state.user=session.user;showWorkspace();await loadOrders(false);
-  } catch(error){showLogin(error.message||'تعذر تسجيل الدخول.');}
-  finally{button.disabled=false;}
-});
 $('#refresh').addEventListener('click',()=>loadOrders().catch(e=>message(e.message,true)));
 $('#status-filter').addEventListener('change',()=>loadOrders(false).catch(e=>message(e.message,true)));
-$('#logout').addEventListener('click',async()=>{
-  try{await api.logout();state.user=null;state.orders=[];state.detail=null;state.selectedId=null;showLogin('تم تسجيل الخروج.');}
-  catch(error){message(error.message,true);}
+
+startWorkspace(user => {
+  state.canReview = user.permissions.includes('orders.review');
+  state.canDispatch = user.permissions.includes('fulfillment.dispatch');
+  return loadOrders(false);
 });
-(async()=>{
-  try{const session=await api.session();if(session?.authenticated&&session.user){state.user=session.user;showWorkspace();await loadOrders(false);}}
-  catch(error){showLogin();}
-})();

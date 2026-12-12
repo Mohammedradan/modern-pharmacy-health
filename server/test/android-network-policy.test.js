@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {inAndroidApp} from '../public/platform-session.js';
 
 const standard=readFileSync(new URL('../../android/AndroidManifest.xml',import.meta.url),'utf8');
 const lan=readFileSync(new URL('../../android/AndroidManifest.lan.xml',import.meta.url),'utf8');
@@ -34,6 +35,16 @@ test('Android WebView remains origin restricted and disables file access and mix
  assert.match(activity,/isHealthSource\(link\)/);
 });
 
+
+test('WebView uses the native toolbar without hiding browser navigation on regular Android Chrome',()=>{
+ const styles=readFileSync(new URL('../public/platform-shell.css',import.meta.url),'utf8');
+ assert.match(activity,/setUserAgentString\(webSettings\.getUserAgentString\(\) \+ " ModernPharmacyApp"\)/);
+ assert.equal(inAndroidApp('Mozilla/5.0 Chrome/120 Mobile Safari/537.36 ModernPharmacyApp'),true);
+ assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 10; Device Build/A; wv) Chrome/120'),true);
+ assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 14; Device) Chrome/120 Mobile Safari/537.36'),false);
+ assert.match(styles,/\.in-app \.mobile-bar \{ display: contents;/);
+ assert.match(styles,/\.in-app \.open-nav \{\s*position: fixed;/);
+});
 
 test('Android CI builds both secure and opt-in LAN APKs on Windows',()=>{
  assert.match(workflow,/runs-on: windows-latest/);

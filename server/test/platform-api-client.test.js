@@ -54,15 +54,57 @@ test('platform client reads the shared CSRF cookie at mutation time and sends id
   assert.equal(received.options.headers['X-CSRF-Token'], 'next-tab-token');
 });
 
-test('platform client refuses mutations without CSRF and does not attempt a network call', async () => {
-  let called = false;
+test('login and enrollment can start a session before a CSRF cookie exists', async () => {
+  const calls = [];
+  const api = createPlatformApi({
+    cookieReader: () => assert.fail('pre-authentication must not rely on a session cookie'),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return jsonResponse(200, { authenticated: true });
+    }
+  });
+  await api.login('owner@example.test', 'test-password');
+  await api.request('/auth/enroll', { method: 'POST', body: { userId: 'test-user' } });
+  assert.deepEqual(calls.map(call => call.url), ['/api/v1/auth/login', '/api/v1/auth/enroll']);
+  for (const { options } of calls) {
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    assert.equal('X-CSRF-Token' in options.headers, false);
+  }
+});
+
+test('only the two exact pre-authentication POSTs are exempt; other writes fail before fetch', async () => {
+  let calls = 0;
   const api = createPlatformApi({
     cookieReader: () => '',
-    fetchImpl: async () => { called = true; return jsonResponse(200, {}); }
+    fetchImpl: async () => { calls++; return jsonResponse(200, {}); }
   });
-  await assert.rejects(api.logout(), error =>
-    error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
-  assert.equal(called, false);
+  const csrfMissing = error => error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING';
+  await assert.rejects(api.logout(), csrfMissing);
+  await assert.rejects(api.refresh(), csrfMissing);
+  for (const path of ['/auth/login/', '/auth/enroll/verify', '/auth/login?next=1', '/auth/session', '/orders']) {
+    await assert.rejects(api.request(path, { method: 'POST' }), csrfMissing);
+  }
+  for (const path of ['/auth/login', '/auth/enroll', '/support/tickets/1']) {
+    await assert.rejects(api.request(path, { method: 'PATCH' }), csrfMissing);
+  }
+  await assert.rejects(api.request('/customer/prescriptions', {
+    method: 'POST', rawBody: new Blob(['test']), contentType: 'image/png'
+  }), csrfMissing);
+  assert.equal(calls, 0);
+});
+
+test('the workspace expiry hook notifies on 401 only and preserves the API error', async () => {
+  let expired = 0;
+  for (const status of [403, 404, 401]) {
+    const api = createPlatformApi({
+      onUnauthorized: () => expired++,
+      fetchImpl: async () => jsonResponse(status, { error: 'DENIED' })
+    });
+    await assert.rejects(api.request('/orders'), { status, code: 'DENIED' });
+    assert.equal(expired, status === 401 ? 1 : 0);
+  }
 });
 
 test('platform client surfaces server conflicts without retrying', async () => {

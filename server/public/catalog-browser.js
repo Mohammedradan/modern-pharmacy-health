@@ -1,6 +1,7 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=s=>document.querySelector(s);
-const state={user:null,products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null};
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=s=>document.querySelector(s);
+const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null};
 function idempotencyKey(){return globalThis.crypto?.randomUUID?.()||('catalog-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));}
 function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=idempotencyKey();return form.dataset.idempotencyKey;}
 function resetCommandKey(form){delete form.dataset.idempotencyKey;}
@@ -43,8 +44,6 @@ async function refreshTaxonomy(){
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
-function showLogin(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
-function showWorkspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;}
 const tracking={not_tracked:'غير متتبع بالدفعات',batch_required_only:'يتطلب رقم دفعة',batch_expiry_required:'دفعة مع تاريخ صلاحية'};
 function formatMinor(value,scale){
  const n=BigInt(value),digits=Number(scale),divisor=10n**BigInt(digits),whole=n/divisor;
@@ -114,7 +113,6 @@ async function load(reset=true){
 async function initialize(){
  await refreshTaxonomy();await load(true);
 }
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),b=e.currentTarget.querySelector('button');b.disabled=true;try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');state.user=session.user;showWorkspace();await initialize();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول.');}finally{b.disabled=false;}});
 let searchTimer=null;
 $('#search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(true),250);});
 $('#more').addEventListener('click',()=>load(false));
@@ -231,5 +229,5 @@ $('#product-status-button').addEventListener('click',async()=>{
 $('#detail-close').addEventListener('click',()=>{$('#product-detail').hidden=true;});
 
 $('#refresh').addEventListener('click',()=>initialize().catch(e=>msg(e.message,true)));
-$('#logout').addEventListener('click',async()=>{try{await api.logout();state.user=null;state.products=[];showLogin('تم تسجيل الخروج.');}catch(e){msg(e.message,true);}});
-(async()=>{try{const s=await api.session();if(s?.authenticated&&s.user){state.user=s.user;showWorkspace();await initialize();}}catch{showLogin();}})();
+
+startWorkspace(initialize);

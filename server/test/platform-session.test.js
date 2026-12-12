@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import {
+  authPath, destinationFor, pagesFor, roleLabel, safeReturnTo, sessionUser
+} from '../public/platform-session.js';
+
+const owner = {
+  roles: ['owner'],
+  permissions: [
+    'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
+    'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
+    'support.manage', 'fulfillment.deliver.assigned'
+  ]
+};
+const customer = { roles: ['customer'], permissions: ['customer.self.read'] };
+const courier = { roles: ['courier'], permissions: ['fulfillment.deliver.assigned'] };
+const paths = user => pagesFor(user).map(page => page.path);
+
+test('the dashboard and the shared menu use the same authorized workspaces', () => {
+  assert.deepEqual(paths(owner), [
+    '/', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
+    '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
+    '/staff-support.html', '/courier.html'
+  ]);
+  assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
+  assert.deepEqual(paths(courier), ['/', '/courier.html']);
+  assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read'] }),
+    ['/', '/prescriptions.html', '/staff-support.html']);
+  assert.deepEqual(paths({ roles: ['inventory_officer'], permissions: ['purchasing.return.read'] }),
+    ['/', '/purchasing.html']);
+  assert.deepEqual(paths({ roles: ['customer'], permissions: ['orders.read'] }), []);
+  assert.deepEqual(paths({}), []);
+  assert.equal(roleLabel(owner), 'مالك الصيدلية');
+  assert.equal(roleLabel(customer), 'عميل');
+  assert.equal(roleLabel(courier), 'مندوب توصيل');
+});
+
+test('post-login routing defaults to the dashboard for staff and the storefront for customers', () => {
+  assert.equal(destinationFor(owner), '/');
+  assert.equal(destinationFor(courier), '/');
+  assert.equal(destinationFor(customer), '/storefront.html');
+  assert.equal(destinationFor(customer, '/customer-support.html'), '/customer-support.html');
+  assert.equal(destinationFor(owner, '/storefront.html'), '/');
+  assert.equal(destinationFor(courier, '/inventory.html'), '/');
+  assert.equal(destinationFor(customer, '/index.html'), '/storefront.html');
+  assert.equal(destinationFor(customer, '/customer-account-admin.html'), '/storefront.html');
+});
+
+test('a protected destination survives login and enrollment, including its query and fragment', () => {
+  const original = '/inventory.html?tab=batches&limit=20#search';
+  for (const path of ['/login.html', '/enroll.html']) {
+    const url = new URL(authPath(path, original), 'https://pharmacy.example.test');
+    assert.equal(url.pathname, path);
+    const returnTo = url.searchParams.get('returnTo');
+    assert.equal(returnTo, original);
+    assert.equal(destinationFor(owner, returnTo), original);
+    assert.equal(destinationFor(customer, returnTo), '/storefront.html');
+  }
+});
+
+test('return destinations must be known local workspaces, never external, auth or API routes', () => {
+  for (const path of [
+    'https://example.test/inventory.html', '//example.test', '/\\example.test', '/%2Fexample.test',
+    '/inventory.html/../login.html', 'javascript:void(0)', '/login.html', '/enroll.html',
+    '/api/v1/auth/logout', '/unknown.html', '/inventory.html\n', '/?' + 'x'.repeat(2048)
+  ]) {
+    assert.equal(safeReturnTo(path), '');
+    assert.equal(authPath('/login.html', path), '/login.html');
+    assert.equal(destinationFor(owner, path), '/');
+  }
+});
+
+test('the guard accepts an authenticated session only and distinguishes expiry from failed reads', async () => {
+  assert.equal(await sessionUser({ session: async () => ({ authenticated: true, user: owner }) }), owner);
+  assert.equal(await sessionUser({ session: async () => ({ authenticated: false, user: owner }) }), null);
+  const failed = status => ({ session: async () => { throw Object.assign(new Error('failed'), { status }); } });
+  assert.equal(await sessionUser(failed(401)), null);
+  for (const status of [0, 403, 404, 500]) await assert.rejects(sessionUser(failed(status)), { status });
+});
+
+test('one sign-in form and one shared guard cover every platform HTML entry point', () => {
+  const root = new URL('../public/', import.meta.url);
+  const read = name => readFileSync(new URL(name, root), 'utf8');
+  const files = readdirSync(root).filter(file => file.endsWith('.html'));
+  assert.deepEqual(files.filter(file => read(file).includes('id="login-form"')), ['login.html']);
+  assert.match(read('login.js'), /api\.login\(/);
+  assert.match(read('auth-form.js'), /sessionUser\(api\)/);
+  assert.match(read('platform-shell.js'), /api\.logout\(/);
+  const protectedFiles = [...paths(owner), ...paths(customer)].map(path => path === '/' ? 'index.html' : path.slice(1));
+  assert.deepEqual(files.sort(), ['login.html', 'enroll.html', ...protectedFiles].sort());
+  for (const file of protectedFiles) {
+    const html = read(file);
+    assert.match(html, /<main [^>]*hidden>/, file);
+    assert.match(html, /href="\/platform-shell\.css"/, file);
+    assert.doesNotMatch(html, /type="password"|login-panel|id="logout|class="topbar"/, file);
+    const script = read(/<script type="module" src="\/([\w-]+\.js)"/.exec(html)[1]);
+    assert.match(script, /from '\.\/platform-shell\.js'/, file);
+    assert.match(script, /startWorkspace\(/, file);
+    assert.doesNotMatch(script, /api\.(login|logout|session)\(|localStorage|sessionStorage/, file);
+  }
+});

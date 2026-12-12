@@ -1,12 +1,9 @@
-import { createPlatformApi } from './platform-api.js';
+import { api, startWorkspace } from './platform-shell.js';
 
-const api=createPlatformApi();
 const $=selector=>document.querySelector(selector);
-const state={user:null,assignments:[],busy:new Set()};
+const state={assignments:[],busy:new Set()};
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function message(text,error=false){const box=$('#message');box.textContent=text;box.className='message visible'+(error?' error':'');}
-function showLogin(text=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(text)message(text,true);}
-function showWorkspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;$('#identity').textContent=state.user?.displayName||state.user?.phone||'حساب مندوب';}
 function key(){return crypto.randomUUID();}
 function addressText(value){if(value&&typeof value==='object')return [value.label,value.address,value.street,value.city].filter(Boolean).join('، ')||'عنوان التوصيل مسجل';return String(value||'لم يسجل عنوان');}
 function render(){
@@ -52,23 +49,6 @@ async function complete(button){
  }catch(error){message(error.message||'تعذر تحديث المهمة.',true);}
  finally{state.busy.delete(id);if(button.isConnected)button.disabled=false;}
 }
-$('#login-form').addEventListener('submit',async event=>{
- event.preventDefault();const data=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button');
- button.disabled=true;
- try{
-   await api.login(String(data.get('identifier')||'').trim(),String(data.get('password')||''));
-   const session=await api.session();
-   if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');
-   state.user=session.user;showWorkspace();await loadAssignments();
- }catch(error){showLogin(error.message||'تعذر تسجيل الدخول.');}
- finally{button.disabled=false;}
-});
 $('#refresh').addEventListener('click',()=>loadAssignments().catch(e=>message(e.message,true)));
-$('#logout').addEventListener('click',async()=>{
- try{await api.logout();state.user=null;state.assignments=[];showLogin('تم تسجيل الخروج.');}
- catch(error){message(error.message,true);}
-});
-(async()=>{
- try{const session=await api.session();if(session?.authenticated&&session.user){state.user=session.user;showWorkspace();await loadAssignments();}}
- catch{showLogin();}
-})();
+
+startWorkspace(loadAssignments);

@@ -15,7 +15,9 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
     if (request.path.startsWith('/api/v1/accounting/') || request.path === '/api/v1/inventory/valuation' || request.path.startsWith('/api/v1/inventory/valuation/')) {
       return typeof accountingHandler === 'function' ? accountingHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
-    if (request.path.startsWith('/api/v1/suppliers') || request.path.startsWith('/api/v1/purchase-invoices') || request.path === '/api/v1/purchase-receipts') {
+    if (request.path.startsWith('/api/v1/suppliers') || request.path.startsWith('/api/v1/purchase-invoices') ||
+        request.path === '/api/v1/purchase-receipts' || request.path === '/api/v1/supplier-payments' ||
+        request.path === '/api/v1/supplier-returns') {
       return typeof financeHandler === 'function' ? financeHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/invoices') || request.path.startsWith('/api/v1/payments') || request.path.startsWith('/api/v1/payment-methods') ||
@@ -41,7 +43,8 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
     if (request.path.startsWith('/api/v1/orders/') || request.path === '/api/v1/orders' ||
         request.path.startsWith('/api/v1/customers/') || request.path === '/api/v1/customers' ||
         request.path.startsWith('/api/v1/customer/') || request.path === '/api/v1/customer' ||
-        request.path.startsWith('/api/v1/fulfillments/') || request.path.startsWith('/api/v1/courier/')) {
+        request.path.startsWith('/api/v1/fulfillments/') || request.path.startsWith('/api/v1/courier/') ||
+        request.path === '/api/v1/couriers') {
       return typeof ordersHandler === 'function' ? ordersHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/catalog/') ||

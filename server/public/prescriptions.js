@@ -1,11 +1,11 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=id=>document.getElementById(id);
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=id=>document.getElementById(id);
 const labels={pending_review:'بانتظار المراجعة',in_review:'قيد المراجعة',approved:'تمت الموافقة',rejected:'مرفوضة'};
-const state={user:null,items:[],selected:null,objectUrl:null,busy:false};
+const state={items:[],selected:null,objectUrl:null,busy:false,canReview:false};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function date(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
-function showLogin(text=''){$('login-panel').hidden=false;$('workspace').hidden=true;if(text)notify(text,true);}
 async function loadQueue(){
  const result=await api.request('/prescriptions');
  state.items=result.prescriptions||[];
@@ -61,7 +61,9 @@ function renderDetail(){
    ...(event.note?[el('p','',event.note)]:[]));
  }
  root.append(history);
- if(item.status==='pending_review'){
+ if(!state.canReview && ['pending_review','in_review'].includes(item.status)){
+  root.append(el('p','notice','مراجعة الوصفات واعتمادها متاحان للصيدلي المخوّل فقط.'));
+ }else if(item.status==='pending_review'){
   const start=el('button','primary','بدء المراجعة');start.type='button';
   start.addEventListener('click',()=>review('start'));root.append(start);
  }else if(item.status==='in_review'){
@@ -90,16 +92,6 @@ async function review(action,decision=null,note=null){
  }catch(error){notify(error.message||'تعذر تنفيذ المراجعة.',true);}
  finally{state.busy=false;}
 }
-$('login-form').addEventListener('submit',async event=>{
- event.preventDefault();const values=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button');button.disabled=true;
- try{
-  await api.login(String(values.get('identifier')||'').trim(),String(values.get('password')||''));
-  const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة الدخول.');
-  state.user=session.user;await loadQueue();$('identity').textContent=state.user.displayName||state.user.phone||'حساب صيدلي';
-  $('login-panel').hidden=true;$('workspace').hidden=false;
- }catch(error){showLogin(error.message||'هذه الواجهة تتطلب صلاحية قراءة الوصفات.');}
- finally{button.disabled=false;}
-});
 $('queue').addEventListener('click',async event=>{
  const button=event.target.closest('button[data-id]');if(!button)return;
  try{await selectItem(button.dataset.id);}catch(error){notify(error.message,true);}
@@ -112,8 +104,11 @@ $('detail').addEventListener('submit',async event=>{
  await review('decision',decision,note||null);
 });
 $('refresh').addEventListener('click',()=>loadQueue().catch(error=>notify(error.message,true)));
-$('logout').addEventListener('click',async()=>{
- try{if(state.objectUrl)URL.revokeObjectURL(state.objectUrl);await api.logout();state.user=null;state.items=[];state.selected=null;showLogin('تم تسجيل الخروج.');}
- catch(error){notify(error.message,true);}
+window.addEventListener('pagehide', () => {
+  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
 });
-(async()=>{try{const session=await api.session();if(session?.authenticated&&session.user){state.user=session.user;await loadQueue();$('identity').textContent=state.user.displayName||state.user.phone||'حساب صيدلي';$('login-panel').hidden=true;$('workspace').hidden=false;}}catch{showLogin();}})();
+
+startWorkspace(user => {
+  state.canReview = user.roles.includes('pharmacist') && user.permissions.includes('prescriptions.review');
+  return loadQueue();
+});

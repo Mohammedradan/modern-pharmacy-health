@@ -38,11 +38,11 @@ test('platform dispatcher routes customer, order, fulfillment and courier APIs t
   const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),
     identityHandler:()=>({}),ordersHandler});
   for(const route of ['/api/v1/customers','/api/v1/customers/c1/addresses','/api/v1/orders',
-    '/api/v1/orders/o1/accept','/api/v1/fulfillments/f1/dispatch','/api/v1/fulfillments/f1/collect','/api/v1/courier/assignments']) {
+    '/api/v1/orders/o1/accept','/api/v1/fulfillments/f1/dispatch','/api/v1/fulfillments/f1/collect','/api/v1/courier/assignments','/api/v1/couriers']) {
     const result=await handler({path:route});
     assert.equal(result.body,'orders');
   }
-  assert.equal(calls.length,7);
+  assert.equal(calls.length,8);
 });
 
 test('platform dispatcher routes POS and order conversion to M6 sales handler before M5 orders',async()=>{
@@ -66,11 +66,12 @@ test('platform dispatcher routes invoice, payment and cashier endpoints to finan
     identityHandler:()=>({}),ordersHandler:()=>({}),salesHandler:()=>({}),financeHandler});
   for(const route of ['/api/v1/sales/s1/invoice','/api/v1/invoices/i1','/api/v1/payments/p1','/api/v1/payment-methods',
     '/api/v1/cashboxes','/api/v1/cash-shifts/open','/api/v1/cash-shifts/s1/close',
-    '/api/v1/customer-accounts/a1','/api/v1/credit-overrides']) {
+    '/api/v1/customer-accounts/a1','/api/v1/credit-overrides',
+    '/api/v1/supplier-payments','/api/v1/supplier-returns']) {
     const result=await handler({path:route});
     assert.equal(result.body,'finance');
   }
-  assert.equal(calls.length,9);
+  assert.equal(calls.length,11);
 });
 
 

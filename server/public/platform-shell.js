@@ -1,0 +1,183 @@
+import { createPlatformApi } from './platform-api.js';
+import {
+  authPath, dashboard, destinationFor, pagePath, pagesFor, preparePage, roleLabel, sessionUser
+} from './platform-session.js';
+
+let leaving = false;
+function goToLogin(rememberPage = true) {
+  if (leaving) return;
+  leaving = true;
+  const { pathname, search, hash } = window.location;
+  document.body.hidden = true;
+  window.location.replace(authPath('/login.html', rememberPage ? pathname + search + hash : ''));
+}
+
+// Only protected pages redirect on expiry. A failed login is handled by the login form.
+export const api = createPlatformApi({ onUnauthorized: () => goToLogin() });
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+export function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '/icons.svg#' + name);
+  svg.append(use);
+  return svg;
+}
+
+function brand(path) {
+  const link = element('a', 'app-brand');
+  link.href = path;
+  const mark = element('img');
+  mark.src = '/pharmacy.svg';
+  mark.alt = '';
+  const name = element('span', '', 'الصيدلية الحديثة');
+  name.append(element('small', '', 'MODERN PHARMACY'));
+  link.append(mark, name);
+  return link;
+}
+
+function account(user) {
+  const footer = element('div', 'sidebar-account');
+  const profile = element('div', 'profile');
+  const avatar = element('span', 'avatar');
+  avatar.append(icon('user'));
+  const identity = element('div');
+  identity.append(element('bdi', '', user.display_name || user.phone || user.email),
+    element('small', '', roleLabel(user)));
+  profile.append(avatar, identity);
+  const errorBox = element('p', 'logout-error');
+  errorBox.setAttribute('role', 'alert');
+  const logout = element('button', 'logout');
+  logout.type = 'button';
+  logout.append(icon('logout'), 'تسجيل الخروج');
+  logout.addEventListener('click', async () => {
+    logout.disabled = true;
+    errorBox.textContent = '';
+    try {
+      await api.logout();
+      goToLogin(false);
+    } catch (error) {
+      errorBox.textContent = error.message || 'تعذّر تسجيل الخروج. حاول مجددًا.';
+      logout.disabled = false;
+    }
+  });
+  footer.append(profile, logout, errorBox);
+  return footer;
+}
+
+function mountNavigation(user, pages, current) {
+  const sidebar = element('aside', 'sidebar');
+  const top = element('div', 'sidebar-top');
+  const home = pages[0]?.path || '/';
+  const close = element('button', 'close-nav');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'إغلاق القائمة');
+  close.append(icon('close'));
+  top.append(brand(home), close);
+  const nav = element('nav', 'sidebar-links');
+  nav.setAttribute('aria-label', 'أقسام الصيدلية');
+  for (const page of pages) {
+    const link = element('a');
+    link.href = page.path;
+    link.append(icon(page.icon), page.label);
+    if (page === current) link.setAttribute('aria-current', 'page');
+    nav.append(link);
+  }
+  sidebar.append(top, nav, account(user));
+
+  // The same sidebar becomes a modal drawer, including focus trapping and Escape.
+  const drawer = element('dialog', 'nav-drawer');
+  drawer.id = 'nav-drawer';
+  drawer.setAttribute('aria-label', 'قائمة التنقل');
+  const mobileBar = element('div', 'mobile-bar');
+  const open = element('button', 'open-nav');
+  open.type = 'button';
+  open.setAttribute('aria-controls', drawer.id);
+  open.setAttribute('aria-expanded', 'false');
+  open.append(icon('menu'), 'القائمة');
+  mobileBar.append(brand(home), open);
+  open.addEventListener('click', () => {
+    drawer.showModal();
+    open.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('drawer-open');
+  });
+  close.addEventListener('click', () => drawer.close());
+  drawer.addEventListener('click', event => {
+    if (event.target === drawer) drawer.close();
+  });
+  drawer.addEventListener('close', () => {
+    open.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('drawer-open');
+  });
+  document.body.classList.add('shell');
+  document.body.prepend(mobileBar, drawer);
+  const compact = window.matchMedia('(max-width: 1060px)');
+  function layout() {
+    if (drawer.open) drawer.close();
+    if (compact.matches) drawer.append(sidebar);
+    else document.body.prepend(sidebar);
+  }
+  compact.addEventListener('change', layout);
+  layout();
+}
+
+function showFailure(message) {
+  const main = document.querySelector('main');
+  const box = element('section', 'panel page-error');
+  box.setAttribute('role', 'alert');
+  const retry = element('button', 'secondary', 'إعادة المحاولة');
+  retry.type = 'button';
+  retry.addEventListener('click', () => window.location.reload());
+  box.append(element('p', '', message), retry);
+  main.replaceChildren(box);
+  main.hidden = false;
+}
+
+export async function startWorkspace(load) {
+  preparePage();
+  let user;
+  try {
+    user = await sessionUser(api);
+  } catch {
+    showFailure('تعذّر التحقق من الجلسة. تحقق من الاتصال وأعد المحاولة.');
+    return;
+  }
+  if (!user) return goToLogin();
+
+  const pages = pagesFor(user);
+  const current = pages.find(page => page.path === pagePath(window.location.pathname));
+  if (!current && pages.length) {
+    window.location.replace(destinationFor(user));
+    return;
+  }
+  mountNavigation(user, pages, current);
+  if (!current || (current === dashboard && pages.length === 1)) {
+    showFailure('لا توجد أقسام متاحة لحسابك حالياً. راجع مسؤول الصيدلية للتحقق من دورك والفرع المرتبط بحسابك.');
+    return;
+  }
+  const main = document.querySelector('main');
+  // Hide unavailable panels before revealing the workspace. The API still enforces
+  // permissions and resource scope on every read and command.
+  for (const panel of main.querySelectorAll('[data-requires]')) {
+    panel.hidden = !panel.dataset.requires.split(/\s+/).every(code => user.permissions.includes(code));
+  }
+  main.hidden = false;
+  main.setAttribute('aria-busy', 'true');
+  try {
+    await load(user, pages);
+  } catch (error) {
+    // An unavailable resource or missing permission is not an expired session.
+    if (!leaving) showFailure(error.message || 'تعذّر تحميل بيانات الصفحة.');
+  } finally {
+    main.removeAttribute('aria-busy');
+  }
+}

@@ -1,44 +1,97 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#083c43">
-<title>استلام البضائع - الصيدلية الحديثة</title>
-<link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/inventory.css"><link rel="stylesheet" href="/receiving.css">
-<script type="module" src="/receiving.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>استلام البضائع - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/inventory.css">
+  <link rel="stylesheet" href="/receiving.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <script type="module" src="/receiving.js"></script>
 </head>
 <body>
-<header class="site-header"><a class="brand" href="/">✚ الصيدلية الحديثة</a><nav><a class="header-link" href="/inventory.html">المخزون</a><a class="header-link" href="/catalog-browser.html">دليل الأصناف</a></nav></header>
-<main class="page receiving-page">
-<section id="login-panel" class="panel login-panel">
-<h1>دخول فريق الصيدلية</h1><p>استلام مخزني للفرع المصرح به لحسابك.</p>
-<form id="login-form"><label for="identifier">رقم الهاتف أو اسم الدخول</label><input id="identifier" name="identifier" autocomplete="username" required>
-<label for="password">كلمة المرور</label><input id="password" name="password" type="password" autocomplete="current-password" required>
-<button class="primary" type="submit">تسجيل الدخول</button></form>
-</section>
-<section id="workspace" hidden>
-<div class="workspace-heading"><div><h1>استلام البضائع</h1><p class="muted">أنشئ سنداً مسودّة ثم أضف تفاصيله ورحّله إلى دفتر المخزون والتكلفة.</p></div>
-<div class="header-actions"><button id="logout" class="secondary" type="button">خروج</button></div></div>
-<div class="receiving-grid">
-<section class="panel"><h2>بيانات السند</h2>
-<label for="receipt-number">رقم السند</label><input id="receipt-number" maxlength="64" required>
-<label for="source-type">مصدر الاستلام</label><select id="source-type"><option value="supplier">مورد</option><option value="opening">رصيد افتتاحي</option><option value="return">مرتجع</option><option value="transfer_in">تحويل وارد</option><option value="other">أخرى</option></select>
-<label for="source-reference">مرجع المصدر (اختياري)</label><input id="source-reference" maxlength="128">
-<label for="location">موقع التخزين</label><select id="location" required><option value="">تحميل المواقع...</option></select>
-</section>
-<section class="panel"><h2>بيانات الصنف والدفعة</h2>
-<label for="product">الصنف</label><select id="product" required><option value="">تحميل الأصناف...</option></select>
-<label for="unit">وحدة الشراء</label><select id="unit" required disabled><option value="">اختر الصنف أولاً</option></select>
-<div class="two-fields"><div><label for="quantity">الكمية بوحدة الشراء</label><input id="quantity" inputmode="decimal" placeholder="مثال: 12" required></div>
-<div><label for="unit-cost">التكلفة لكل وحدة شراء</label><input id="unit-cost" inputmode="decimal" placeholder="مثال: 1.250" required></div></div>
-<p id="cost-hint" class="muted">سيتم تحويل التكلفة إلى تكلفة وحدة الأساس بدقة صحيحة.</p>
-<div class="two-fields"><div><label for="batch">رقم الدفعة</label><input id="batch" maxlength="128"></div>
-<div><label for="expiry">تاريخ الانتهاء</label><input id="expiry" type="date"></div></div>
-<div class="two-fields"><div><label for="manufactured">تاريخ التصنيع (اختياري)</label><input id="manufactured" type="date"></div>
-<div><label for="rejected">الكمية المرفوضة بوحدة الأساس</label><input id="rejected" inputmode="numeric" value="0"></div></div>
-</section>
-</div>
-<div class="receipt-actions"><button id="post-receipt" class="primary" type="button">حفظ السند وترحيله</button><button id="reset" class="secondary" type="button">سند جديد</button></div>
-<div id="receipt-status" class="notice" aria-live="polite">لن تتغير الأرصدة قبل نجاح ترحيل السند.</div>
-</section>
-<div id="message" class="message" role="status" aria-live="polite"></div>
-</main></body></html>
+  <main class="page receiving-page" hidden>
+    <div class="workspace-heading">
+      <div>
+        <h1>استلام البضائع</h1>
+        <p class="muted">أنشئ سنداً مسودّة ثم أضف تفاصيله ورحّله إلى دفتر المخزون والتكلفة.</p>
+      </div>
+    </div>
+    <div class="receiving-grid">
+      <section class="panel">
+        <h2>بيانات السند</h2>
+        <label for="receipt-number">رقم السند</label>
+        <input id="receipt-number" maxlength="64" required>
+        <label for="source-type">مصدر الاستلام</label>
+        <select id="source-type">
+          <option value="supplier">مورد</option>
+          <option value="opening">رصيد افتتاحي</option>
+          <option value="return">مرتجع</option>
+          <option value="transfer_in">تحويل وارد</option>
+          <option value="other">أخرى</option>
+        </select>
+        <label for="source-reference">مرجع المصدر (اختياري)</label>
+        <input id="source-reference" maxlength="128">
+        <label for="location">موقع التخزين</label>
+        <select id="location" required>
+          <option value="">تحميل المواقع...</option>
+        </select>
+      </section>
+      <section class="panel">
+        <h2>بيانات الصنف والدفعة</h2>
+        <label for="product">الصنف</label>
+        <select id="product" required>
+          <option value="">تحميل الأصناف...</option>
+        </select>
+        <label for="unit">وحدة الشراء</label>
+        <select id="unit" required disabled>
+          <option value="">اختر الصنف أولاً</option>
+        </select>
+        <div class="two-fields">
+          <div>
+            <label for="quantity">الكمية بوحدة الشراء</label>
+            <input id="quantity" inputmode="decimal" placeholder="مثال: 12" required>
+          </div>
+          <div>
+            <label for="unit-cost">التكلفة لكل وحدة شراء</label>
+            <input id="unit-cost" inputmode="decimal" placeholder="مثال: 1.250" required>
+          </div>
+        </div>
+        <p id="cost-hint" class="muted">سيتم تحويل التكلفة إلى تكلفة وحدة الأساس بدقة صحيحة.</p>
+        <div class="two-fields">
+          <div>
+            <label for="batch">رقم الدفعة</label>
+            <input id="batch" maxlength="128">
+          </div>
+          <div>
+            <label for="expiry">تاريخ الانتهاء</label>
+            <input id="expiry" type="date">
+          </div>
+        </div>
+        <div class="two-fields">
+          <div>
+            <label for="manufactured">تاريخ التصنيع (اختياري)</label>
+            <input id="manufactured" type="date">
+          </div>
+          <div>
+            <label for="rejected">الكمية المرفوضة بوحدة الأساس</label>
+            <input id="rejected" inputmode="numeric" value="0">
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="receipt-actions">
+      <button id="post-receipt" class="primary" type="button">حفظ السند وترحيله</button>
+      <button id="reset" class="secondary" type="button">سند جديد</button>
+    </div>
+    <div id="receipt-status" class="notice" aria-live="polite">
+      لن تتغير الأرصدة قبل نجاح ترحيل السند.
+    </div>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>

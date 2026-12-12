@@ -1,9 +1,9 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=id=>document.getElementById(id);
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=id=>document.getElementById(id);
 const labels={pending_review:'بانتظار مراجعة الصيدلي',in_review:'قيد المراجعة الصيدلانية',approved:'تمت الموافقة',rejected:'تحتاج إلى إعادة الإرسال'};
 const state={items:[],objectUrl:null};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
-function showLogin(text=''){$('login-panel').hidden=false;$('workspace').hidden=true;if(text)notify(text,true);}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function date(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
@@ -33,15 +33,6 @@ function closeImage(){
  $('image-viewer').hidden=true;$('prescription-image').removeAttribute('src');
  if(state.objectUrl)URL.revokeObjectURL(state.objectUrl);state.objectUrl=null;
 }
-async function activate(){
- const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('سجّل الدخول أولاً.');
- await Promise.all([loadOrders(),loadPrescriptions()]);$('login-panel').hidden=true;$('workspace').hidden=false;
-}
-$('login-form').addEventListener('submit',async event=>{
- event.preventDefault();const values=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button');button.disabled=true;
- try{await api.login(String(values.get('identifier')||'').trim(),String(values.get('password')||''));await activate();notify('تم تسجيل الدخول.');}
- catch(error){showLogin(error.message||'تعذر تسجيل الدخول.');}finally{button.disabled=false;}
-});
 $('upload-form').addEventListener('submit',async event=>{
  event.preventDefault();const form=event.currentTarget,file=form.elements.image.files?.[0],button=form.querySelector('button');
  $('feedback').textContent='';
@@ -61,5 +52,8 @@ $('upload-form').addEventListener('submit',async event=>{
 });
 $('refresh').addEventListener('click',()=>loadPrescriptions().catch(error=>notify(error.message,true)));
 $('close-image').addEventListener('click',closeImage);
-$('logout').addEventListener('click',async()=>{try{closeImage();await api.logout();state.items=[];showLogin('تم تسجيل الخروج.');}catch(error){notify(error.message,true);}});
-(async()=>{try{await activate();}catch{showLogin();}})();
+window.addEventListener('pagehide', () => {
+  if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+});
+
+startWorkspace(() => Promise.all([loadOrders(), loadPrescriptions()]));
