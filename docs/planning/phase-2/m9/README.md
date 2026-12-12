@@ -277,3 +277,12 @@ The Android LAN launcher previously started the legacy `server.mjs` demo runtime
 - Runtime tests verify static path isolation, versioned API proxying, rejection of legacy endpoints, health identity and an end-to-end start of the API/web pair against an isolated migrated database.
 
 The LAN launcher is for synthetic-data development only. Owner bootstrap and one-time credential enrollment remain explicit trusted-terminal setup steps. Production requires the standalone platform API behind a trusted HTTPS reverse proxy, secure cookies, a strict Origin allowlist and a persistent throttle secret. Physical-device Wi-Fi, WebView and image-picker acceptance remains a manual pre-production gate.
+
+
+## 37. Safe shared-catalog product lifecycle (M9.31)
+
+The product master is shared across branches, so archive/reactivation is now an explicit global-owner operation rather than an ordinary branch catalog edit. Branch staff continue to control only their own storefront publication.
+
+Before archive, the service checks every branch for non-zero on-hand/reserved balances, active reservations, non-terminal orders and draft goods-receipt lines. If any dependency remains, the operation is rejected without changing the product or storefronts. A successful archive marks the master product inactive, hides every branch storefront publication, and writes a global product audit event plus branch-level visibility audit events. It never deletes product, stock, purchase, order or accounting history.
+
+Only the global System Owner permission `catalog.product.archive` can archive or reactivate. Reactivation does not automatically republish the item; each branch must explicitly publish it again. The catalog detail UI exposes the control only when the server confirms the global permission. Migration 0023 adds the permission and assigns it only to the owner role.
