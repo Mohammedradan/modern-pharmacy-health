@@ -15,6 +15,7 @@ $javaBin = Join-Path $env:JAVA_HOME 'bin'
 $null = New-Item -ItemType Directory -Path $Output -Force
 $workspace = Join-Path (Resolve-Path $Output).Path ('build-' + [Guid]::NewGuid().ToString('N'))
 $classes = (New-Item -ItemType Directory -Path (Join-Path $workspace 'classes') -Force).FullName
+$policyClasses = (New-Item -ItemType Directory -Path (Join-Path $workspace 'policy-tests') -Force).FullName
 $resZip = Join-Path $workspace 'resources.zip'
 $unsigned = Join-Path $workspace 'unsigned.apk'
 $aligned = Join-Path $workspace 'aligned.apk'
@@ -26,7 +27,13 @@ function Invoke-BuildTool($File, [string[]]$Arguments) {
 }
 Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('compile','--dir',"$PSScriptRoot/res",'-o',$resZip)
 Invoke-BuildTool (Join-Path $tools 'aapt2.exe') @('link','-o',$unsigned,'-I',$platform,'--manifest',$manifest,$resZip)
-Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source','1.8','-target','1.8','-classpath',$platform,'-d',$classes,"$PSScriptRoot/src/com/modernpharmacy/app/MainActivity.java")
+Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source','1.8','-target','1.8','-d',$policyClasses,
+    "$PSScriptRoot/src/com/modernpharmacy/app/NetworkPolicy.java",
+    "$PSScriptRoot/test/com/modernpharmacy/app/NetworkPolicyTest.java")
+Invoke-BuildTool (Join-Path $javaBin 'java.exe') @('-cp',$policyClasses,'com.modernpharmacy.app.NetworkPolicyTest')
+Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source','1.8','-target','1.8','-classpath',$platform,'-d',$classes,
+    "$PSScriptRoot/src/com/modernpharmacy/app/NetworkPolicy.java",
+    "$PSScriptRoot/src/com/modernpharmacy/app/MainActivity.java")
 $compiled = @(Get-ChildItem -LiteralPath $classes -Filter '*.class' -Recurse | Select-Object -ExpandProperty FullName)
 Invoke-BuildTool (Join-Path $javaBin 'java.exe') (@('-cp',(Join-Path $tools 'lib/d8.jar'),'com.android.tools.r8.D8','--min-api','24','--lib',$platform,'--output',$workspace) + $compiled)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
