@@ -31,7 +31,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.net.URI;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
@@ -196,33 +195,8 @@ public final class MainActivity extends Activity {
     }
 
     static Uri validAddress(String raw) {
-        try {
-            if (raw.isEmpty()) return null;
-            URI parsed = new URI(raw.contains("://") ? raw : "http://" + raw);
-            String scheme = parsed.getScheme().toLowerCase(java.util.Locale.ROOT);
-            String host = parsed.getHost();
-            int port = parsed.getPort();
-            if (host == null || parsed.getRawUserInfo() != null || parsed.getRawQuery() != null ||
-                    parsed.getRawFragment() != null || port > 65535 || port == 0) return null;
-            if (!"https".equals(scheme) && !("http".equals(scheme) && privateIpv4(host))) return null;
-            if (!parsed.getRawPath().isEmpty() && !"/".equals(parsed.getRawPath())) return null;
-            return Uri.parse(new URI(scheme, null, host, port, "/", null, null).toASCIIString());
-        } catch (Exception invalid) {
-            return null;
-        }
-    }
-
-    private static boolean privateIpv4(String host) {
-        String[] parts = host.split("\\.", -1);
-        if (parts.length != 4) return false;
-        int[] octets = new int[4];
-        for (int i = 0; i < 4; i++) {
-            if (!parts[i].matches("0|[1-9][0-9]{0,2}")) return false;
-            octets[i] = Integer.parseInt(parts[i]);
-            if (octets[i] > 255) return false;
-        }
-        return octets[0] == 10 || (octets[0] == 192 && octets[1] == 168) ||
-                (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+        String normalized = NetworkPolicy.normalizeAddress(raw);
+        return normalized == null ? null : Uri.parse(normalized);
     }
 
     private static int effectivePort(Uri address) {
