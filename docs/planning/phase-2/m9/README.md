@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 is in implementation: controlled catalog product creation/editing, barcode assignment and branch pricing. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 is in implementation: category and unit-of-measure administration. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,7 +112,7 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-After M9.21, complete remaining catalog administration gaps, then design and implement the dedicated support and prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+After M9.22, complete remaining catalog administration gaps (product-unit conversion versioning and controlled product lifecycle), then design and implement the dedicated support and prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
 
 ## 25. Controlled inventory transfers and adjustments (M9.19)
 
@@ -149,3 +149,19 @@ The staff catalog browser now provides explicit catalog-master commands alongsid
 - All writes use the existing catalog permissions, CSRF validation, idempotency keys and server-side domain validation. The UI retains a key for safe retry and refreshes the server read model after success.
 
 Global price changes, product deletion, direct stock editing and cross-branch catalog administration are not exposed. Stock remains managed only through inventory workflows.
+
+
+## 28. Category and unit-of-measure administration (M9.22)
+
+The staff catalog browser now exposes the existing audited category and unit APIs:
+
+- Create categories with a unique code, name, optional parent and tracking policy.
+- Edit category name and tracking policy. Domain validation prevents strengthening a category beyond active product or child-category requirements.
+- Create units with unique code, name, optional symbol and integer/decimal precision policy.
+- Edit unit name and symbol without changing its stable code or precision policy.
+- Deactivate categories and units only through the existing guarded status routes. The server refuses deactivation while active products/children or base-unit/conversion references remain.
+- Refresh the active category/unit read models after every successful change; inactive definitions disappear from new product selectors.
+
+All mutations retain server-side permission checks, audit events, CSRF protection and idempotency keys. No existing product-unit conversion history is rewritten, and no inventory balance or movement is affected. The catalog form's tracking options use the canonical domain enum (`batch_required_only`) to avoid invalid submissions.
+
+Regression coverage includes browser controls and authenticated HTTP creation, update, and safe deactivation flows. Physical-device Android/LAN regression and final cutover remain outstanding.
