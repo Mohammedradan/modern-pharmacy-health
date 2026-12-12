@@ -26,7 +26,7 @@
   <label for="create-generic">الاسم العلمي</label><input id="create-generic" maxlength="256">
   <label for="create-category">التصنيف</label><select id="create-category"></select>
   <label for="create-unit">الوحدة الأساسية</label><select id="create-unit" required></select>
-  <label for="create-tracking">سياسة تتبع المخزون</label><select id="create-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
+  <label for="create-tracking">سياسة تتبع المخزون</label><select id="create-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required_only">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
   <label class="check-label"><input id="create-splittable" type="checkbox" checked> يسمح بالتجزئة</label>
   <button class="primary" type="submit">إنشاء الصنف</button>
  </form>
@@ -74,7 +74,7 @@
    <label for="edit-name">اسم الصنف</label><input id="edit-name" maxlength="256" required>
    <label for="edit-generic">الاسم العلمي</label><input id="edit-generic" maxlength="256">
    <label for="edit-category">التصنيف</label><select id="edit-category"></select>
-   <label for="edit-tracking">سياسة التتبع</label><select id="edit-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
+   <label for="edit-tracking">سياسة التتبع</label><select id="edit-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required_only">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
    <label class="check-label"><input id="edit-splittable" type="checkbox"> يسمح بالتجزئة</label>
    <button class="primary" type="submit">حفظ بيانات الصنف</button>
   </form>
