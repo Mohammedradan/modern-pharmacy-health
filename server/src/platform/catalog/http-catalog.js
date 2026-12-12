@@ -154,11 +154,12 @@ export function createCatalogHttpHandlers(db, {
           u.precision_policy AS precisionPolicy
           FROM product_units pu JOIN units u ON u.id=pu.unit_id
           WHERE pu.product_id=? ORDER BY pu.is_base DESC,u.code,pu.version_no DESC`).all(productId);
+        const at=clock().toISOString();
         const barcodes=db.prepare(`SELECT b.id,b.code,b.product_unit_id AS productUnitId,b.is_primary AS isPrimary,
           b.valid_from AS validFrom,b.valid_to AS validTo
-          FROM barcodes b WHERE b.product_id=? AND b.is_active=1
-          ORDER BY b.is_primary DESC,b.code,b.valid_from DESC`).all(productId);
-        const at=clock().toISOString();
+          FROM barcodes b WHERE b.product_id=? AND b.is_active=1 AND b.valid_from<=?
+            AND (b.valid_to IS NULL OR b.valid_to>?)
+          ORDER BY b.is_primary DESC,b.code,b.valid_from DESC`).all(productId,at,at);
         const prices=db.prepare(`SELECT pu.id AS productUnitId,u.name AS unitName,c.code AS currencyCode,
           c.minor_unit_scale AS minorUnitScale,
           CAST(COALESCE(bp.amount_minor,pp.amount_minor) AS TEXT) AS amountMinor,
