@@ -50,12 +50,13 @@ export function createStorefrontHttpHandlers(db, {
     try {
       if (path === '/api/v1/storefront/branches') {
         if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
-        authorize(method, headers, 'customer.self.read');
+        // Public storefront branch discovery is read-only and exposes enabled branches only.
         return response(200, { branches: listStorefrontBranches(db) });
       }
       if (branchProducts) {
         if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
-        authorize(method, headers, 'customer.self.read');
+        // The catalog service returns only published products, sellable prices and boolean availability.
+        // It deliberately omits inventory quantities, costs, suppliers and customer data.
         let branchId;
         try { branchId = decodeURIComponent(branchProducts[1]); }
         catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
