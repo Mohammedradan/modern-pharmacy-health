@@ -160,7 +160,7 @@ test('rejection and suspension revoke sessions and append audit events',async t=
     x.headers,{isActive:false,note:'Customer account suspended after review'});
   assert.equal(status.status,200);
   assert.equal(status.body.result.revokedSessions,2);
-  const suspendedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations?status=all`,x.headers);
+  const suspendedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers,{},'192.0.2.20',{status:'all'});
   assert.equal(Boolean(suspendedQueue.body.requests.find(row=>row.customerId===active.customer_id).isActive), false);
   assert.throws(()=>authenticateSession(x.db,{token:customerSession.token,now:x.now,touch:false}),e=>e.code==='SESSION_INVALID');
   assert.equal(x.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.account.suspended'").get().n,1);
