@@ -14,5 +14,5 @@ if errorlevel 1 (
   exit /b 1
 )
 start "" /b powershell -NoProfile -WindowStyle Hidden -Command "$port=$env:PHARMACY_PORT; if (!$port) {$port=3210}; $url='http://127.0.0.1:'+ $port; for ($i=0;$i -lt 30;$i++) {try {$response=Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 1; if ($response.StatusCode -eq 200) {Start-Process $url; break}} catch {Start-Sleep -Milliseconds 350}}"
-node server.mjs
+node start-platform.mjs
 if errorlevel 1 pause
