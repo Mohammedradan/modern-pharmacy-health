@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>بوابة الجهة - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/entity-portal.css">
+  <script type="module" src="/entity-portal.js"></script>
+  <script type="module" src="/navigation.js"></script>
+</head>
+<body>
+  <main class="page entity-portal" hidden>
+    <header class="workspace-heading">
+      <div>
+        <h1 id="portal-title">بوابة الجهة</h1>
+        <p id="portal-subtitle" class="muted">إدارة بيانات الجهة وعروضها</p>
+      </div>
+      <div class="heading-actions">
+        <span id="status-chip" class="status-chip" hidden>جارٍ التحميل…</span>
+      </div>
+    </header>
+
+    <p id="status-notice" class="notice" hidden></p>
+
+    <section class="entity-hero">
+      <div class="entity-identity">
+        <span class="entity-badge" id="entity-badge" aria-hidden="true"></span>
+        <div>
+          <h2 id="business-name">—</h2>
+          <p id="entity-meta" class="muted">—</p>
+        </div>
+      </div>
+      <dl id="profile-details" class="entity-details">
+        <div><dt>الاسم التجاري</dt><dd id="detail-business">—</dd></div>
+        <div><dt>رقم الترخيص / السجل</dt><dd id="detail-license">—</dd></div>
+        <div><dt>العنوان</dt><dd id="detail-address">—</dd></div>
+        <div><dt>الهاتف</dt><dd id="detail-phone">—</dd></div>
+      </dl>
+    </section>
+
+    <section id="panel-stats" class="stats-grid" data-module="stats" hidden aria-label="إحصاءات العروض">
+      <div class="stat-card"><span class="stat-label">كل العروض</span><strong id="stat-total">0</strong></div>
+      <div class="stat-card is-published"><span class="stat-label">منشورة</span><strong id="stat-published">0</strong></div>
+      <div class="stat-card is-pending"><span class="stat-label">بانتظار المراجعة</span><strong id="stat-pending">0</strong></div>
+      <div class="stat-card is-paused"><span class="stat-label">موقوفة</span><strong id="stat-paused">0</strong></div>
+    </section>
+
+    <section id="panel-profile" class="panel" data-module="profile" hidden>
+      <div class="section-heading">
+        <div><h2>بيانات الجهة</h2><p class="muted">حدّث بيانات الجهة؛ تُحفظ فوراً لدى الإدارة.</p></div>
+      </div>
+      <form id="profile-form" class="profile-form">
+        <label>الاسم التجاري
+          <input id="profile-business" name="businessName" maxlength="120" required>
+        </label>
+        <label>رقم الترخيص / السجل
+          <input id="profile-license" name="licenseNumber" maxlength="64">
+        </label>
+        <label>العنوان
+          <input id="profile-address" name="addressText" maxlength="240">
+        </label>
+        <label>هاتف التواصل
+          <input id="profile-contact" name="contactPhone" maxlength="32" dir="ltr" inputmode="tel">
+        </label>
+        <div class="form-actions">
+          <button class="primary" type="submit">حفظ التغييرات</button>
+          <p id="profile-message" class="form-feedback" role="status"></p>
+        </div>
+      </form>
+    </section>
+
+    <section id="panel-offers" class="panel" data-module="offers" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>العروض والخدمات</h2>
+          <p id="offers-subtitle" class="muted">أنشئ عرضك أو خدمتك؛ ستُنشر فوراً أو تذهب لمراجعة الإدارة حسب سياسة الفئة.</p>
+        </div>
+      </div>
+
+      <form id="offer-form" class="offer-form" novalidate>
+        <div class="offer-form-grid">
+          <label>العنوان
+            <input id="offer-title" name="title" maxlength="160" required>
+          </label>
+          <label>النوع
+            <select id="offer-kind" name="kind">
+              <option value="offer">عرض</option>
+              <option value="service">خدمة</option>
+              <option value="package">باقة</option>
+            </select>
+          </label>
+          <label>السعر (ريال)
+            <input id="offer-price" name="priceMinor" type="number" min="0" step="0.01" placeholder="0.00">
+          </label>
+          <label>الخصم % (بديل عن السعر)
+            <input id="offer-discount" name="discountPercent" type="number" min="1" max="100" step="1" placeholder="15">
+          </label>
+          <label>تاريخ البداية
+            <input id="offer-start" name="startsAt" type="datetime-local" required>
+          </label>
+          <label>تاريخ النهاية (اختياري)
+            <input id="offer-end" name="endsAt" type="datetime-local">
+          </label>
+        </div>
+        <label>الأصناف المستهدفة (فئات)
+          <input id="offer-targets" name="targetCategories" maxlength="200" dir="auto" placeholder="customer, company — فاصلة بين الفئات">
+        </label>
+        <label>الوصف
+          <textarea id="offer-description" name="description" rows="3" maxlength="1000"></textarea>
+        </label>
+        <div class="form-actions">
+          <button class="primary" type="submit">إضافة العرض</button>
+          <p id="offer-message" class="form-feedback" role="status"></p>
+        </div>
+      </form>
+
+      <div id="offers-list" class="offers-list" aria-live="polite"></div>
+    </section>
+
+    <p id="no-modules" class="muted" hidden>لا توجد وحدات مفعّلة لهذه الفئة بعد. راقب لوحة الإدارة.</p>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح بوابة الجهة.</noscript>
+</body>
+</html>

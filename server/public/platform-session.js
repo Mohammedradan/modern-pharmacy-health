@@ -42,7 +42,16 @@ const staffPages = [
     description: 'بيانات الصيدلية والمتجر والمخزون والتشغيل' },
   { path: '/audit-logs.html', label: 'سجل الرقابة', icon: 'audit',
     available: can => can('audit.read'),
-    description: 'كل العمليات الحساسة مع الممثل والوقت والتفاصيل' }
+    description: 'كل العمليات الحساسة مع الممثل والوقت والتفاصيل' },
+  { path: '/categories-admin.html', label: 'الفئات والجهات', icon: 'branches',
+    available: can => can('categories.manage'),
+    description: 'إدارة فئات الحسابات والجهات ومتطلبات التسجيل' },
+  { path: '/publishing-admin.html', label: 'العروض والنشر', icon: 'reports',
+    available: can => can('offers.publish'),
+    description: 'اعتماد العروض وتنظيم ظهورها على الموقع والتطبيقات' },
+  { path: '/entities-admin.html', label: 'طلبات الجهات', icon: 'customers',
+    available: can => can('entities.manage'),
+    description: 'اعتماد الجهات والتحكم بحالة حساباتها' }
 ];
 const customerPages = [
   { path: '/storefront.html', label: 'المتجر', icon: 'store' },
@@ -57,11 +66,16 @@ const roleLabels = {
 };
 
 export function roleLabel(user) {
+  if (user.entity) return `جهة · ${user.entity.categoryName || 'جهة'}`;
   return Object.keys(roleLabels).filter(role => user.roles?.includes(role))
     .map(role => roleLabels[role]).join('، ') || 'حساب مستخدم';
 }
 
 export function pagesFor(user) {
+  if (user.entity) {
+    const page = { path: '/entity-portal.html', label: user.entity.categoryName || 'بوابة الجهة', icon: 'building', entity: true };
+    return [page];
+  }
   const roles = new Set(user.roles);
   const permissions = new Set(user.permissions);
   const pages = [];
@@ -79,10 +93,11 @@ export function pagePath(pathname) {
 
 // Only literal, known local HTML paths. Never send the browser to an arbitrary URL,
 // an API, login/enrollment, or a screen unavailable to the newly signed-in user.
-export function safeReturnTo(value, pages = [dashboard, ...staffPages, ...customerPages]) {
+export function safeReturnTo(value, pages) {
+  const list = pages ?? [dashboard, ...staffPages, ...customerPages];
   if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
   const path = pagePath(value.split(/[?#]/, 1)[0]);
-  return pages.some(page => page.path === path) ? value : '';
+  return list.some(page => page.path === path) ? value : '';
 }
 
 export function destinationFor(user, returnTo) {

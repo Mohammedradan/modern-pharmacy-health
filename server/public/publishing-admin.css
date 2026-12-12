@@ -1,0 +1,5 @@
+/* Offers publishing governance */
+.featured-star { display:inline-block; margin-inline-start:8px; font-size:.74rem; color:#b37417; font-weight:800 }
+.table-actions button { padding:7px 12px; font-size:.76rem; min-height:36px }
+.numeric { text-align:center }
+.badge.status-pending_review { background:#fdf1e3; color:#6d4b15 }

@@ -105,3 +105,22 @@ test('platform health identity endpoint is stable and does not depend on busines
  assert.equal(result.status,200);
  assert.deepEqual(result.body,{service:'modern-pharmacy-platform',version:1});
 });
+
+test('register-entity routes to the entity handler, not the customer auth handler', async () => {
+  const calls = [];
+  const authHandler = async request => { calls.push(['auth', request.path]); return { status: 200, body: 'auth' }; };
+  const entityHandler = async request => { calls.push(['entity', request.path]); return { status: 202, body: 'entity' }; };
+  const handler = createPlatformApiHandler({
+    authHandler,
+    catalogHandler: () => ({}), inventoryHandler: () => ({}), identityHandler: () => ({}),
+    entityHandler
+  });
+  const customer = await handler({ path: '/api/v1/auth/register', method: 'POST' });
+  assert.equal(customer.body, 'auth');
+  const entity = await handler({ path: '/api/v1/auth/register-entity', method: 'POST' });
+  assert.equal(entity.body, 'entity');
+  assert.deepEqual(calls, [
+    ['auth', '/api/v1/auth/register'],
+    ['entity', '/api/v1/auth/register-entity']
+  ]);
+});
