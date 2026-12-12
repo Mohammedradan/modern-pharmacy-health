@@ -22,7 +22,10 @@ function errorMessage(error, fallback = 'تعذر تنفيذ العملية. ح�
     PHONE_IN_USE: 'رقم الهاتف مرتبط بحساب آخر. تحقق من بيانات العميل قبل المتابعة.',
     CREDENTIAL_ALREADY_EXISTS: 'لدى العميل كلمة مرور مفعّلة بالفعل.',
     ACTIVE_LINK_NOT_FOUND: 'لا يوجد ربط نشط لهذا الحساب في الفرع المحدد.',
-    INVALID_STATUS: 'حالة الحساب المحددة غير صالحة.'
+    INVALID_STATUS: 'حالة الحساب المحددة غير صالحة.',
+    INVALID_IDENTITY_REQUEST: 'تحقق من بيانات البحث أو حالة الحساب ثم أعد المحاولة.',
+    INTERNAL_ERROR: 'حدث خطأ داخلي أثناء تنفيذ الطلب. حاول لاحقاً.',
+    PLATFORM_UNAVAILABLE: 'خدمة المنصة غير متاحة حالياً. حاول بعد قليل.'
   };
   if (known[code]) return known[code];
   if (error?.status === 401) return 'انتهت الجلسة. يرجى تسجيل الدخول مجدداً.';
