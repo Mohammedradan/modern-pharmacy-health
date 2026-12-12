@@ -11,10 +11,10 @@ const state = {
   quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''}
 };
 function persistCart(){try{localStorage.setItem(CART_KEY,JSON.stringify({branchId:state.branchId,lines:[...state.cart.values()]}));}catch{}}
-function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\\d+(?:\\.\\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
+function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\d+(?:\\.\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
 function persistAddress(){const a={region:$('#delivery-region').value.trim(),neighborhood:$('#delivery-neighborhood').value.trim(),address:$('#delivery-address').value.trim()};state.localAddress=a;if($('#save-delivery-address').checked){try{localStorage.setItem(ADDRESS_KEY,JSON.stringify(a));}catch{}}}
 function restoreAddress(){try{const a=JSON.parse(localStorage.getItem(ADDRESS_KEY)||'null');if(a&&typeof a==='object')state.localAddress={region:String(a.region||''),neighborhood:String(a.neighborhood||''),address:String(a.address||'')};}catch{}$('#delivery-region').value=state.localAddress.region;$('#delivery-neighborhood').value=state.localAddress.neighborhood;$('#delivery-address').value=state.localAddress.address;$('#save-delivery-address').checked=Boolean(state.localAddress.region||state.localAddress.neighborhood||state.localAddress.address);}
-function applyStoreBranding(b){$('#store-pharmacy-name').replaceChildren(document.createTextNode(b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة'));const link=$('#store-whatsapp');const url=b?.whatsappUrl||(b?.whatsappPhone?'https://wa.me/'+b.whatsappPhone.replace(/\\D/g,''):'');if(url&&/^https:\\/\\/(?:wa\\.me\\/|api\\.whatsapp\\.com\\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
+function applyStoreBranding(b){$('#store-pharmacy-name').textContent=b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة';$('#store-pharmacy-phone').textContent=b?.pharmacyPhone||'';const link=$('#store-whatsapp');const url=b?.whatsappUrl||(b?.whatsappPhone?'https://wa.me/'+b.whatsappPhone.replace(/\D/g,''):'');if(url&&/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
 
 function showMessage(message, isError = false) {
   const box = $('#message');
@@ -23,6 +23,8 @@ function showMessage(message, isError = false) {
   clearTimeout(showMessage.timer);
   showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000);
 }
+
+function currencyName(code){return ({YER:'ريال يمني',SAR:'ريال سعودي',USD:'دولار أمريكي'})[code]||code||'';}
 
 function formatMinor(value, scale = 2, currency = 'YER') {
   try {
@@ -134,7 +136,7 @@ function renderProducts() {
     const card = document.createElement('article');
     card.className = 'product-card';
     const image = document.createElement('img'); image.className = 'product-image';
-    const sku = Number(String(product.sku || '').match(/(\\d+)$/)?.[1] || 1);
+    const sku = Number(String(product.sku || '').match(/(\d+)$/)?.[1] || 1);
     image.src = '/product-' + (sku <= 4 ? sku : sku === 3 ? 3 : sku === 18 ? 6 : sku % 4 + 1) + '.jpg';
     image.alt = ''; image.loading = 'lazy'; card.append(image);
     const title = document.createElement('h3'); title.textContent = product.name; card.append(title);
