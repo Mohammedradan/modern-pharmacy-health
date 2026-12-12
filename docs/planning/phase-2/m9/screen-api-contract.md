@@ -339,3 +339,15 @@ The catalog browser opens a read-only detail panel for a selected product using 
 The response includes product metadata, unit versions, currently effective barcode mappings, and current prices for active currencies. Branch-specific price overrides take precedence over global prices for the same product unit and currency. Amounts remain integer minor units accompanied by `minorUnitScale`; the browser formats them using integer arithmetic. Historical barcode mappings and expired/future prices are not presented as current values.
 
 The endpoint does not return inventory balances, WAC/cost, supplier data or private customer information and provides no write operation. Barcode creation and price changes remain on their separately authorized mutation endpoints.
+
+
+## 27. Controlled catalog administration (M9.21)
+
+The catalog browser exposes the following explicit staff commands; each is authorized independently by the server:
+
+- Create product: `POST /api/v1/catalog/products`, permission `catalog.product.manage`.
+- Update product metadata: `PATCH /api/v1/catalog/products/:id`, permission `catalog.product.manage`. SKU and base-unit identity are not editable through this form.
+- Add a barcode to a current product-unit version: `POST /api/v1/catalog/products/:id/barcodes`, permission `catalog.product.manage`.
+- Set a branch-specific price: `POST /api/v1/branches/:branchId/catalog/products/:productId/prices`, permission `catalog.price.change`. The branch ID is returned by the authenticated product-detail endpoint and is not user-selectable. Current active currencies are also returned by that endpoint.
+
+All commands require CSRF and an idempotency key. The UI does not expose global price mutation, product deletion, direct stock changes or branch selection. Product creation is catalog-only and never creates stock; stock receipt, transfer and adjustment remain separate inventory commands.
