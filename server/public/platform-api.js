@@ -52,12 +52,14 @@ export function createPlatformApi({
   }
 
   async function request(path, {
-    method = 'GET', body, idempotencyKey, signal
+    method = 'GET', body, rawBody, contentType, responseType = 'json', idempotencyKey, signal
   } = {}) {
     const verb = String(method).toUpperCase();
     if (!['GET', 'POST', 'PATCH'].includes(verb)) {
       throw new TypeError('Only GET, POST and PATCH are supported.');
     }
+    if (body !== undefined && rawBody !== undefined) throw new TypeError('Use either JSON body or rawBody, not both.');
+    if (!['json','blob'].includes(responseType)) throw new TypeError('Unsupported response type.');
     const url = endpointPath(path, basePath);
     const headers = { Accept: 'application/json' };
     const options = {
@@ -73,6 +75,14 @@ export function createPlatformApi({
       if (verb === 'GET') throw new TypeError('GET requests cannot include a body.');
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
+    }
+    if (rawBody !== undefined) {
+      if (verb === 'GET' || !['image/jpeg','image/png'].includes(contentType) ||
+          !(rawBody instanceof Blob || rawBody instanceof ArrayBuffer || ArrayBuffer.isView(rawBody))) {
+        throw new TypeError('A JPEG or PNG binary body is required.');
+      }
+      headers['Content-Type'] = contentType;
+      options.body = rawBody;
     }
 
     if (verb !== 'GET') {
@@ -101,6 +111,7 @@ export function createPlatformApi({
     }
 
     if (response.status === 204) return null;
+    if (response.ok && responseType === 'blob') return response.blob();
     let data;
     try {
       data = await response.json();
