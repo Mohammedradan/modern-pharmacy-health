@@ -1,5 +1,4 @@
 import {spawn} from 'node:child_process';
-import {createConnection} from 'node:net';
 import {networkInterfaces} from 'node:os';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
@@ -52,21 +51,20 @@ const migration=migrateDatabase({dbPath});
 console.log('Platform database migrations checked: '+migration.currentVersion);
 console.log('Platform database: '+dbPath);
 
-function waitForPort(host,port,child){
- return new Promise((resolve,reject)=>{
-  const started=Date.now();
-  const attempt=()=>{
-   if(child.exitCode!==null){reject(new Error('Platform API process exited before becoming ready.'));return;}
-   const socket=createConnection({host,port});
-   socket.once('connect',()=>{socket.destroy();resolve();});
-   socket.once('error',()=>{
-    socket.destroy();
-    if(Date.now()-started>30000){reject(new Error('Platform API did not become ready on '+host+':'+port));return;}
-    setTimeout(attempt,250);
-   });
-  };
-  attempt();
- });
+async function waitForPlatformApi(child){
+ const deadline=Date.now()+30000;
+ while(Date.now()<deadline){
+  if(child.exitCode!==null)throw new Error('Platform API process exited before becoming ready.');
+  try{
+   const response=await fetch('http://'+apiHost+':'+apiPort+'/api/v1/health',{signal:AbortSignal.timeout(1000)});
+   if(response.ok){
+    const health=await response.json();
+    if(health.service==='modern-pharmacy-platform'&&health.version===1)return;
+   }
+  }catch{}
+  await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ throw new Error('The expected platform API did not become ready on '+apiHost+':'+apiPort);
 }
 const api=spawn(process.execPath,[join(serverDir,'platform-server.mjs')],{
  cwd:serverDir,env:process.env,stdio:'inherit',windowsHide:true
@@ -77,7 +75,7 @@ api.once('exit',code=>{
  if(!stopping){console.error('Platform API stopped unexpectedly.');if(web)web.close();process.exitCode=code||1;}
 });
 try{
- await waitForPort(apiHost,apiPort,api);
+ await waitForPlatformApi(api);
  web=createPlatformWebServer({publicDir:join(serverDir,'public'),platformUpstreamUrl:'http://'+apiHost+':'+apiPort,
   logger:error=>console.error('Platform web request failed:',error.message)});
  await new Promise((resolve,reject)=>{
