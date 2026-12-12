@@ -196,7 +196,7 @@ export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,o
     events=readBig(db.prepare(`SELECT e.product_id,e.quantity_delta_base,e.value_delta_scaled,e.unit_cost_scaled
       FROM inventory_cost_events e JOIN goods_receipt_lines grl ON grl.id=e.source_id AND grl.branch_id=e.branch_id
       JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id
-      WHERE e.branch_id=? AND e.source_type='goods_receipt_line' AND gr.id=? ORDER BY e.event_no`))
+      WHERE e.branch_id=? AND e.source_type='goods_receipt_line' AND gr.id=? ORDER BY e.occurred_at,e.id`))
       .all(branchId,sourceId);
     journalSource={sourceType:'goods_receipt',sourceId,postingKind:'inventory_receipt'};
   } else if(sourceType==='sale') {
@@ -204,7 +204,7 @@ export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,o
     if(!issue) throw new Error('Sale issue history is unavailable; movement reversal is unsafe.');
     events=readBig(db.prepare(`SELECT e.product_id,e.quantity_delta_base,e.value_delta_scaled,e.unit_cost_scaled
       FROM inventory_cost_events e JOIN sale_issue_lines sil ON sil.id=e.source_id AND sil.branch_id=e.branch_id
-      WHERE e.branch_id=? AND e.source_type='sale_issue_line' AND sil.sale_issue_id=? ORDER BY e.event_no`))
+      WHERE e.branch_id=? AND e.source_type='sale_issue_line' AND sil.sale_issue_id=? ORDER BY e.occurred_at,e.id`))
       .all(branchId,issue.id);
     if(!events.length) throw new Error('Sale WAC event history is unavailable; movement reversal is unsafe.');
     journalSource={sourceType:'sale_issue',sourceId:issue.id,postingKind:'cogs'};
@@ -220,7 +220,7 @@ export function applyMovementReversalWacInTransaction(db,{actorUserId,branchId,o
     }
   } else if(sourceType==='manual_adjustment'||sourceType==='quarantine_release') {
     events=readBig(db.prepare(`SELECT product_id,quantity_delta_base,value_delta_scaled,unit_cost_scaled
-      FROM inventory_cost_events WHERE branch_id=? AND source_type='stock_movement' AND source_id=? ORDER BY event_no`))
+      FROM inventory_cost_events WHERE branch_id=? AND source_type='stock_movement' AND source_id=? ORDER BY occurred_at,id`))
       .all(branchId,originalMovementId);
     if(!events.length) throw new Error('Stock adjustment WAC event history is unavailable; movement reversal is unsafe.');
     journalSource={sourceType:'stock_movement',sourceId:originalMovementId,postingKind:'inventory_adjustment'};
@@ -270,12 +270,10 @@ export function reconcileInventoryValuation(db,{branchId}) {
 
 // M8 deterministic replay/rebuild support, ported without replacing M9 supplier-return logic.
 function replayCostEvents(db,branchId,productId) {
-  const stmt=readBig(db.prepare('SELECT id,event_no,event_type,quantity_delta_base,value_delta_scaled,unit_cost_scaled,balance_quantity_after,balance_value_after,wac_after_scaled FROM inventory_cost_events WHERE branch_id=? AND product_id=? ORDER BY event_no'));
+  const stmt=readBig(db.prepare('SELECT id,event_type,quantity_delta_base,value_delta_scaled,unit_cost_scaled,balance_quantity_after,balance_value_after,wac_after_scaled FROM inventory_cost_events WHERE branch_id=? AND product_id=? ORDER BY occurred_at,id'));
   const events=stmt.all(branchId,productId);
-  let quantity=0n,value=0n,wac=0n,last=0n,lastEventId=null,expectedNo=1,valid=true;
+  let quantity=0n,value=0n,wac=0n,last=0n,lastEventId=null,valid=true;
   for(const event of events) {
-    if(Number(event.event_no)!==expectedNo) valid=false;
-    expectedNo++;
     const priorWac=wac;
     quantity+=BigInt(event.quantity_delta_base);
     value+=BigInt(event.value_delta_scaled);
