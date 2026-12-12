@@ -50,6 +50,12 @@
       <button id="reset-customer-filters" class="text-button" type="button">إعادة ضبط الفلاتر</button>
     </section>
 
+    <section class="panel ca-verification-note">
+      <label for="verification-note">ملاحظة التحقق الحضوري</label>
+      <textarea id="verification-note" rows="2" maxlength="500" placeholder="مثال: تم التحقق من هوية العميل ورقم هاتفه حضورياً في الصيدلية."></textarea>
+      <small class="muted">تُسجّل الملاحظة ضمن سجل الربط والتدقيق قبل إنشاء حساب العميل.</small>
+    </section>
+
     <section class="panel ca-table-panel">
       <div class="ca-table-heading"><div><h2>قائمة العملاء</h2><p id="ca-result-count" class="muted">جارٍ تحميل البيانات…</p></div><span id="ca-list-state" class="muted" role="status" aria-live="polite"></span></div>
       <div id="customers" class="ca-table-wrap" aria-live="polite" aria-busy="true">
