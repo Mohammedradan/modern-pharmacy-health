@@ -318,3 +318,15 @@ The credit-note amount is calculated server-side from the original receipt unit 
 Return headers, lines and ledger entries are immutable after posting. A posted return debits `accounts_payable`; inventory is credited at current carrying value and the variance account absorbs any cost difference. The supplier ledger records `return_debit`, reducing the payable balance. The migration guards the exact movement-to-return-line relationship and prevents duplicate quantity returns beyond the accepted receipt.
 
 This increment supports the active base currency only. A credit note applies to one supplier invoice. Returns are limited to stock still available and unreserved at its original saleable receiving location. The UI currently posts one line per return; the API supports multiple receipt lines from the same invoice. Returns against fully paid invoices, supplier refunds, supplier-credit carry-forward, supplier return to a different location, and reversal workflows are intentionally excluded pending a separate settlement design.
+
+
+## 25. Controlled inventory operations (M9.19)
+
+The staff inventory workspace retains read-only balances and batch views and adds two explicit mutation forms:
+
+- Transfer: `POST /api/v1/inventory/transfers` with `batchId`, `productId`, `fromLocationId`, `toLocationId`, positive integer `quantityBase`, and mandatory `reason`.
+- Adjustment: `POST /api/v1/inventory/adjustments` with `batchId`, `productId`, `locationId`, `direction` (`gain` or `loss`), positive integer `quantityBase`, and mandatory `reason`.
+
+Both require an authenticated branch-scoped session, `inventory.adjust`, CSRF and an idempotency key. The server owns all validation and ledger effects: branch and location scope, available unreserved stock, batch status and expiry, quarantine restrictions, immutable stock movement, audit trail and WAC effects. The UI reloads balances only after a successful server response and never writes balance projections directly.
+
+The UI does not expose cross-branch movement, approvals, supplier-return movement, or a direct balance-edit endpoint. Quarantine release remains a separate inspection-controlled command.

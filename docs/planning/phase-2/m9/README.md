@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.6 customer storefront, M9.7 controlled account activation, M9.8 staff order operations, M9.9 courier delivery, M9.10 courier assignment/dispatch, M9.11 read-only inventory monitor, M9.12 Android network hardening and M9.13 automated Android APK build merged; M9.14 read-only catalog browser is in progress. Courier, inventory/catalog administration, support, prescription handling, Android/LAN regression and final cutover remain open.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 is in implementation: controlled inventory transfers and adjustments are being added to the inventory workspace. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,4 +112,16 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-Continue M9.14 with catalog product detail, barcode and price visibility, then add controlled goods receipt, transfer and adjustment workflows with complete permission, idempotency and ledger validation. Physical-device Android/LAN regression remains outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+After M9.19, continue with catalog product detail, barcode and price visibility, then complete remaining catalog administration and support/prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+
+## 25. Controlled inventory transfers and adjustments (M9.19)
+
+The existing `/inventory.html` workspace now includes separate transfer and adjustment commands in addition to its read-only balance and batch views.
+
+- Transfers use `POST /api/v1/inventory/transfers` and select a specific batch, source location, destination location, positive base-unit quantity and mandatory reason. The server checks branch ownership, active locations, available unreserved quantity, batch status and expiry, and prohibits moving quarantined stock into saleable storage outside the inspection-release workflow.
+- Adjustments use `POST /api/v1/inventory/adjustments` and record either a physical gain or loss for a specific batch and location with a mandatory reason. The server checks the batch/location relationship and stock constraints, writes a posted immutable movement and audit event, and updates WAC for saleable stock.
+- Both commands require the authenticated session's `inventory.adjust` permission, CSRF protection and a unique idempotency key. The browser does not calculate authoritative stock, costs or accounting values.
+- The UI retains the command idempotency key when a request fails so the same submission can be safely retried; a successful command clears the form key and reloads server balances.
+- Regression tests cover API authorization, CSRF, idempotent replay/conflict, source/destination balances and adjustment posting.
+
+This increment does not add cross-branch transfers, approvals/two-person control, or automatic stock adjustment from catalog editing. Those remain separate workflows requiring explicit business rules.
