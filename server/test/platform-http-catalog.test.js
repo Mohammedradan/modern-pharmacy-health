@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt } from '../src/platform/inventory/service.js';
+import { createCustomer,createOrder } from '../src/platform/orders/service.js';
 import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
 
 function setup(t) {
@@ -323,4 +325,102 @@ test('catalog API persists, exposes and audits prescription-required product pol
  const invalid=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+id,
   headers:{...headers,'idempotency-key':'catalog-rx-update-02'},body:{requiresPrescription:'yes'}});
  assert.equal(invalid.status,400);
+});
+
+
+test('global product lifecycle is owner-only, blocks operational dependencies and never republishes on reactivation',async t=>{
+ const {db,userId,branchId,handler,headers}=setup(t);
+ const created=await handler({method:'POST',path:'/api/v1/catalog/products',
+  headers:{...headers,'idempotency-key':'lifecycle-product-001'},
+  body:{sku:'LIFECYCLE-1',name:'Lifecycle Product',baseUnitId:'unit-tablet'}});
+ assert.equal(created.status,201);
+ const productId=created.body.product.id;
+
+ const managerId='lifecycle-branch-manager';
+ const now='2026-06-01T00:00:00.000Z';
+ db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+  .run(managerId,'Branch Manager',now,now);
+ db.prepare('INSERT INTO branch_users(branch_id,user_id,is_active,assigned_at,assigned_by) VALUES(?,?,1,?,?)')
+  .run(branchId,managerId,now,userId);
+ db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+  .run('lifecycle-manager-role',managerId,'role-branch-manager',branchId,now,userId);
+ const managerSession=createSession(db,{userId:managerId,now});
+ const managerHeaders={origin:headers.origin,cookie:'__Host-pharmacy_session='+managerSession.token,
+  'x-csrf-token':managerSession.csrfToken,'idempotency-key':'manager-archive-0001'};
+ const managerDetail=await handler({method:'GET',path:'/api/v1/catalog/products/'+productId,headers:managerHeaders});
+ assert.equal(managerDetail.status,200);
+ assert.equal(managerDetail.body.product.canManageLifecycle,false);
+ const forbidden=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+productId+'/status',
+  headers:managerHeaders,body:{isActive:false}});
+ assert.equal(forbidden.status,403);
+
+ db.prepare('INSERT INTO branch_storefront_products(branch_id,product_id,is_visible,updated_by,updated_at) VALUES(?,?,1,?,?)')
+  .run(branchId,productId,userId,now);
+ const ownerDetail=await handler({method:'GET',path:'/api/v1/catalog/products/'+productId,headers});
+ assert.equal(ownerDetail.body.product.canManageLifecycle,true);
+ const archived=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+productId+'/status',
+  headers:{...headers,'idempotency-key':'owner-archive-0001'},body:{isActive:false}});
+ assert.equal(archived.status,200);
+ assert.equal(archived.body.result.isActive,false);
+ assert.equal(archived.body.result.storefrontsHidden,1);
+ assert.equal(db.prepare('SELECT is_visible FROM branch_storefront_products WHERE branch_id=? AND product_id=?').get(branchId,productId).is_visible,0);
+ const reactivated=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+productId+'/status',
+  headers:{...headers,'idempotency-key':'owner-reactivate-001'},body:{isActive:true}});
+ assert.equal(reactivated.status,200);
+ assert.equal(reactivated.body.result.isActive,true);
+ assert.equal(db.prepare('SELECT is_visible FROM branch_storefront_products WHERE branch_id=? AND product_id=?').get(branchId,productId).is_visible,0);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action IN ('catalog.product.deactivated','catalog.product.reactivated')").get(productId).n,2);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action='storefront.product.hidden_by_global_archive'").get(productId).n,1);
+});
+
+test('product lifecycle refuses archive while stock, draft receipts or open orders still depend on it',async t=>{
+ const {db,userId,branchId,handler,headers}=setup(t);
+ const now='2026-06-01T00:00:00.000Z';
+ async function product(sku){
+  const response=await handler({method:'POST',path:'/api/v1/catalog/products',
+   headers:{...headers,'idempotency-key':'lifecycle-'+sku.toLowerCase()},
+   body:{sku,name:sku,baseUnitId:'unit-tablet'}});
+  assert.equal(response.status,201);
+  return response.body.product;
+ }
+ async function archive(id,key){
+  return handler({method:'PATCH',path:'/api/v1/catalog/products/'+id+'/status',
+   headers:{...headers,'idempotency-key':key},body:{isActive:false}});
+ }
+ const location=createStockLocation(db,{actorUserId:userId,branchId,code:'ARCHIVE-STOCK',
+  name:'Archive test stock',idempotencyKey:'archive-location-001',now});
+ const stocked=await product('ARCHIVE-STOCK-1');
+ const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'ARCHIVE-R-1',
+  receivedAt:now,idempotencyKey:'archive-receipt-001',now});
+ addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:stocked.id,
+  productUnitId:stocked.baseProductUnitId,quantityNumerator:1,quantityDenominator:1,
+  batchNumber:'ARCHIVE-B-1',expiryDate:'2027-01-01',locationId:location.id,
+  unitCostScaled:100,idempotencyKey:'archive-receipt-line-001',now});
+ postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,
+  idempotencyKey:'archive-receipt-post-001',now});
+ const stockBlocked=await archive(stocked.id,'archive-stock-block-001');
+ assert.equal(stockBlocked.status,409);
+ assert.equal(db.prepare('SELECT is_active FROM products WHERE id=?').get(stocked.id).is_active,1);
+
+ const draftProduct=await product('ARCHIVE-DRAFT-1');
+ const draftReceipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'ARCHIVE-R-2',
+  receivedAt:now,idempotencyKey:'archive-receipt-002',now});
+ addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:draftReceipt.id,productId:draftProduct.id,
+  productUnitId:draftProduct.baseProductUnitId,quantityNumerator:1,quantityDenominator:1,
+  batchNumber:'ARCHIVE-B-2',expiryDate:'2027-01-01',locationId:location.id,
+  unitCostScaled:100,idempotencyKey:'archive-receipt-line-002',now});
+ const draftBlocked=await archive(draftProduct.id,'archive-draft-block-001');
+ assert.equal(draftBlocked.status,409);
+ assert.equal(db.prepare('SELECT is_active FROM products WHERE id=?').get(draftProduct.id).is_active,1);
+
+ const ordered=await product('ARCHIVE-ORDER-1');
+ const customer=createCustomer(db,{actorUserId:userId,branchId,displayName:'Lifecycle Customer',
+  phone:'+967700000009',idempotencyKey:'archive-customer-001',now});
+ createOrder(db,{actorUserId:userId,branchId,channel:'manual',customerId:customer.id,
+  deliveryMethod:'pickup',currencyCode:'YER',contactName:'Lifecycle Customer',contactPhone:'+967700000009',
+  lines:[{productId:ordered.id,productUnitId:ordered.baseProductUnitId,quantityNumerator:1,quantityDenominator:1}],
+  idempotencyKey:'archive-order-001',now});
+ const orderBlocked=await archive(ordered.id,'archive-order-block-001');
+ assert.equal(orderBlocked.status,409);
+ assert.equal(db.prepare('SELECT is_active FROM products WHERE id=?').get(ordered.id).is_active,1);
 });
