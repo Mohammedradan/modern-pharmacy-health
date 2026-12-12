@@ -1,5 +1,6 @@
 import { createPlatformApi } from './platform-api.js';
 import { preparePage, sessionUser } from './platform-session.js';
+import { normalizeYemeniPhone } from './customer-phone.js';
 const api=createPlatformApi();
 const CART_KEY='modern-pharmacy.guest-cart.v1';
 const ADDRESS_KEY='modern-pharmacy.delivery-address.v1';
@@ -14,7 +15,7 @@ function persistCart(){try{localStorage.setItem(CART_KEY,JSON.stringify({branchI
 function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\d+(?:\\.\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
 function persistAddress(){const a={region:$('#delivery-region').value.trim(),neighborhood:$('#delivery-neighborhood').value.trim(),address:$('#delivery-address').value.trim()};state.localAddress=a;if($('#save-delivery-address').checked){try{localStorage.setItem(ADDRESS_KEY,JSON.stringify(a));}catch{}}}
 function restoreAddress(){try{const a=JSON.parse(localStorage.getItem(ADDRESS_KEY)||'null');if(a&&typeof a==='object')state.localAddress={region:String(a.region||''),neighborhood:String(a.neighborhood||''),address:String(a.address||'')};}catch{}$('#delivery-region').value=state.localAddress.region;$('#delivery-neighborhood').value=state.localAddress.neighborhood;$('#delivery-address').value=state.localAddress.address;$('#save-delivery-address').checked=Boolean(state.localAddress.region||state.localAddress.neighborhood||state.localAddress.address);}
-function applyStoreBranding(b){$('#store-pharmacy-name').textContent=b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة';$('#store-pharmacy-phone').textContent=b?.pharmacyPhone||'';const link=$('#store-whatsapp');const url=b?.whatsappUrl||(b?.whatsappPhone?'https://wa.me/'+b.whatsappPhone.replace(/\D/g,''):'');if(url&&/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
+function applyStoreBranding(b){$('#store-pharmacy-name').textContent=b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة';$('#store-pharmacy-phone').textContent=b?.pharmacyPhone||'';const link=$('#store-whatsapp');const phone=normalizeYemeniPhone(b?.whatsappPhone||'');const url=b?.whatsappUrl||(phone?'https://wa.me/'+phone.replace(/^\\+/,''):'');if(url&&/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
 
 function showMessage(message, isError = false) {
   const box = $('#message');
