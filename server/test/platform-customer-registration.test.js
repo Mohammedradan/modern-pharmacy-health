@@ -85,6 +85,20 @@ test('automatic approval starts a session and grants only the customer role',asy
   assert.equal(getLinkedCustomerForUser(x.db,{userId:request.user_id}).id,request.customer_id);
 });
 
+test('registration mode is controlled only by an authorized owner and requires CSRF for changes',async t=>{
+  const x=setup(t);
+  const read=await call(x.identity,'GET','/api/v1/storefront/registration-settings',x.headers);
+  assert.equal(read.status,200);
+  assert.equal(read.body.mode,'manual_approval');
+  const noCsrf=await call(x.identity,'PATCH','/api/v1/storefront/registration-settings',
+    {origin:ORIGIN,cookie:x.headers.cookie},{mode:'auto_approve'});
+  assert.equal(noCsrf.status,403);
+  const changed=await call(x.identity,'PATCH','/api/v1/storefront/registration-settings',x.headers,{mode:'auto_approve'});
+  assert.equal(changed.status,200);
+  assert.equal(changed.body.result.mode,'auto_approve');
+  assert.equal(x.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.registration.mode_changed'").get().n,1);
+});
+
 test('disabled registration rejects creation and extra privilege fields are rejected',async t=>{
   const x=setup(t);
   x.db.prepare("UPDATE storefront_registration_settings SET registration_mode='disabled' WHERE singleton_id=1").run();
