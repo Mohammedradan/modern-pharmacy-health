@@ -57,10 +57,10 @@ test('manual registration atomically creates inactive customer identity and admi
   assert.equal(x.db.prepare('SELECT count(*) AS n FROM user_roles WHERE user_id=?').get(request.user_id).n,0);
   assert.equal(x.db.prepare('SELECT count(*) AS n FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(request.customer_id,x.branchId).n,1);
 
-  const queue=await call(x.identity,'GET',\`/api/v1/branches/\${x.branchId}/customer-registrations\`,x.headers);
+  const queue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers);
   assert.equal(queue.status,200);
   assert.equal(queue.body.requests.length,1);
-  const decision=await call(x.identity,'POST',\`/api/v1/branches/\${x.branchId}/customer-registrations/\${request.id}/decision\`,
+  const decision=await call(x.identity,'POST',`/api/v1/branches/${x.branchId}/customer-registrations/${request.id}/decision`,
     x.headers,{decision:'approve',note:'Customer identity reviewed in branch'});
   assert.equal(decision.status,200);
   assert.equal(decision.body.result.status,'approved');
@@ -140,7 +140,7 @@ test('rejection and suspension revoke sessions and append audit events',async t=
   const created=await call(x.auth,'POST','/api/v1/auth/register',{origin:ORIGIN},regBody(x.branchId));
   assert.equal(created.status,202);
   const pending=x.db.prepare('SELECT * FROM customer_registration_requests').get();
-  const rejected=await call(x.identity,'POST',\`/api/v1/branches/\${x.branchId}/customer-registrations/\${pending.id}/decision\`,
+  const rejected=await call(x.identity,'POST',`/api/v1/branches/${x.branchId}/customer-registrations/${pending.id}/decision`,
     x.headers,{decision:'reject',note:'Duplicate identity confirmed by staff'});
   assert.equal(rejected.status,200);
   assert.equal(x.db.prepare('SELECT is_active FROM users WHERE id=?').get(pending.user_id).is_active,0);
@@ -152,7 +152,7 @@ test('rejection and suspension revoke sessions and append audit events',async t=
   assert.equal(approved.status,201);
   const active=x.db.prepare("SELECT * FROM customer_registration_requests WHERE normalized_phone='+967777654321'").get();
   const customerSession=createSession(x.db,{userId:active.user_id,now:x.now});
-  const status=await call(x.identity,'PATCH',\`/api/v1/branches/\${x.branchId}/customers/\${active.customer_id}/account-status\`,
+  const status=await call(x.identity,'PATCH',`/api/v1/branches/${x.branchId}/customers/${active.customer_id}/account-status`,
     x.headers,{isActive:false,note:'Customer account suspended after review'});
   assert.equal(status.status,200);
   assert.equal(status.body.result.revokedSessions,1);
