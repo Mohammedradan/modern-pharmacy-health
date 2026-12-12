@@ -1,75 +1,392 @@
 import { api, startWorkspace } from './platform-shell.js';
 import { installCustomerRegistrationAdmin } from './customer-registration-admin.js';
+
 const $ = selector => document.querySelector(selector);
-const state = { branches: [], branchId: '', customers: [], searchTimer: null, status: '' };
-function showMessage(text, error = false) { const box = $('#message'); box.textContent = text; box.className = 'message visible' + (error ? ' error' : ''); clearTimeout(showMessage.timer); showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000); }
-function formatDate(value) { if (!value) return '—'; const date = new Date(value); return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
+const state = {
+  branches: [], branchId: '', customers: [], nextCursor: null, cursors: [null],
+  pageIndex: 0, status: '', search: '', searchTimer: null, editingCustomer: null,
+  selectedCustomer: null, detail: null
+};
+const PAGE_SIZE = 50;
 const route = (suffix = '') => `/branches/${encodeURIComponent(state.branchId)}/customers${suffix}`;
+
+function errorMessage(error, fallback = 'تعذر تنفيذ العملية. حاول مجدداً.') {
+  const code = String(error?.code || error?.message || '');
+  const known = {
+    NOT_FOUND: 'لم يتم العثور على المسار المطلوب. حدّث الصفحة، وإذا تكرر الخطأ أبلغ مسؤول النظام.',
+    CUSTOMER_NOT_FOUND: 'العميل غير موجود في الفرع المحدد.',
+    FORBIDDEN: 'لا تملك الصلاحية اللازمة لتنفيذ هذا الإجراء.',
+    BRANCH_FORBIDDEN: 'لا تملك صلاحية الوصول إلى هذا الفرع.',
+    CSRF_REJECTED: 'انتهت صلاحية حماية الجلسة. أعد تسجيل الدخول.',
+    CSRF_TOKEN_MISSING: 'انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.',
+    PHONE_IN_USE: 'رقم الهاتف مرتبط بحساب آخر. تحقق من بيانات العميل قبل المتابعة.',
+    CREDENTIAL_ALREADY_EXISTS: 'لدى العميل كلمة مرور مفعّلة بالفعل.',
+    ACTIVE_LINK_NOT_FOUND: 'لا يوجد ربط نشط لهذا الحساب في الفرع المحدد.',
+    INVALID_STATUS: 'حالة الحساب المحددة غير صالحة.'
+  };
+  if (known[code]) return known[code];
+  if (error?.status === 401) return 'انتهت الجلسة. يرجى تسجيل الدخول مجدداً.';
+  if (error?.status === 403) return 'لا تملك الصلاحية اللازمة لتنفيذ هذا الإجراء.';
+  if (error?.status === 404) return 'لم يتم العثور على العميل أو المورد المطلوب.';
+  if (error?.status === 409) return error.message && error.message !== code ? error.message : 'تعذر تنفيذ العملية بسبب تعارض في حالة الحساب.';
+  if (error?.status === 0) return error.message || 'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مجدداً.';
+  return error?.message && !/^[A-Z][A-Z0-9_]+$/.test(error.message) ? error.message : fallback;
+}
+function showMessage(text, error = false) {
+  const box = $('#message');
+  box.textContent = text;
+  box.className = 'message visible' + (error ? ' error' : '');
+}
+function formatDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+function currentBranch() { return state.branches.find(branch => branch.id === state.branchId) || {}; }
+function applyBranchPermissions() {
+  const branch = currentBranch();
+  $('#create-customer-toggle').hidden = !branch.canCreate;
+  $('#create-customer-form').hidden = true;
+}
+function setLoading(loading) {
+  $('#customers').setAttribute('aria-busy', String(loading));
+  $('#ca-list-state').textContent = loading ? 'جارٍ التحديث…' : '';
+}
+function updateStats(stats = {}) {
+  $('#kpi-total').textContent = Number(stats.total || 0).toLocaleString('ar-YE');
+  $('#kpi-active').textContent = Number(stats.active || 0).toLocaleString('ar-YE');
+  $('#kpi-attention').textContent = (Number(stats.suspended || 0) + Number(stats.pending || 0)).toLocaleString('ar-YE');
+  $('#kpi-new').textContent = Number(stats.newLast30Days || 0).toLocaleString('ar-YE');
+}
 async function loadBranches() {
- const result = await api.request('/branches'); state.branches = result.branches || []; const select = $('#branch-select'); select.replaceChildren();
- for (const b of state.branches) { const option = document.createElement('option'); option.value = b.id; option.textContent = b.name; select.append(option); }
- if (!state.branches.length) { $('#customers').textContent = 'لا توجد فروع متاحة لحسابك.'; return; }
-  const preferred = state.branches.find(b => b.isDefault) || state.branches[0]; state.branchId = preferred.id; select.value = state.branchId; applyBranchPermissions(); await loadCustomers();
-}
-async function loadCustomers(search = $('#customer-search').value) {
- if (!state.branchId) return; const params = new URLSearchParams({ limit: '100' }); if (search.trim()) params.set('search', search.trim()); if (state.status) params.set('status', state.status);
- $('#customers').setAttribute('aria-busy', 'true'); try { const result = await api.request(route() + '?' + params); state.customers = result.customers || []; renderCustomers(); } finally { $('#customers').removeAttribute('aria-busy'); }
-}
-function currentBranch(){return state.branches.find(branch=>branch.id===state.branchId)||{};}
-function applyBranchPermissions(){const branch=currentBranch();$('#create-customer-toggle').hidden=!branch.canCreate;$('#create-customer-form').hidden=true;}
-function button(text, cls, action) { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.addEventListener('click', () => action(b)); return b; }
-function renderCustomers() {
- const container = $('#customers'); container.replaceChildren();
- if (!state.customers.length) { const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = 'لا توجد حسابات تطابق البحث والفرع المحددين.'; container.append(empty); return; }
- for (const c of state.customers) {
-  const item = document.createElement('article'); item.className = 'customer-card history-item'; const heading = document.createElement('div'); heading.className = 'customer-card-heading';
-  const identity = document.createElement('div'); const title = document.createElement('strong'); title.textContent = c.displayName; const phone = document.createElement('bdi'); phone.className = 'customer-phone'; phone.textContent = c.phone || 'لا يوجد رقم هاتف'; identity.append(title, phone);
-  const badge = document.createElement('span'); badge.className = 'account-status status-' + c.status; badge.textContent = ({ active: 'نشط', suspended: 'موقوف', pending: 'بانتظار التفعيل' })[c.status] || 'غير مرتبط'; heading.append(identity, badge);
-  const meta = document.createElement('p'); meta.className = 'muted customer-meta'; meta.textContent = `الفرع: ${c.branchName || '—'}  ·  ${c.orderCount || 0} طلب  ·  آخر دخول: ${formatDate(c.lastLoginAt)}`;
-  const controls = document.createElement('div'); controls.className = 'customer-actions';
-  if (!c.accountLinked) controls.append(button('إنشاء الحساب وربطه', 'secondary', b => provisionAccount(c, b)));
-  else if (c.needsActivation) { if(currentBranch().canCreate) controls.append(button('إصدار رمز التفعيل', 'secondary', b => issueEnrollment(c, b))); }
-  else if (currentBranch().canManageAccounts) {
-   controls.append(button(c.status === 'suspended' ? 'إعادة التفعيل' : 'إيقاف الحساب', c.status === 'suspended' ? 'secondary' : 'danger-button', async b => {
-    b.disabled = true; try { await api.request(route(`/${encodeURIComponent(c.id)}/status`), { method: 'PATCH', body: { isActive: c.status === 'suspended' } }); showMessage(c.status === 'suspended' ? 'تمت إعادة تفعيل الحساب.' : 'تم إيقاف الحساب وإنهاء جلساته النشطة.'); await loadCustomers(); } catch(e) { showMessage(e.message || 'تعذر تغيير حالة الحساب.', true); b.disabled = false; }
-   }));
-   controls.append(button('إعادة تعيين كلمة المرور', 'secondary', b => resetPassword(c, b)));
-   controls.append(button('تعديل البيانات', 'text-button', () => editCustomer(c)));
+  const result = await api.request('/branches');
+  state.branches = result.branches || [];
+  const select = $('#branch-select');
+  select.replaceChildren();
+  for (const branch of state.branches) select.add(new Option(branch.name, branch.id));
+  if (!state.branches.length) {
+    $('#customers').innerHTML = '<p class="ca-empty">لا توجد فروع متاحة لحسابك بصلاحية إدارة حسابات العملاء.</p>';
+    updateStats({});
+    return false;
   }
-  item.append(heading, meta, controls); container.append(item);
- }
+  const preferred = state.branches.find(branch => branch.isDefault) || state.branches[0];
+  state.branchId = preferred.id;
+  select.value = state.branchId;
+  applyBranchPermissions();
+  await loadCustomers({ reset: true });
+  return true;
+}
+async function loadCustomers({ reset = false } = {}) {
+  if (!state.branchId) return;
+  if (reset) { state.cursors = [null]; state.pageIndex = 0; }
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  if (state.search.trim()) params.set('search', state.search.trim());
+  if (state.status) params.set('status', state.status);
+  const cursor = state.cursors[state.pageIndex];
+  if (cursor) params.set('afterId', cursor);
+  setLoading(true);
+  try {
+    const result = await api.request(route('?' + params.toString()));
+    state.customers = result.customers || [];
+    state.nextCursor = result.nextCursor || null;
+    updateStats(result.stats || {});
+    renderCustomers();
+    $('#ca-result-count').textContent = `${state.customers.length.toLocaleString('ar-YE')} عميل في هذه الصفحة`;
+    $('#ca-updated-at').textContent = 'آخر تحديث: ' + new Intl.DateTimeFormat('ar-YE', { timeStyle: 'short' }).format(new Date());
+    $('#customers-page-label').textContent = 'الصفحة ' + (state.pageIndex + 1).toLocaleString('ar-YE');
+    $('#customers-prev').disabled = state.pageIndex === 0;
+    $('#customers-next').disabled = !state.nextCursor;
+  } finally { setLoading(false); }
+}
+function makeButton(text, className, action) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = className; button.textContent = text;
+  button.addEventListener('click', () => action(button));
+  return button;
+}
+function statusLabel(status) {
+  return ({ active: 'نشط', suspended: 'موقوف', pending: 'بانتظار التفعيل', unlinked: 'غير مرتبط' })[status] || 'غير محدد';
+}
+function renderCustomers() {
+  const container = $('#customers');
+  container.replaceChildren();
+  if (!state.customers.length) {
+    const empty = document.createElement('div'); empty.className = 'ca-empty';
+    empty.innerHTML = '<strong>لا توجد حسابات مطابقة</strong><span>جرّب تغيير عبارة البحث أو حالة الحساب.</span>';
+    container.append(empty);
+    return;
+  }
+  const table = document.createElement('table'); table.className = 'ca-table';
+  table.innerHTML = '<thead><tr><th scope="col">العميل</th><th scope="col">الحالة</th><th scope="col">الطلبات / آخر طلب</th><th scope="col">تاريخ التسجيل</th><th scope="col">الإجراءات</th></tr></thead>';
+  const body = document.createElement('tbody');
+  for (const customer of state.customers) {
+    const row = document.createElement('tr');
+    const identity = document.createElement('td'); identity.className = 'ca-customer-cell';
+    const name = document.createElement('strong'); name.textContent = customer.displayName || 'عميل بدون اسم';
+    const phone = document.createElement('bdi'); phone.className = 'ca-phone'; phone.dir = 'ltr'; phone.textContent = customer.phone || '—';
+    identity.append(name, phone);
+    if (customer.email) { const email = document.createElement('bdi'); email.className = 'ca-email'; email.dir = 'ltr'; email.textContent = customer.email; identity.append(email); }
+    const status = document.createElement('td'); const badge = document.createElement('span');
+    badge.className = 'ca-badge ca-badge-' + (customer.status || 'pending'); badge.textContent = statusLabel(customer.status); status.append(badge);
+    const orders = document.createElement('td'); const count = document.createElement('strong'); count.textContent = Number(customer.orderCount || 0).toLocaleString('ar-YE') + ' طلب';
+    const last = document.createElement('small'); last.textContent = 'آخر طلب: ' + formatDate(customer.lastOrderAt); orders.append(count, last);
+    const created = document.createElement('td'); created.textContent = formatDate(customer.createdAt);
+    const actions = document.createElement('td'); actions.className = 'ca-actions';
+    actions.append(makeButton('التفاصيل', 'ca-action-link', () => openDetails(customer)));
+    if (!customer.accountLinked && currentBranch().canCreate) actions.append(makeButton('إنشاء وربط', 'ca-action-secondary', b => provisionAccount(customer, b)));
+    else if (customer.needsActivation && currentBranch().canCreate) actions.append(makeButton('إصدار تفعيل', 'ca-action-secondary', b => issueEnrollment(customer, b)));
+    row.append(identity, status, orders, created, actions); body.append(row);
+  }
+  table.append(body); container.append(table);
+}
+async function openDetails(customer) {
+  state.selectedCustomer = customer;
+  $('#customer-detail-panel').hidden = false;
+  document.body.classList.add('ca-drawer-open');
+  $('#ca-detail-title').textContent = customer.displayName || 'تفاصيل العميل';
+  $('#ca-detail-content').innerHTML = '<p class="muted">جارٍ تحميل بيانات الحساب والعناوين والطلبات…</p>';
+  $('#ca-detail-actions').replaceChildren();
+  try {
+    state.detail = await api.request(route('/' + encodeURIComponent(customer.id) + '/details'));
+    renderDetails();
+  } catch (error) {
+    $('#ca-detail-content').textContent = errorMessage(error, 'تعذر تحميل تفاصيل العميل.');
+  }
+}
+function detailSection(title, rows) {
+  const section = document.createElement('section'); section.className = 'ca-detail-section';
+  const heading = document.createElement('h3'); heading.textContent = title; section.append(heading);
+  if (!rows.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'لا توجد بيانات مسجلة.'; section.append(empty); }
+  for (const [label, value, ltr] of rows) {
+    const item = document.createElement('div'); item.className = 'ca-detail-row';
+    const key = document.createElement('span'); key.textContent = label;
+    const val = document.createElement('strong'); val.textContent = value || '—'; if (ltr) val.dir = 'ltr';
+    item.append(key, val); section.append(item);
+  }
+  return section;
+}
+function renderDetails() {
+  const { customer, addresses = [], orders = [] } = state.detail;
+  $('#ca-detail-title').textContent = customer.displayName || 'تفاصيل العميل';
+  const content = $('#ca-detail-content'); content.replaceChildren();
+  content.append(detailSection('بيانات الحساب', [
+    ['الاسم', customer.displayName], ['الهاتف', customer.phone, true], ['البريد الإلكتروني', customer.email, true],
+    ['الحالة', statusLabel(customer.status)], ['الفرع', customer.branchName], ['تاريخ التسجيل', formatDate(customer.createdAt)],
+    ['آخر نشاط مسجل', formatDate(customer.lastLoginAt)], ['عدد الطلبات', String(customer.orderCount || 0)]
+  ]));
+  const addressSection = document.createElement('section'); addressSection.className = 'ca-detail-section';
+  const addressTitle = document.createElement('h3'); addressTitle.textContent = 'عناوين العميل'; addressSection.append(addressTitle);
+  if (!addresses.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'لا توجد عناوين محفوظة لهذا العميل.'; addressSection.append(empty); }
+  for (const address of addresses) {
+    const card = document.createElement('article'); card.className = 'ca-detail-card';
+    const name = document.createElement('strong'); name.textContent = address.label || 'عنوان';
+    const text = document.createElement('p'); text.textContent = [address.city, address.addressText, address.deliveryNotes].filter(Boolean).join(' — ');
+    card.append(name, text); addressSection.append(card);
+  }
+  content.append(addressSection);
+  const orderSection = document.createElement('section'); orderSection.className = 'ca-detail-section';
+  const orderTitle = document.createElement('h3'); orderTitle.textContent = 'أحدث الطلبات'; orderSection.append(orderTitle);
+  if (!orders.length) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'لا توجد طلبات مسجلة في هذا الفرع.'; orderSection.append(empty); }
+  for (const order of orders) {
+    const card = document.createElement('article'); card.className = 'ca-detail-card';
+    const name = document.createElement('strong'); name.textContent = order.orderNumber || order.id;
+    const meta = document.createElement('p'); meta.textContent = `${order.status} · ${order.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'} · ${formatDate(order.submittedAt)}`;
+    card.append(name, meta); orderSection.append(card);
+  }
+  content.append(orderSection);
+  const actions = $('#ca-detail-actions'); actions.replaceChildren();
+  if (currentBranch().canManageAccounts) {
+    actions.append(makeButton('تعديل البيانات', 'ca-action-secondary', () => editCustomer(customer)));
+    actions.append(makeButton(customer.status === 'suspended' ? 'إعادة تفعيل الحساب' : 'تعليق الحساب', 'ca-action-danger', b => setCustomerStatus(customer, customer.status === 'suspended', b)));
+    actions.append(makeButton('إصدار رابط إعادة تعيين كلمة المرور', 'ca-action-secondary', b => resetPassword(customer, b)));
+  }
+}
+function closeDetails() {
+  $('#customer-detail-panel').hidden = true;
+  document.body.classList.remove('ca-drawer-open');
+  state.selectedCustomer = null; state.detail = null;
+}
+$('#close-customer-detail').addEventListener('click', closeDetails);
+$('#close-customer-detail-button').addEventListener('click', closeDetails);
+async function refreshData() {
+  try { await loadCustomers({ reset: true }); showMessage('تم تحديث قائمة حسابات العملاء.'); }
+  catch (error) { showMessage(errorMessage(error, 'تعذر تحديث قائمة العملاء.'), true); }
+}
+async function setCustomerStatus(customer, isActive, button) {
+  const action = isActive ? 'إعادة تفعيل' : 'تعليق';
+  if (!window.confirm(`هل تريد ${action} حساب العميل «${customer.displayName}»؟ سيتم إنهاء الجلسات عند التعليق.`)) return;
+  button.disabled = true;
+  try {
+    await api.request(route('/' + encodeURIComponent(customer.id) + '/status'), { method: 'PATCH', body: { isActive } });
+    showMessage(isActive ? 'تمت إعادة تفعيل حساب العميل.' : 'تم تعليق الحساب وإنهاء جلساته النشطة.');
+    await loadCustomers();
+    if (state.selectedCustomer?.id === customer.id) await openDetails(customer);
+  } catch (error) { showMessage(errorMessage(error, 'تعذر تغيير حالة الحساب.'), true); button.disabled = false; }
 }
 function displayEnrollment(result, phone = '') {
- $('#enrollment-panel').hidden = false; $('#enrollment-user-id').value = result.userId || ''; $('#enrollment-token').value = result.enrollmentToken || '';
- $('#enrollment-expiry').textContent = result.expiresAt ? 'ينتهي الرمز في: ' + formatDate(result.expiresAt) : 'لم يصدر رمز تفعيل بعد.';
- const link = new URL('/enroll.html', location.origin); if (result.userId) link.searchParams.set('userId', result.userId); else if (phone) link.searchParams.set('identifier', phone); link.searchParams.set('enrollmentToken', result.enrollmentToken || '');
- $('#activation-link').value = link.href; $('#enrollment-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#enrollment-panel').hidden = false;
+  $('#enrollment-user-id').value = result.userId || '';
+  $('#enrollment-token').value = result.enrollmentToken || '';
+  $('#enrollment-expiry').textContent = result.expiresAt ? 'ينتهي الرمز في: ' + formatDate(result.expiresAt) : 'لم يصدر رمز تفعيل بعد.';
+  const link = new URL('/enroll.html', location.origin);
+  if (result.userId) link.searchParams.set('userId', result.userId); else if (phone) link.searchParams.set('identifier', phone);
+  link.searchParams.set('enrollmentToken', result.enrollmentToken || '');
+  $('#activation-link').value = link.href;
+  $('#enrollment-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-async function provisionAccount(c, b) {
- const verificationNote = $('#verification-note').value.trim(); if (verificationNote.length < 8) return showMessage('أدخل ملاحظة التحقق من الهوية ورقم الهاتف.', true);
- b.disabled = true; try { const r = await api.request(route('/' + encodeURIComponent(c.id) + '/account-provision'), { method: 'POST', body: { verificationNote } });
-  if (r.result.enrollmentIssued) { displayEnrollment(r.result); showMessage('تم إنشاء الحساب وإصدار رابط تفعيل لمرة واحدة.'); } else showMessage('تم ربط الحساب.'); await loadCustomers();
- } catch(e) { showMessage(e.message || 'تعذر إنشاء الحساب.', true); } finally { b.disabled = false; }
+async function provisionAccount(customer, button) {
+  const verificationNote = prompt('أدخل ملاحظة التحقق الحضوري من هوية العميل ورقم هاتفه:');
+  if (!verificationNote || verificationNote.trim().length < 8) return showMessage('أدخل ملاحظة تحقق لا تقل عن 8 أحرف.', true);
+  button.disabled = true;
+  try {
+    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/account-provision'), { method: 'POST', body: { verificationNote: verificationNote.trim() } });
+    if (result.result.enrollmentIssued) { displayEnrollment(result.result); showMessage('تم إنشاء الحساب وإصدار رابط تفعيل لمرة واحدة.'); }
+    else showMessage('تم ربط الحساب بنجاح.');
+    await loadCustomers();
+  } catch (error) { showMessage(errorMessage(error, 'تعذر إنشاء الحساب وربطه.'), true); }
+  finally { button.disabled = false; }
 }
-async function issueEnrollment(c, b) { b.disabled = true; try { const r = await api.request(route('/' + encodeURIComponent(c.id) + '/credential-enrollment'), { method: 'POST', body: {} }); displayEnrollment(r.result); showMessage('تم إصدار رمز جديد وإبطال الرمز السابق.'); } catch(e) { showMessage(e.message || 'تعذر إصدار الرمز.', true); } finally { b.disabled = false; } }
-async function resetPassword(c, b) { b.disabled = true; try { const r = await api.request(route('/' + encodeURIComponent(c.id) + '/password'), { method: 'POST', body: {} }); displayEnrollment(r.result, c.phone); showMessage('تم إبطال الجلسات وإصدار رابط تعيين كلمة مرور لمرة واحدة.'); await loadCustomers(); } catch(e) { showMessage(e.message || 'تعذر إعادة التعيين.', true); } finally { b.disabled = false; } }
-function editCustomer(c) {
- state.editingCustomer = c; const dialog=$('#edit-customer-dialog'),form=$('#edit-customer-form');
- form.elements.displayName.value=c.displayName;form.elements.phone.value=c.phone||'';const select=$('#edit-customer-branch');select.replaceChildren();
- for(const branch of state.branches)select.add(new Option(branch.name,branch.id));select.value=state.branches.some(b=>b.id===state.branchId)?state.branchId:'';dialog.showModal();$('#edit-customer-name').focus();
+async function issueEnrollment(customer, button) {
+  if (!window.confirm(`إصدار رمز تفعيل جديد للعميل «${customer.displayName}»؟ سيُبطل الرمز السابق.`)) return;
+  button.disabled = true;
+  try {
+    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/credential-enrollment'), { method: 'POST', body: {} });
+    displayEnrollment(result.result); showMessage('تم إصدار رمز تفعيل جديد وإبطال الرمز السابق.');
+  } catch (error) { showMessage(errorMessage(error, 'تعذر إصدار رمز التفعيل.'), true); }
+  finally { button.disabled = false; }
 }
-$('#cancel-edit-customer').addEventListener('click',()=>$('#edit-customer-dialog').close());
-$('#edit-customer-form').addEventListener('submit',async event=>{event.preventDefault();const b=event.currentTarget.querySelector('[type=submit]'),data=Object.fromEntries(new FormData(event.currentTarget));b.disabled=true;try{await api.request(route('/'+encodeURIComponent(state.editingCustomer.id)),{method:'PATCH',body:data});$('#edit-customer-dialog').close();showMessage('تم تحديث بيانات العميل والفرع المرتبط.');await loadCustomers();}catch(error){showMessage(error.message||'تعذر تحديث بيانات العميل.',true);}finally{b.disabled=false;}});
-$('#branch-select').addEventListener('change', async e => { state.branchId = e.target.value; $('#enrollment-panel').hidden = true; applyBranchPermissions(); await loadCustomers(); });
-$('#customer-status-filter').addEventListener('change', e => { state.status = e.target.value; loadCustomers().catch(err => showMessage(err.message, true)); });
-$('#customer-search').addEventListener('input', () => { clearTimeout(state.searchTimer); state.searchTimer = setTimeout(() => loadCustomers().catch(e => showMessage(e.message, true)), 250); });
-$('#verification-note').addEventListener('input', renderCustomers);
-$('#copy-activation-link').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#activation-link').value); showMessage('تم نسخ رابط التفعيل.'); } catch { showMessage('تعذر النسخ؛ انسخ الرابط يدوياً.', true); } });
-$('#create-customer-toggle').addEventListener('click', () => { const f = $('#create-customer-form'); f.hidden = !f.hidden; if (!f.hidden) f.elements.displayName.focus(); });
-$('#toggle-initial-password').addEventListener('click', e => { const slot=$('#initial-password-slot'); if(slot.firstChild){slot.replaceChildren();e.currentTarget.textContent='أريد تفعيل الحساب بكلمة مرور الآن';return;} const label=document.createElement('label');label.textContent='كلمة المرور الأولية (12 حرفاً على الأقل)';const input=document.createElement('input');input.name='password';input.type='password';input.minLength=12;input.autocomplete='new-password';input.placeholder='كلمة مرور قوية يختارها العميل';label.append(input);slot.append(label);e.currentTarget.textContent='استخدام رابط تفعيل لمرة واحدة';input.focus(); });
+async function resetPassword(customer, button) {
+  if (!window.confirm(`إصدار رابط إعادة تعيين كلمة المرور للعميل «${customer.displayName}»؟ سيتم إبطال جلساته الحالية.`)) return;
+  button.disabled = true;
+  try {
+    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/password'), { method: 'POST', body: {} });
+    displayEnrollment(result.result, customer.phone);
+    showMessage('تم إصدار رابط إعادة تعيين لمرة واحدة وإنهاء الجلسات النشطة.');
+    await loadCustomers();
+  } catch (error) { showMessage(errorMessage(error, 'تعذر إصدار رابط إعادة التعيين.'), true); }
+  finally { button.disabled = false; }
+}
+function editCustomer(customer) {
+  state.editingCustomer = customer;
+  const form = $('#edit-customer-form');
+  form.elements.displayName.value = customer.displayName || '';
+  form.elements.phone.value = customer.phone || '';
+  const select = $('#edit-customer-branch'); select.replaceChildren();
+  for (const branch of state.branches) select.add(new Option(branch.name, branch.id));
+  select.value = state.branchId;
+  $('#edit-customer-dialog').showModal();
+  $('#edit-customer-name').focus();
+}
+$('#cancel-edit-customer').addEventListener('click', () => $('#edit-customer-dialog').close());
+$('#edit-customer-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('[type=submit]');
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  button.disabled = true;
+  try {
+    await api.request(route('/' + encodeURIComponent(state.editingCustomer.id)), { method: 'PATCH', body: data });
+    $('#edit-customer-dialog').close();
+    showMessage('تم تحديث بيانات العميل بنجاح.');
+    await loadCustomers({ reset: true });
+    if (state.selectedCustomer) await openDetails(state.customers.find(item => item.id === state.selectedCustomer.id) || state.editingCustomer);
+  } catch (error) { showMessage(errorMessage(error, 'تعذر تحديث بيانات العميل.'), true); }
+  finally { button.disabled = false; }
+});
+
+$('#branch-select').addEventListener('change', async event => {
+  state.branchId = event.target.value; $('#enrollment-panel').hidden = true; applyBranchPermissions();
+  try { await loadCustomers({ reset: true }); }
+  catch (error) { showMessage(errorMessage(error, 'تعذر تحميل عملاء الفرع.'), true); }
+});
+$('#customer-status-filter').addEventListener('change', event => {
+  state.status = event.target.value; loadCustomers({ reset: true }).catch(error => showMessage(errorMessage(error), true));
+});
+$('#customer-search').addEventListener('input', () => {
+  clearTimeout(state.searchTimer);
+  state.searchTimer = setTimeout(() => { state.search = $('#customer-search').value.trim(); loadCustomers({ reset: true }).catch(error => showMessage(errorMessage(error), true)); }, 300);
+});
+$('#reset-customer-filters').addEventListener('click', () => {
+  $('#customer-search').value = ''; $('#customer-status-filter').value = '';
+  state.search = ''; state.status = ''; loadCustomers({ reset: true }).catch(error => showMessage(errorMessage(error), true));
+});
+$('#refresh-customers').addEventListener('click', refreshData);
+$('#customers-next').addEventListener('click', async () => {
+  if (!state.nextCursor) return;
+  state.cursors[state.pageIndex + 1] = state.nextCursor; state.pageIndex += 1;
+  try { await loadCustomers(); } catch (error) { showMessage(errorMessage(error), true); }
+});
+$('#customers-prev').addEventListener('click', async () => {
+  if (state.pageIndex <= 0) return;
+  state.pageIndex -= 1;
+  try { await loadCustomers(); } catch (error) { showMessage(errorMessage(error), true); }
+});
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+async function exportCustomers() {
+  const button = $('#export-customers'); button.disabled = true;
+  try {
+    const all = []; let afterId = null;
+    do {
+      const params = new URLSearchParams({ limit: '100' });
+      if (state.search) params.set('search', state.search);
+      if (state.status) params.set('status', state.status);
+      if (afterId) params.set('afterId', afterId);
+      const result = await api.request(route('?' + params.toString()));
+      all.push(...(result.customers || [])); afterId = result.nextCursor || null;
+    } while (afterId);
+    const headers = ['الاسم','رقم الهاتف','البريد الإلكتروني','الحالة','عدد الطلبات','تاريخ التسجيل','آخر طلب'];
+    const rows = all.map(item => [item.displayName,item.phone,item.email,statusLabel(item.status),item.orderCount,formatDate(item.createdAt),formatDate(item.lastOrderAt)]);
+    const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'customer-accounts.csv';
+    document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    showMessage(`تم تصدير ${all.length.toLocaleString('ar-YE')} حساباً إلى ملف CSV.`);
+  } catch (error) { showMessage(errorMessage(error, 'تعذر تصدير بيانات العملاء.'), true); }
+  finally { button.disabled = false; }
+}
+$('#export-customers').addEventListener('click', exportCustomers);
+$('#copy-activation-link').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#activation-link').value); showMessage('تم نسخ رابط التفعيل.'); }
+  catch { showMessage('تعذر النسخ؛ انسخ الرابط يدوياً.', true); }
+});
+$('#create-customer-toggle').addEventListener('click', () => {
+  const form = $('#create-customer-form'); form.hidden = !form.hidden;
+  if (!form.hidden) form.elements.displayName.focus();
+});
+$('#toggle-initial-password').addEventListener('click', event => {
+  const slot = $('#initial-password-slot');
+  if (slot.firstChild) { slot.replaceChildren(); event.currentTarget.textContent = 'تفعيل الحساب بكلمة مرور الآن'; return; }
+  const label = document.createElement('label'); label.textContent = 'كلمة المرور الأولية (12 حرفاً على الأقل)';
+  const input = document.createElement('input'); input.name = 'password'; input.type = 'password'; input.minLength = 12; input.autocomplete = 'new-password';
+  label.append(input); slot.append(label); event.currentTarget.textContent = 'استخدام رابط تفعيل لمرة واحدة'; input.focus();
+});
 $('#cancel-create-customer').addEventListener('click', () => { $('#create-customer-form').hidden = true; });
-$('#create-customer-form').addEventListener('submit', async e => { e.preventDefault(); const f=e.currentTarget, button=f.querySelector('[type=submit]'), data=Object.fromEntries(new FormData(f)); if (data.password && data.password.length < 12) return showMessage('كلمة المرور يجب أن تتكون من 12 حرفاً على الأقل.', true); if (!data.password) delete data.password; button.disabled=true; try { const r=await api.request(route(),{method:'POST',body:data}); showMessage('تم إنشاء حساب العميل ' + (data.password ? 'وتفعيله.' : 'وإصدار رمز تفعيله.')); if(r.result.enrollmentToken) displayEnrollment(r.result); f.reset(); f.hidden=true; await loadCustomers(); } catch(err) { showMessage(err.message || 'تعذر إنشاء الحساب.',true); } finally { button.disabled=false; } });
+$('#create-customer-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type=submit]');
+  const data = Object.fromEntries(new FormData(form));
+  if (data.password && data.password.length < 12) return showMessage('كلمة المرور يجب أن تتكون من 12 حرفاً على الأقل.', true);
+  if (!data.password) delete data.password;
+  button.disabled = true;
+  try {
+    const result = await api.request(route(), { method: 'POST', body: data });
+    showMessage('تم إنشاء حساب العميل بنجاح.');
+    if (result.result?.enrollmentToken) displayEnrollment(result.result);
+    form.reset(); form.hidden = true; $('#initial-password-slot').replaceChildren();
+    await loadCustomers({ reset: true });
+  } catch (error) { showMessage(errorMessage(error, 'تعذر إنشاء حساب العميل.'), true); }
+  finally { button.disabled = false; }
+});
+
 startWorkspace(async user => {
- await loadBranches();
- await installCustomerRegistrationAdmin(user, state.branches);
+  try {
+    const ready = await loadBranches();
+    if (ready) await installCustomerRegistrationAdmin(user, state.branches);
+  } catch (error) {
+    showMessage(errorMessage(error, 'تعذر تحميل إدارة حسابات العملاء.'), true);
+    $('#customers').replaceChildren(Object.assign(document.createElement('p'), { className: 'ca-empty', textContent: errorMessage(error) }));
+  }
 }, { shell: 'admin' });
