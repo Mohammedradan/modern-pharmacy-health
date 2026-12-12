@@ -150,7 +150,7 @@ export function createCatalogHttpHandlers(db, {
         const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
           pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
           CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.is_base AS isBase,
-          pu.can_purchase AS canPurchase,pu.valid_from AS validFrom,pu.valid_to AS validTo,
+          pu.can_purchase AS canPurchase,pu.can_sell AS canSell,pu.valid_from AS validFrom,pu.valid_to AS validTo,
           u.precision_policy AS precisionPolicy
           FROM product_units pu JOIN units u ON u.id=pu.unit_id
           WHERE pu.product_id=? ORDER BY pu.is_base DESC,u.code,pu.version_no DESC`).all(productId);

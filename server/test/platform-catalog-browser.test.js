@@ -28,6 +28,13 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(html,/id="unit-create-form"/);
  assert.match(html,/id="category-list"/);
  assert.match(html,/id="unit-list"/);
+ assert.match(html,/id="product-unit-form"/);
+ assert.match(html,/id="detail-unit-versions"/);
+ assert.match(script,/\/catalog\/products\/'.*\/units/);
+ assert.match(script,/conversion-numerator/);
+ assert.match(script,/toBaseNumerator/);
+ assert.match(script,/canPurchase/);
+ assert.match(script,/canSell/);
  assert.match(script,/refreshTaxonomy/);
  assert.match(script,/category-create-form/);
  assert.match(script,/unit-create-form/);

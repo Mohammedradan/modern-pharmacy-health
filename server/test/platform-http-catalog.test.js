@@ -202,6 +202,34 @@ test('barcode lookup is authenticated and returns the effective product-unit map
 });
 
 
+test('catalog HTTP API versions product-unit conversions without rewriting history',async t=>{
+  const {handler,headers}=setup(t);
+  const created=await handler({method:'POST',path:'/api/v1/catalog/products',
+    headers:{...headers,'idempotency-key':'unit-version-product'},
+    body:{sku:'UNIT-VERSION-001',name:'دواء بوحدة متعددة',baseUnitId:'unit-tablet'}});
+  assert.equal(created.status,201);
+  const product=created.body.product;
+  const first=await handler({method:'POST',path:`/api/v1/catalog/products/${product.id}/units`,
+    headers:{...headers,'idempotency-key':'unit-version-first'},
+    body:{unitId:'unit-strip',numerator:'10',denominator:'1',canPurchase:true,canSell:true,effectiveAt:'2026-06-01T00:00:00.000Z'}});
+  assert.equal(first.status,201);
+  const second=await handler({method:'POST',path:`/api/v1/catalog/products/${product.id}/units`,
+    headers:{...headers,'idempotency-key':'unit-version-second'},
+    body:{unitId:'unit-strip',numerator:'12',denominator:'1',canPurchase:true,canSell:false,effectiveAt:'2026-07-01T00:00:00.000Z'}});
+  assert.equal(second.status,201);
+  const detail=await handler({method:'GET',path:`/api/v1/catalog/products/${product.id}`,headers:{cookie:headers.cookie}});
+  const versions=detail.body.units.filter(x=>x.unitId==='unit-strip');
+  assert.equal(versions.length,2);
+  assert.equal(versions[0].toBaseNumerator,'12');
+  assert.equal(versions[0].canSell,0);
+  assert.equal(versions[1].toBaseNumerator,'10');
+  assert.equal(versions[1].validTo,'2026-07-01T00:00:00.000Z');
+  const invalidBase=await handler({method:'POST',path:`/api/v1/catalog/products/${product.id}/units`,
+    headers:{...headers,'idempotency-key':'unit-version-invalid-base'},
+    body:{unitId:'unit-tablet',numerator:'2',denominator:'1',effectiveAt:'2026-08-01T00:00:00.000Z'}});
+  assert.equal(invalidBase.status,409);
+});
+
 test('catalog product detail returns effective barcodes and branch-over-global active prices',async t=>{
   const {handler,headers,branchId}=setup(t);
   const created=await handler({method:'POST',path:'/api/v1/catalog/products',

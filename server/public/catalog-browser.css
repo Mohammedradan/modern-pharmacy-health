@@ -42,3 +42,8 @@
 .taxonomy-edit-form .danger{background:#fff1f0;color:#9b2c27;border:1px solid #efc5c2}
 @media(max-width:900px){.taxonomy-columns{grid-template-columns:1fr}}
 @media(max-width:560px){.taxonomy-edit-form{grid-template-columns:1fr 1fr}.taxonomy-edit-form button{width:100%}.taxonomy-item>div{align-items:flex-start;flex-direction:column}}
+
+.unit-version-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.unit-version-item{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #dce8e7;border-radius:10px;background:#f9fbfa;min-width:0}
+.unit-version-item span,.unit-version-item small{color:#526d6a;overflow-wrap:anywhere}
+@media(max-width:600px){.unit-version-list{grid-template-columns:1fr}}
