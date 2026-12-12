@@ -1,13 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { normalizeYemeniPhone } from '../public/customer-phone.js';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url), 'utf8');
 const html = read('register.html');
 const script = read('register.js');
 const adminHtml = read('customer-account-admin.html');
 const adminScript = read('customer-registration-admin.js');
+const phoneScript = read('customer-phone.js');
 const existingAdmin = read('customer-account-admin.js');
+
+test('Yemeni phone normalization matches supported local, international and Arabic-digit forms', () => {
+  for (const value of ['771234567', '0771234567', '967771234567', '+967771234567', '00967771234567', '٠٧٧١٢٣٤٥٦٧']) {
+    assert.equal(normalizeYemeniPhone(value), '+967771234567');
+  }
+  assert.equal(normalizeYemeniPhone('071234567'), null);
+  assert.equal(normalizeYemeniPhone('77123456'), null);
+});
 
 test('public customer registration uses the versioned platform API and customer password policy', () => {
   assert.match(html, /id="register-form"/);
@@ -18,6 +28,7 @@ test('public customer registration uses the versioned platform API and customer 
   assert.match(html, /\/login\.html/);
   assert.match(script, /api\.request\('\/auth\/register'/);
   assert.match(script, /normalizeYemeniPhone/);
+  assert.match(phoneScript, /^(70\|71\|73\|77\|78)/m);
   assert.match(script, /00967/);
   assert.match(script, /registrationStatus/);
   assert.match(script, /REGISTRATION_DISABLED/);
