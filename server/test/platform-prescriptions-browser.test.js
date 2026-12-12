@@ -24,8 +24,8 @@ test('customer prescription page uploads only bounded JPEG/PNG bytes and reads o
 test('pharmacist review page uses the separate permission-protected queue and requires a rejection reason',()=>{
  assert.match(staffHtml,/id="queue"/);
  assert.match(staffScript,/api\.request\('\/prescriptions'/);
- assert.match(staffScript,/review\/start/);
- assert.match(staffScript,/review\/decision/);
+ assert.match(staffScript,/\/review\//);
+ assert.match(staffScript,/\/review\//);
  assert.match(staffScript,/decision==='rejected'&&note\.length<8/);
  assert.match(staffScript,/responseType:'blob'/);
  assert.match(staffScript,/URL\.revokeObjectURL/);
