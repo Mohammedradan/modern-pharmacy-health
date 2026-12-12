@@ -94,3 +94,24 @@ test('platform HTTP server accepts X-Real-IP only from an explicitly trusted pro
   assert.equal(response.status, 200);
   assert.equal(calls[0].remoteAddress, '198.51.100.77');
 });
+
+test('platform HTTP server accepts only bounded raw JPEG/PNG on the customer prescription upload route and streams binary responses',async t=>{
+ const calls=[];
+ const server=createPlatformHttpServer({
+  maxBodyBytes:1024,
+  maxBodyBytesForPath:({method,path})=>method==='POST'&&path==='/api/v1/customer/prescriptions'?2048:1024,
+  handler:async input=>{calls.push(input);return {status:200,headers:{'content-type':'image/png'},body:input.body};}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const url='http://127.0.0.1:'+server.address().port;
+ const bytes=Buffer.from([137,80,78,71,13,10,26,10,1,2,3]);
+ const accepted=await fetch(url+'/api/v1/customer/prescriptions',{method:'POST',headers:{'content-type':'image/png'},body:bytes});
+ assert.equal(accepted.status,200);assert.deepEqual(Buffer.from(await accepted.arrayBuffer()),bytes);
+ assert.ok(Buffer.isBuffer(calls[0].body));assert.deepEqual(calls[0].body,bytes);
+ const wrongPath=await fetch(url+'/api/v1/auth/login',{method:'POST',headers:{'content-type':'image/png'},body:bytes});
+ assert.equal(wrongPath.status,415);
+ const oversized=await fetch(url+'/api/v1/customer/prescriptions',{method:'POST',headers:{'content-type':'image/jpeg'},body:Buffer.alloc(2049)});
+ assert.equal(oversized.status,413);
+ assert.equal(calls.length,1);
+});
