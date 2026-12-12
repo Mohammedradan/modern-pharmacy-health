@@ -29,6 +29,7 @@ on:
       - feature/m9-17-supplier-payments
       - feature/m9-18-supplier-returns
       - implementation/phase-2-m9-account-provisioning-ui
+      - feature/customer-storefront-onboarding-m9.34
   pull_request:
     branches:
       - main
@@ -61,6 +62,14 @@ jobs:
           FIRST_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
           SECOND_OUTPUT="$(PHARMACY_V1_DB="$DB_PATH" npm run migrate)"
           echo "$FIRST_OUTPUT"
+          echo "$FIRST_OUTPUT" | grep -q '"0017_m8_accounting_hardening_compat.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0018_cash_variance_account.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0019_wac_event_sequence.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0020_support_workflows.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0021_secure_prescription_workflow.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0022_prescription_product_enforcement.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0023_catalog_product_lifecycle.sql"'
+          echo "$FIRST_OUTPUT" | grep -q '"0024_customer_self_registration.sql"'
           echo "$SECOND_OUTPUT"
           echo "$FIRST_OUTPUT" | grep -q '"0001_platform_foundation.sql"'
           echo "$FIRST_OUTPUT" | grep -q '"0002_authorization_catalog.sql"'
