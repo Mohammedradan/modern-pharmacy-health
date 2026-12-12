@@ -10,17 +10,19 @@ const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url
 const accountAdminHtml = readFileSync(new URL('../public/customer-account-admin.html', import.meta.url), 'utf8');
 const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
 
-test('customer storefront uses the shared authenticated workspace with no legacy API fallback', () => {
+test('storefront is public, keeps customer API protected and persists guest cart', () => {
   assert.match(html, /href="\/storefront\.css"/);
   assert.match(html, /src="\/storefront\.js"/);
   assert.doesNotMatch(html, /id="login-form"/);
   assert.match(html, /id="submit-order"/);
-  assert.match(script, /from '\.\/platform-shell\.js'/);
+  assert.match(script, /from '\.\/platform-api\.js'/);
   assert.match(script, /api\.request\('\/storefront\/quote'/);
   assert.match(script, /api\.request\('\/storefront\/orders'/);
   assert.match(script, /api\.request\('\/customer\/orders'/);
   assert.doesNotMatch(script, /\/api\/(?:login|register|orders|products|me)(?:['"?/])/);
-  assert.doesNotMatch(script, /localStorage|sessionStorage/);
+  assert.match(script, /localStorage/); assert.match(script, /modern-pharmacy\\.guest-cart\\.v1/); assert.match(script, /sessionUser\\(api\\)/);
+  assert.match(html, /delivery-region/); assert.match(html, /delivery-neighborhood/); assert.match(html, /store-whatsapp/); assert.match(html, /demo-banner/);
+  assert.match(styles, /max-width:600px/); assert.match(styles, /min-width:1200px/);
   assert.match(styles, /\.product-grid/);
   assert.match(styles, /\.quote-summary/);
 });
