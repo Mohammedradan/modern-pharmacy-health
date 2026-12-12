@@ -24,7 +24,10 @@ function png() {
 const dataUri=(mime,bytes)=>'data:'+mime+';base64,'+bytes.toString('base64');
 
 test('accepts structurally valid PNG and JPEG prescription images',()=>{
-  const pngBytes=png(),jpegBytes=Buffer.from([0xff,0xd8,0xff,0xe0,0,2,0xff,0xd9]);
+  const pngBytes=png(),jpegBytes=Buffer.from([
+    0xff,0xd8,0xff,0xc0,0,11,8,0,1,0,1,1,1,0x11,0,
+    0xff,0xda,0,8,1,1,0,0,0x3f,0,0,0xff,0xd9
+  ]);
   const parsedPng=parsePrescriptionImage(dataUri('image/png',pngBytes));
   const parsedJpeg=parsePrescriptionImage(dataUri('image/jpeg',jpegBytes));
   assert.equal(parsedPng[0],'image/png');assert.deepEqual(parsedPng[1],pngBytes);
@@ -44,7 +47,7 @@ test('rejects MIME/signature mismatch, truncated images, corrupt PNG chunks and 
   const corrupt=Buffer.from(bytes);corrupt[corrupt.length-5]^=1;
   assert.throws(()=>parsePrescriptionImage(dataUri('image/png',corrupt)),{status:400});
   assert.throws(()=>parsePrescriptionImage(dataUri('image/png',Buffer.concat([bytes,Buffer.from('extra')]))),{status:400});
-  assert.throws(()=>parsePrescriptionImage(dataUri('image/jpeg',Buffer.from([0xff,0xd8,0xff,0xe0,0,2]))),{status:400});
+  assert.throws(()=>parsePrescriptionImage(dataUri('image/jpeg',Buffer.from([0xff,0xd8,0xff,0xe0,0,2,0xff,0xd9]))),{status:400});
 });
 
 test('rejects prescription images larger than five mebibytes before storage',()=>{
