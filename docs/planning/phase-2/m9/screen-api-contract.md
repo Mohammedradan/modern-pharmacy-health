@@ -330,3 +330,12 @@ The staff inventory workspace retains read-only balances and batch views and add
 Both require an authenticated branch-scoped session, `inventory.adjust`, CSRF and an idempotency key. The server owns all validation and ledger effects: branch and location scope, available unreserved stock, batch status and expiry, quarantine restrictions, immutable stock movement, audit trail and WAC effects. The UI reloads balances only after a successful server response and never writes balance projections directly.
 
 The UI does not expose cross-branch movement, approvals, supplier-return movement, or a direct balance-edit endpoint. Quarantine release remains a separate inspection-controlled command.
+
+
+## 26. Catalog product detail, barcode and price visibility (M9.20)
+
+The catalog browser opens a read-only detail panel for a selected product using `GET /api/v1/catalog/products/:id`. The authenticated branch context is derived from the session and `catalog.product.read` is required.
+
+The response includes product metadata, unit versions, currently effective barcode mappings, and current prices for active currencies. Branch-specific price overrides take precedence over global prices for the same product unit and currency. Amounts remain integer minor units accompanied by `minorUnitScale`; the browser formats them using integer arithmetic. Historical barcode mappings and expired/future prices are not presented as current values.
+
+The endpoint does not return inventory balances, WAC/cost, supplier data or private customer information and provides no write operation. Barcode creation and price changes remain on their separately authorized mutation endpoints.
