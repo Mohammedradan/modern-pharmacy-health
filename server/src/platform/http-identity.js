@@ -10,7 +10,9 @@ import {
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
   createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword
 } from './customer-accounts.js';
-
+import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustomerRegistrationRequests,
+        decideCustomerRegistration, setRegisteredCustomerActive, CustomerRegistrationError 
+       } from './customer-registration.js';
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
 }
@@ -26,6 +28,11 @@ function mapIdentityError(error, onError) {
   }
   if (error instanceof AuthenticationError) {
     return response(409, { error: error.code, message: 'تعذر إصدار رمز تفعيل الحساب.' });
+  }
+  if (error instanceof CustomerRegistrationError) {
+    const status = error.code === 'REGISTRATION_NOT_FOUND' || error.code === 'APPROVED_CUSTOMER_NOT_FOUND' ? 404 :
+      ['REGISTRATION_ALREADY_REVIEWED','INVALID_REGISTRATION_MODE'].includes(error.code) ? 409 : 400;
+    return response(status, { error: error.code, message: 'تعذر تنفيذ إجراء تسجيل العميل.' });
   }
   if (error instanceof CustomerAccountLinkError) {
     const status = error.code === 'ACTIVE_LINK_NOT_FOUND' ? 404 : 409;
@@ -61,6 +68,85 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {}, query = {} }) {
+    if (path === '/api/v1/storefront/registration-settings') {
+      if (!['GET','PATCH'].includes(method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      try {
+        const { identity } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'branches.manage', now: clock().toISOString()
+        });
+        if (method === 'GET') return response(200, { mode: getCustomerRegistrationMode(db) });
+        const result = updateCustomerRegistrationMode(db, {
+          actorUserId: identity.userId, mode: body.mode,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    const registrationQueue = /^\/api\/v1\/branches\/([^/]+)\/customer-registrations$/.exec(path);
+    if (registrationQueue) {
+      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId;
+      try { branchId = decodeURIComponent(registrationQueue[1]); }
+      catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = listCustomerRegistrationRequests(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          status: typeof query.status === 'string' ? query.status : 'pending',
+          limit: query.limit === undefined ? 50 : Number(query.limit)
+        });
+        return response(200, result);
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    const registrationDecision = /^\/api\/v1\/branches\/([^/]+)\/customer-registrations\/([^/]+)\/decision$/.exec(path);
+    if (registrationDecision) {
+      if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, registrationId;
+      try { branchId = decodeURIComponent(registrationDecision[1]); registrationId = decodeURIComponent(registrationDecision[2]); }
+      catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = decideCustomerRegistration(db, {
+          actorUserId: identity.userId, branchId: branch.id, registrationId,
+          decision: body.decision, note: body.note,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
+    const customerAccountStatus = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/account-status$/.exec(path);
+    if (customerAccountStatus) {
+      if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
+      try { branchId = decodeURIComponent(customerAccountStatus[1]); customerId = decodeURIComponent(customerAccountStatus[2]); }
+      catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'customers.account.link', requestedBranchId: branchId,
+          now: clock().toISOString()
+        });
+        const result = setRegisteredCustomerActive(db, {
+          actorUserId: identity.userId, branchId: branch.id, customerId,
+          isActive: body.isActive, note: body.note,
+          requestId: requestId(), now: clock().toISOString()
+        });
+        return response(200, { result });
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
+
     if (path === '/api/v1/dashboard') {
       if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       try {

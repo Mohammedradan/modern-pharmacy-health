@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import {
-  hashPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
+  hashPassword, hashCustomerPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
   revokeUserSessions, issueCredentialReset, setUserActive, AuthenticationError
 } from '../src/platform/authentication.js';
@@ -33,6 +33,13 @@ test('password verifier uses scrypt and never stores the plaintext password', as
   assert.equal(await verifyPassword('incorrect password', encoded), false);
   assert.equal(encoded.includes(password), false);
   await assert.rejects(hashPassword('short'), /12 and 1024 characters/);
+});
+
+test('customer password policy permits 8 characters while staff policy remains 12', async () => {
+  const encoded = await hashCustomerPassword('12345678');
+  assert.equal(await verifyPassword('12345678', encoded), true);
+  await assert.rejects(hashCustomerPassword('1234567'), /8 and 1024 characters/);
+  await assert.rejects(hashPassword('12345678'), /12 and 1024 characters/);
 });
 
 test('enrollment issuance requires trusted authorization and stores only a digest', t => {

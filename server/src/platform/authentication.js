@@ -21,14 +21,14 @@ function constantTimeHexEqual(left, right) {
   if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) return false;
   return timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
 }
-function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 1024) {
-    throw new TypeError('Password must contain between 12 and 1024 characters.');
+function validatePassword(password, minimumLength = 12) {
+  if (typeof password !== 'string' || password.length < minimumLength || password.length > 1024) {
+    throw new TypeError(`Password must contain between ${minimumLength} and 1024 characters.`);
   }
 }
 
-export async function hashPassword(password) {
-  validatePassword(password);
+async function derivePasswordHash(password, minimumLength) {
+  validatePassword(password, minimumLength);
   const salt = randomBytes(16);
   const derived = await scrypt(password, salt, PASSWORD.keyLength, {
     N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p, maxmem: PASSWORD.maxmem
@@ -37,6 +37,16 @@ export async function hashPassword(password) {
     version: 1, algorithm: 'scrypt', N: PASSWORD.N, r: PASSWORD.r, p: PASSWORD.p,
     salt: salt.toString('base64url'), hash: Buffer.from(derived).toString('base64url')
   });
+}
+
+// Staff and owner credentials retain the 12-character minimum.
+export async function hashPassword(password) {
+  return derivePasswordHash(password, 12);
+}
+
+// Customer self-registration uses an 8-character minimum without weakening staff enrollment.
+export async function hashCustomerPassword(password) {
+  return derivePasswordHash(password, 8);
 }
 
 export async function verifyPassword(password, encoded) {

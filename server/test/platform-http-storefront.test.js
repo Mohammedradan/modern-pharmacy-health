@@ -115,7 +115,7 @@ test('branch storefront publication is explicit and customer catalog returns onl
   }
 
   const branches = await handler({
-    method: 'GET', path: '/api/v1/storefront/branches', headers: customerHeaders
+    method: 'GET', path: '/api/v1/storefront/branches', headers: {}
   });
   assert.equal(branches.status, 200);
   assert.equal(branches.body.branches.length, 1);
@@ -124,9 +124,13 @@ test('branch storefront publication is explicit and customer catalog returns onl
 
   const catalog = await handler({
     method: 'GET', path: `/api/v1/storefront/branches/${branchId}/products`,
-    headers: customerHeaders
+    headers: {}
   });
   assert.equal(catalog.status, 200);
+  const serializedCatalog = JSON.stringify(catalog.body);
+  for (const forbidden of ['availableBase','unitCost','supplier','stockQuantity','customerPhone']) {
+    assert.equal(serializedCatalog.includes(forbidden), false, `public catalog leaked ${forbidden}`);
+  }
   assert.deepEqual(catalog.body.products.map(p => p.id), [availableProduct.id, unavailableProduct.id]);
   assert.equal(catalog.body.products[0].units[0].isAvailable, true);
   assert.equal(catalog.body.products[1].units[0].isAvailable, false);

@@ -87,9 +87,11 @@ export function createPlatformApi({
     }
 
     if (verb !== 'GET') {
-      // Only these two POSTs create the session and its first CSRF cookie.
+      // Only login, enrollment and self-registration may establish a session without a prior CSRF cookie.
       const startsSession = verb === 'POST' &&
-        (url === basePath + '/auth/login' || url === basePath + '/auth/enroll');
+        (url === basePath + '/auth/login' ||
+         url === basePath + '/auth/enroll' ||
+         url === basePath + '/auth/register');
       if (!startsSession) {
         const token = csrfCookie(cookieReader());
         if (!token) {
