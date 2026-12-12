@@ -112,7 +112,7 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-M9.24–M9.28 completed prescription image hardening, branch-scoped support, customer/staff support interfaces, private prescription intake, pharmacist review, and prescription-required product enforcement. The remaining focus is the catalog lifecycle audit, Android/LAN regression, and controlled cutover. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+M9.29–M9.32 completed Android origin-policy regression, platform-only runtime cutover, safe shared-catalog product lifecycle and the guard against restoring stock to archived products. Automated catalog lifecycle and Android build gates are green. The only remaining release blockers are physical-device Android/LAN acceptance, production deployment controls, verified backup restoration and the explicitly authorized controlled cutover. See RELEASE-ACCEPTANCE.md for the required evidence and rollback boundary. Customer account ownership and customer-scoped order history are enforced by the platform; do not remove legacy data or enable dual-write during cutover.
 
 ## 25. Controlled inventory transfers and adjustments (M9.19)
 
@@ -299,3 +299,16 @@ The M9.31 archive checks prevent products with stock from being archived, but hi
 - Regression coverage archives a product after reducing its balance to zero, then verifies both a manual gain and reversal of the prior loss are rejected without creating movements or changing the zero balance.
 
 This is a lifecycle integrity guard, not a deletion or history rewrite. Existing stock movements, valuation events, and audit records remain immutable.
+
+
+## 39. Final release acceptance and controlled cutover (M9.33)
+
+The release acceptance runbook now separates automated CI evidence from manual and deployment-specific gates.
+
+- Physical-device acceptance is required on an actual supported Android device and the intended pharmacy Wi-Fi; CI and emulator checks are not substitutes.
+- Production requires the platform API behind trusted HTTPS termination, strict Origins, Secure cookies, a persistent throttle secret, private prescription storage, monitoring and a verified backup/restore process.
+- Legacy data must be inventoried. If there is no real business data, initialize a fresh platform database and keep the legacy database read-only. If real data exists, prepare a separately reviewed migration and reconciliation plan.
+- Legacy and platform databases must never be simultaneous write authorities. No destructive deletion of legacy data is part of this release.
+- A production go-live remains blocked until device acceptance, production controls, restore verification and explicit pharmacy-owner authorization are recorded.
+
+The detailed checklist, pre-go-live smoke test and rollback boundary are in RELEASE-ACCEPTANCE.md. This milestone documents the gate; it does not claim that a physical device test or production deployment has already occurred.
