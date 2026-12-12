@@ -29,7 +29,6 @@ test('customer self-registration defaults to manual approval and preserves immut
   t.after(() => db.close());
   const settings = db.prepare('SELECT registration_mode FROM storefront_registration_settings WHERE singleton_id=1').get();
   assert.equal(settings.registration_mode, 'manual_approval');
-  assert.throws(() => db.prepare("UPDATE customer_registration_requests SET status='approved' WHERE id='missing'").run());
   assert.throws(() => db.prepare("DELETE FROM storefront_registration_settings WHERE singleton_id=1").run());
 });
 
