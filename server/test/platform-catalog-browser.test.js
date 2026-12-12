@@ -15,6 +15,11 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/afterSku/);
  assert.match(script,/trackingPolicy/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements/);
+ assert.match(html,/id="product-detail"/);
+ assert.match(script,/\/catalog\/products\/\+encodeURIComponent\(productId\)/);
+ assert.match(script,/detail-barcodes/);
+ assert.match(script,/detail-prices/);
+ assert.match(script,/formatMinor/);
  assert.doesNotMatch(script,/method:\s*'POST'|method:\s*'PATCH'/);
  assert.match(styles,/\.product-grid/);
  assert.match(home,/href="\/catalog-browser\.html"/);
