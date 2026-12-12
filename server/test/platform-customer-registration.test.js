@@ -54,7 +54,8 @@ test('manual registration atomically creates inactive customer identity and admi
   assert.equal(request.decision_source,'pending');
   assert.equal(x.db.prepare('SELECT is_active FROM users WHERE id=?').get(request.user_id).is_active,0);
   assert.equal(x.db.prepare('SELECT is_active FROM customers WHERE id=?').get(request.customer_id).is_active,0);
-  assert.equal(x.db.prepare('SELECT count(*) AS n FROM user_roles WHERE user_id=?').get(request.user_id).n,0);
+  assert.equal(x.db.prepare("SELECT count(*) AS n FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code='customer'").get(request.user_id).n,1);
+  assert.equal(x.db.prepare("SELECT count(*) AS n FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code<>'customer'").get(request.user_id).n,0);
   assert.equal(x.db.prepare('SELECT count(*) AS n FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(request.customer_id,x.branchId).n,1);
 
   const queue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers);
