@@ -404,3 +404,19 @@ Ticket categories are `delivery`, `complaint`, `account`, `clinical` and `other`
 `/customer-support.html` uses the shared `platform-api.js` client and requires an authenticated customer account. It loads `GET /customer/orders` for the optional order selector and `GET /customer/support/tickets` for the customer's own ticket history. Ticket creation posts `category`, `subject`, `message` and optional owned `orderId` to `POST /customer/support/tickets` with a fresh `Idempotency-Key`. Replies append to `POST /customer/support/tickets/:id/messages`. It does not use legacy `/api/support` routes or browser storage.
 
 `/staff-support.html` uses the same platform API client. It first requests `GET /support/tickets`; only when the server denies that permission does it attempt `GET /support/clinical-tickets`. Ticket details, replies and status updates are sent to the route family matching the ticket category. The UI makes no authorization decisions: the platform handler enforces branch membership, support permissions and pharmacist permissions on every request. Customer and staff navigation links are available from the storefront and operations pages.
+
+
+## 33. Private prescription intake and pharmacist review (M9.27)
+
+Customer API:
+- `POST /api/v1/customer/prescriptions?orderId=:id` accepts a raw request body with `Content-Type: image/jpeg` or `image/png`, a maximum of 5 MiB, an active customer account link, CSRF protection and an `Idempotency-Key`. `orderId` is optional; when supplied, ownership is verified against the linked customer and the branch is derived from the order.
+- `GET /api/v1/customer/prescriptions` lists only the authenticated customer's metadata.
+- `GET /api/v1/customer/prescriptions/:id/image` returns an attachment only when the active account link owns the prescription.
+
+Staff API:
+- `GET /api/v1/prescriptions` and `GET /api/v1/prescriptions/:id` require branch-scoped `prescriptions.read`.
+- `GET /api/v1/prescriptions/:id/image` applies the same branch resource check.
+- `POST /api/v1/prescriptions/:id/review/start` moves `pending_review` to `in_review`.
+- `POST /api/v1/prescriptions/:id/review/decision` accepts `decision=approved|rejected`; rejection requires a note of at least 8 characters.
+
+Review routes require both the `prescriptions.review` permission and the active `pharmacist` role in the branch. Possession of owner/manager permissions alone does not authorize clinical review. Events and platform audit records are append-only. The upload route is the only HTTP route with the larger raw-body limit; all other platform JSON request limits remain unchanged. Files are stored outside the public directory with random keys and restrictive filesystem permissions. Responses are private and non-cacheable, and use `X-Content-Type-Options: nosniff` plus a sandboxed CSP. No API action interprets a prescription or authorizes dispensing.

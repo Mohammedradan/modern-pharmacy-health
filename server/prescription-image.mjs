@@ -1,4 +1,4 @@
-const MAX_PRESCRIPTION_BYTES=5*1024*1024;
+export const MAX_PRESCRIPTION_BYTES=5*1024*1024;
 const PNG_SIGNATURE=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
 
 function crc32(bytes) {
@@ -76,6 +76,15 @@ function validJpeg(bytes) {
   return false;
 }
 
+export function validatePrescriptionImageBytes(mime,bytes) {
+  if (!['image/jpeg','image/png'].includes(mime)) throw Object.assign(new Error('اختر صورة بصيغة JPG أو PNG.'),{status:415});
+  if (!Buffer.isBuffer(bytes)||!bytes.length) throw Object.assign(new Error('تعذر قراءة صورة الوصفة.'),{status:400});
+  if (bytes.length>MAX_PRESCRIPTION_BYTES) throw Object.assign(new Error('الحد الأقصى للصورة 5 ميغابايت.'),{status:413});
+  const valid=mime==='image/png'?validPng(bytes):validJpeg(bytes);
+  if (!valid) throw Object.assign(new Error('تعذر قراءة صورة الوصفة.'),{status:400});
+  return [mime,bytes];
+}
+
 export function parsePrescriptionImage(data) {
   if (!data) return null;
   if (typeof data!=='string') throw Object.assign(new Error('اختر صورة بصيغة JPG أو PNG.'),{status:400});
@@ -86,7 +95,5 @@ export function parsePrescriptionImage(data) {
   const bytes=Buffer.from(encoded,'base64');
   if (!bytes.length || bytes.length>MAX_PRESCRIPTION_BYTES) throw Object.assign(new Error('الحد الأقصى للصورة 5 ميغابايت.'),{status:413});
   if (bytes.toString('base64')!==encoded) throw Object.assign(new Error('تعذر قراءة صورة الوصفة.'),{status:400});
-  const valid=parsed[1]==='image/png'?validPng(bytes):validJpeg(bytes);
-  if (!valid) throw Object.assign(new Error('تعذر قراءة صورة الوصفة.'),{status:400});
-  return [parsed[1],bytes];
+  return validatePrescriptionImageBytes(parsed[1],bytes);
 }

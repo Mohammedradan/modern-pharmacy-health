@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 prescription image validation and private delivery hardening is merged. M9.25 branch-scoped support workflows is merged. M9.26 is in implementation: customer and staff support interfaces. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 prescription image validation and private delivery hardening is merged. M9.25 branch-scoped support workflows is merged. M9.26 customer and staff support interfaces is merged. M9.27 is in implementation: private prescription uploads and pharmacist review. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -228,3 +228,18 @@ The platform support API now has standalone browser interfaces:
 - All text from tickets and messages is rendered as text, not interpreted as HTML. The pages use the shared same-origin platform API client and do not persist session or ticket content in browser storage.
 
 Browser contract tests verify the pages, API routes, queue separation, navigation links and absence of legacy support API calls.
+
+
+## 33. Private prescription intake and pharmacist review (M9.27)
+
+Prescription images are now handled by the platform API rather than relying only on the legacy order-image endpoint:
+
+- Customers upload raw JPEG/PNG bytes to `POST /api/v1/customer/prescriptions`; the HTTP layer permits a 5 MiB request body only on this exact route. The client supplies an optional owned order through the `orderId` query parameter.
+- The server validates the actual image container before writing it. Images are stored outside the public web root under `PHARMACY_PRIVATE_FILES_DIR` (default `server/data/private`), with private directory/file modes and random storage keys. Original filenames are never used.
+- The database stores immutable attachment metadata and customer/branch ownership, not public file paths. Upload commands are idempotent; customer image reads require the active verified account link.
+- Staff image reads require branch-scoped `prescriptions.read`. Review actions require `prescriptions.review` and an active pharmacist role; a broad manager/owner permission alone is insufficient.
+- Review transitions are explicit: `pending_review → in_review → approved|rejected`. Rejection requires a reason. Every transition creates an append-only prescription event and audit event.
+- Image downloads use private, non-cacheable attachment responses with `nosniff` and a restrictive CSP. The UI previews images through short-lived Blob URLs and revokes them when closed.
+- Customer and pharmacist interfaces are linked from the storefront and operations workspaces. Approval is a review record only; it does not create a sale, dispense medicine or provide automated clinical advice.
+
+Regression coverage includes raw upload limits, file validation, private storage and permissions, customer isolation, idempotency, pharmacist-only review transitions, audit history and browser contracts.
