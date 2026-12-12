@@ -127,22 +127,28 @@ $('#unit-create-form').addEventListener('submit',async e=>{
   resetCommandKey(f);f.reset();await refreshTaxonomy();msg('تم إنشاء وحدة القياس.');}
  catch(err){msg(err.message||'تعذر إنشاء وحدة القياس.',true);}finally{b.disabled=false;}
 });
-for(const form of document.querySelectorAll('.taxonomy-edit-form'))form.addEventListener('submit',async e=>{
- e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type="submit"]'),kind=f.dataset.kind,id=f.dataset.id;b.disabled=true;
+async function saveTaxonomyEdit(f){
+ const b=f.querySelector('button[type="submit"]'),kind=f.dataset.kind,id=f.dataset.id;b.disabled=true;
  const data=new FormData(f),body=kind==='category'?{name:String(data.get('name')).trim(),trackingPolicy:String(data.get('trackingPolicy'))}:
   {name:String(data.get('name')).trim(),symbol:String(data.get('symbol')||'').trim()||null};
  try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id),{method:'PATCH',body,idempotencyKey:commandKey(f)});
   resetCommandKey(f);await refreshTaxonomy();await load(true);msg('تم حفظ التعديل.');}
  catch(err){msg(err.message||'تعذر حفظ التعديل.',true);}finally{b.disabled=false;}
-});
-for(const button of document.querySelectorAll('[data-action^="deactivate-"]'))button.addEventListener('click',async e=>{
- const b=e.currentTarget,kind=b.dataset.action.endsWith('category')?'category':'unit',id=b.dataset.id;
+}
+async function deactivateTaxonomy(button){
+ const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
  if(!confirm('سيتم تعطيل هذا التعريف ومنع استخدامه في عمليات جديدة. هل تريد المتابعة؟'))return;
- b.disabled=true;try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
+ button.disabled=true;try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
   {method:'PATCH',body:{isActive:false},idempotencyKey:idempotencyKey()});
   await refreshTaxonomy();await load(true);msg('تم تعطيل التعريف.');}
- catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{b.disabled=false;}
-});
+ catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{button.disabled=false;}
+}
+for(const id of ['#category-list','#unit-list']){
+ const container=$(id);
+ container.addEventListener('submit',e=>{const f=e.target.closest('.taxonomy-edit-form');if(!f)return;e.preventDefault();saveTaxonomyEdit(f);});
+ container.addEventListener('input',e=>{const f=e.target.closest('.taxonomy-edit-form');if(f)resetCommandKey(f);});
+ container.addEventListener('click',e=>{const b=e.target.closest('[data-action^="deactivate-"]');if(b)deactivateTaxonomy(b);});
+}
 
 for(const form of document.querySelectorAll('.catalog-form'))form.addEventListener('input',()=>resetCommandKey(form));
 $('#product-create-form').addEventListener('submit',async e=>{
