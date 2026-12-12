@@ -120,7 +120,7 @@ export async function installCustomerRegistrationAdmin(user, branches) {
   branchId = $('#branch-select').value;
   const canManageMode = (user.roles || []).includes('owner') || (user.permissions || []).includes('branches.manage');
   $('#registration-settings-panel').hidden = !canManageMode;
-  $('#registration-queue-panel').hidden = !branches.some(branch => branch.id === branchId && branch.canManageAccounts);
+  $('#registration-queue-panel').hidden = !branches.some(branch => branch.id === branchId);
   if (canManageMode) await loadMode();
   if (!$('#registration-queue-panel').hidden) await loadQueue();
   $('#save-registration-mode').addEventListener('click', saveMode);
