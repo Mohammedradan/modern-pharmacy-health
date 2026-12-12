@@ -66,7 +66,7 @@ test('manual registration atomically creates inactive customer identity and admi
     x.headers,{decision:'approve',note:'Customer identity reviewed in branch'});
   assert.equal(decision.status,200);
   assert.equal(decision.body.result.status,'approved');
-  const approvedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations?status=all`,x.headers);
+  const approvedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers,{},'192.0.2.20',{status:'all'});
   assert.equal(Boolean(approvedQueue.body.requests[0].isActive), true);
   assert.equal(x.db.prepare('SELECT is_active FROM users WHERE id=?').get(request.user_id).is_active,1);
   assert.equal(x.db.prepare("SELECT count(*) AS n FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code='customer'").get(request.user_id).n,1);
