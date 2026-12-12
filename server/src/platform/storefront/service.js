@@ -194,7 +194,7 @@ export function listStorefrontProducts(db, {
   if (!settings) throw new StorefrontError('STOREFRONT_UNAVAILABLE');
   const query = search.trim().toLocaleLowerCase();
   const cursor = afterSku === null ? null : String(afterSku).trim().toLocaleLowerCase();
-  const rows = db.prepare(`SELECT p.id,p.sku,p.normalized_sku,p.name,p.generic_name,p.category_id,p.search_name,
+  const rows = db.prepare(`SELECT p.id,p.sku,p.normalized_sku,p.name,p.generic_name,p.category_id,p.search_name,p.requires_prescription,
       c.name AS category_name
     FROM branch_storefront_products sp
     JOIN products p ON p.id=sp.product_id
@@ -214,7 +214,8 @@ export function listStorefrontProducts(db, {
     }));
     return units.length ? {
       id: row.id, name: row.name, genericName: row.generic_name,
-      categoryId: row.category_id, categoryName: row.category_name, units
+      categoryId: row.category_id, categoryName: row.category_name,
+      requiresPrescription: row.requires_prescription === 1, units
     } : null;
   }).filter(Boolean);
   return {
