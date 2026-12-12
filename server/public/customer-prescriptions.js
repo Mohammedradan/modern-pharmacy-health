@@ -51,7 +51,8 @@ $('upload-form').addEventListener('submit',async event=>{
  }
  button.disabled=true;
  try{
-  const result=await api.request('/customer/prescriptions',{method:'POST',rawBody:file,contentType:file.type,
+  const orderId=String(new FormData(form).get('orderId')||'');
+  const result=await api.request('/customer/prescriptions'+(orderId?'?orderId='+encodeURIComponent(orderId):''),{method:'POST',rawBody:file,contentType:file.type,
    idempotencyKey:crypto.randomUUID()});
   form.reset();await loadPrescriptions();
   $('feedback').textContent='تم إرسال الوصفة إلى قائمة المراجعة الصيدلانية. رقمها '+result.prescription.id.slice(0,8)+'.';
