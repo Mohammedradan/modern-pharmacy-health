@@ -10,7 +10,6 @@ import {
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
   createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword
 } from './customer-accounts.js';
-}
 import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustomerRegistrationRequests,
         decideCustomerRegistration, setRegisteredCustomerActive, CustomerRegistrationError 
        } from './customer-registration.js';
