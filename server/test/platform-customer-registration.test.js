@@ -26,7 +26,7 @@ function setup(t, limits={}) {
   db.prepare('INSERT INTO branch_storefront_settings(branch_id,is_enabled,updated_by,updated_at) VALUES(?,1,?,?)')
     .run(boot.branchId,boot.userId,now);
   const session=createSession(db,{userId:boot.userId,now});
-  const headers={origin:ORIGIN,cookie:'__Host-pharmacy_session='+session.token,'x-csrf-token':session.csrfToken};
+  const headers={origin:ORIGIN,cookie:'pharmacy_session='+session.token,'x-csrf-token':session.csrfToken};
   const auth=createAuthHttpHandlers(db,{allowedOrigins:[ORIGIN],throttleSecret:randomBytes(32).toString('hex'),
     secureCookies:false,clock:()=>new Date(now),limits});
   const identity=createIdentityHttpHandlers(db,{allowedOrigins:[ORIGIN],secureCookies:false,clock:()=>new Date(now)});
