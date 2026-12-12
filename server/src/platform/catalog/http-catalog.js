@@ -136,6 +136,44 @@ export function createCatalogHttpHandlers(db, {
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
+      if (productMatch && method === 'GET') {
+        const { branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode:'catalog.product.read', now:clock().toISOString()
+        });
+        const productId=decodeURIComponent(productMatch[1]);
+        const product=db.prepare(`SELECT id,sku,name,generic_name AS genericName,category_id AS categoryId,
+          base_unit_id AS baseUnitId,tracking_policy AS trackingPolicy,is_splittable AS isSplittable,
+          is_active AS isActive,created_at AS createdAt,updated_at AS updatedAt
+          FROM products WHERE id=?`).get(productId);
+        if(!product) return response(404,{error:'PRODUCT_NOT_FOUND'});
+        const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
+          pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
+          CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.is_base AS isBase,
+          pu.can_purchase AS canPurchase,pu.valid_from AS validFrom,pu.valid_to AS validTo,
+          u.precision_policy AS precisionPolicy
+          FROM product_units pu JOIN units u ON u.id=pu.unit_id
+          WHERE pu.product_id=? ORDER BY pu.is_base DESC,u.code,pu.version_no DESC`).all(productId);
+        const barcodes=db.prepare(`SELECT b.id,b.code,b.product_unit_id AS productUnitId,b.is_primary AS isPrimary,
+          b.valid_from AS validFrom,b.valid_to AS validTo
+          FROM barcodes b WHERE b.product_id=? AND b.is_active=1
+          ORDER BY b.is_primary DESC,b.code,b.valid_from DESC`).all(productId);
+        const at=clock().toISOString();
+        const prices=db.prepare(`SELECT pu.id AS productUnitId,u.name AS unitName,c.code AS currencyCode,
+          c.minor_unit_scale AS minorUnitScale,
+          CAST(COALESCE(bp.amount_minor,pp.amount_minor) AS TEXT) AS amountMinor,
+          CASE WHEN bp.id IS NOT NULL THEN 'branch' ELSE 'global' END AS source
+          FROM product_units pu JOIN units u ON u.id=pu.unit_id
+          JOIN currencies c ON c.is_active=1
+          LEFT JOIN branch_prices bp ON bp.branch_id=? AND bp.product_id=pu.product_id
+            AND bp.product_unit_id=pu.id AND bp.currency_code=c.code
+            AND bp.valid_from<=? AND (bp.valid_to IS NULL OR bp.valid_to>?)
+          LEFT JOIN product_prices pp ON pp.product_id=pu.product_id AND pp.product_unit_id=pu.id
+            AND pp.currency_code=c.code AND pp.valid_from<=? AND (pp.valid_to IS NULL OR pp.valid_to>?)
+          WHERE pu.product_id=? AND pu.valid_to IS NULL AND (bp.id IS NOT NULL OR pp.id IS NOT NULL)
+          ORDER BY u.code,c.code`).all(branch.id,at,at,at,at,productId);
+        return response(200,{product,units,barcodes,prices});
+      }
       if (unitMatch && method === 'GET') {
         authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
