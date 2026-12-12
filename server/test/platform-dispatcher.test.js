@@ -97,3 +97,10 @@ test('platform dispatcher routes customer storefront catalog, quote, checkout an
   }
   assert.equal(calls.length, 6);
 });
+
+test('platform health identity endpoint is stable and does not depend on business handlers',async()=>{
+ const handler=createPlatformApiHandler({authHandler:()=>({}),catalogHandler:()=>({}),inventoryHandler:()=>({}),identityHandler:()=>({})});
+ const result=await handler({method:'GET',path:'/api/v1/health'});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body,{service:'modern-pharmacy-platform',version:1});
+});
