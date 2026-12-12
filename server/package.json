@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server.mjs",
+    "start": "node start-platform.mjs",
     "migrate": "node migrate.mjs",
     "bootstrap": "node bootstrap.mjs",
     "backup": "node backup.mjs",
@@ -16,6 +16,8 @@
     "platform:enroll-owner": "node enroll-owner.mjs",
     "platform:reset-credential": "node reset-credential.mjs",
     "platform:benchmark-scrypt": "node benchmark-scrypt.mjs",
-    "orders:expire-reservations": "node expire-order-reservations.mjs"
+    "orders:expire-reservations": "node expire-order-reservations.mjs",
+    "start:phone": "node start-phone.mjs",
+    "start:legacy": "node server.mjs"
   }
 }
