@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 is in implementation: controlled inventory transfers and adjustments are being added to the inventory workspace. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 is in implementation: product detail, effective barcode and branch-aware price visibility. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,7 +112,7 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-After M9.19, continue with catalog product detail, barcode and price visibility, then complete remaining catalog administration and support/prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+After M9.20, complete remaining catalog administration and support/prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
 
 ## 25. Controlled inventory transfers and adjustments (M9.19)
 
@@ -125,3 +125,14 @@ The existing `/inventory.html` workspace now includes separate transfer and adju
 - Regression tests cover API authorization, CSRF, idempotent replay/conflict, source/destination balances and adjustment posting.
 
 This increment does not add cross-branch transfers, approvals/two-person control, or automatic stock adjustment from catalog editing. Those remain separate workflows requiring explicit business rules.
+
+
+## 26. Product detail, barcodes and effective prices (M9.20)
+
+The staff catalog browser adds a product-detail panel backed by authenticated `GET /api/v1/catalog/products/:id`.
+
+The endpoint returns the selected product, its unit versions, only currently effective barcode mappings, and active prices for the authenticated branch. For each product unit and active currency, a current branch price takes precedence over the current global price. Amounts are returned as integer minor units with the currency's minor-unit scale; the browser formats these values without floating-point arithmetic.
+
+The UI exposes a detail action on each catalog card and displays the scientific name, base unit, tracking policy, active state, current barcodes and effective prices. The endpoint is read-only, requires `catalog.product.read`, derives branch context from the session, and uses no-store responses. It does not expose cost, inventory balances or mutation controls.
+
+Regression coverage verifies authentication, missing products, currently effective barcode mappings, branch-price precedence over global price, and the browser's integer-safe rendering.

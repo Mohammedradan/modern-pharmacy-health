@@ -170,6 +170,40 @@ test('barcode lookup is authenticated and returns the effective product-unit map
 });
 
 
+test('catalog product detail returns effective barcodes and branch-over-global active prices',async t=>{
+  const {handler,headers,branchId}=setup(t);
+  const created=await handler({method:'POST',path:'/api/v1/catalog/products',
+    headers:{...headers,'idempotency-key':'detail-product-001'},
+    body:{sku:'DETAIL-001',name:'دواء التفاصيل',baseUnitId:'unit-tablet'}});
+  assert.equal(created.status,201);
+  const product=created.body.product;
+  const barcode=await handler({method:'POST',path:`/api/v1/catalog/products/${product.id}/barcodes`,
+    headers:{...headers,'idempotency-key':'detail-barcode-001'},
+    body:{productUnitId:product.baseProductUnitId,code:'6281234567890',isPrimary:true}});
+  assert.equal(barcode.status,201);
+  const globalPrice=await handler({method:'POST',path:`/api/v1/catalog/products/${product.id}/prices`,
+    headers:{...headers,'idempotency-key':'detail-price-global'},
+    body:{productUnitId:product.baseProductUnitId,currencyCode:'YER',amountMinor:'12000',effectiveAt:'2026-06-01T00:00:00.000Z'}});
+  assert.equal(globalPrice.status,201);
+  const branchPrice=await handler({method:'POST',path:`/api/v1/branches/${branchId}/catalog/products/${product.id}/prices`,
+    headers:{...headers,'idempotency-key':'detail-price-branch'},
+    body:{productUnitId:product.baseProductUnitId,currencyCode:'YER',amountMinor:'13500',effectiveAt:'2026-06-01T00:00:00.000Z'}});
+  assert.equal(branchPrice.status,201);
+  const detail=await handler({method:'GET',path:`/api/v1/catalog/products/${product.id}`,
+    headers:{cookie:headers.cookie}});
+  assert.equal(detail.status,200);
+  assert.equal(detail.body.product.sku,'DETAIL-001');
+  assert.equal(detail.body.barcodes.length,1);
+  assert.equal(detail.body.barcodes[0].code,'6281234567890');
+  const price=detail.body.prices.find(p=>p.currencyCode==='YER');
+  assert.equal(price.amountMinor,'13500');
+  assert.equal(price.source,'branch');
+  const anonymous=await handler({method:'GET',path:`/api/v1/catalog/products/${product.id}`,headers:{}});
+  assert.equal(anonymous.status,401);
+  const missing=await handler({method:'GET',path:'/api/v1/catalog/products/missing-product',headers:{cookie:headers.cookie}});
+  assert.equal(missing.status,404);
+});
+
 test('cashier can read the catalog but cannot mutate product master data', async t => {
   const { db, branchId, handler } = setup(t);
   db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)')
