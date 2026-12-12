@@ -95,3 +95,26 @@ test('CSRF cookie parser supports secure and local development cookie names', ()
   assert.equal(readPlatformCsrfCookie('pharmacy_csrf=local-token'), 'local-token');
   assert.equal(readPlatformCsrfCookie('pharmacy_csrf='), null);
 });
+
+test('platform client sends raw prescription image bytes with CSRF and returns private image blobs',async()=>{
+ let received;
+ const api=createPlatformApi({
+  cookieReader:()=> 'pharmacy_csrf=prescription-csrf',
+  fetchImpl:async(url,options)=>{
+   received={url,options};
+   return {status:201,ok:true,async json(){return {prescription:{id:'rx-1'}};},
+    async blob(){return new Blob(['private-image'],{type:'image/png'});}};
+  }
+ });
+ const file=new Blob(['png-bytes'],{type:'image/png'});
+ const result=await api.request('/customer/prescriptions',{method:'POST',rawBody:file,contentType:'image/png',
+  idempotencyKey:'prescription-upload-001'});
+ assert.equal(result.prescription.id,'rx-1');
+ assert.equal(received.options.headers['Content-Type'],'image/png');
+ assert.equal(received.options.headers['X-CSRF-Token'],'prescription-csrf');
+ assert.equal(received.options.body,file);
+ const image=await api.request('/customer/prescriptions/rx-1/image',{responseType:'blob'});
+ assert.equal(await image.text(),'private-image');
+ assert.equal(image.type,'image/png');
+ await assert.rejects(api.request('/customer/prescriptions',{method:'POST',rawBody:file,contentType:'text/plain'}),TypeError);
+});
