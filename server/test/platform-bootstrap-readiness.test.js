@@ -8,6 +8,10 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { checkDatabaseReadiness } from '../src/platform/readiness.js';
 import { createVerifiedBackup } from '../src/platform/backup.js';
+import { createCatalogProduct } from '../src/platform/catalog/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt } from '../src/platform/inventory/service.js';
+import { reconcileAccounting } from '../src/platform/accounting/service.js';
+import { reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m1-extra-'));
@@ -57,4 +61,35 @@ test('verified backup opens cleanly and preserves migration metadata', async t =
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyErrors, 0);
   assert.equal(result.migrationCount, 19);
+});
+
+test('verified backup preserves balanced journals and replayable WAC cost events',async t=>{
+  const {dir,dbPath}=fixture(t);
+  const boot=bootstrapPlatform({dbPath,ownerName:'Backup Owner',ownerPhone:'+967700000888'});
+  const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');
+  const now='2026-06-01T00:00:00.000Z';
+  const location=createStockLocation(db,{actorUserId:boot.userId,branchId:boot.branchId,code:'BACKUP-MAIN',
+    name:'مخزن النسخ الاحتياطي',locationType:'saleable',idempotencyKey:'m8-backup-location',now});
+  const product=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M8-BACKUP-001',
+    name:'دواء اختبار النسخ',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  const receipt=createGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptNumber:'M8-BACKUP-GR',
+    sourceType:'opening',receivedAt:now,idempotencyKey:'m8-backup-receipt',now});
+  addGoodsReceiptLine(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,productId:product.id,
+    productUnitId:product.baseProductUnitId,quantityNumerator:5,batchNumber:'M8-BACKUP-LOT',expiryDate:'2027-01-01',
+    locationId:location.id,unitCostScaled:'100000000',idempotencyKey:'m8-backup-line',now});
+  postGoodsReceipt(db,{actorUserId:boot.userId,branchId:boot.branchId,receiptId:receipt.id,
+    idempotencyKey:'m8-backup-post',now});
+  assert.equal(reconcileAccounting(db,{branchId:boot.branchId}).reconciles,true);
+  assert.equal(reconcileInventoryValuation(db,{branchId:boot.branchId})[0].reconciles,true);
+  const backupPath=join(dir,'m8-financial-backup.sqlite');
+  const result=await createVerifiedBackup({dbPath,backupPath});
+  assert.equal(result.integrity,'ok');
+  assert.equal(result.foreignKeyErrors,0);
+  const backup=new DatabaseSync(backupPath);backup.exec('PRAGMA foreign_keys=ON;');
+  try {
+    assert.equal(backup.prepare('SELECT COUNT(*) AS n FROM journal_entries WHERE branch_id=? AND status=?').get(boot.branchId,'posted').n,1);
+    assert.equal(backup.prepare('SELECT COUNT(*) AS n FROM inventory_cost_events WHERE branch_id=?').get(boot.branchId).n,1);
+    assert.equal(reconcileAccounting(backup,{branchId:boot.branchId}).reconciles,true);
+    assert.equal(reconcileInventoryValuation(backup,{branchId:boot.branchId})[0].reconciles,true);
+  } finally { backup.close();db.close(); }
 });

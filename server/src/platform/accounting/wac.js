@@ -84,7 +84,7 @@ export function applySaleIssueWacInTransaction(db,{actorUserId,branchId,saleIssu
     const cost=quantity===old.quantity?old.value:roundHalfUp(quantity*old.value,old.quantity);
     const nextQuantity=old.quantity-quantity,nextValue=old.value-cost;
     if(nextValue<0n) throw new Error('WAC issue would make inventory value negative.');
-    const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity),after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
+    const wac=nextQuantity===0n?0n:old.wac,after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
     addEvent(db,{actorUserId,branchId,productId:line.product_id,sourceType:'sale_issue_line',sourceId:line.id,
       eventType:'issue_out',quantityDelta:-quantity,unitCost,valueDelta:-cost,after,now});
     db.prepare('INSERT INTO inventory_issue_costs(id,branch_id,sale_issue_line_id,product_id,quantity_base,wac_unit_cost_scaled,cogs_value_scaled,created_at) VALUES(?,?,?,?,?,?,?,?)')
@@ -110,7 +110,7 @@ export function applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movemen
   if(nextQuantity<0n) throw new Error('Inventory cost quantity cannot become negative.');
   const nextValue=direction==='gain'?old.value+value:old.value-value;
   if(nextValue<0n) throw new Error('Inventory cost value cannot become negative.');
-  const wac=nextQuantity===0n?0n:roundHalfUp(nextValue,nextQuantity);
+  const wac=nextQuantity===0n?0n:(direction==='loss'?old.wac:roundHalfUp(nextValue,nextQuantity));
   const after={quantity:nextQuantity,value:nextValue,wac,last:unitCost};
   addEvent(db,{actorUserId,branchId,productId,sourceType:'stock_movement',sourceId:movementId,
     eventType:direction==='gain'?'adjustment_in':'adjustment_out',quantityDelta:direction==='gain'?quantity:-quantity,
