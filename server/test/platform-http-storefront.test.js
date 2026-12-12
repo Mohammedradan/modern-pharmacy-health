@@ -319,3 +319,13 @@ test('customer checkout rejects hidden or unavailable stock and disabled fulfill
   assert.equal(aggregateOverstock.status, 409);
   assert.equal(db.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
 });
+
+
+test('storefront branding settings are staff-only and expose safe public details',async t=>{
+ const {branchId,handler,ownerHeaders,customerHeaders}=setup(t);
+ const denied=await handler({method:'PATCH',path:`/api/v1/branches/${branchId}/storefront`,headers:customerHeaders,body:{isEnabled:true,pharmacyDisplayName:'غير مصرح'}});assert.equal(denied.status,403);
+ const saved=await handler({method:'PATCH',path:`/api/v1/branches/${branchId}/storefront`,headers:ownerHeaders,body:{isEnabled:true,allowPickup:true,allowDelivery:true,pharmacyDisplayName:'صيدلية الاختبار',pharmacyPhone:'777123456',whatsappPhone:'967777123456',whatsappUrl:'https://wa.me/967777123456',showDemoBanner:false}});assert.equal(saved.status,200);assert.equal(saved.body.settings.whatsappUrl,'https://wa.me/967777123456');
+ const publicBranches=await handler({method:'GET',path:'/api/v1/storefront/branches'});assert.equal(publicBranches.status,200);assert.equal(publicBranches.body.branches[0].pharmacyDisplayName,'صيدلية الاختبار');assert.equal(publicBranches.body.branches[0].showDemoBanner,false);
+ const raw=JSON.stringify(publicBranches.body);for(const forbidden of ['passwordHash','sessionToken','availableBase','unitCost','supplier'])assert.equal(raw.includes(forbidden),false);
+ const invalid=await handler({method:'PATCH',path:`/api/v1/branches/${branchId}/storefront`,headers:ownerHeaders,body:{isEnabled:true,whatsappUrl:'javascript:alert(1)'}});assert.equal(invalid.status,400);
+});
