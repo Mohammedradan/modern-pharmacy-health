@@ -47,3 +47,8 @@ CREATE TRIGGER customer_registration_no_delete
 BEFORE DELETE ON customer_registration_requests BEGIN
   SELECT RAISE(ABORT,'customer registration history cannot be deleted');
 END;
+
+CREATE TRIGGER storefront_registration_settings_no_delete
+BEFORE DELETE ON storefront_registration_settings BEGIN
+  SELECT RAISE(ABORT,'storefront registration settings cannot be deleted');
+END;
