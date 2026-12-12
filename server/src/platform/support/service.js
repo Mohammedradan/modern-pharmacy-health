@@ -39,7 +39,7 @@ function messages(db,ticketId,includeStaff) {
       m.audience,m.body,m.created_at AS createdAt
     FROM support_messages m JOIN users u ON u.id=m.author_user_id
     WHERE m.ticket_id=? AND (?=1 OR m.audience='customer')
-    ORDER BY m.created_at,m.id`).all(ticketId,includeStaff?1:0);
+    ORDER BY m.created_at,m.rowid`).all(ticketId,includeStaff?1:0);
 }
 export function createCustomerSupportTicket(db,{userId,category,subject,message,orderId=null,idempotencyKey,now}) {
   const customer=customerFor(db,userId);
