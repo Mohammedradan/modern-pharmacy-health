@@ -4,6 +4,8 @@ import {mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {execFileSync} from 'node:child_process';
 import {createPlatformWebServer} from '../src/platform/web-server.js';
 
@@ -77,4 +79,47 @@ test('platform launchers are syntactically valid and npm start no longer selects
  assert.match(launcher,/api\/v1\/health/);
  assert.match(launcher,/PHARMACY_ALLOWED_ORIGINS/);
  assert.match(launcher,/PHARMACY_SECURE_COOKIES/);
+});
+
+async function freePort(){
+ const server=createServer();
+ const url=await listen(server);
+ const port=server.address().port;
+ await close(server);
+ return port;
+}
+
+test('platform launcher starts an isolated API and platform-only web origin end to end',async t=>{
+ const webPort=await freePort();
+ let apiPort=await freePort();
+ while(apiPort===webPort)apiPort=await freePort();
+ const dbPath=join(mkdtempSync(join(tmpdir(),'platform-runtime-e2e-')),'platform.sqlite');
+ const child=spawn(process.execPath,[new URL('../start-platform.mjs',import.meta.url).pathname],{
+  env:{...process.env,PHARMACY_WEB_HOST:'127.0.0.1',PHARMACY_WEB_PORT:String(webPort),
+   PHARMACY_PLATFORM_PORT:String(apiPort),PHARMACY_V1_DB:dbPath,PHARMACY_ALLOWED_ORIGINS:'',
+   PHARMACY_AUTH_THROTTLE_SECRET:'test-runtime-secret-'.padEnd(40,'x'),PHARMACY_SECURE_COOKIES:'false'},
+  stdio:'ignore'
+ });
+ t.after(async()=>{
+  if(child.exitCode===null){child.kill('SIGTERM');await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,3000))]);}
+  for(const suffix of ['', '-wal', '-shm'])rmSync(dbPath+suffix,{force:true});
+  rmSync(join(tmpdir(),dbPath.split(/[\\/]/).pop().replace('.sqlite','')), {recursive:true,force:true});
+ });
+ const base='http://127.0.0.1:'+webPort;
+ let ready=false,lastError;
+ const deadline=Date.now()+20000;
+ while(Date.now()<deadline&&!ready&&child.exitCode===null){
+  try{
+   const home=await fetch(base+'/',{signal:AbortSignal.timeout(1000)});
+   const health=await fetch(base+'/api/v1/health',{signal:AbortSignal.timeout(1000)});
+   if(home.ok&&health.ok){
+    const body=await health.json();
+    ready=body.service==='modern-pharmacy-platform'&&body.version===1;
+   }
+  }catch(error){lastError=error;}
+  if(!ready)await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ assert.equal(ready,true,'platform launcher failed to become ready: '+(lastError?.message||'child exit '+child.exitCode));
+ const legacy=await fetch(base+'/api/orders');
+ assert.equal(legacy.status,404);
 });
