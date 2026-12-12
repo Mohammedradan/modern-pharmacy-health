@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
-import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt } from '../src/platform/inventory/service.js';
+import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,adjustStock,reverseStockMovement } from '../src/platform/inventory/service.js';
 import { createCustomer,createOrder } from '../src/platform/orders/service.js';
 import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
 
@@ -423,4 +423,44 @@ test('product lifecycle refuses archive while stock, draft receipts or open orde
  const orderBlocked=await archive(ordered.id,'archive-order-block-001');
  assert.equal(orderBlocked.status,409);
  assert.equal(db.prepare('SELECT is_active FROM products WHERE id=?').get(ordered.id).is_active,1);
+});
+
+
+test('archived products cannot regain stock through manual gains or movement reversals',async t=>{
+ const {db,userId,branchId,handler,headers}=setup(t);
+ const now='2026-06-01T00:00:00.000Z';
+ const created=await handler({method:'POST',path:'/api/v1/catalog/products',
+  headers:{...headers,'idempotency-key':'archive-restore-product-001'},
+  body:{sku:'ARCHIVE-RESTORE-1',name:'Archive restore guard',baseUnitId:'unit-tablet'}});
+ assert.equal(created.status,201);
+ const product=created.body.product;
+ const location=createStockLocation(db,{actorUserId:userId,branchId,code:'ARCHIVE-RESTORE',
+  name:'Archive restore guard',idempotencyKey:'archive-restore-location-001',now});
+ const receipt=createGoodsReceipt(db,{actorUserId:userId,branchId,receiptNumber:'ARCHIVE-RESTORE-R',
+  receivedAt:now,idempotencyKey:'archive-restore-receipt-001',now});
+ const line=addGoodsReceiptLine(db,{actorUserId:userId,branchId,receiptId:receipt.id,productId:product.id,
+  productUnitId:product.baseProductUnitId,quantityNumerator:1,quantityDenominator:1,
+  batchNumber:'ARCHIVE-RESTORE-B',expiryDate:'2027-01-01',locationId:location.id,
+  unitCostScaled:100,idempotencyKey:'archive-restore-line-001',now});
+ postGoodsReceipt(db,{actorUserId:userId,branchId,receiptId:receipt.id,
+  idempotencyKey:'archive-restore-post-001',now});
+ const batchId=db.prepare('SELECT id FROM batches WHERE receipt_line_id=?').get(line.id).id;
+ const loss=adjustStock(db,{actorUserId:userId,branchId,batchId,productId:product.id,locationId:location.id,
+  direction:'loss',quantityBase:1,reason:'Clear remaining quantity before archive',
+  idempotencyKey:'archive-restore-loss-001',now});
+ const archived=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+product.id+'/status',
+  headers:{...headers,'idempotency-key':'archive-restore-archive-001'},body:{isActive:false}});
+ assert.equal(archived.status,200);
+ assert.equal(db.prepare('SELECT on_hand_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
+  .get(branchId,location.id,product.id,batchId).on_hand_base,0);
+
+ assert.throws(()=>adjustStock(db,{actorUserId:userId,branchId,batchId,productId:product.id,locationId:location.id,
+  direction:'gain',quantityBase:1,reason:'Attempt to restore archived stock',
+  idempotencyKey:'archive-restore-gain-001',now}),/reactivated before stock can be added/);
+ assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:loss.id,
+  reason:'Attempt to reverse the stock loss after archive',idempotencyKey:'archive-restore-reversal-001',now}),
+  /reactivated before a stock movement can restore inventory/);
+ assert.equal(db.prepare('SELECT on_hand_base FROM inventory_balances WHERE branch_id=? AND location_id=? AND product_id=? AND batch_id=?')
+  .get(branchId,location.id,product.id,batchId).on_hand_base,0);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='manual_adjustment'").get().n,1);
 });

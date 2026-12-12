@@ -308,6 +308,10 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
     const batch=readBigStatement(db.prepare('SELECT status,expiry_date,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?')).get(batchId,branchId,productId);
     const location=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(locationId,branchId);
     if(!batch || !location || location.is_active!==1) throw new Error('Batch or stock location is unavailable.');
+    if(direction==='gain') {
+      const product=db.prepare('SELECT is_active FROM products WHERE id=?').get(productId);
+      if(!product || product.is_active!==1) throw new Error('Archived products must be reactivated before stock can be added.');
+    }
     if(direction==='gain' && batch.status!=='active' && location.location_type==='saleable') throw new Error('Blocked or quarantined batches cannot be added to saleable stock.');
     if(direction==='gain' && location.location_type==='saleable' && batch.expiry_date && batch.expiry_date<=at.slice(0,10)) throw new Error('Expired batches cannot be added to saleable stock.');
     const movementId=randomUUID();
@@ -546,6 +550,10 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
         }
       }
       if(reverseTo) {
+        const product=db.prepare('SELECT is_active FROM products WHERE id=?').get(line.product_id);
+        if(!product || product.is_active!==1) {
+          throw new Error('Archived products must be reactivated before a stock movement can restore inventory.');
+        }
         const targetType=db.prepare('SELECT location_type FROM stock_locations WHERE id=? AND branch_id=?').get(reverseTo,branchId)?.location_type;
         if(targetType==='saleable') {
           const targetBatch=db.prepare('SELECT status,expiry_date FROM batches WHERE id=? AND branch_id=?').get(line.batch_id,branchId);
