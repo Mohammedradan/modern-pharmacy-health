@@ -62,7 +62,7 @@ test('customer prescription upload is private, validated, idempotent and limited
  assert.equal(own.body.prescriptions.length,1);
  const image=await f.handler({method:'GET',path:'/api/v1/customer/prescriptions/'+id+'/image',headers:f.customerHeaders});
  assert.equal(image.status,200);assert.deepEqual(image.body,bytes);
- assert.equal(image.headers['cache-control'],'no-store');assert.equal(image.headers['x-content-type-options'],'nosniff');
+ assert.equal(image.headers['cache-control'],'private, no-store');assert.equal(image.headers['x-content-type-options'],'nosniff');
  const second=createCustomer(f.db,{actorUserId:f.userId,branchId:f.branchId,displayName:'Customer B',phone:'777123457',idempotencyKey:'rx-customer-0002',now});
  const secondUser='rx-customer-user-b';
  f.db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)').run(secondUser,'Customer B',second.phoneNormalized,now,now);
