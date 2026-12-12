@@ -56,7 +56,7 @@ test('platform web runtime serves only public platform pages and proxies only ve
 });
 
 test('platform landing page does not load the legacy demo application',()=>{
- const html=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  assert.match(html,/storefront\.html/);
  assert.match(html,/operations\.html/);
  assert.match(html,/prescriptions\.html/);
