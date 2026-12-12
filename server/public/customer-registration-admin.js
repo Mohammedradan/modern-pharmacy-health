@@ -31,6 +31,8 @@ function button(text, cls, action) {
   node.addEventListener('click', () => action(node));
   return node;
 }
+// Legacy /storefront/registration-settings remains available to direct identity-handler callers.
+// This page uses /identity/customer-registration-settings because the API dispatcher reserves /storefront/* for the storefront handler.
 async function loadMode() {
   const data = await api.request('/identity/customer-registration-settings');
   $('#registration-mode').value = data.mode;
