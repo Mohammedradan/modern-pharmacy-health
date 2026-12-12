@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
-import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction } from '../accounting/wac.js';
+import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction,applyMovementReversalWacInTransaction } from '../accounting/wac.js';
 
 const MAX = 9_223_372_036_854_775_807n;
 
@@ -486,7 +486,7 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
     request:{batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const batch=readBigStatement(db.prepare('SELECT status,original_unit_cost_scaled FROM batches WHERE id=? AND branch_id=? AND product_id=?'))
+    const batch=readBigStatement(db.prepare('SELECT b.status,b.original_unit_cost_scaled,b.expiry_date,gr.source_type FROM batches b JOIN goods_receipt_lines grl ON grl.id=b.receipt_line_id JOIN goods_receipts gr ON gr.id=grl.receipt_id AND gr.branch_id=grl.branch_id WHERE b.id=? AND b.branch_id=? AND b.product_id=?'))
       .get(batchId,branchId,productId);
     const from=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(fromLocationId,branchId);
     const to=db.prepare('SELECT location_type,is_active FROM stock_locations WHERE id=? AND branch_id=?').get(toLocationId,branchId);
@@ -509,6 +509,9 @@ export function releaseQuarantinedStock(db,{actorUserId,branchId,batchId,product
     postMovement(db,{id:movementId,actorUserId,now:at});
     changeBalance(db,{branchId,locationId:fromLocationId,productId,batchId,onHandDelta:-qty,movementId,now:at});
     changeBalance(db,{branchId,locationId:toLocationId,productId,batchId,onHandDelta:qty,movementId,now:at});
+    const offsetControlKey=batch.source_type==='supplier'?'grni':batch.source_type==='opening'?'opening_balance_clearing':'inventory_variance';
+    applyAdjustmentWacInTransaction(db,{actorUserId,branchId,movementId,productId,quantityBase:qty,direction:'gain',
+      unitCostScaled:batch.original_unit_cost_scaled,offsetControlKey,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.quarantine.released','stock_movement',movementId,
       {batchId,productId,fromLocationId,toLocationId,quantityBase:qty.toString(),inspectionDecision,reason:why},at);
     return {id:movementId,movementType:'transfer',quantityBase:qty.toString(),inspectionDecision};
@@ -521,9 +524,12 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
     request:{movementId,reason:why},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.adjust');
     expireReservationsTx(db,branchId,actorUserId,at);
-    const original=db.prepare('SELECT id,movement_type,reversal_of_id,status FROM stock_movements WHERE id=? AND branch_id=?')
+    const original=db.prepare('SELECT id,movement_type,source_type,source_id,reversal_of_id,status FROM stock_movements WHERE id=? AND branch_id=?')
       .get(movementId,branchId);
     if(!original || original.status!=='posted' || original.reversal_of_id!==null) throw new Error('Original stock movement is unavailable for reversal.');
+    if(original.source_type==='supplier_return') throw new Error('Supplier return stock must be reversed through the supplier return workflow.');
+    if(original.source_type==='sale' && db.prepare("SELECT 1 FROM invoices i JOIN sales s ON s.id=i.sale_id AND s.branch_id=i.branch_id WHERE s.id=? AND s.branch_id=? AND i.status='issued'").get(original.source_id,branchId))
+      throw new Error('An invoiced sale cannot be reversed as a stock movement; use the approved sales return workflow.');
     const existing=db.prepare('SELECT id FROM stock_movements WHERE reversal_of_id=?').get(movementId);
     if(existing) throw new Error('Stock movement has already been reversed.');
     const lines=readBigStatement(db.prepare('SELECT * FROM stock_movement_lines WHERE movement_id=? AND branch_id=? ORDER BY id'))
@@ -571,9 +577,11 @@ export function reverseStockMovement(db,{actorUserId,branchId,movementId,reason,
         onHandDelta:BigInt(line.quantity_base),movementId:reversalId,now:at});
     }
     postMovement(db,{id:reversalId,actorUserId,now:at});
+    const valuationReversal=applyMovementReversalWacInTransaction(db,{actorUserId,branchId,originalMovementId:movementId,
+      reversalMovementId:reversalId,sourceType:original.source_type,sourceId:original.source_id,reason:why,now:at});
     appendAudit(db,actorUserId,branchId,'inventory.stock_movement.reversed','stock_movement',reversalId,
-      {originalMovementId:movementId,reason:why},at);
-    return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length};
+      {originalMovementId:movementId,reason:why,valuationReversal},at);
+    return {id:reversalId,reversalOfId:movementId,status:'posted',lineCount:lines.length,...valuationReversal};
   });
 }
 
