@@ -88,7 +88,7 @@ export function validatePrescriptionImageBytes(mime,bytes) {
 export function parsePrescriptionImage(data) {
   if (!data) return null;
   if (typeof data!=='string') throw Object.assign(new Error('اختر صورة بصيغة JPG أو PNG.'),{status:400});
-  const parsed=/^data:(image\\/(?:jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+  const parsed=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
   if (!parsed || parsed[2].length%4!==0) throw Object.assign(new Error('اختر صورة بصيغة JPG أو PNG.'),{status:400});
   const encoded=parsed[2];
   if (encoded.length>Math.ceil(MAX_PRESCRIPTION_BYTES/3)*4) throw Object.assign(new Error('الحد الأقصى للصورة 5 ميغابايت.'),{status:413});
