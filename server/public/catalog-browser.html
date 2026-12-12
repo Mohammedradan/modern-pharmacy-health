@@ -66,6 +66,7 @@
 <section id="product-detail" class="panel product-detail" hidden aria-live="polite">
  <div class="detail-heading"><div><h2 id="detail-name">تفاصيل الصنف</h2><p id="detail-sku" class="muted"></p></div><button id="detail-close" class="secondary" type="button">إغلاق التفاصيل</button></div>
  <div id="detail-summary" class="detail-summary"></div>
+ <section><h3>وحدات الصنف وتحويلاتها</h3><div id="detail-unit-versions" class="unit-version-list"></div></section>
  <section><h3>الباركود</h3><div id="detail-barcodes" class="detail-list"></div></section>
  <section><h3>الأسعار السارية للفرع</h3><div class="table-scroll"><table><thead><tr><th>وحدة البيع</th><th>السعر</th><th>العملة</th><th>مصدر السعر</th></tr></thead><tbody id="detail-prices"></tbody></table></div></section>
  <section class="detail-admin">
@@ -77,6 +78,16 @@
    <label for="edit-tracking">سياسة التتبع</label><select id="edit-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required_only">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
    <label class="check-label"><input id="edit-splittable" type="checkbox"> يسمح بالتجزئة</label>
    <button class="primary" type="submit">حفظ بيانات الصنف</button>
+  </form>
+  <h3>إضافة أو تحديث تحويل وحدة</h3>
+  <p class="muted">أدخل عدد وحدات الأساس المكافئة لوحدة القياس المختارة. سيُنشأ إصدار جديد بتاريخ سريان الآن، مع الاحتفاظ بالإصدارات السابقة.</p>
+  <form id="product-unit-form" class="catalog-form">
+   <label for="conversion-unit">وحدة القياس</label><select id="conversion-unit" required></select>
+   <label for="conversion-numerator">بسط التحويل إلى الوحدة الأساسية</label><input id="conversion-numerator" type="number" min="1" step="1" inputmode="numeric" required>
+   <label for="conversion-denominator">مقام التحويل</label><input id="conversion-denominator" type="number" min="1" step="1" inputmode="numeric" value="1" required>
+   <label class="check-label"><input id="conversion-purchase" type="checkbox" checked> تستخدم في الشراء</label>
+   <label class="check-label"><input id="conversion-sale" type="checkbox" checked> تستخدم في البيع</label>
+   <button class="primary" type="submit">حفظ إصدار التحويل</button>
   </form>
   <h3>إضافة باركود</h3>
   <form id="barcode-form" class="catalog-form">
