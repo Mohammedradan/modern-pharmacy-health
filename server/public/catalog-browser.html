@@ -18,6 +18,19 @@
 <section id="workspace" hidden>
 <div class="workspace-heading"><div><h1>دليل الأصناف</h1><p class="muted">بيانات تعريفية من الكتالوج المركزي؛ الأسعار والأرصدة تُعرض في شاشاتها المخصصة.</p></div>
 <div class="header-actions"><button id="refresh" class="secondary" type="button">تحديث</button><button id="logout" class="secondary" type="button">خروج</button></div></div>
+<section class="panel catalog-create-panel">
+ <h2>إضافة صنف جديد</h2><p class="muted">إنشاء بيانات الصنف فقط؛ لا يضيف أي كمية للمخزون. الاستلام والتسويات تتم من شاشة المخزون.</p>
+ <form id="product-create-form" class="catalog-form">
+  <label for="create-sku">SKU</label><input id="create-sku" maxlength="96" required>
+  <label for="create-name">اسم الصنف</label><input id="create-name" maxlength="256" required>
+  <label for="create-generic">الاسم العلمي</label><input id="create-generic" maxlength="256">
+  <label for="create-category">التصنيف</label><select id="create-category"></select>
+  <label for="create-unit">الوحدة الأساسية</label><select id="create-unit" required></select>
+  <label for="create-tracking">سياسة تتبع المخزون</label><select id="create-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
+  <label class="check-label"><input id="create-splittable" type="checkbox" checked> يسمح بالتجزئة</label>
+  <button class="primary" type="submit">إنشاء الصنف</button>
+ </form>
+</section>
 <div class="toolbar"><label for="search">بحث بالاسم أو الاسم العلمي أو SKU</label><input id="search" type="search" placeholder="اكتب اسم الصنف أو رمزه">
 <span id="count" class="muted"></span></div>
 <div id="products" class="product-grid" aria-live="polite"></div>
@@ -27,6 +40,31 @@
  <div id="detail-summary" class="detail-summary"></div>
  <section><h3>الباركود</h3><div id="detail-barcodes" class="detail-list"></div></section>
  <section><h3>الأسعار السارية للفرع</h3><div class="table-scroll"><table><thead><tr><th>وحدة البيع</th><th>السعر</th><th>العملة</th><th>مصدر السعر</th></tr></thead><tbody id="detail-prices"></tbody></table></div></section>
+ <section class="detail-admin">
+  <h3>تعديل بيانات الصنف</h3>
+  <form id="product-edit-form" class="catalog-form">
+   <label for="edit-name">اسم الصنف</label><input id="edit-name" maxlength="256" required>
+   <label for="edit-generic">الاسم العلمي</label><input id="edit-generic" maxlength="256">
+   <label for="edit-category">التصنيف</label><select id="edit-category"></select>
+   <label for="edit-tracking">سياسة التتبع</label><select id="edit-tracking"><option value="batch_expiry_required">دفعة وتاريخ صلاحية إلزاميان</option><option value="batch_required">رقم دفعة إلزامي</option><option value="not_tracked">غير متتبع بالدفعات</option></select>
+   <label class="check-label"><input id="edit-splittable" type="checkbox"> يسمح بالتجزئة</label>
+   <button class="primary" type="submit">حفظ بيانات الصنف</button>
+  </form>
+  <h3>إضافة باركود</h3>
+  <form id="barcode-form" class="catalog-form">
+   <label for="barcode-unit">وحدة الباركود</label><select id="barcode-unit" required></select>
+   <label for="barcode-code">الباركود</label><input id="barcode-code" maxlength="128" required>
+   <label class="check-label"><input id="barcode-primary" type="checkbox"> باركود رئيسي لهذه الوحدة</label>
+   <button class="primary" type="submit">حفظ الباركود</button>
+  </form>
+  <h3>تحديد سعر خاص بالفرع</h3>
+  <form id="branch-price-form" class="catalog-form">
+   <label for="price-unit">وحدة السعر</label><select id="price-unit" required></select>
+   <label for="price-currency">العملة</label><select id="price-currency" required></select>
+   <label for="price-amount">السعر بوحدات العملة الصغرى</label><input id="price-amount" type="number" min="0" step="1" inputmode="numeric" required>
+   <button class="primary" type="submit">حفظ سعر الفرع</button>
+  </form>
+ </section>
 </section>
 </section>
 <div id="message" class="message" role="status" aria-live="polite"></div>
