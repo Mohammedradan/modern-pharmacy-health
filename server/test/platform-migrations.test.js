@@ -22,6 +22,23 @@ test('applies platform migrations once and is repeatable', t => {
   assert.equal(second.currentVersion, '0018_cash_variance_account.sql');
 });
 
+test('seeds the cash over-short system account and immutable version for each new branch',t=>{
+  const {dbPath}=fixture(t);
+  migrateDatabase({dbPath});
+  const db=new DatabaseSync(dbPath);t.after(()=>db.close());
+  db.prepare(`INSERT INTO branches(id,code,name,is_default,is_active,created_at,updated_at)
+    VALUES('cash-variance-branch','CASHVAR','Cash variance',1,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`).run();
+  const account=db.prepare("SELECT id,account_code,account_type,normal_balance,is_system FROM accounts WHERE branch_id=? AND control_key='cash_over_short'")
+    .get('cash-variance-branch');
+  assert.ok(account);
+  assert.equal(account.account_code,'5150');
+  assert.equal(account.account_type,'expense');
+  assert.equal(account.normal_balance,'debit');
+  assert.equal(account.is_system,1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM account_versions WHERE account_id=? AND branch_id=?')
+    .get(account.id,'cash-variance-branch').n,1);
+});
+
 test('seeds YER as the initial base currency', t => {
   const { dbPath } = fixture(t);
   migrateDatabase({ dbPath });
