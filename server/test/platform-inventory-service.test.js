@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
-import { getInventoryValuation,reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
+import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
+import { reconcileAccounting } from '../src/platform/accounting/service.js';
+import { issueInvoiceForSale } from '../src/platform/finance/service.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
@@ -173,6 +175,12 @@ test('quarantine stock cannot move to saleable storage without an explicit inspe
   const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(balances.find(x=>x.location_id===saleable.id).on_hand_base,'3');
   assert.equal(balances.find(x=>x.location_id===quarantine.id).on_hand_base,'7');
+  const valuation=getInventoryValuation(db,{branchId,productId:p.id})[0];
+  assert.equal(valuation.quantity_base,'3');
+  assert.equal(valuation.inventory_value_scaled,'7500000');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE branch_id=? AND source_type='stock_movement' AND posting_kind='inventory_adjustment' AND status='posted'")
+    .get(branchId).n,1);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
 });
 
 test('posted movement reversal creates a compensating ledger entry and cannot be repeated',t=>{
@@ -185,6 +193,10 @@ test('posted movement reversal creates a compensating ledger entry and cannot be
   const reversed=reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
     reason:'إلغاء استلام مكرر',idempotencyKey:'reverse-movement-01',now});
   assert.equal(reversed.reversalOfId,original);
+  assert.equal(reversed.productsReversed,1);
+  assert.equal(reversed.journalReversed,true);
+  assert.equal(getInventoryValuation(db,{branchId,productId:p.id})[0].quantity_base,'0');
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
   const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),0n);
   assert.throws(()=>reverseStockMovement(db,{actorUserId:userId,branchId,movementId:original,
@@ -192,6 +204,32 @@ test('posted movement reversal creates a compensating ledger entry and cannot be
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE movement_type='reversal'").get().n,1);
 });
 
+
+test('pre-invoice sale reversal restores WAC and reverses its original COGS journal',t=>{
+  const {db,userId,branchId}=setup(t);
+  const saleable=location(db,userId,branchId,'SALE-REV','saleable','sale-reversal-location');
+  const {product:p,unit}=product(db,userId,branchId,'SALE-REV-001');
+  receive(db,userId,branchId,saleable.id,p.id,unit.id,{number:'GR-SALE-REV',qty:10,
+    expiry:'2027-01-01',batch:'LOT-SALE-REV',key:'sale-reversal'});
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'100',effectiveAt:now,idempotencyKey:'sale-reversal-price',now});
+  const sale=createSale(db,{actorUserId:userId,branchId,currencyCode:'YER',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:10}],
+    idempotencyKey:'sale-reversal-create',now});
+  const posted=postSale(db,{actorUserId:userId,branchId,saleId:sale.id,idempotencyKey:'sale-reversal-post',now});
+  assert.equal(getInventoryValuation(db,{branchId,productId:p.id})[0].quantity_base,'90');
+  const reversed=reverseStockMovement(db,{actorUserId:userId,branchId,movementId:posted.movementId,
+    reason:'إلغاء بيع قبل إصدار الفاتورة',idempotencyKey:'sale-reversal-movement',now});
+  assert.equal(reversed.productsReversed,1);
+  assert.equal(reversed.journalReversed,true);
+  assert.equal(getInventoryValuation(db,{branchId,productId:p.id})[0].quantity_base,'100');
+  assert.equal(planInventoryValuationRebuild(db,{branchId,productId:p.id})[0].rebuildable,true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM inventory_issue_cost_reversals WHERE branch_id=?').get(branchId).n,1);
+  assert.throws(()=>issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[],
+    idempotencyKey:'invoice-after-sale-reversal',now}),/posted sale and stock issue/);
+  assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+  assert.equal(reconcileAccounting(db,{branchId}).reconciles,true);
+});
 
 test('movement reversal cannot move quarantine stock into saleable storage without inspection',t=>{
   const {db,userId,branchId}=setup(t);
