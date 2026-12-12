@@ -120,7 +120,7 @@ export async function installCustomerRegistrationAdmin(user, branches) {
   $('#registration-review-note').addEventListener('input', () => {});
   $('#branch-select').addEventListener('change', async event => {
     branchId = event.target.value;
-    $('#registration-queue-panel').hidden = !branches.some(branch => branch.id === branchId && branch.canManageAccounts);
+    $('#registration-queue-panel').hidden = !branches.some(branch => branch.id === branchId);
     if (!$('#registration-queue-panel').hidden) await loadQueue();
   });
 }
