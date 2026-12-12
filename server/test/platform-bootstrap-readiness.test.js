@@ -60,7 +60,7 @@ test('verified backup opens cleanly and preserves migration metadata', async t =
   const result = await createVerifiedBackup({ dbPath, backupPath });
   assert.equal(result.integrity, 'ok');
   assert.equal(result.foreignKeyErrors, 0);
-  assert.equal(result.migrationCount, 21);
+  assert.equal(result.migrationCount, 22);
 });
 
 test('verified backup preserves balanced journals and replayable WAC cost events',async t=>{
