@@ -118,7 +118,7 @@ async function setAccountStatus(item, isActive, node) {
 }
 export async function installCustomerRegistrationAdmin(user, branches) {
   branchId = $('#branch-select').value;
-  const canManageMode = (user.permissions || []).includes('branches.manage');
+  const canManageMode = (user.roles || []).includes('owner') || (user.permissions || []).includes('branches.manage');
   $('#registration-settings-panel').hidden = !canManageMode;
   $('#registration-queue-panel').hidden = !branches.some(branch => branch.id === branchId && branch.canManageAccounts);
   if (canManageMode) await loadMode();
