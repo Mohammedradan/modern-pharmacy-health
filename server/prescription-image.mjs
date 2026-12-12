@@ -44,7 +44,8 @@ function validJpeg(bytes) {
     while (offset<bytes.length && bytes[offset]===0xff) offset++;
     if (offset>=bytes.length) return false;
     const marker=bytes[offset++];
-    if (marker===0x00 || marker===0xd8 || marker===0xd9) return false;
+    if (marker===0xd9) return seenFrame&&seenScan&&offset===bytes.length;
+    if (marker===0x00 || marker===0xd8) return false;
     if (marker===0x01 || (marker>=0xd0&&marker<=0xd7)) continue;
     if (offset+2>bytes.length) return false;
     const length=bytes.readUInt16BE(offset);
@@ -57,18 +58,22 @@ function validJpeg(bytes) {
     if (marker===0xda) {
       if (!seenFrame || length<6) return false;
       seenScan=true;
-      const scanStart=offset+length;
-      for (let i=scanStart;i<bytes.length-1;i++) {
+      let nextMarker=-1;
+      for (let i=offset+length;i<bytes.length-1;i++) {
         if (bytes[i]!==0xff) continue;
         const next=bytes[i+1];
         if (next===0x00 || (next>=0xd0&&next<=0xd7)) { i++; continue; }
-        return next===0xd9 && i===bytes.length-2;
+        nextMarker=i;
+        break;
       }
-      return false;
+      if (nextMarker<0) return false;
+      if (nextMarker===bytes.length-2) return bytes[nextMarker+1]===0xd9&&seenFrame;
+      offset=nextMarker;
+      continue;
     }
     offset+=length;
   }
-  return seenFrame&&seenScan&&false;
+  return false;
 }
 
 export function parsePrescriptionImage(data) {
