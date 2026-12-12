@@ -142,6 +142,38 @@ test('catalog HTTP API updates category and unit metadata with idempotency prote
 });
 
 
+test('catalog taxonomy can create, edit and safely deactivate unused categories and units',async t=>{
+  const {handler,headers}=setup(t);
+  const category=await handler({method:'POST',path:'/api/v1/catalog/categories',
+    headers:{...headers,'idempotency-key':'taxonomy-category-001'},
+    body:{code:'TAXONOMY-TEST',name:'تصنيف تجريبي',trackingPolicy:'batch_expiry_required'}});
+  assert.equal(category.status,201);
+  const categoryId=category.body.category.id;
+  const categoryUpdate=await handler({method:'PATCH',path:`/api/v1/catalog/categories/${categoryId}`,
+    headers:{...headers,'idempotency-key':'taxonomy-category-edit'},
+    body:{name:'تصنيف معدل',trackingPolicy:'batch_expiry_required'}});
+  assert.equal(categoryUpdate.status,200);
+  const unit=await handler({method:'POST',path:'/api/v1/catalog/units',
+    headers:{...headers,'idempotency-key':'taxonomy-unit-create'},
+    body:{code:'TST-UNIT',name:'وحدة تجريبية',symbol:'tu',precisionPolicy:'integer'}});
+  assert.equal(unit.status,201);
+  const unitId=unit.body.unit.id;
+  const unitUpdate=await handler({method:'PATCH',path:`/api/v1/catalog/units/${unitId}`,
+    headers:{...headers,'idempotency-key':'taxonomy-unit-edit'},
+    body:{name:'وحدة معدلة',symbol:'tux'}});
+  assert.equal(unitUpdate.status,200);
+  const categoryOff=await handler({method:'PATCH',path:`/api/v1/catalog/categories/${categoryId}/status`,
+    headers:{...headers,'idempotency-key':'taxonomy-category-off'},body:{isActive:false}});
+  assert.equal(categoryOff.status,200);
+  const unitOff=await handler({method:'PATCH',path:`/api/v1/catalog/units/${unitId}/status`,
+    headers:{...headers,'idempotency-key':'taxonomy-unit-off'},body:{isActive:false}});
+  assert.equal(unitOff.status,200);
+  const categories=await handler({method:'GET',path:'/api/v1/catalog/categories',headers:{cookie:headers.cookie}});
+  const units=await handler({method:'GET',path:'/api/v1/catalog/units',headers:{cookie:headers.cookie}});
+  assert.equal(categories.body.categories.some(x=>x.id===categoryId),false);
+  assert.equal(units.body.units.some(x=>x.id===unitId),false);
+});
+
 test('barcode lookup is authenticated and returns the effective product-unit mapping', async t => {
   const { handler, headers } = setup(t);
   const created = await handler({

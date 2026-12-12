@@ -24,6 +24,16 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(html,/id="product-edit-form"/);
  assert.match(html,/id="barcode-form"/);
  assert.match(html,/id="branch-price-form"/);
+ assert.match(html,/id="category-create-form"/);
+ assert.match(html,/id="unit-create-form"/);
+ assert.match(html,/id="category-list"/);
+ assert.match(html,/id="unit-list"/);
+ assert.match(script,/refreshTaxonomy/);
+ assert.match(script,/category-create-form/);
+ assert.match(script,/unit-create-form/);
+ assert.match(script,/deactivateTaxonomy/);
+ assert.match(script,/taxonomy-edit-form/);
+ assert.match(styles,/\.taxonomy-columns/);
  assert.match(script,/\/catalog\/products'.*method:'POST'/s);
  assert.match(script,/method:'PATCH'/);
  assert.match(script,/\/barcodes/);

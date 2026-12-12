@@ -12,11 +12,40 @@ function fillCatalogOptions(){
  fillSelect($('#edit-category'),categories,'بدون تصنيف');
  fillSelect($('#create-unit'),state.unitRows.map(x=>option(x.id,x.name+(x.symbol?' ('+x.symbol+')':''))),'اختر الوحدة الأساسية');
 }
+function renderTaxonomy(){
+ fillSelect($('#category-parent'),state.categoryRows.map(x=>option(x.id,x.name)),'بدون تصنيف أب');
+ $('#category-list').innerHTML=state.categoryRows.length?state.categoryRows.map(x=>`<article class="taxonomy-item" data-category-id="${esc(x.id)}">
+  <div><strong>${esc(x.name)}</strong><small>${esc(x.code)} · ${esc(tracking[x.trackingPolicy]||x.trackingPolicy)}</small></div>
+  <form class="taxonomy-edit-form" data-kind="category" data-id="${esc(x.id)}">
+   <input name="name" aria-label="اسم التصنيف" maxlength="128" value="${esc(x.name)}" required>
+   <select name="trackingPolicy" aria-label="سياسة تتبع التصنيف">
+    <option value="not_tracked" ${x.trackingPolicy==='not_tracked'?'selected':''}>غير متتبع</option>
+    <option value="batch_required_only" ${x.trackingPolicy==='batch_required_only'?'selected':''}>دفعة إلزامية</option>
+    <option value="batch_expiry_required" ${x.trackingPolicy==='batch_expiry_required'?'selected':''}>دفعة وصلاحية</option>
+   </select><button class="secondary" type="submit">حفظ</button>
+   <button class="danger" type="button" data-action="deactivate-category" data-id="${esc(x.id)}">تعطيل</button>
+  </form></article>`).join(''):'<p class="muted">لا توجد تصنيفات نشطة.</p>';
+ $('#unit-list').innerHTML=state.unitRows.length?state.unitRows.map(x=>`<article class="taxonomy-item" data-unit-id="${esc(x.id)}">
+  <div><strong>${esc(x.name)}</strong><small>${esc(x.code)} · ${esc(x.precisionPolicy==='decimal'?'كسري':'صحيح')}${x.symbol?' · '+esc(x.symbol):''}</small></div>
+  <form class="taxonomy-edit-form" data-kind="unit" data-id="${esc(x.id)}">
+   <input name="name" aria-label="اسم الوحدة" maxlength="128" value="${esc(x.name)}" required>
+   <input name="symbol" aria-label="رمز الوحدة" maxlength="24" value="${esc(x.symbol||'')}">
+   <button class="secondary" type="submit">حفظ</button>
+   <button class="danger" type="button" data-action="deactivate-unit" data-id="${esc(x.id)}">تعطيل</button>
+  </form></article>`).join(''):'<p class="muted">لا توجد وحدات نشطة.</p>';
+}
+async function refreshTaxonomy(){
+ const [categories,units]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units')]);
+ state.categoryRows=categories.categories||[];state.unitRows=units.units||[];
+ state.categories=new Map(state.categoryRows.map(x=>[x.id,x.name]));
+ state.units=new Map(state.unitRows.map(x=>[x.id,x.name+(x.symbol?' ('+x.symbol+')':'')]));
+ fillCatalogOptions();renderTaxonomy();
+}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
 function showLogin(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
 function showWorkspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;}
-const tracking={not_tracked:'غير متتبع بالدفعات',batch_required:'يتطلب رقم دفعة',batch_expiry_required:'دفعة مع تاريخ صلاحية'};
+const tracking={not_tracked:'غير متتبع بالدفعات',batch_required_only:'يتطلب رقم دفعة',batch_expiry_required:'دفعة مع تاريخ صلاحية'};
 function formatMinor(value,scale){
  const n=BigInt(value),digits=Number(scale),divisor=10n**BigInt(digits),whole=n/divisor;
  if(!digits)return whole.toLocaleString('en-US');
@@ -75,16 +104,52 @@ async function load(reset=true){
  finally{state.loading=false;}
 }
 async function initialize(){
- const [categories,units]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units')]);
- state.categoryRows=categories.categories||[];state.unitRows=units.units||[];
- state.categories=new Map(state.categoryRows.map(c=>[c.id,c.name]));
- state.units=new Map(state.unitRows.map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
- fillCatalogOptions();await load(true);
+ await refreshTaxonomy();await load(true);
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),b=e.currentTarget.querySelector('button');b.disabled=true;try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');state.user=session.user;showWorkspace();await initialize();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول.');}finally{b.disabled=false;}});
 let searchTimer=null;
 $('#search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(true),250);});
 $('#more').addEventListener('click',()=>load(false));
+$('#category-create-form').addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type="submit"]');b.disabled=true;
+ const body={code:$('#category-code').value.trim(),name:$('#category-name').value.trim(),
+  parentId:$('#category-parent').value||null,trackingPolicy:$('#category-tracking').value};
+ try{await api.request('/catalog/categories',{method:'POST',body,idempotencyKey:commandKey(f)});
+  resetCommandKey(f);f.reset();$('#category-tracking').value='batch_expiry_required';
+  await refreshTaxonomy();msg('تم إنشاء التصنيف.');}
+ catch(err){msg(err.message||'تعذر إنشاء التصنيف.',true);}finally{b.disabled=false;}
+});
+$('#unit-create-form').addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type="submit"]');b.disabled=true;
+ const body={code:$('#unit-code').value.trim(),name:$('#unit-name').value.trim(),
+  symbol:$('#unit-symbol').value.trim()||null,precisionPolicy:$('#unit-precision').value};
+ try{await api.request('/catalog/units',{method:'POST',body,idempotencyKey:commandKey(f)});
+  resetCommandKey(f);f.reset();await refreshTaxonomy();msg('تم إنشاء وحدة القياس.');}
+ catch(err){msg(err.message||'تعذر إنشاء وحدة القياس.',true);}finally{b.disabled=false;}
+});
+async function saveTaxonomyEdit(f){
+ const b=f.querySelector('button[type="submit"]'),kind=f.dataset.kind,id=f.dataset.id;b.disabled=true;
+ const data=new FormData(f),body=kind==='category'?{name:String(data.get('name')).trim(),trackingPolicy:String(data.get('trackingPolicy'))}:
+  {name:String(data.get('name')).trim(),symbol:String(data.get('symbol')||'').trim()||null};
+ try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id),{method:'PATCH',body,idempotencyKey:commandKey(f)});
+  resetCommandKey(f);await refreshTaxonomy();await load(true);msg('تم حفظ التعديل.');}
+ catch(err){msg(err.message||'تعذر حفظ التعديل.',true);}finally{b.disabled=false;}
+}
+async function deactivateTaxonomy(button){
+ const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
+ if(!confirm('سيتم تعطيل هذا التعريف ومنع استخدامه في عمليات جديدة. هل تريد المتابعة؟'))return;
+ button.disabled=true;try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
+  {method:'PATCH',body:{isActive:false},idempotencyKey:idempotencyKey()});
+  await refreshTaxonomy();await load(true);msg('تم تعطيل التعريف.');}
+ catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{button.disabled=false;}
+}
+for(const id of ['#category-list','#unit-list']){
+ const container=$(id);
+ container.addEventListener('submit',e=>{const f=e.target.closest('.taxonomy-edit-form');if(!f)return;e.preventDefault();saveTaxonomyEdit(f);});
+ container.addEventListener('input',e=>{const f=e.target.closest('.taxonomy-edit-form');if(f)resetCommandKey(f);});
+ container.addEventListener('click',e=>{const b=e.target.closest('[data-action^="deactivate-"]');if(b)deactivateTaxonomy(b);});
+}
+
 for(const form of document.querySelectorAll('.catalog-form'))form.addEventListener('input',()=>resetCommandKey(form));
 $('#product-create-form').addEventListener('submit',async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
