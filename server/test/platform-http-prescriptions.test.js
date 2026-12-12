@@ -63,9 +63,15 @@ test('customer prescription upload is private, validated, idempotent and limited
  const image=await f.handler({method:'GET',path:'/api/v1/customer/prescriptions/'+id+'/image',headers:f.customerHeaders});
  assert.equal(image.status,200);assert.deepEqual(image.body,bytes);
  assert.equal(image.headers['cache-control'],'no-store');assert.equal(image.headers['x-content-type-options'],'nosniff');
- const other={...f.customerHeaders,cookie:'__Host-pharmacy_session=invalid'};
- const denied=await f.handler({method:'GET',path:'/api/v1/customer/prescriptions/'+id+'/image',headers:other});
- assert.equal(denied.status,401);
+ const second=createCustomer(f.db,{actorUserId:f.userId,branchId:f.branchId,displayName:'Customer B',phone:'777123457',idempotencyKey:'rx-customer-0002',now});
+ const secondUser='rx-customer-user-b';
+ f.db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)').run(secondUser,'Customer B',second.phoneNormalized,now,now);
+ linkCustomerAccount(f.db,{actorUserId:f.userId,branchId:f.branchId,customerId:second.id,userId:secondUser,
+  verificationNote:'Verified second customer in person.',now});
+ const secondSession=createSession(f.db,{userId:secondUser,now});
+ const secondHeaders={origin,cookie:'__Host-pharmacy_session='+secondSession.token,'x-csrf-token':secondSession.csrfToken};
+ const denied=await f.handler({method:'GET',path:'/api/v1/customer/prescriptions/'+id+'/image',headers:secondHeaders});
+ assert.equal(denied.status,404);
 });
 test('only branch pharmacists can review; ordinary support staff cannot read prescription images',async t=>{
  const f=fixture(t),bytes=png(),upload=await f.handler({method:'POST',path:'/api/v1/customer/prescriptions',
@@ -73,6 +79,15 @@ test('only branch pharmacists can review; ordinary support staff cannot read pre
  const id=upload.body.prescription.id;
  const ownerRead=await f.handler({method:'GET',path:'/api/v1/prescriptions',headers:f.ownerHeaders});
  assert.equal(ownerRead.status,200);assert.equal(ownerRead.body.prescriptions.length,1);
+ const agentId='rx-support-agent';
+ f.db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(agentId,'Support Agent',now,now);
+ f.db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run(f.branchId,agentId,now,f.userId);
+ f.db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+  .run('rx-support-agent-role',agentId,'role-support-agent',f.branchId,now,f.userId);
+ const agentSession=createSession(f.db,{userId:agentId,now});
+ const agentHeaders={origin,cookie:'__Host-pharmacy_session='+agentSession.token,'x-csrf-token':agentSession.csrfToken};
+ const hiddenQueue=await f.handler({method:'GET',path:'/api/v1/prescriptions',headers:agentHeaders});
+ assert.equal(hiddenQueue.status,403);
  const ownerStart=await f.handler({method:'POST',path:'/api/v1/prescriptions/'+id+'/review/start',headers:f.ownerHeaders,body:{}});
  assert.equal(ownerStart.status,403);
  const pharmacist=f.addPharmacist();
@@ -86,6 +101,8 @@ test('only branch pharmacists can review; ordinary support staff cannot read pre
  assert.equal(missingReason.status,400);
  const decided=await f.handler({method:'POST',path:'/api/v1/prescriptions/'+id+'/review/decision',headers:pharmacist.headers,body:{decision:'rejected',note:'Image is incomplete; please submit a clearer copy.'}});
  assert.equal(decided.status,200);assert.equal(decided.body.status,'rejected');
+ const staffImage=await f.handler({method:'GET',path:'/api/v1/prescriptions/'+id+'/image',headers:pharmacist.headers});
+ assert.equal(staffImage.status,200);assert.deepEqual(staffImage.body,bytes);
  const detail=await f.handler({method:'GET',path:'/api/v1/prescriptions/'+id,headers:pharmacist.headers});
  assert.equal(detail.body.prescription.history.length,3);
  assert.equal(detail.body.prescription.history.at(-1).eventType,'rejected');
