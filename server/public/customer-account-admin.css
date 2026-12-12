@@ -113,3 +113,9 @@ body.ca-drawer-open{overflow:hidden}
  .ca-table td{grid-template-columns:minmax(82px,.65fr) minmax(0,1.35fr);padding:9px}
  .ca-detail-row{gap:7px;padding:8px;font-size:.74rem}
 }
+
+.ca-verification-note{display:grid;gap:7px;margin:0 0 14px;padding:13px 16px}
+.ca-verification-note label{margin:0;font-size:.82rem;font-weight:700}
+.ca-verification-note textarea{width:100%;min-height:64px;margin:0;resize:vertical}
+.ca-verification-note small{font-size:.72rem}
+@media(max-width:900px){.ca-table th,.ca-table td{padding:10px 8px}.ca-customer-cell{min-width:150px}.ca-actions{min-width:110px}.ca-actions button{padding:5px 7px}}
