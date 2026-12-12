@@ -48,3 +48,7 @@ The automated build does not replace testing on the actual Android phones/tablet
 6. Confirm the release APK has cleartext traffic disabled and the LAN APK is labelled/retained only as a development artifact.
 
 Record device model, Android version, server origin type (HTTPS/LAN), test date, and pass/fail for each item. Do not use real customer or prescription data during regression.
+
+## Connecting to the platform runtime
+
+From the pharmacy computer, run `node server/start-phone.mjs` (or `npm run start:phone` from the server directory). The launcher starts the platform API on loopback and the platform web client on the selected private IPv4 address, normally port 3210. Enter the printed web-client address in the Android app; do not enter the internal API port 3211. The root page opens the platform navigation and does not load the legacy demo UI.
