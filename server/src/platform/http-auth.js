@@ -38,6 +38,40 @@ function publicError() {
   return response(401, { error: 'INVALID_CREDENTIALS', message: 'بيانات الدخول غير صحيحة.' });
 }
 
+// Navigation hints for the signed-in user only. Business endpoints still authorize
+// every request independently. All staff screens use the active default branch
+// except account management, which has its own authorized branch picker.
+function sessionNavigation(db, userId) {
+  const rows = db.prepare(`
+    SELECT DISTINCT r.code AS role, p.code AS permission
+    FROM user_roles ur
+    JOIN roles r ON r.id = ur.role_id AND r.is_active = 1
+    LEFT JOIN branch_users bu ON bu.user_id = ur.user_id AND bu.is_active = 1
+      AND (ur.branch_id IS NULL OR ur.branch_id = bu.branch_id)
+    LEFT JOIN branches b ON b.id = bu.branch_id AND b.is_active = 1
+    LEFT JOIN role_permissions rp ON rp.role_id = r.id
+    LEFT JOIN permissions p ON p.id = rp.permission_id AND (
+      (p.scope = 'global' AND ur.branch_id IS NULL AND p.code = 'customer.self.read') OR
+      (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
+      (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (
+        'orders.read', 'orders.review', 'fulfillment.dispatch', 'fulfillment.deliver.assigned',
+        'inventory.read', 'inventory.adjust', 'inventory.receipt.post',
+        'catalog.product.read', 'catalog.product.manage', 'catalog.price.change',
+        'purchasing.supplier.read', 'purchasing.supplier.manage', 'purchasing.invoice.read',
+        'purchasing.invoice.post', 'purchasing.payment.read', 'purchasing.payment.post',
+        'purchasing.return.read', 'purchasing.return.post',
+        'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply'
+      ))
+    )
+    WHERE ur.user_id = ? AND (ur.branch_id IS NULL OR b.id IS NOT NULL)
+    ORDER BY r.code, p.code
+  `).all(userId);
+  return {
+    roles: [...new Set(rows.map(row => row.role))],
+    permissions: [...new Set(rows.map(row => row.permission).filter(Boolean))]
+  };
+}
+
 /**
  * Versioned-platform authentication handlers. The legacy server does not import this module.
  * Callers must pass a trusted, normalized client address and a configured HMAC secret.
@@ -226,7 +260,7 @@ export function createAuthHttpHandlers(db, {
       const user = db.prepare('SELECT id,display_name,phone,email FROM users WHERE id = ? AND is_active = 1')
         .get(current.identity.userId);
       if (!user) return response(200, { authenticated: false });
-      return response(200, { authenticated: true, user });
+      return response(200, { authenticated: true, user: { ...user, ...sessionNavigation(db, user.id) } });
     }
 
     return response(404, { error: 'NOT_FOUND' });

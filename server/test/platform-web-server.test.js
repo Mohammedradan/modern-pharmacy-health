@@ -58,11 +58,11 @@ test('platform web runtime serves only public platform pages and proxies only ve
  assert.equal(unsupportedApi.status,405);
 });
 
-test('platform landing page does not load the legacy demo application',()=>{
+test('platform dashboard starts the authenticated shell, not the legacy demo application',()=>{
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
- assert.match(html,/storefront\.html/);
- assert.match(html,/operations\.html/);
- assert.match(html,/prescriptions\.html/);
+ assert.match(html,/platform-home\.js/);
+ assert.match(html,/platform-shell\.css/);
+ assert.match(html,/id="shortcuts"/);
  assert.doesNotMatch(html,/app\.js|data-act=|demo-roles/);
 });
 
@@ -121,6 +121,13 @@ test('platform launcher starts an isolated API and platform-only web origin end 
   if(!ready)await new Promise(resolve=>setTimeout(resolve,200));
  }
  assert.equal(ready,true,'platform launcher failed to become ready: '+(lastError?.message||'child exit '+child.exitCode));
+ const login=await fetch(base+'/login.html');
+ assert.equal(login.status,200);
+ assert.equal(login.headers.get('cache-control'),'no-store');
+ assert.match(login.headers.get('content-security-policy'),/script-src 'self'/);
+ assert.match(await login.text(),/id="login-form"/);
+ const font=await fetch(base+'/alexandria-arabic.woff2');
+ assert.equal(font.headers.get('content-type'),'font/woff2');
  const legacy=await fetch(base+'/api/orders');
  assert.equal(legacy.status,404);
 });

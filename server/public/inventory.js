@@ -1,6 +1,7 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=s=>document.querySelector(s);
-const state={user:null,branchId:null,balances:[],batches:[],locations:[],tab:'balances'};
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=s=>document.querySelector(s);
+const state={branchId:null,balances:[],batches:[],locations:[],tab:'balances'};
 function idempotencyKey(){return globalThis.crypto?.randomUUID?.()||('inv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));}
 function option(value,label){return '<option value="'+esc(value)+'">'+esc(label)+'</option>';}
 function fillSelect(node,items,placeholder){
@@ -18,8 +19,6 @@ function renderCommands(){
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
-function login(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
-function workspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;}
 function fmt(v){try{return BigInt(v??0).toLocaleString('en-US');}catch{return String(v??'0');}}
 function statusPill(row){
  if(row.is_expired)return '<span class="pill danger">منتهي</span>';
@@ -43,12 +42,11 @@ function render(){
 async function load(){
  const [b,bt,l]=await Promise.all([api.request('/inventory/balances'),api.request('/inventory/batches'),api.request('/inventory/locations')]);
  state.branchId=b.branchId;state.balances=b.balances||[];state.batches=bt.batches||[];state.locations=l.locations||[];
- $('#branch-label').textContent='الفرع النشط: '+state.branchId+' • المواقع: '+state.locations.length;
+ $('#branch-label').textContent='مواقع التخزين في الفرع الحالي: '+fmt(state.locations.length);
+ $('#branch-label').title='معرّف الفرع: '+state.branchId;
  render();
 }
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),button=e.currentTarget.querySelector('button');button.disabled=true;try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');state.user=session.user;workspace();await load();}catch(err){login(err.message||'تعذر تسجيل الدخول.');}finally{button.disabled=false;}});
 $('#refresh').addEventListener('click',()=>load().catch(e=>msg(e.message,true)));
-$('#logout').addEventListener('click',async()=>{try{await api.logout();state.user=null;state.balances=[];state.batches=[];login('تم تسجيل الخروج.');}catch(e){msg(e.message,true);}});
 $('#search').addEventListener('input',render);
 for(const form of document.querySelectorAll('.action-form'))form.addEventListener('input',()=>resetCommandKey(form));
 $('#transfer-form').addEventListener('submit',async e=>{
@@ -77,4 +75,5 @@ $('#adjust-form').addEventListener('submit',async e=>{
  finally{button.disabled=false;}
 });
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{state.tab=b.dataset.tab;render();}));
-(async()=>{try{const s=await api.session();if(s?.authenticated&&s.user){state.user=s.user;workspace();await load();}}catch{login();}})();
+
+startWorkspace(load);

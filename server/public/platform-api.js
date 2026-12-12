@@ -44,7 +44,8 @@ function endpointPath(path, basePath) {
 export function createPlatformApi({
   fetchImpl = globalThis.fetch,
   cookieReader = () => globalThis.document?.cookie || '',
-  basePath = '/api/v1'
+  basePath = '/api/v1',
+  onUnauthorized
 } = {}) {
   if (typeof fetchImpl !== 'function' || typeof cookieReader !== 'function' ||
       typeof basePath !== 'string' || !/^\/[a-z0-9/_-]+$/.test(basePath) || basePath.endsWith('/')) {
@@ -86,13 +87,18 @@ export function createPlatformApi({
     }
 
     if (verb !== 'GET') {
-      const token = csrfCookie(cookieReader());
-      if (!token) {
-        throw new PlatformApiError('انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.', {
-          status: 0, code: 'CSRF_TOKEN_MISSING'
-        });
+      // Only these two POSTs create the session and its first CSRF cookie.
+      const startsSession = verb === 'POST' &&
+        (url === basePath + '/auth/login' || url === basePath + '/auth/enroll');
+      if (!startsSession) {
+        const token = csrfCookie(cookieReader());
+        if (!token) {
+          throw new PlatformApiError('انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.', {
+            status: 0, code: 'CSRF_TOKEN_MISSING'
+          });
+        }
+        headers['X-CSRF-Token'] = token;
       }
-      headers['X-CSRF-Token'] = token;
       if (idempotencyKey !== undefined) {
         if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
           throw new TypeError('Idempotency-Key must contain between 8 and 128 characters.');
@@ -110,6 +116,7 @@ export function createPlatformApi({
       });
     }
 
+    if (response.status === 401) onUnauthorized?.();
     if (response.status === 204) return null;
     if (response.ok && responseType === 'blob') return response.blob();
     let data;

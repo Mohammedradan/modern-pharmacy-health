@@ -223,6 +223,8 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(PAGE);
         WebSettings webSettings = web.getSettings();
+        // Layout hint for all same-origin pages: this activity already provides the toolbar.
+        webSettings.setUserAgentString(webSettings.getUserAgentString() + " ModernPharmacyApp");
         webSettings.setJavaScriptEnabled(true);
         webSettings.setAllowFileAccess(false);
         webSettings.setDomStorageEnabled(true);

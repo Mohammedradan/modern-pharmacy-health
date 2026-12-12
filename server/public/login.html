@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>تسجيل الدخول - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/auth.css">
+  <script type="module" src="/login.js"></script>
+</head>
+<body class="auth-page">
+  <main hidden>
+    <div class="auth-card">
+      <section class="auth-content" aria-labelledby="title">
+        <div class="app-brand">
+          <img src="/pharmacy.svg" alt="">
+          <span>الصيدلية الحديثة<small>MODERN PHARMACY</small></span>
+        </div>
+        <h1 id="title">مرحباً بعودتك</h1>
+        <p class="auth-intro">سجّل الدخول إلى حسابك للمتابعة.</p>
+        <form id="login-form" method="post">
+          <label for="identifier">رقم الهاتف أو البريد الإلكتروني</label>
+          <div class="auth-input">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#user"></use></svg>
+            <input id="identifier" name="identifier" autocomplete="username" dir="auto" autocapitalize="none" spellcheck="false" required maxlength="254" placeholder="رقم الهاتف أو البريد الإلكتروني">
+          </div>
+          <label for="password">كلمة المرور</label>
+          <div class="auth-input">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"></use></svg>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="أدخل كلمة المرور">
+            <button id="toggle-password" type="button" aria-label="إظهار كلمة المرور" aria-controls="password">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#eye"></use></svg>
+            </button>
+          </div>
+          <button class="primary auth-submit" type="submit">
+            تسجيل الدخول
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg>
+          </button>
+        </form>
+        <p id="message" class="auth-error" role="alert"></p>
+        <button type="button" id="retry" class="secondary" hidden>إعادة المحاولة</button>
+        <p class="auth-switch">لديك رمز تفعيل؟ <a id="auth-link" href="/enroll.html">فعّل حسابك</a></p>
+      </section>
+      <div class="auth-art" aria-hidden="true">
+        <p>خدمات الصيدلية<br><span>في مكان واحد</span></p>
+        <img src="/hero.jpg" alt="">
+      </div>
+    </div>
+    <p class="demo-note">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>
+      بيئة تجريبية. استخدم بيانات وهمية فقط.
+    </p>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لتسجيل الدخول.</noscript>
+</body>
+</html>

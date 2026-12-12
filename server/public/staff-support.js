@@ -1,25 +1,18 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=id=>document.getElementById(id);
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=id=>document.getElementById(id);
 const categories={delivery:'التوصيل',complaint:'شكوى',account:'الحساب أو التطبيق',clinical:'سؤال دوائي أو وصفة',other:'أخرى'};
 const statuses={open:'مفتوحة',in_progress:'قيد المتابعة',waiting_customer:'بانتظار العميل',resolved:'تمت المعالجة',closed:'مغلقة'};
 const statusOptions=Object.entries(statuses);
-const state={user:null,tickets:[],selected:null,clinicalOnly:false,busy:false};
+const state={tickets:[],selected:null,permissions:[],busy:false};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
-function showLogin(text=''){ $('login-panel').hidden=false;$('workspace').hidden=true;if(text)notify(text,true); }
-function showWorkspace(){ $('login-panel').hidden=true;$('workspace').hidden=false;$('identity').textContent=state.user?.displayName||state.user?.phone||'حساب موظف';}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function date(v){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v));}catch{return v||'—';}}
 async function loadQueue(){
- try{
-  const result=await api.request('/support/tickets');
-  state.tickets=result.tickets||[];state.clinicalOnly=false;
-  $('queue-title').textContent='تذاكر الدعم';
- }catch(error){
-  if(error.status!==403)throw error;
-  const result=await api.request('/support/clinical-tickets');
-  state.tickets=result.tickets||[];state.clinicalOnly=true;
-  $('queue-title').textContent='مراجعة استفسارات الصيدلية';
- }
+ const general = state.permissions.includes('support.manage');
+ const result = general ? await api.request('/support/tickets') : await api.request('/support/clinical-tickets');
+ state.tickets = result.tickets || [];
+ $('queue-title').textContent = general ? 'تذاكر الدعم' : 'مراجعة استفسارات الصيدلية';
  if(state.selected&&!state.tickets.some(t=>t.id===state.selected.id))state.selected=null;
  renderQueue();renderDetail();
 }
@@ -51,7 +44,9 @@ function renderDetail(){
    el('p','',message.body),el('small','muted',date(message.createdAt)));thread.append(bubble);
  }
  root.append(thread);
- if(ticket.status!=='closed'){
+ const clinical = ticket.category === 'clinical';
+ if (clinical && !state.permissions.includes('prescriptions.review')) return;
+ if(ticket.status!=='closed' && (clinical || state.permissions.includes('support.reply'))){
   const reply=el('form','reply-form');reply.dataset.reply='true';
   const label=el('label','','الرد على العميل');const textarea=el('textarea');
   textarea.name='message';textarea.rows=3;textarea.maxLength=2000;textarea.required=true;
@@ -68,14 +63,6 @@ async function selectTicket(id){
  const base=item.category==='clinical'?'/support/clinical-tickets/':'/support/tickets/';
  const result=await api.request(base+encodeURIComponent(id));state.selected=result.ticket;renderQueue();renderDetail();
 }
-$('login-form').addEventListener('submit',async event=>{
- event.preventDefault();const data=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button');button.disabled=true;
- try{await api.login(String(data.get('identifier')||'').trim(),String(data.get('password')||''));const session=await api.session();
-  if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة الدخول.');
-  state.user=session.user;await loadQueue();showWorkspace();notify('تم تسجيل الدخول.');
- }catch(error){showLogin(error.message||'لا يملك الحساب صلاحية الوصول إلى مكتب الدعم.');}
- finally{button.disabled=false;}
-});
 $('queue').addEventListener('click',async event=>{
  const button=event.target.closest('button[data-id]');if(!button)return;
  try{await selectTicket(button.dataset.id);}catch(error){notify(error.message,true);}
@@ -98,8 +85,8 @@ $('detail').addEventListener('submit',async event=>{
  finally{state.busy=false;if(button.isConnected)button.disabled=false;}
 });
 $('refresh').addEventListener('click',()=>loadQueue().catch(error=>notify(error.message,true)));
-$('logout').addEventListener('click',async()=>{
- try{await api.logout();state.user=null;state.tickets=[];state.selected=null;showLogin('تم تسجيل الخروج.');}
- catch(error){notify(error.message,true);}
+
+startWorkspace(user => {
+  state.permissions = user.permissions;
+  return loadQueue();
 });
-(async()=>{try{const session=await api.session();if(session?.authenticated&&session.user){state.user=session.user;await loadQueue();showWorkspace();}}catch{showLogin();}})();

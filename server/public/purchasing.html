@@ -1,47 +1,154 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#083c43">
-<title>الموردون وفواتير الشراء - الصيدلية الحديثة</title><link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/purchasing.css"><script type="module" src="/purchasing.js"></script></head>
-<body><header class="site-header"><a class="brand" href="/">✚ الصيدلية الحديثة</a><nav><a class="header-link" href="/receiving.html">الاستلام المخزني</a><a class="header-link" href="/inventory.html">المخزون</a></nav></header>
-<main class="page purchasing-page">
-<section id="login-panel" class="panel"><h1>دخول فريق الصيدلية</h1><form id="login-form"><label for="identifier">رقم الهاتف أو اسم الدخول</label><input id="identifier" autocomplete="username" required><label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required><button class="primary" type="submit">دخول</button></form></section>
-<section id="workspace" hidden>
-<div class="heading"><div><h1>الموردون وفواتير الشراء</h1><p class="muted">اربط فاتورة المورد بسند استلام مرحّل، ثم أثبت الالتزام على حسابات الموردين.</p></div><button id="logout" class="secondary" type="button">خروج</button></div>
-<div class="grid">
-<section class="panel"><h2>إضافة مورد</h2><form id="supplier-form">
-<label for="supplier-code">رمز المورد</label><input id="supplier-code" maxlength="40" required>
-<label for="supplier-name">اسم المورد</label><input id="supplier-name" maxlength="160" required>
-<label for="supplier-phone">الهاتف (اختياري)</label><input id="supplier-phone" maxlength="40">
-<label for="supplier-email">البريد (اختياري)</label><input id="supplier-email" type="email" maxlength="160">
-<label for="supplier-tax">الرقم الضريبي (اختياري)</label><input id="supplier-tax" maxlength="80">
-<label for="supplier-address">العنوان (اختياري)</label><input id="supplier-address" maxlength="300">
-<button class="primary" type="submit">حفظ المورد</button></form></section>
-<section class="panel"><h2>تسجيل فاتورة مورد</h2><form id="invoice-form">
-<label for="supplier">المورد</label><select id="supplier" required><option value="">تحميل الموردين...</option></select>
-<label for="receipt">سند الاستلام المرحّل وغير المفوتر</label><select id="receipt" required><option value="">تحميل سندات الاستلام...</option></select>
-<label for="invoice-number">رقم فاتورة المورد</label><input id="invoice-number" maxlength="80" required>
-<div class="two"><div><label for="invoice-date">تاريخ الفاتورة</label><input id="invoice-date" type="date" required></div><div><label for="due-date">تاريخ الاستحقاق</label><input id="due-date" type="date"></div></div>
-<label for="currency">عملة الفاتورة</label><input id="currency" value="YER" readonly>
-<p class="muted">قيمة الفاتورة يحسبها الخادم من تكلفة الاستلام المرحّل. يجب أن تطابق قيمة البضاعة المقبولة. تدعم هذه النسخة عملة الأساس فقط.</p>
-<button class="primary" type="submit">ترحيل فاتورة المورد</button></form></section>
-</div>
-<section class="panel"><h2>تسجيل دفعة مورد</h2><form id="supplier-payment-form">
-<label for="payment-invoice">الفاتورة المستحقة</label><select id="payment-invoice" required><option value="">لا توجد فواتير مستحقة</option></select>
-<label for="payment-method">طريقة الدفع</label><select id="payment-method" required><option value="">تحميل طرق الدفع...</option></select>
-<label for="payment-amount">مبلغ الدفعة (بالعملة الأساسية)</label><input id="payment-amount" inputmode="numeric" pattern="[0-9]+" required>
-<div id="cash-shift-field" hidden><label for="cash-shift-id">معرّف الوردية النقدية المفتوحة</label><input id="cash-shift-id" maxlength="80" placeholder="أدخل معرّف ورديتك المفتوحة"></div>
-<div id="external-reference-field" hidden><label for="payment-reference">مرجع التحويل البنكي</label><input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل"></div>
-<p class="muted">يمكن تسجيل دفعات جزئية. الدفع النقدي يتطلب معرّف وردية مفتوحة تخص المستخدم الحالي، والتحويل البنكي يتطلب مرجعاً. لا تدعم هذه المرحلة العملات الأجنبية أو محافظ الدفع.</p>
-<button class="primary" type="submit">ترحيل الدفعة</button></form></section>
-<section class="panel"><h2>تسجيل مردود مورد / إشعار مدين</h2><form id="supplier-return-form">
-<label for="return-invoice">فاتورة المورد</label><select id="return-invoice" required><option value="">اختر الفاتورة</option></select>
-<label for="return-line">صنف / دفعة / موقع المخزون</label><select id="return-line" required><option value="">اختر الفاتورة أولاً</option></select>
-<label for="return-quantity">الكمية المرتجعة بالوحدة الأساسية</label><input id="return-quantity" inputmode="numeric" pattern="[0-9]+" min="1" required>
-<div class="two"><div><label for="return-number">رقم إشعار المورد</label><input id="return-number" maxlength="80" required></div><div><label for="return-date">تاريخ الإرجاع</label><input id="return-date" type="date" required></div></div>
-<label for="return-reason">سبب الإرجاع</label><input id="return-reason" maxlength="500" required>
-<p class="muted">يحسب الخادم قيمة الإشعار من تكلفة الاستلام الأصلية، ويخصم الكمية فعلياً من الموقع والدفعة المختارين. يجب أن تكون الكمية متاحة وغير محجوزة، وألا يتجاوز الإشعار رصيد الفاتورة المستحق. فرق تكلفة المخزون عن تكلفة المورد يظهر في فروقات المخزون.</p>
-<button class="primary" type="submit">ترحيل المردود والإشعار المدين</button></form></section>
-<section class="panel"><h2>سجل مردودات الموردين</h2><div class="table-wrap"><table><thead><tr><th>رقم الإشعار</th><th>المورد</th><th>الفاتورة</th><th>التاريخ</th><th>القيمة</th><th>السبب</th><th>الحالة</th></tr></thead><tbody id="return-rows"><tr><td colspan="7">تحميل البيانات...</td></tr></tbody></table></div></section>
-<section class="panel"><div class="section-head"><h2>فواتير الموردين</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div class="table-wrap"><table><thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المردود</th><th>المتبقي</th><th>الحالة</th></tr></thead><tbody id="invoice-rows"><tr><td colspan="9">تحميل البيانات...</td></tr></tbody></table></div></section>
-<section class="panel"><h2>سجل دفعات الموردين</h2><div class="table-wrap"><table><thead><tr><th>المورد</th><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th><th>المرجع</th><th>الحالة</th></tr></thead><tbody id="payment-rows"><tr><td colspan="6">تحميل البيانات...</td></tr></tbody></table></div></section>
-</section><div id="message" class="message" role="status" aria-live="polite"></div>
-</main></body></html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>الموردون وفواتير الشراء - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/purchasing.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <script type="module" src="/purchasing.js"></script>
+</head>
+<body>
+  <main class="page purchasing-page" hidden>
+    <div class="heading">
+      <h1>المشتريات</h1>
+      <button id="refresh" class="secondary" type="button">تحديث</button>
+    </div>
+    <div class="grid">
+      <section class="panel" data-requires="purchasing.supplier.manage">
+        <h2>إضافة مورد</h2>
+        <form id="supplier-form">
+          <label for="supplier-code">رمز المورد</label>
+          <input id="supplier-code" maxlength="40" required>
+          <label for="supplier-name">اسم المورد</label>
+          <input id="supplier-name" maxlength="160" required>
+          <label for="supplier-phone">الهاتف (اختياري)</label>
+          <input id="supplier-phone" maxlength="40">
+          <label for="supplier-email">البريد (اختياري)</label>
+          <input id="supplier-email" type="email" maxlength="160">
+          <label for="supplier-tax">الرقم الضريبي (اختياري)</label>
+          <input id="supplier-tax" maxlength="80">
+          <label for="supplier-address">العنوان (اختياري)</label>
+          <input id="supplier-address" maxlength="300">
+          <button class="primary" type="submit">حفظ المورد</button>
+        </form>
+      </section>
+      <section class="panel" id="invoice-entry" data-requires="purchasing.invoice.post purchasing.supplier.read inventory.read">
+        <h2>تسجيل فاتورة مورد</h2>
+        <form id="invoice-form">
+          <label for="supplier">المورد</label>
+          <select id="supplier" required>
+            <option value="">تحميل الموردين...</option>
+          </select>
+          <label for="receipt">سند الاستلام المرحّل وغير المفوتر</label>
+          <select id="receipt" required>
+            <option value="">تحميل سندات الاستلام...</option>
+          </select>
+          <label for="invoice-number">رقم فاتورة المورد</label>
+          <input id="invoice-number" maxlength="80" required>
+          <div class="two">
+            <div>
+              <label for="invoice-date">تاريخ الفاتورة</label>
+              <input id="invoice-date" type="date" required>
+            </div>
+            <div>
+              <label for="due-date">تاريخ الاستحقاق</label>
+              <input id="due-date" type="date">
+            </div>
+          </div>
+          <label for="currency">عملة الفاتورة</label>
+          <input id="currency" value="YER" readonly>
+          <p class="muted">قيمة الفاتورة يحسبها الخادم من تكلفة الاستلام المرحّل. يجب أن تطابق قيمة البضاعة المقبولة. تدعم هذه النسخة عملة الأساس فقط.</p>
+          <button class="primary" type="submit">ترحيل فاتورة المورد</button>
+        </form>
+      </section>
+    </div>
+    <section class="panel" id="payment-entry" data-requires="purchasing.payment.post purchasing.invoice.read">
+      <h2>تسجيل دفعة مورد</h2>
+      <form id="supplier-payment-form">
+        <label for="payment-invoice">الفاتورة المستحقة</label>
+        <select id="payment-invoice" required>
+          <option value="">لا توجد فواتير مستحقة</option>
+        </select>
+        <label for="payment-method">طريقة الدفع</label>
+        <select id="payment-method" required>
+          <option value="">تحميل طرق الدفع...</option>
+        </select>
+        <label for="payment-amount">مبلغ الدفعة (بالعملة الأساسية)</label>
+        <input id="payment-amount" inputmode="numeric" pattern="[0-9]+" required>
+        <div id="cash-shift-field" hidden>
+          <label for="cash-shift-id">معرّف الوردية النقدية المفتوحة</label>
+          <input id="cash-shift-id" maxlength="80" placeholder="أدخل معرّف ورديتك المفتوحة">
+        </div>
+        <div id="external-reference-field" hidden>
+          <label for="payment-reference">مرجع التحويل البنكي</label>
+          <input id="payment-reference" maxlength="120" placeholder="رقم مرجع التحويل">
+        </div>
+        <p class="muted">يمكن تسجيل دفعات جزئية. الدفع النقدي يتطلب معرّف وردية مفتوحة تخص المستخدم الحالي، والتحويل البنكي يتطلب مرجعاً. لا تدعم هذه المرحلة العملات الأجنبية أو محافظ الدفع.</p>
+        <button class="primary" type="submit">ترحيل الدفعة</button>
+      </form>
+    </section>
+    <section class="panel" data-requires="purchasing.return.post purchasing.return.read purchasing.invoice.read">
+      <h2>تسجيل مردود مورد / إشعار مدين</h2>
+      <form id="supplier-return-form">
+        <label for="return-invoice">فاتورة المورد</label>
+        <select id="return-invoice" required>
+          <option value="">اختر الفاتورة</option>
+        </select>
+        <label for="return-line">صنف / دفعة / موقع المخزون</label>
+        <select id="return-line" required>
+          <option value="">اختر الفاتورة أولاً</option>
+        </select>
+        <label for="return-quantity">الكمية المرتجعة بالوحدة الأساسية</label>
+        <input id="return-quantity" inputmode="numeric" pattern="[0-9]+" min="1" required>
+        <div class="two">
+          <div>
+            <label for="return-number">رقم إشعار المورد</label>
+            <input id="return-number" maxlength="80" required>
+          </div>
+          <div>
+            <label for="return-date">تاريخ الإرجاع</label>
+            <input id="return-date" type="date" required>
+          </div>
+        </div>
+        <label for="return-reason">سبب الإرجاع</label>
+        <input id="return-reason" maxlength="500" required>
+        <p class="muted">يحسب الخادم قيمة الإشعار من تكلفة الاستلام الأصلية، ويخصم الكمية فعلياً من الموقع والدفعة المختارين. يجب أن تكون الكمية متاحة وغير محجوزة، وألا يتجاوز الإشعار رصيد الفاتورة المستحق. فرق تكلفة المخزون عن تكلفة المورد يظهر في فروقات المخزون.</p>
+        <button class="primary" type="submit">ترحيل المردود والإشعار المدين</button>
+      </form>
+    </section>
+    <section class="panel" id="returns" data-requires="purchasing.return.read">
+      <h2>سجل مردودات الموردين</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>رقم الإشعار</th><th>المورد</th><th>الفاتورة</th><th>التاريخ</th><th>القيمة</th><th>السبب</th><th>الحالة</th></tr></thead>
+          <tbody id="return-rows"><tr><td colspan="7">تحميل البيانات...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="invoices" data-requires="purchasing.invoice.read">
+      <h2>فواتير الموردين</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>سند الاستلام</th><th>التاريخ</th><th>القيمة</th><th>المدفوع</th><th>المردود</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+          <tbody id="invoice-rows"><tr><td colspan="9">تحميل البيانات...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel" id="payments" data-requires="purchasing.payment.read">
+      <h2>سجل دفعات الموردين</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>المورد</th><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th><th>المرجع</th><th>الحالة</th></tr></thead>
+          <tbody id="payment-rows"><tr><td colspan="6">تحميل البيانات...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>

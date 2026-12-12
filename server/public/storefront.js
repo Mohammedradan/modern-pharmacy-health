@@ -1,9 +1,8 @@
-import { createPlatformApi, PlatformApiError } from './platform-api.js';
+import { api, startWorkspace } from './platform-shell.js';
 
-const api = createPlatformApi();
 const $ = selector => document.querySelector(selector);
 const state = {
-  user: null, customer: null, branches: [], branchId: '', products: [],
+  branches: [], branchId: '', products: [],
   addresses: [], cart: new Map(), quote: null, checkoutKey: null,
   quoteVersion: 0, searchTimer: null
 };
@@ -14,17 +13,6 @@ function showMessage(message, isError = false) {
   box.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(showMessage.timer);
   showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000);
-}
-
-function showLogin(message = '') {
-  $('#login-panel').hidden = false;
-  $('#account-panel').hidden = true;
-  if (message) showMessage(message, true);
-}
-
-function showAccount() {
-  $('#login-panel').hidden = true;
-  $('#account-panel').hidden = false;
 }
 
 function formatMinor(value, scale = 2, currency = 'YER') {
@@ -422,68 +410,20 @@ async function loadOrders() {
 }
 
 async function activateCustomer(user) {
-  state.user = user;
-  const result = await api.request('/customer/me');
-  state.customer = result.customer;
-  $('#customer-name').textContent = state.customer.displayName || user.displayName || 'العميل';
-  $('#customer-phone').textContent = state.customer.phone || '';
-  showAccount();
+  let customer;
+  try {
+    ({ customer } = await api.request('/customer/me'));
+  } catch (error) {
+    if (error.status === 403 || error.status === 404) {
+      throw new Error('هذا الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.');
+    }
+    throw error;
+  }
+  $('#customer-name').textContent = customer.displayName || user.display_name;
+  $('#customer-phone').textContent = customer.phone || '';
   await loadBranches();
   await Promise.all([loadOrders(), loadAddresses()]);
 }
-
-async function startSession() {
-  try {
-    const session = await api.session();
-    if (!session?.authenticated || !session.user) {
-      showLogin();
-      return;
-    }
-    await activateCustomer(session.user);
-  } catch (error) {
-    showLogin(error.status === 403 || error.status === 404
-      ? 'هذا الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.'
-      : '');
-  }
-}
-
-$('#login-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  const button = event.currentTarget.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    await api.login(String(form.get('identifier') || '').trim(), String(form.get('password') || ''));
-    const session = await api.session();
-    if (!session?.authenticated || !session.user) throw new Error('تعذر إنشاء جلسة دخول.');
-    await activateCustomer(session.user);
-    showMessage('تم تسجيل الدخول.');
-  } catch (error) {
-    showLogin(error.status === 403 || error.status === 404
-      ? 'تم التحقق من الدخول، لكن الحساب غير مربوط بملف عميل. يرجى مراجعة الصيدلية لتفعيل الربط.'
-      : (error.message || 'تعذر تسجيل الدخول.'));
-  } finally {
-    button.disabled = false;
-  }
-});
-
-$('#logout-button').addEventListener('click', async () => {
-  try {
-    await api.logout();
-    state.customer = null;
-    state.user = null;
-    state.branches = [];
-    state.products = [];
-    state.addresses = [];
-    state.branchId = '';
-    state.cart.clear();
-    state.quote = null;
-    state.checkoutKey = null;
-    showLogin('تم تسجيل الخروج.');
-  } catch (error) {
-    showMessage(error.message || 'تعذر تسجيل الخروج.', true);
-  }
-});
 
 $('#branch-select').addEventListener('change', async event => {
   state.branchId = event.target.value;
@@ -561,4 +501,4 @@ $('#submit-order').addEventListener('click', async () => {
   }
 });
 
-startSession();
+startWorkspace(activateCustomer);

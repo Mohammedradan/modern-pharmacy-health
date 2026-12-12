@@ -26,7 +26,7 @@ These are behavioral incompatibilities, not URL-only substitutions. The old clie
 
 | Capability | Verified endpoint(s) | Notes |
 |---|---|---|
-| Authentication | `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/session` | Login/refresh issue HttpOnly session cookie and CSRF token; mutations require Origin and CSRF validation. Enrollment exists but is controlled bootstrap, not public registration. |
+| Authentication | `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/session` | Login and controlled enrollment start a session after Origin validation. Other writes, including refresh/logout, require Origin and CSRF validation. |
 | Catalog reads | `GET /api/v1/catalog/products`, `GET /api/v1/catalog/categories`, `GET /api/v1/catalog/units`, `GET /api/v1/catalog/barcodes/:code` | Product list is paginated/searchable. Do not assume legacy `name/english/price/stock` shape. |
 | Catalog writes | `POST /api/v1/catalog/products`, `PATCH /api/v1/catalog/products/:id`, `POST /api/v1/catalog/products/:id/prices`, `POST /api/v1/branches/:branchId/catalog/products/:productId/prices` plus unit/barcode/category routes | All writes are permission-checked and idempotent where required. Price is not stock. |
 | Inventory | `GET /api/v1/inventory/balances`, `GET /api/v1/inventory/batches`, `GET/POST /api/v1/inventory/locations`, `POST /api/v1/inventory/receipts`, `POST /api/v1/inventory/receipts/:id/lines`, `POST /api/v1/inventory/receipts/:id/post`, `POST /api/v1/inventory/reservations`, `POST /api/v1/inventory/reservations/:id/release`, `POST /api/v1/inventory/transfers`, `POST /api/v1/inventory/adjustments`, `POST /api/v1/inventory/quarantine/release`, `POST /api/v1/inventory/reconcile` | Stock changes only through explicit inventory commands; quantities are exact base units. |
@@ -142,11 +142,19 @@ The current web shell is served by the legacy `server/server.mjs`, while the v1 
 **Integration default:** use a same-origin `/api/v1/*` reverse-proxy route from the web origin to the loopback platform server, preserving the browser `Origin`, session `Cookie`, `X-CSRF-Token`, content type and response `Set-Cookie` headers. The web server proxy is configured by `PHARMACY_PLATFORM_PROXY_URL` (loopback only); the platform server should use `PHARMACY_TRUSTED_PROXY_ADDRESSES=127.0.0.1` when the proxy connects over IPv4 so login throttling can use the original client address. Keep `PHARMACY_ALLOWED_ORIGINS` set to the browser's actual origin. Trust forwarded client IP only when the proxy peer is explicitly configured as trusted and overwrites the forwarding header. Do not enable wildcard CORS or expose the platform listener publicly as a shortcut. Proxy tests cover cookie round-trip, CSRF/Origin preservation, method/path restrictions, client-IP trust and upstream failure handling.
 
 
+### Shared sign-in and workspace navigation
+
+`/login.html` is the only sign-in form. `/enroll.html` redeems a one-time credential token, not a public registration. Both check `GET /api/v1/auth/session` before displaying a form and again after a successful POST. The default destination is `/` for staff (including the owner and courier) and `/storefront.html` for a linked customer. `returnTo` may override this only for a known local workspace available to the signed-in user.
+
+The session user retains `id`, `display_name`, `phone` and `email` and adds `roles` and `permissions` arrays for the shared menu and visible controls. These are UI hints, **not** an authorization decision or a complete grant inventory. Branch screens use the active default branch; account linking uses a separate authorized branch picker. The server checks identity, membership, permissions and resource ownership independently for each API operation.
+
+`platform-shell.js` checks the session before showing a protected workspace or loading its data. An absent session or HTTP 401 sends the browser to login; a forbidden resource or network failure is not a request to sign in again. Dashboard shortcuts and the responsive sidebar use one page registry in `platform-session.js`. The Android WebView keeps the native toolbar and exposes the menu independently of the browser header.
+
 ### Session and CSRF token lifecycle
 
 `GET /api/v1/auth/session` returns only `{ authenticated, user }`; it does not return the raw CSRF token because only its hash is stored server-side. The login and refresh handlers return the CSRF token in JSON. A memory-only browser client would lose it on reload, and a one-token-per-session rotation endpoint would create cross-tab races by invalidating another tab's token.
 
-**Implemented browser contract:** issue a separate `__Host-pharmacy_csrf` cookie alongside the HttpOnly session cookie on enrollment/login/refresh. The CSRF cookie is `Secure` in secure-cookie mode, host-only, `Path=/`, `SameSite=Lax`, and deliberately not `HttpOnly` so same-origin JavaScript can read it and echo it in `X-CSRF-Token`. The opaque session cookie remains `HttpOnly`. Because the cookie is shared across tabs, refresh updates the token for all tabs without keeping a stale per-tab token in memory. Logout clears both cookies. The server continues to verify the echoed token against the session's stored hash and still requires an exact allowlisted `Origin` for mutations. The browser API client must read the CSRF cookie at request time; it must not store the session token in JavaScript-accessible storage.
+**Implemented browser contract:** issue a separate `__Host-pharmacy_csrf` cookie alongside the HttpOnly session cookie on enrollment/login/refresh. The CSRF cookie is `Secure` in secure-cookie mode, host-only, `Path=/`, `SameSite=Lax`, and deliberately not `HttpOnly` so same-origin JavaScript can read it and echo it in `X-CSRF-Token`. The opaque session cookie remains `HttpOnly`. Because the cookie is shared across tabs, refresh updates the token for all tabs without keeping a stale per-tab token in memory. Logout clears both cookies. The server continues to verify the echoed token against the session's stored hash and still requires an exact allowlisted `Origin` for mutations. The browser client skips the CSRF cookie prerequisite only for `POST /api/v1/auth/login` and `POST /api/v1/auth/enroll`. For every other write it reads the CSRF cookie at request time, failing before fetch if absent. It must not store the session token in JavaScript-accessible storage.
 
 
 #### Local LAN development configuration
@@ -200,9 +208,9 @@ This is still not a full checkout UI cutover. The customer app must show the ser
 
 ## 12. Customer storefront web page (M9.6 foundation)
 
-A standalone customer page is available at `/storefront.html` and linked from the existing home page. It uses the shared same-origin `platform-api.js` client exclusively; it does not call the legacy `/api/login`, `/api/register`, `/api/orders` or `/api/products` routes, and it does not store session credentials in browser storage.
+The customer workspace is available at `/storefront.html` through the shared navigation. It uses the shared same-origin `platform-api.js` client exclusively; it does not call the legacy `/api/login`, `/api/register`, `/api/orders` or `/api/products` routes, and it does not store session credentials in browser storage.
 
-The page supports platform-account login, customer profile validation, enabled branch selection, published product search, unit selection, server-side quote refresh, delivery/pickup selection, saved-address selection or manual delivery address, idempotent order submission, and customer order history/detail. It explains that submission is not sale or reservation. Monetary formatting uses the currency's `minor_unit_scale` returned by storefront APIs. The legacy web server serves this page and proxies `/api/v1/*`; the platform server must also be running with `PHARMACY_ALLOWED_ORIGINS` set to the exact storefront origin and a valid `PHARMACY_AUTH_THROTTLE_SECRET`.
+After shared sign-in, the page supports customer profile validation, enabled branch selection, published product search, unit selection, server-side quote refresh, delivery/pickup selection, saved-address selection or manual delivery address, idempotent order submission, and customer order history/detail. It explains that submission is not sale or reservation. Monetary formatting uses the currency's `minor_unit_scale` returned by storefront APIs. The platform web server serves this page and proxies `/api/v1/*`; the platform server must also be running with `PHARMACY_ALLOWED_ORIGINS` set to the exact storefront origin and a valid `PHARMACY_AUTH_THROTTLE_SECRET`.
 
 There is intentionally no public registration form. The account must already be provisioned and linked through the controlled customer-account workflow. The legacy customer UI remains unchanged; the new page is a parallel entry point until the full cutover regression and remaining account enrollment/support/prescription requirements are complete.
 
@@ -227,7 +235,7 @@ The page supports customer search, in-person verification notes, account creatio
 
 ## 14. Staff order operations web page (M9.8 partial)
 
-A separate `/operations.html` workspace now provides staff login, a branch-scoped order queue, order details, and explicit order lifecycle actions through the shared `platform-api.js` client:
+The protected `/operations.html` workspace provides a branch-scoped order queue, order details, and explicit order lifecycle actions through the shared `platform-api.js` client:
 
 - `GET /api/v1/orders` and `GET /api/v1/orders/:id` for the authenticated staff member's authorized branch.
 - `POST /api/v1/orders/:id/review`, `/accept`, and `/reject` for review and acceptance/reservation workflows.
@@ -403,7 +411,7 @@ Ticket categories are `delivery`, `complaint`, `account`, `clinical` and `other`
 
 `/customer-support.html` uses the shared `platform-api.js` client and requires an authenticated customer account. It loads `GET /customer/orders` for the optional order selector and `GET /customer/support/tickets` for the customer's own ticket history. Ticket creation posts `category`, `subject`, `message` and optional owned `orderId` to `POST /customer/support/tickets` with a fresh `Idempotency-Key`. Replies append to `POST /customer/support/tickets/:id/messages`. It does not use legacy `/api/support` routes or browser storage.
 
-`/staff-support.html` uses the same platform API client. It first requests `GET /support/tickets`; only when the server denies that permission does it attempt `GET /support/clinical-tickets`. Ticket details, replies and status updates are sent to the route family matching the ticket category. The UI makes no authorization decisions: the platform handler enforces branch membership, support permissions and pharmacist permissions on every request. Customer and staff navigation links are available from the storefront and operations pages.
+`/staff-support.html` uses the same platform API client. It requests `GET /support/tickets` for `support.manage` and `GET /support/clinical-tickets` for prescription readers without general support access. Ticket details, replies and status updates are sent to the route family matching the ticket category. The UI makes no authorization decisions: the platform handler enforces branch membership, support permissions and pharmacist permissions on every request. The shared navigation includes the appropriate support workspace for each user.
 
 
 ## 33. Private prescription intake and pharmacist review (M9.27)

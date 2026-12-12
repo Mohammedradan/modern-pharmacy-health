@@ -3,35 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#083c43">
-  <title>تفعيل حساب العميل</title>
+  <meta name="theme-color" content="#073e45">
+  <title>تفعيل الحساب - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/auth.css">
   <script type="module" src="/enroll.js"></script>
 </head>
-<body>
-  <header class="site-header">
-    <a class="brand" href="/storefront.html">✚ الصيدلية الحديثة</a>
-    <a class="header-link" href="/storefront.html">العودة إلى متجر العملاء</a>
-  </header>
-  <main class="page">
-    <section class="panel login-panel">
-      <h1>تفعيل حساب العميل</h1>
-      <p>أدخل معرّف الحساب ورمز التفعيل اللذين سلمتهما لك الصيدلية، ثم أنشئ كلمة مرور جديدة.</p>
-      <p class="notice">رمز التفعيل صالح لمدة 15 دقيقة ويُستخدم مرة واحدة. لا تشاركه مع أي شخص، ولا ترسله في محادثة عامة.</p>
-      <form id="enroll-form">
-        <label for="user-id">معرّف الحساب</label>
-        <input id="user-id" name="userId" autocomplete="off" required maxlength="80" spellcheck="false">
-        <label for="enrollment-token">رمز التفعيل</label>
-        <input id="enrollment-token" name="enrollmentToken" autocomplete="off" required minlength="32" maxlength="128" spellcheck="false">
-        <label for="password">كلمة المرور الجديدة</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
-        <label for="password-confirm">تأكيد كلمة المرور</label>
-        <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
-        <button type="submit" class="primary">تفعيل الحساب</button>
-      </form>
-      <p class="muted">بعد نجاح التفعيل سيتم تسجيل دخولك تلقائياً ونقلك إلى المتجر.</p>
-    </section>
-    <div id="message" class="message" role="status" aria-live="polite"></div>
+<body class="auth-page enrollment">
+  <main hidden>
+    <div class="auth-card">
+      <section class="auth-content" aria-labelledby="title">
+        <div class="app-brand">
+          <img src="/pharmacy.svg" alt="">
+          <span>الصيدلية الحديثة<small>MODERN PHARMACY</small></span>
+        </div>
+        <h1 id="title">تفعيل الحساب</h1>
+        <p class="auth-intro">أدخل معرّف حسابك ورمز التفعيل، ثم أنشئ كلمة مرور جديدة.</p>
+        <form id="enroll-form" method="post">
+          <label for="user-id">معرّف الحساب</label>
+          <input id="user-id" name="userId" dir="ltr" autocomplete="off" required maxlength="80" spellcheck="false">
+          <label for="enrollment-token">رمز التفعيل</label>
+          <input id="enrollment-token" name="enrollmentToken" dir="ltr" autocomplete="off" required minlength="32" maxlength="128" spellcheck="false" aria-describedby="token-note">
+          <p id="token-note">صالح لمرة واحدة خلال 15 دقيقة. لا تشاركه مع أحد.</p>
+          <label for="password">كلمة المرور الجديدة</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="1024" placeholder="12 حرفاً على الأقل">
+          <label for="password-confirm">تأكيد كلمة المرور</label>
+          <input id="password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+          <button type="submit" class="primary auth-submit">تفعيل الحساب</button>
+        </form>
+        <p id="message" class="auth-error" role="alert"></p>
+        <button type="button" id="retry" class="secondary" hidden>إعادة المحاولة</button>
+        <p class="auth-switch"><a id="auth-link" href="/login.html">العودة إلى تسجيل الدخول</a></p>
+      </section>
+    </div>
   </main>
+  <noscript>يلزم تفعيل JavaScript لتفعيل الحساب.</noscript>
 </body>
 </html>

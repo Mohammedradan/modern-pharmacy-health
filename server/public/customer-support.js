@@ -1,11 +1,10 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=id=>document.getElementById(id);
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=id=>document.getElementById(id);
 const categories={delivery:'التوصيل',complaint:'شكوى',account:'الحساب أو التطبيق',clinical:'سؤال دوائي أو وصفة',other:'أخرى'};
 const statuses={open:'مفتوحة',in_progress:'قيد المتابعة',waiting_customer:'بانتظار ردك',resolved:'تمت المعالجة',closed:'مغلقة'};
 let tickets=[];
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
-function showLogin(text=''){ $('login-panel').hidden=false;$('workspace').hidden=true;if(text)notify(text,true); }
-function showWorkspace(){ $('login-panel').hidden=true;$('workspace').hidden=false; }
 function element(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
 function formatDate(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
@@ -42,19 +41,6 @@ function renderTickets(){
  }
 }
 async function refreshTickets(){const result=await api.request('/customer/support/tickets');tickets=result.tickets||[];renderTickets();}
-async function activate(){
- const session=await api.session();
- if(!session?.authenticated||!session.user)throw new Error('سجّل الدخول أولاً.');
- await Promise.all([loadOrders(),refreshTickets()]);
- showWorkspace();
-}
-$('login-form').addEventListener('submit',async event=>{
- event.preventDefault();const form=new FormData(event.currentTarget),button=event.currentTarget.querySelector('button');
- button.disabled=true;
- try{await api.login(String(form.get('identifier')||'').trim(),String(form.get('password')||''));await activate();notify('تم تسجيل الدخول.');}
- catch(error){showLogin(error.message||'تعذر تسجيل الدخول.');}
- finally{button.disabled=false;}
-});
 $('ticket-form').addEventListener('submit',async event=>{
  event.preventDefault();const form=event.currentTarget,values=new FormData(form),button=form.querySelector('button[type=submit]');
  button.disabled=true;$('form-feedback').textContent='';
@@ -76,8 +62,5 @@ $('tickets').addEventListener('submit',async event=>{
  finally{if(button.isConnected)button.disabled=false;}
 });
 $('refresh').addEventListener('click',()=>refreshTickets().catch(error=>notify(error.message,true)));
-$('logout').addEventListener('click',async()=>{
- try{await api.logout();tickets=[];showLogin('تم تسجيل الخروج.');}
- catch(error){notify(error.message,true);}
-});
-(async()=>{try{await activate();}catch(error){showLogin();}})();
+
+startWorkspace(() => Promise.all([loadOrders(), refreshTickets()]));
