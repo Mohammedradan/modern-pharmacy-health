@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 is in implementation: effective-dated product-unit conversion management. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 controlled catalog product creation/editing, barcode assignment and branch pricing is merged. M9.22 category and unit-of-measure administration is merged. M9.23 effective-dated product-unit conversion management is merged. M9.24 is in implementation: prescription image validation and private delivery hardening. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -176,3 +176,18 @@ Authorized catalog managers can add a new conversion version using the existing 
 The detail API now includes purchase and sale flags for every conversion version. The UI offers only active alternative units and rejects a submission that enables neither purchasing nor selling. It does not rewrite historical stock movements, receipts, sale lines, WAC events or inventory quantities; historical transactions retain their recorded product-unit version.
 
 Regression coverage verifies two successive conversion versions, preservation of the old version, the purchase/sale flags, and rejection of a non-1:1 base-unit conversion.
+
+
+## 30. Prescription image validation and private delivery (M9.24)
+
+The legacy customer prescription-request workflow remains JPG/PNG-only with a 5 MiB limit. Validation now runs on the server before the image is stored:
+
+- Require a canonical base64 data URI with an explicit JPEG or PNG MIME type.
+- Enforce the encoded and decoded size limits before persistence.
+- For PNG, validate the signature, first/unique IHDR, chunk bounds and CRCs, presence of image data, a zero-length IEND and absence of trailing payload.
+- For JPEG, require JPEG SOI, a frame marker prefix and EOI; reject truncated or MIME-mismatched payloads.
+- Reject malformed, non-canonical base64 and unsupported formats rather than relying on the browser's filename or MIME declaration.
+
+Prescription image reads remain restricted to the owning customer or an administrator. Responses are private and non-cacheable and now include `X-Content-Type-Options: nosniff` plus a sandboxed content security policy. No public image URL is introduced.
+
+Regression tests cover valid PNG/JPEG samples, malformed data URIs, MIME mismatch, truncated/corrupt PNG chunks, trailing data and the 5 MiB boundary. Clinical interpretation and dispensing approval remain human pharmacy-team responsibilities; this change only validates image containers and protects access.
