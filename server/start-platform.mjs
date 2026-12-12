@@ -34,7 +34,9 @@ process.env.PHARMACY_WEB_HOST=webHost;
 process.env.PHARMACY_WEB_PORT=String(webPort);
 process.env.PHARMACY_PLATFORM_HOST=apiHost;
 process.env.PHARMACY_PLATFORM_PORT=String(apiPort);
-if(!phoneMode&&!['127.0.0.1','localhost','::1'].includes(webHost))\n throw new Error('This launcher serves local development only; use a trusted HTTPS reverse proxy for remote hosting.');\nif(phoneMode||webHost==='127.0.0.1'||webHost==='localhost'||webHost==='::1'){
+if(!phoneMode&&!['127.0.0.1','localhost','::1'].includes(webHost))
+ throw new Error('This launcher serves local development only; use a trusted HTTPS reverse proxy for remote hosting.');
+if(phoneMode||webHost==='127.0.0.1'||webHost==='localhost'||webHost==='::1'){
  process.env.PHARMACY_SECURE_COOKIES='false';
 }else if(process.env.PHARMACY_SECURE_COOKIES!=='true'){
  throw new Error('Non-loopback web hosting requires secure cookies and HTTPS termination.');
