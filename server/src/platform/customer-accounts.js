@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
 import { assertPermission } from './authorization.js';
-import { issueCredentialEnrollment, AuthenticationError } from './authentication.js';
+import {
+  issueCredentialEnrollment, issueCredentialReset, issueEnrollmentWithinTransaction,
+  revokeUserSessions, savePasswordWithinTransaction, setUserActive, AuthenticationError
+} from './authentication.js';
 
 const ORDER_STATUSES = new Set([
   'submitted','under_review','accepted','preparing','ready','dispatched',
@@ -194,7 +197,7 @@ export function issueCustomerAccountEnrollment(db, {
   const activeLink = db.prepare(`SELECT 1 FROM customer_user_links l
     JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
     JOIN customers c ON c.id=l.customer_id AND c.is_active=1
-    WHERE l.customer_id=? AND l.user_id=? AND l.revoked_at IS NULL`)
+    WHERE l.customer_id=? AND l.user_id=? AND l.linked_branch_id=a.branch_id AND l.revoked_at IS NULL`)
     .get(branchId, customerId, userId);
   if (!activeLink) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
   if (db.prepare('SELECT 1 FROM credentials WHERE user_id=?').get(userId)) {
@@ -209,9 +212,10 @@ export function issueCustomerAccountEnrollment(db, {
       const stillLinked = db.prepare(`SELECT 1 FROM customer_user_links l
         JOIN customer_branch_access a ON a.customer_id=l.customer_id AND a.branch_id=?
         JOIN customers c ON c.id=l.customer_id AND c.is_active=1
-        WHERE l.customer_id=? AND l.user_id=? AND l.revoked_at IS NULL`)
+        WHERE l.customer_id=? AND l.user_id=? AND l.linked_branch_id=a.branch_id AND l.revoked_at IS NULL`)
         .get(branchId, customerId, targetUserId);
       if (!stillLinked) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+      assertDedicatedCustomer(db, targetUserId);
     }
   });
   return enrollment;
@@ -237,6 +241,10 @@ export function revokeCustomerAccountLink(db, {
     db.prepare(`DELETE FROM user_roles
       WHERE user_id=? AND branch_id IS NULL AND role_id=(SELECT id FROM roles WHERE code='customer')`)
       .run(link.user_id);
+    // Unlinking removes the customer role, not the user account. Suspension
+    // is the account-wide operation that revokes all sessions.
+    db.prepare('UPDATE credential_enrollments SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL')
+      .run(now, link.user_id);
     appendAuditEvent(db, {
       actorUserId, branchId, action: 'customer.account.link.revoked',
       entityType: 'customer_user_link', entityId: link.id,
@@ -313,7 +321,7 @@ export function listCustomerSelfAddresses(db, { userId }) {
     ORDER BY is_default DESC,updated_at DESC,id`).all(customer.id);
 }
 export function listBranchCustomersForAccountManagement(db, {
-  actorUserId, branchId, search = '', limit = 50, afterId = null
+  actorUserId, branchId, search = '', status = null, limit = 50, afterId = null
 }) {
   assertPermission(db, {
     userId: actorUserId, permissionCode: 'customers.account.link', branchId
@@ -327,28 +335,188 @@ export function listBranchCustomersForAccountManagement(db, {
   if (afterId !== null && (typeof afterId !== 'string' || afterId.length > 128)) {
     throw new TypeError('afterId must be a valid customer cursor.');
   }
-  const needle = search.trim().toLocaleLowerCase();
-  const rows = db.prepare(`SELECT c.id,c.display_name,c.phone_display,c.created_at,
-      CASE WHEN l.id IS NULL THEN 0 ELSE 1 END AS account_linked,
-      CASE WHEN l.id IS NOT NULL AND cr.user_id IS NOT NULL THEN 1 ELSE 0 END AS has_credentials
+  if (status !== null && !['active', 'suspended', 'pending'].includes(status)) {
+    throw new TypeError('Invalid status.');
+  }
+  const needle = search.trim().toLowerCase();
+  // An order can give a second branch historical access. It does not transfer
+  // administration of the login or expose the customer's other branch orders.
+  const rows = db.prepare(`WITH directory AS (
+    SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,c.created_at AS createdAt,
+      b.id AS branchId,b.name AS branchName,l.id IS NOT NULL AS accountLinked,
+      cr.user_id IS NOT NULL AS hasCredentials,
+      CASE WHEN u.is_active=0 THEN 'suspended' WHEN cr.user_id IS NULL THEN 'pending'
+        ELSE 'active' END AS status,
+      (SELECT count(*) FROM orders o WHERE o.customer_id=c.id AND o.branch_id=b.id) AS orderCount,
+      (SELECT max(s.created_at) FROM sessions s WHERE s.user_id=l.user_id) AS lastLoginAt
     FROM customer_branch_access a
-    JOIN customers c ON c.id=a.customer_id
+    JOIN branches b ON b.id=a.branch_id AND b.is_active=1
+    JOIN customers c ON c.id=a.customer_id AND c.is_active=1
     LEFT JOIN customer_user_links l ON l.customer_id=c.id AND l.revoked_at IS NULL
+    LEFT JOIN users u ON u.id=l.user_id
     LEFT JOIN credentials cr ON cr.user_id=l.user_id
-    WHERE a.branch_id=? AND c.is_active=1
-      AND (?='' OR instr(lower(c.display_name),?)>0 OR instr(COALESCE(c.phone_normalized,''),?)>0)
+    WHERE a.branch_id=? AND (l.id IS NULL OR l.linked_branch_id=a.branch_id)
+      AND (?='' OR instr(lower(c.display_name),?)>0 OR instr(COALESCE(c.phone_normalized,''),?)>0
+        OR instr(COALESCE(c.phone_display,''),?)>0)
       AND (? IS NULL OR c.id>?)
-    ORDER BY c.id LIMIT ?`)
-    .all(branchId, needle, needle, needle, afterId, afterId, limit);
+    ) SELECT * FROM directory WHERE (? IS NULL OR status=?) ORDER BY id LIMIT ?`)
+    .all(branchId, needle, needle, needle, needle, afterId, afterId, status, status, limit + 1);
   return {
-    customers: rows.map(row => ({
-      id: row.id, displayName: row.display_name, phone: row.phone_display,
-      createdAt: row.created_at,
-      accountLinked: row.account_linked === 1,
-      hasCredentials: row.has_credentials === 1,
-      needsActivation: row.account_linked === 1 && row.has_credentials !== 1
+    customers: rows.slice(0, limit).map(row => ({
+      ...row,
+      accountLinked: row.accountLinked === 1,
+      hasCredentials: row.hasCredentials === 1,
+      needsActivation: row.accountLinked === 1 && row.hasCredentials !== 1
     })),
-    nextCursor: rows.length === limit ? rows.at(-1).id : null
+    nextCursor: rows.length > limit ? rows[limit - 1].id : null
   };
 }
 
+function customerDetails(db, { displayName, phone }, customerId = null, userId = null) {
+  if (typeof displayName !== 'string' || !displayName.trim() || displayName.trim().length > 160) {
+    throw new TypeError('اسم العميل مطلوب.');
+  }
+  if (typeof phone !== 'string' || phone.length > 40 ||
+      !/^(?:\+?[1-9]\d{7,14}|00[1-9]\d{7,14}|0\d{9})$/.test(phone.replace(/[() .-]/g, ''))) {
+    throw new TypeError('أدخل رقم هاتف محلياً أو دولياً صحيحاً.');
+  }
+  const normalized = normalizeStoredPhone(phone);
+  if (!normalized) throw new TypeError('رقم الهاتف غير صالح.');
+  const duplicate = db.prepare(`SELECT 1 FROM customers WHERE phone_normalized=? AND id IS NOT ?`)
+    .get(normalized, customerId);
+  // Also check pre-existing, non-normalized staff phones. Never take over an
+  // existing login, link, or contact through a create/edit request.
+  if (duplicate || db.prepare('SELECT phone FROM users WHERE phone IS NOT NULL AND id IS NOT ?')
+    .all(userId).some(row => normalizeStoredPhone(row.phone) === normalized)) {
+    throw new CustomerAccountLinkError('PHONE_IN_USE', 'رقم الهاتف مستخدم بالفعل. ابحث عن الحساب الحالي.');
+  }
+  return { name: displayName.trim(), phone: phone.trim(), normalized };
+}
+
+function assertDedicatedCustomer(db, userId) {
+  if (db.prepare('SELECT 1 FROM branch_users WHERE user_id=?').get(userId) ||
+      db.prepare(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+        WHERE ur.user_id=? AND r.code<>'customer'`).get(userId)) {
+    throw new CustomerAccountLinkError('STAFF_ACCOUNT_CANNOT_BE_CUSTOMER');
+  }
+}
+
+function invalidateCustomerAccess(db, userId, now) {
+  db.prepare('UPDATE credential_enrollments SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL')
+    .run(now, userId);
+  return revokeUserSessions(db, { userId, now });
+}
+
+// The HTTP handler hashes outside the transaction and never accepts a hash
+// from the client. A new profile, login, link and credential are all-or-none.
+export function createManagedCustomer(db, {
+  actorUserId, branchId, displayName, phone, passwordHash = null, verificationNote,
+  requestId = randomUUID(), now = new Date().toISOString(), reauthorize
+}) {
+  return transaction(db, () => {
+    reauthorize?.();
+    const authorize = () => assertPermission(db, {
+      userId: actorUserId, permissionCode: 'customers.account.link', branchId
+    });
+    authorize();
+    assertPermission(db, { userId: actorUserId, permissionCode: 'orders.create', branchId });
+    const { name, phone: display, normalized } = customerDetails(db, { displayName, phone });
+    const customerId = randomUUID(), userId = randomUUID();
+    db.prepare(`INSERT INTO customers(id,display_name,phone_display,phone_normalized,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?)`).run(customerId, name, display, normalized, actorUserId, now, now);
+    db.prepare(`INSERT INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by)
+      VALUES(?,?,?,?)`).run(customerId, branchId, now, actorUserId);
+    db.prepare(`INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)`)
+      .run(userId, name, normalized, now, now);
+    appendAuditEvent(db, { actorUserId, branchId, action: 'customer.account.created', entityType: 'user',
+      entityId: userId, after: { customerId }, requestId, occurredAt: now });
+    const context = { actorUserId, branchId, customerId, userId, requestId, now };
+    linkCustomerAccountInTransaction(db, { ...context, verificationNote });
+    if (passwordHash) {
+      savePasswordWithinTransaction(db, { ...context, passwordHash, action: 'customer.account.activated' });
+      return { customerId, userId, status: 'active', enrollmentIssued: false };
+    }
+    const enrollment = issueEnrollmentWithinTransaction(db, { ...context, authorize });
+    return { customerId, userId, status: 'pending', enrollmentIssued: true, ...enrollment };
+  });
+}
+
+function managedAccount(db, { actorUserId, branchId, customerId }) {
+  assertPermission(db, { userId: actorUserId, permissionCode: 'users.account.manage' });
+  assertPermission(db, { userId: actorUserId, permissionCode: 'customers.account.link', branchId });
+  const account = db.prepare(`SELECT l.id,l.user_id AS userId,u.is_active AS active,
+      c.display_name AS name,c.phone_normalized AS phone,l.verification_note AS note
+    FROM customer_user_links l
+    JOIN customers c ON c.id=l.customer_id AND c.is_active=1
+    JOIN users u ON u.id=l.user_id AND u.phone=c.phone_normalized
+    JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=l.linked_branch_id
+    WHERE l.customer_id=? AND l.linked_branch_id=? AND l.revoked_at IS NULL`)
+    .get(customerId, branchId);
+  if (!account) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+  assertDedicatedCustomer(db, account.userId);
+  return account;
+}
+
+export function setCustomerActive(db, context, isActive) {
+  const { userId } = managedAccount(db, context);
+  return setUserActive(db, { ...context, userId, isActive, authorizeTarget() {
+    if (managedAccount(db, context).userId !== userId) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+  } });
+}
+
+export function resetCustomerPassword(db, context, passwordHash) {
+  const { userId } = managedAccount(db, context);
+  const authorize = () => {
+    context.reauthorize?.();
+    const target = managedAccount(db, context);
+    if (target.userId !== userId || !target.active) throw new CustomerAccountLinkError('ACTIVE_LINK_NOT_FOUND');
+  };
+  if (!passwordHash) {
+    const { resetToken, expiresAt } = issueCredentialReset(db, { ...context, userId, authorize });
+    return { enrollmentIssued: true, enrollmentToken: resetToken, expiresAt };
+  }
+  return transaction(db, () => {
+    authorize();
+    return savePasswordWithinTransaction(db, {
+      ...context, userId, passwordHash, action: 'customer.account.password_reset'
+    });
+  });
+}
+
+export function updateManagedCustomer(db, context, { displayName, phone, targetBranchId }) {
+  const { actorUserId, branchId, customerId, requestId, now } = context;
+  return transaction(db, () => {
+    const old = managedAccount(db, context);
+    const { userId } = old;
+    const next = targetBranchId ?? branchId;
+    assertPermission(db, { userId: actorUserId, permissionCode: 'customers.account.link', branchId: next });
+    if (!db.prepare('SELECT 1 FROM branches WHERE id=? AND is_active=1').get(next)) {
+      throw new CustomerAccountLinkError('BRANCH_UNAVAILABLE');
+    }
+    const { name, phone: display, normalized } = customerDetails(db, { displayName, phone }, customerId, userId);
+    db.prepare(`UPDATE customers SET display_name=?,phone_display=?,phone_normalized=?,updated_at=? WHERE id=?`)
+      .run(name, display, normalized, now, customerId);
+    db.prepare('UPDATE users SET display_name=?,phone=?,updated_at=? WHERE id=?')
+      .run(name, normalized, now, userId);
+    if (next !== branchId) {
+      // Preserve the original branch access and verification history. Existing
+      // orders and invoices stay at their original branch.
+      db.prepare(`INSERT OR IGNORE INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by)
+        VALUES(?,?,?,?)`).run(customerId, next, now, actorUserId);
+      db.prepare(`UPDATE customer_user_links SET revoked_at=?,revoked_by=?,revoke_reason=? WHERE id=?`)
+        .run(now, actorUserId, 'نقل الحساب إلى فرع آخر', old.id);
+      const linkId = randomUUID();
+      db.prepare(`INSERT INTO customer_user_links(id,customer_id,user_id,linked_branch_id,linked_by,
+        verification_method,verification_note,linked_at) VALUES(?,?,?,?,?,'in_person',?,?)`)
+        .run(linkId, customerId, userId, next, actorUserId, old.note, now);
+      appendAuditEvent(db, { actorUserId, branchId: next, action: 'customer.account.transferred',
+        entityType: 'customer_user_link', entityId: linkId, after: { customerId, branchId: next }, requestId, occurredAt: now });
+    }
+    const revokedSessions = next !== branchId || old.phone !== normalized
+      ? invalidateCustomerAccess(db, userId, now) : 0;
+    appendAuditEvent(db, { actorUserId, branchId, action: 'customer.account.updated', entityType: 'customer',
+      entityId: customerId, before: { branchId, name: old.name, phone: old.phone },
+      after: { branchId: next, name, phone: normalized, revokedSessions }, requestId, occurredAt: now });
+    return { customerId, branchId: next, revokedSessions };
+  });
+}

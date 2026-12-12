@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const state = {
@@ -21,9 +21,9 @@ function formatMinor(value, scale = 2, currency = 'YER') {
     const divisor = 10n ** BigInt(scale);
     const whole = amount / divisor;
     const fraction = (amount % divisor).toString().padStart(scale, '0');
-    return (scale ? whole.toString() + '.' + fraction : whole.toString()) + ' ' + currency;
+    return (scale ? whole.toString() + '.' + fraction : whole.toString()) + ' ' + currencyName(currency);
   } catch {
-    return String(value) + ' ' + currency;
+    return String(value) + ' ' + currencyName(currency);
   }
 }
 
@@ -103,25 +103,33 @@ async function loadCatalog(search = '') {
   const query = search.trim() ? '?search=' + encodeURIComponent(search.trim()) + '&limit=100' : '?limit=100';
   const result = await api.request('/storefront/branches/' + encodeURIComponent(state.branchId) + '/products' + query);
   state.products = result.products || [];
+  const categories = [...new Set(state.products.map(product => product.categoryName).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  const select = $('#category-filter'), value = select.value; select.replaceChildren(new Option('كل التصنيفات',''));
+  for (const category of categories) select.add(new Option(category, category)); select.value = categories.includes(value) ? value : '';
   renderProducts();
 }
 
 function renderProducts() {
   const container = $('#products');
   container.replaceChildren();
-  if (!state.products.length) {
+  const visible = state.products.filter(product => !$('#category-filter').value || product.categoryName === $('#category-filter').value);
+  if (!visible.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = 'لا توجد منتجات منشورة تطابق البحث في هذا الفرع.';
     container.append(empty);
     return;
   }
-  for (const product of state.products) {
+  for (const product of visible) {
     const card = document.createElement('article');
     card.className = 'product-card';
-    const title = document.createElement('h3');
-    title.textContent = product.name;
-    card.append(title);
+    const image = document.createElement('img'); image.className = 'product-image';
+    const sku = Number(String(product.sku || '').match(/(\\d+)$/)?.[1] || 1);
+    image.src = '/product-' + (sku <= 4 ? sku : sku === 3 ? 3 : sku === 18 ? 6 : sku % 4 + 1) + '.jpg';
+    image.alt = ''; image.loading = 'lazy'; card.append(image);
+    const title = document.createElement('h3'); title.textContent = product.name; card.append(title);
+    if (product.genericName) { const english = document.createElement('p'); english.className = 'product-english'; english.lang = 'en'; english.dir = 'ltr'; english.textContent = product.genericName; card.append(english); }
+    if (product.requiresPrescription) { const badge = document.createElement('span'); badge.className = 'rx-badge'; badge.textContent = 'يتطلب وصفة طبية'; card.append(badge); }
     if (product.genericName) {
       const generic = document.createElement('p');
       generic.className = 'muted';
@@ -367,9 +375,14 @@ async function showOrderDetails(orderId, target) {
     }
     const note = document.createElement('p');
     note.className = 'muted';
-    note.textContent = 'حالة الطلب: ' + (statusLabels[order.status] || order.status) +
-      '. لم يتم الحجز أو البيع عند الإرسال.';
+    note.textContent = 'حالة الطلب: ' + (statusLabels[order.status] || 'قيد المتابعة') +
+      '. لا يتم البيع أو الحجز إلا بعد مراجعة الصيدلية.';
     details.append(note);
+    const stages=[['submitted','تم إرسال الطلب'],['under_review','مراجعة الصيدلية'],['accepted','اعتماد الطلب'],['preparing','تجهيز الطلب'],['ready','جاهز للاستلام'],['dispatched','خرج للتوصيل'],['delivered','تم التسليم']];
+    const current=stages.findIndex(([key])=>key===order.status),timeline=document.createElement('ol');timeline.className='order-timeline';
+    for(let index=0;index<stages.length;index++){const step=document.createElement('li');step.textContent=stages[index][1];if(index<current)step.classList.add('complete');if(index===current)step.classList.add('current');timeline.append(step);}
+    if(current<0){const step=document.createElement('li');step.className='current';step.textContent=statusLabels[order.status]||'تحديث حالة الطلب';timeline.append(step);}
+    details.append(timeline);
     target.replaceChildren(details);
   } catch (error) {
     showMessage(error.message || 'تعذر عرض تفاصيل الطلب.', true);
@@ -434,6 +447,7 @@ $('#branch-select').addEventListener('change', async event => {
   await loadCatalog($('#product-search').value);
 });
 
+$('#category-filter').addEventListener('change', renderProducts);
 $('#product-search').addEventListener('input', () => {
   clearTimeout(state.searchTimer);
   state.searchTimer = setTimeout(() => {

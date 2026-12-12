@@ -22,6 +22,10 @@ function element(tag, className, text) {
   return node;
 }
 
+export function currencyName(code) {
+  return ({ YER: 'ريال يمني', SAR: 'ريال سعودي', USD: 'دولار أمريكي' })[code] || code || '';
+}
+
 export function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -43,6 +47,23 @@ function brand(path) {
   name.append(element('small', '', 'MODERN PHARMACY'));
   link.append(mark, name);
   return link;
+}
+
+function openPasswordDialog() {
+  let dialog = document.querySelector('#account-password-dialog');
+  if (!dialog) {
+    dialog = element('dialog', 'password-dialog'); dialog.id = 'account-password-dialog';
+    const form = element('form'); form.method = 'dialog';
+    form.append(element('h2', '', 'تغيير كلمة المرور'), element('p', 'muted', 'اختر كلمة مرور جديدة لا تقل عن 12 حرفاً. ستُنهى الجلسات الأخرى لحماية حسابك.'));
+    for (const [name, label, autocomplete] of [['currentPassword','كلمة المرور الحالية','current-password'],['password','كلمة المرور الجديدة','new-password'],['confirmPassword','تأكيد كلمة المرور الجديدة','new-password']]) {
+      const wrap = element('label', '', label), input = element('input'); input.name = name; input.type = 'password'; input.autocomplete = autocomplete; input.required = true; if (name !== 'currentPassword') input.minLength = 12; wrap.append(input); form.append(wrap);
+    }
+    const note = element('p','form-feedback'); note.setAttribute('role','status');
+    const actions = element('div','dialog-actions'); const submit=element('button','primary','حفظ كلمة المرور');submit.type='submit'; const cancel=element('button','secondary','إلغاء');cancel.type='button';cancel.addEventListener('click',()=>dialog.close()); actions.append(submit,cancel); form.append(note,actions);
+    form.addEventListener('submit',async event=>{event.preventDefault();const values=new FormData(form),password=values.get('password');if(password!==values.get('confirmPassword')){note.textContent='كلمتا المرور غير متطابقتين.';return;}submit.disabled=true;note.textContent='';try{await api.request('/auth/password',{method:'POST',body:{currentPassword:values.get('currentPassword'),password}});note.textContent='تم تحديث كلمة المرور. يرجى تسجيل الدخول مجدداً.';setTimeout(()=>location.replace('/login.html'),700);}catch(error){note.textContent=error.message||'تعذر تغيير كلمة المرور.';submit.disabled=false;}});
+    dialog.append(form); document.body.append(dialog);
+  }
+  dialog.showModal(); dialog.querySelector('input').focus();
 }
 
 function account(user) {
@@ -70,7 +91,12 @@ function account(user) {
       logout.disabled = false;
     }
   });
-  footer.append(profile, logout, errorBox);
+  footer.append(profile);
+  if (user.roles?.includes('customer')) {
+    const settings = element('button', 'account-settings', 'حسابي · تغيير كلمة المرور'); settings.type = 'button';
+    settings.addEventListener('click', () => openPasswordDialog()); footer.append(settings);
+  }
+  footer.append(logout, errorBox);
   return footer;
 }
 
@@ -91,6 +117,9 @@ function mountNavigation(user, pages, current) {
     link.append(icon(page.icon), page.label);
     if (page === current) link.setAttribute('aria-current', 'page');
     nav.append(link);
+  }
+  if (user.roles?.includes('customer')) {
+    const orders = element('a'); orders.href = '/storefront.html#order-history'; orders.append(icon('orders'), 'طلباتي'); nav.append(orders);
   }
   sidebar.append(top, nav, account(user));
 

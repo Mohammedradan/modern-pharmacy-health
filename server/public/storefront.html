@@ -21,9 +21,8 @@
       </div>
       <label for="branch-select">فرع الاستلام أو التوصيل</label>
       <select id="branch-select"></select>
-      <label for="product-search">البحث عن منتج</label>
-      <input id="product-search" type="search" placeholder="اسم المنتج أو المادة الفعالة">
-      <div id="products" class="product-grid" aria-live="polite"></div>
+      <div class="store-filters"><label for="product-search">البحث عن منتج<input id="product-search" type="search" placeholder="ابحث بالعربية أو الإنجليزية"></label><label for="category-filter">التصنيف<select id="category-filter"><option value="">كل التصنيفات</option></select></label></div>
+      <div id="products" class="product-grid" aria-live="polite"><p class="empty">جارٍ تحميل المنتجات المتاحة…</p></div>
     </section>
 
     <section class="panel">

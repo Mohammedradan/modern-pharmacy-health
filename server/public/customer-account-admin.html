@@ -8,6 +8,7 @@
   <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
   <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/customer-account-admin.css">
   <script type="module" src="/customer-account-admin.js"></script>
 </head>
 <body>
@@ -17,7 +18,14 @@
       <label for="branch-select">الفرع</label>
       <select id="branch-select"></select>
       <label for="customer-search">البحث بالاسم أو رقم الهاتف</label>
-      <input id="customer-search" type="search" placeholder="اكتب اسم العميل أو رقم هاتفه">
+      <input id="customer-search" type="search" placeholder="ابحث باسم العميل أو رقم هاتفه">
+      <div class="admin-filters"><label for="customer-status-filter">حالة الحساب</label><select id="customer-status-filter"><option value="">كل الحالات</option><option value="active">نشط</option><option value="suspended">موقوف</option><option value="pending">بانتظار التفعيل</option></select><button id="create-customer-toggle" type="button" class="primary">إضافة عميل</button></div>
+      <form id="create-customer-form" class="customer-create-form" hidden>
+        <h2>تسجيل عميل جديد</h2><p class="muted">يُنشأ حساب العميل في الفرع المحدد بعد التحقق من رقم هاتفه.</p>
+        <div class="customer-form-grid"><label>الاسم الكامل<input name="displayName" maxlength="160" required autocomplete="name"></label><label>رقم الهاتف<input name="phone" inputmode="tel" autocomplete="tel" required placeholder="77xxxxxxx"></label>
+        <div id="initial-password-slot"></div><button id="toggle-initial-password" type="button" class="text-button">أريد تفعيل الحساب بكلمة مرور الآن</button><label>ملاحظة التحقق<input name="verificationNote" required minlength="8" maxlength="500" placeholder="تم التحقق من الهوية ورقم الهاتف"></label></div>
+        <div class="admin-form-actions"><button class="primary" type="submit">حفظ وإنشاء الحساب</button><button class="secondary" id="cancel-create-customer" type="button">إلغاء</button></div>
+      </form>
       <label for="verification-note">ملاحظة التحقق الحضوري</label>
       <textarea id="verification-note" rows="2" maxlength="500" placeholder="مثال: تم التحقق من هوية العميل ورقم هاتفه حضورياً في الصيدلية."></textarea>
       <p class="muted">تُحفظ الملاحظة ضمن سجل الربط والتدقيق. لا تنشئ حساباً قبل التحقق من هوية العميل.</p>
@@ -26,16 +34,14 @@
 
     <section id="enrollment-panel" class="panel" hidden>
       <h2>بيانات تفعيل الحساب</h2>
-      <p class="notice">رمز التفعيل صالح لمدة 15 دقيقة ويستخدم مرة واحدة. سلّم المعرّف والرمز للعميل حضورياً، ولا ترسلهما في محادثة عامة.</p>
-      <label for="enrollment-user-id">معرّف الحساب</label>
-      <input id="enrollment-user-id" readonly>
-      <button id="copy-user-id" type="button" class="secondary">نسخ معرّف الحساب</button>
-      <label for="enrollment-token">رمز التفعيل</label>
-      <input id="enrollment-token" readonly>
-      <button id="copy-enrollment-token" type="button" class="secondary">نسخ رمز التفعيل</button>
+      <p class="notice">رابط التفعيل صالح لمدة 15 دقيقة ويُستخدم مرة واحدة. أرسله للعميل بقناة خاصة موثوقة.</p>
+      <label for="activation-link">رابط تفعيل آمن</label><input id="activation-link" dir="ltr" readonly>
+      <button id="copy-activation-link" type="button" class="primary">نسخ رابط التفعيل</button>
+      <input id="enrollment-user-id" hidden><input id="enrollment-token" hidden>
       <p id="enrollment-expiry" class="muted"></p>
-      <p>على العميل اختيار «فعّل حسابك» في صفحة تسجيل الدخول على جهازه وإدخال المعرّف والرمز ثم تعيين كلمة المرور.</p>
+      <p>يختار العميل كلمة مرور جديدة عند فتح الرابط. لا تُعرض كلمة المرور الحالية أو الجديدة لموظفي الصيدلية.</p>
     </section>
+    <dialog id="edit-customer-dialog" class="password-dialog"><form id="edit-customer-form" method="dialog"><h2>تعديل بيانات العميل</h2><label for="edit-customer-name">الاسم الكامل</label><input id="edit-customer-name" name="displayName" maxlength="160" required><label for="edit-customer-phone">رقم الهاتف</label><input id="edit-customer-phone" name="phone" inputmode="tel" required><label for="edit-customer-branch">الفرع المرتبط</label><select id="edit-customer-branch" name="targetBranchId" required></select><p class="muted">يُحتفظ بسجل الطلبات والفرع السابق عند تغيير الارتباط.</p><div class="dialog-actions"><button class="primary" type="submit">حفظ التعديلات</button><button id="cancel-edit-customer" class="secondary" type="button">إلغاء</button></div></form></dialog>
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>

@@ -15,10 +15,10 @@ async function loadQueue(){
 function renderQueue(){
  const root=$('queue');root.replaceChildren();
  if(!state.items.length){root.append(el('p','empty-state','لا توجد وصفات في قائمة هذا الفرع.'));return;}
- for(const item of state.items){
+ for(const [index,item] of state.items.entries()){
   const button=el('button','ticket-row'+(state.selected?.id===item.id?' selected':''));
   button.type='button';button.dataset.id=item.id;
-  button.append(el('strong','',item.customerName+' · '+item.id.slice(0,8)),
+  button.append(el('strong','',item.customerName+' · الوصفة '+(index+1)),
    el('span','status-chip',labels[item.status]||item.status),
    el('small','muted',date(item.submittedAt)+' · '+Math.ceil(item.sizeBytes/1024)+' كيلوبايت'));
   root.append(button);
@@ -35,7 +35,7 @@ function renderDetail(){
  root.className='';
  const head=el('div','ticket-heading');head.append(el('h3','',item.customer?.name||item.customerName||'عميل'),
   el('span','status-chip',labels[item.status]||item.status));root.append(head);
- root.append(el('p','muted','رقم الوصفة: '+item.id),el('p','muted','الهاتف: '+(item.customer?.phone||item.customerPhone||'—')),
+ root.append(el('p','muted','رقم التواصل: '+(item.customer?.phone||item.customerPhone||'—')),
   el('p','muted','تاريخ الإرسال: '+date(item.submittedAt)));
  const orderPanel=el('section','order-review-context');
  if(item.order){

@@ -14,9 +14,9 @@ async function loadPrescriptions(){const result=await api.request('/customer/pre
 function render(){
  const root=$('prescriptions');root.replaceChildren();
  if(!state.items.length){root.append(el('p','empty-state','لا توجد وصفات مرفوعة حتى الآن.'));return;}
- for(const item of state.items){
+ for(const [index,item] of state.items.entries()){
   const card=el('article','ticket-card'),heading=el('div','ticket-heading');
-  heading.append(el('strong','', 'وصفة '+item.id.slice(0,8)),el('span','status-chip',labels[item.status]||item.status));
+  heading.append(el('strong','', 'الوصفة رقم '+(index+1)),el('span','status-chip',labels[item.status]||item.status));
   card.append(heading,el('p','muted',date(item.submittedAt)+' · '+(item.mimeType==='image/png'?'PNG':'JPG')+' · '+Math.ceil(item.sizeBytes/1024)+' كيلوبايت'));
   const button=el('button','secondary','عرض الصورة');button.type='button';button.addEventListener('click',()=>viewImage(item.id));
   card.append(button);root.append(card);
@@ -46,7 +46,7 @@ $('upload-form').addEventListener('submit',async event=>{
   const result=await api.request('/customer/prescriptions'+(orderId?'?orderId='+encodeURIComponent(orderId):''),{method:'POST',rawBody:file,contentType:file.type,
    idempotencyKey:crypto.randomUUID()});
   form.reset();await loadPrescriptions();
-  $('feedback').textContent='تم إرسال الوصفة إلى قائمة المراجعة الصيدلانية. رقمها '+result.prescription.id.slice(0,8)+'.';
+  $('feedback').textContent='تم إرسال الوصفة إلى قائمة المراجعة الصيدلانية بنجاح.';
  }catch(error){$('feedback').textContent=error.message||'تعذر إرسال الوصفة.';}
  finally{button.disabled=false;}
 });

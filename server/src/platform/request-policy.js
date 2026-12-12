@@ -29,6 +29,23 @@ function originAllowed(origin, allowlist) {
   }
 }
 
+// Session only; a read model with multiple independently authorized sections
+// must still check branch membership and every permission it uses.
+export function readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now }) {
+  const token = readCookie(headers.cookie, cookieName);
+  if (!token) throw new PlatformPolicyError(401, 'UNAUTHENTICATED', 'تسجيل الدخول مطلوب.');
+  let identity;
+  try {
+    identity = authenticateSession(db, { token, now, idleLifetimeMs });
+  } catch (error) {
+    if (error instanceof AuthenticationError) {
+      throw new PlatformPolicyError(401, 'SESSION_INVALID', 'انتهت الجلسة أو لم تعد صالحة.');
+    }
+    throw error;
+  }
+  return identity;
+}
+
 /**
  * Shared policy gate for future business API handlers.
  * Authentication identity comes only from the verified opaque session cookie.
@@ -57,17 +74,7 @@ export function authorizePlatformRequest(db, {
     throw new TypeError('A resource-level authorization callback is required for this operation.');
   }
 
-  const token = readCookie(headers.cookie, cookieName);
-  if (!token) throw new PlatformPolicyError(401, 'UNAUTHENTICATED', 'تسجيل الدخول مطلوب.');
-  let identity;
-  try {
-    identity = authenticateSession(db, { token, now, idleLifetimeMs });
-  } catch (error) {
-    if (error instanceof AuthenticationError) {
-      throw new PlatformPolicyError(401, 'SESSION_INVALID', 'انتهت الجلسة أو لم تعد صالحة.');
-    }
-    throw error;
-  }
+  const identity = readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now });
 
   const mutating = !['GET'].includes(method);
   if (mutating) {

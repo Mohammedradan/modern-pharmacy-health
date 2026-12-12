@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false };
@@ -22,7 +22,7 @@ function renderOrders() {
   if(!state.orders.length){root.innerHTML='<p class="empty-state">لا توجد طلبات بهذه الحالة.</p>';return;}
   root.innerHTML=state.orders.map(order=>`
     <button type="button" class="order-row" data-id="${escapeHtml(order.id)}" aria-pressed="${order.id===state.selectedId}">
-      <strong>طلب #${escapeHtml(order.order_number || order.id.slice(0,8))}</strong>
+      <strong>طلب #${escapeHtml(order.order_number || 'طلب قيد التسجيل')}</strong>
       <div class="order-meta"><span>${escapeHtml(order.contact_name || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
       <div class="order-meta"><span>${order.delivery_method==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
     </button>`).join('');
@@ -35,7 +35,7 @@ function renderDetail() {
   const root=$('#detail'), order=state.detail;
   if(!order){root.className='empty-state';root.textContent='اختر طلباً من القائمة لعرض تفاصيله.';return;}
   root.className='';
-  const lines=(order.lines||[]).map(line=>`<tr><td>${escapeHtml(line.name)}</td><td>${escapeHtml(line.sku)}</td><td>${escapeHtml(line.enteredQuantityNumerator)}/${escapeHtml(line.enteredQuantityDenominator)}</td><td>${escapeHtml(line.currencyCode)}</td></tr>`).join('');
+  const lines=(order.lines||[]).map(line=>`<tr><td>${escapeHtml(line.name)}</td><td>${escapeHtml(line.sku)}</td><td>${escapeHtml(line.enteredQuantityNumerator)}/${escapeHtml(line.enteredQuantityDenominator)}</td><td>${escapeHtml(currencyName(line.currencyCode))}</td></tr>`).join('');
   const f=order.fulfillment;
   let actions='';
   if(state.canReview && order.status==='submitted') actions=actionButton('بدء المراجعة','review');
@@ -46,16 +46,16 @@ function renderDetail() {
   let deliveryControls='';
   if(state.canDispatch && order.status==='ready'&&f?.deliveryMethod==='delivery') {
     if(f.courierUserId) {
-      deliveryControls=`<p class="notice">المندوب المسند: <strong>${escapeHtml(f.courierName || f.courierUserId)}</strong></p>${actionButton('إطلاق التوصيل','dispatch')}`;
+      deliveryControls=`<p class="notice">المندوب المسند: <strong>${escapeHtml(f.courierName || 'مندوب التوصيل')}</strong></p>${actionButton('إطلاق التوصيل','dispatch')}`;
     } else if(state.couriers.length) {
-      deliveryControls=`<div class="courier-assignment"><label for="courier-select">مندوب التوصيل</label><select id="courier-select"><option value="">اختر المندوب</option>${state.couriers.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.displayName || c.phone || c.id)}</option>`).join('')}</select>${actionButton('إسناد المندوب','assign-courier')}</div>`;
+      deliveryControls=`<div class="courier-assignment"><label for="courier-select">مندوب التوصيل</label><select id="courier-select"><option value="">اختر المندوب</option>${state.couriers.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.displayName || c.phone || 'مندوب')}</option>`).join('')}</select>${actionButton('إسناد المندوب','assign-courier')}</div>`;
     } else {
       deliveryControls='<p class="notice">لا توجد قائمة مناديب متاحة لحسابك، أو لا تملك صلاحية الإسناد.</p>';
     }
   }
   root.innerHTML=`
     <div class="detail-grid">
-      <div class="detail-cell"><small>رقم الطلب</small><strong>${escapeHtml(order.order_number || order.id)}</strong></div>
+      <div class="detail-cell"><small>رقم الطلب</small><strong>${escapeHtml(order.order_number || 'طلب قيد التسجيل')}</strong></div>
       <div class="detail-cell"><small>الحالة</small><strong>${labels[order.status] || escapeHtml(order.status)}</strong></div>
       <div class="detail-cell"><small>اسم العميل</small><strong>${escapeHtml(order.contact_name)}</strong></div>
       <div class="detail-cell"><small>الهاتف</small><strong>${escapeHtml(order.contact_phone)}</strong></div>
@@ -120,6 +120,8 @@ async function perform(action,button) {
   } finally {state.busy=false;if(button.isConnected)button.disabled=false;}
 }
 $('#refresh').addEventListener('click',()=>loadOrders().catch(e=>message(e.message,true)));
+const requestedStatus=new URLSearchParams(location.search).get('status');
+if(requestedStatus&&[...$('#status-filter').options].some(option=>option.value===requestedStatus))$('#status-filter').value=requestedStatus;
 $('#status-filter').addEventListener('change',()=>loadOrders(false).catch(e=>message(e.message,true)));
 
 startWorkspace(user => {

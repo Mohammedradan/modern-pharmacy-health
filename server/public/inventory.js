@@ -35,7 +35,7 @@ function render(){
  const isBalance=state.tab==='balances',rows=filtered(isBalance?balances:batches);
  $('#table-title').textContent=isBalance?'الأرصدة حسب الموقع والدفعة':'سجل الدفعات';
  $('#row-count').textContent=rows.length+' سجل';
- $('#table-head').innerHTML=isBalance?'<tr><th>الصنف</th><th>SKU</th><th>الموقع</th><th>الدفعة</th><th>الصلاحية</th><th>الحالة</th><th>الرصيد</th><th>المحجوز</th><th>المتاح</th></tr>':'<tr><th>الصنف</th><th>SKU</th><th>رقم الدفعة</th><th>تاريخ الصلاحية</th><th>تاريخ الاستلام</th><th>الحالة</th><th>الرصيد</th><th>المحجوز</th><th>المتاح</th></tr>';
+ $('#table-head').innerHTML=isBalance?'<tr><th>الصنف</th><th>رمز الصنف</th><th>الموقع</th><th>الدفعة</th><th>الصلاحية</th><th>الحالة</th><th>الرصيد</th><th>المحجوز</th><th>المتاح</th></tr>':'<tr><th>الصنف</th><th>رمز الصنف</th><th>رقم الدفعة</th><th>تاريخ الصلاحية</th><th>تاريخ الاستلام</th><th>الحالة</th><th>الرصيد</th><th>المحجوز</th><th>المتاح</th></tr>';
  $('#table-body').innerHTML=rows.length?rows.map(r=>isBalance?`<tr><td>${esc(r.product_name)}</td><td>${esc(r.sku)}</td><td>${esc(r.location_name)} (${esc(r.location_code)})</td><td>${esc(r.batch_number)}</td><td>${esc(r.expiry_date||'—')}</td><td>${statusPill(r)}</td><td class="quantity">${fmt(r.on_hand_base)}</td><td class="quantity">${fmt(r.reserved_base)}</td><td class="quantity">${fmt(r.available_base)}</td></tr>`:`<tr><td>${esc(r.product_name)}</td><td>${esc(r.sku)}</td><td>${esc(r.batch_number)}</td><td>${esc(r.expiry_date||'—')}</td><td>${esc(r.received_at||'—')}</td><td>${statusPill(r)}</td><td class="quantity">${fmt(r.on_hand_base)}</td><td class="quantity">${fmt(r.reserved_base)}</td><td class="quantity">${fmt(r.available_base)}</td></tr>`).join(''):'<tr><td colspan="9" class="empty">لا توجد سجلات مطابقة.</td></tr>';
  renderCommands();
 }
@@ -43,7 +43,7 @@ async function load(){
  const [b,bt,l]=await Promise.all([api.request('/inventory/balances'),api.request('/inventory/batches'),api.request('/inventory/locations')]);
  state.branchId=b.branchId;state.balances=b.balances||[];state.batches=bt.batches||[];state.locations=l.locations||[];
  $('#branch-label').textContent='مواقع التخزين في الفرع الحالي: '+fmt(state.locations.length);
- $('#branch-label').title='معرّف الفرع: '+state.branchId;
+ $('#branch-label').removeAttribute('title');
  render();
 }
 $('#refresh').addEventListener('click',()=>load().catch(e=>msg(e.message,true)));
@@ -58,7 +58,7 @@ $('#transfer-form').addEventListener('submit',async e=>{
   reason:$('#transfer-reason').value.trim()};
  button.disabled=true;
  try{const result=await api.request('/inventory/transfers',{method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();msg('تم تسجيل التحويل بنجاح. رقم الحركة: '+result.movement.id);await load();
+  resetCommandKey(form);form.reset();msg('تم تسجيل حركة التحويل بنجاح.');await load();
  }catch(err){msg(err.message||'تعذر تنفيذ التحويل.',true);}
  finally{button.disabled=false;}
 });
@@ -70,7 +70,7 @@ $('#adjust-form').addEventListener('submit',async e=>{
   direction:$('#adjust-direction').value,quantityBase:$('#adjust-quantity').value,reason:$('#adjust-reason').value.trim()};
  button.disabled=true;
  try{const result=await api.request('/inventory/adjustments',{method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();msg('تم تسجيل التسوية بنجاح. رقم الحركة: '+result.movement.id);await load();
+  resetCommandKey(form);form.reset();msg('تم تسجيل تسوية المخزون بنجاح.');await load();
  }catch(err){msg(err.message||'تعذر تسجيل التسوية.',true);}
  finally{button.disabled=false;}
 });

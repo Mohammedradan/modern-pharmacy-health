@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
+import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
-import { setUserActive, AuthenticationError } from './authentication.js';
-import { linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount, issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError } from './customer-accounts.js';
+import { setUserActive, AuthenticationError, hashPassword } from './authentication.js';
+import { hasPermission, AuthorizationError } from './authorization.js';
+import { readDashboard } from './dashboard.js';
+import {
+  linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount,
+  issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
+  createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword
+} from './customer-accounts.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -15,6 +21,9 @@ function response(status, body) {
  */
 
 function mapIdentityError(error, onError) {
+  if (error instanceof AuthorizationError) {
+    return response(403, { error: 'FORBIDDEN', message: 'لا تملك صلاحية تنفيذ هذا الإجراء.' });
+  }
   if (error instanceof AuthenticationError) {
     return response(409, { error: error.code, message: 'تعذر إصدار رمز تفعيل الحساب.' });
   }
@@ -52,6 +61,14 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {}, query = {} }) {
+    if (path === '/api/v1/dashboard') {
+      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      try {
+        const now = clock().toISOString();
+        const { userId } = readSessionIdentity(db, { headers, cookieName, now });
+        return response(200, readDashboard(db, { userId, now }));
+      } catch (error) { return mapIdentityError(error, onError); }
+    }
     if (path === '/api/v1/branches') {
       if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       try {
@@ -59,12 +76,17 @@ export function createIdentityHttpHandlers(db, {
         const branches = [];
         for (const row of rows) {
           try {
-            authorizePlatformRequest(db, {
+            const { identity } = authorizePlatformRequest(db, {
               method, headers, allowedOrigins, cookieName,
               permissionCode: 'customers.account.link', requestedBranchId: row.id,
               now: clock().toISOString()
             });
-            branches.push({ id: row.id, code: row.code, name: row.name, isDefault: row.is_default === 1 });
+            const can = permissionCode => hasPermission(db, { userId: identity.userId, branchId: row.id, permissionCode });
+            branches.push({
+              id: row.id, code: row.code, name: row.name, isDefault: row.is_default === 1,
+              canManageAccounts: can('users.account.manage'), canCreate: can('orders.create'),
+              canManageStorefront: can('storefront.manage')
+            });
           } catch (error) {
             if (!(error instanceof PlatformPolicyError) || error.status !== 403) throw error;
           }
@@ -73,26 +95,51 @@ export function createIdentityHttpHandlers(db, {
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
-    const customerListParts = path.split('/');
-    const isBranchCustomerList = customerListParts.length === 6 &&
-      customerListParts[1] === 'api' && customerListParts[2] === 'v1' &&
-      customerListParts[3] === 'branches' && customerListParts[5] === 'customers';
-    if (isBranchCustomerList) {
-      if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+    const account = /^\/api\/v1\/branches\/([^/]+)\/customers(?:\/([^/]+)(?:\/(status|password))?)?$/.exec(path);
+    if (account) {
+      const [, branchKey, customerKey, action] = account;
+      const allowed = !customerKey ? ['GET', 'POST'] : [action === 'password' ? 'POST' : 'PATCH'];
+      if (!allowed.includes(method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
+      let branchId, customerId;
       try {
-        const branchId = decodeURIComponent(customerListParts[4]);
-        const { identity, branch } = authorizePlatformRequest(db, {
+        branchId = decodeURIComponent(branchKey);
+        customerId = customerKey && decodeURIComponent(customerKey);
+      } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
+      try {
+        const authorize = () => authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode: 'customers.account.link', requestedBranchId: branchId,
           now: clock().toISOString()
         });
-        const result = listBranchCustomersForAccountManagement(db, {
-          actorUserId: identity.userId, branchId: branch.id,
-          search: typeof query.search === 'string' ? query.search : '',
-          limit: query.limit === undefined ? 50 : Number(query.limit),
-          afterId: typeof query.afterId === 'string' ? query.afterId : null
-        });
-        return response(200, result);
+        const { identity, branch } = authorize();
+        const context = {
+          actorUserId: identity.userId, branchId: branch.id, customerId,
+          requestId: requestId(), now: clock().toISOString(), reauthorize: authorize
+        };
+        if (method === 'GET') {
+          return response(200, listBranchCustomersForAccountManagement(db, {
+            ...context, search: query.search ?? '', status: query.status ?? null,
+            limit: query.limit === undefined ? 50 : Number(query.limit), afterId: query.afterId ?? null
+          }));
+        }
+        if (customerId && !hasPermission(db, { userId: identity.userId, permissionCode: 'users.account.manage' })) {
+          throw new AuthorizationError('FORBIDDEN');
+        }
+        if (action === 'status') {
+          return response(200, { result: setCustomerActive(db, context, body.isActive) });
+        }
+        if (customerId && !action) {
+          return response(200, { result: updateManagedCustomer(db, context, body) });
+        }
+        // Hash before taking the lock; verify session and grants again at write time.
+        const passwordHash = body.password === undefined ? null : await hashPassword(body.password);
+        if (action === 'password') {
+          return response(200, { result: resetCustomerPassword(db, context, passwordHash) });
+        }
+        return response(201, { result: createManagedCustomer(db, {
+          ...context, displayName: body.displayName, phone: body.phone, passwordHash,
+          verificationNote: body.verificationNote
+        }) });
       } catch (error) { return mapIdentityError(error, onError); }
     }
 

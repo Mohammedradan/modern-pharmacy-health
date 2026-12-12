@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
-  rotateSession, verifyCsrfToken, AuthenticationError
+  rotateSession, verifyCsrfToken, AuthenticationError, changeOwnPassword, loginIdentifier, resolveAccountIdentifier
 } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -51,7 +51,7 @@ function sessionNavigation(db, userId) {
     LEFT JOIN branches b ON b.id = bu.branch_id AND b.is_active = 1
     LEFT JOIN role_permissions rp ON rp.role_id = r.id
     LEFT JOIN permissions p ON p.id = rp.permission_id AND (
-      (p.scope = 'global' AND ur.branch_id IS NULL AND p.code = 'customer.self.read') OR
+      (p.scope = 'global' AND ur.branch_id IS NULL AND p.code IN ('customer.self.read', 'users.account.manage')) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (
         'orders.read', 'orders.review', 'fulfillment.dispatch', 'fulfillment.deliver.assigned',
@@ -60,7 +60,8 @@ function sessionNavigation(db, userId) {
         'purchasing.supplier.read', 'purchasing.supplier.manage', 'purchasing.invoice.read',
         'purchasing.invoice.post', 'purchasing.payment.read', 'purchasing.payment.post',
         'purchasing.return.read', 'purchasing.return.post',
-        'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply'
+        'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply',
+        'orders.create', 'storefront.manage'
       ))
     )
     WHERE ur.user_id = ? AND (ur.branch_id IS NULL OR b.id IS NOT NULL)
@@ -141,7 +142,9 @@ export function createAuthHttpHandlers(db, {
     if (method === 'POST' && path === '/api/v1/auth/enroll') {
       const rejected = requireOrigin(headers);
       if (rejected) return rejected;
-      const userId = typeof body.userId === 'string' ? body.userId : '';
+      const userId = typeof body.userId === 'string' ? body.userId :
+        typeof body.identifier === 'string' && body.identifier.trim() && body.identifier.length <= 254
+          ? resolveAccountIdentifier(db, body.identifier) : null;
       const enrollmentToken = typeof body.enrollmentToken === 'string' ? body.enrollmentToken : '';
       const password = typeof body.password === 'string' ? body.password : '';
       if (!userId || !enrollmentToken || password.length < 12 || password.length > 1024) {
@@ -180,7 +183,7 @@ export function createAuthHttpHandlers(db, {
       const identifier = typeof body.identifier === 'string' ? body.identifier.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       if (!identifier || !password || identifier.length > 254 || password.length > 1024) return publicError();
-      const identifierHash = digest(throttleSecret, identifier);
+      const identifierHash = digest(throttleSecret, loginIdentifier(identifier));
       const sourceHash = digest(throttleSecret, String(remoteAddress).slice(0, 128));
       if (throttleState(identifierHash, sourceHash, now).blocked) {
         // Do not append blocked requests: otherwise each retry extends the rolling lockout window.
@@ -207,6 +210,40 @@ export function createAuthHttpHandlers(db, {
         if (!(error instanceof AuthenticationError) || error.code !== 'INVALID_CREDENTIALS') throw error;
         recordAttempt(identifierHash, sourceHash, false, now);
         return publicError();
+      }
+    }
+
+    if (method === 'POST' && path === '/api/v1/auth/password') {
+      const rejected = requireOrigin(headers);
+      if (rejected) return rejected;
+      const current = sessionFrom(headers, now, { touch: false });
+      if (!current) return response(401, { error: 'SESSION_INVALID' });
+      const { sessionId, userId } = current.identity;
+      if (!verifyCsrfToken(db, { sessionId, csrfToken: headers['x-csrf-token'] })) {
+        return response(403, { error: 'CSRF_REJECTED', message: 'رمز حماية الطلب غير صالح.' });
+      }
+      const { currentPassword, password } = body;
+      if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 1024 ||
+          typeof password !== 'string' || password.length < 12 || password.length > 1024 || password === currentPassword) {
+        return response(400, { error: 'INVALID_PASSWORD', message: 'اختر كلمة مرور جديدة مختلفة من 12 حرفاً على الأقل.' });
+      }
+      const identifierHash = digest(throttleSecret, 'change:' + userId);
+      const sourceHash = digest(throttleSecret, String(remoteAddress).slice(0, 128));
+      if (throttleState(identifierHash, sourceHash, now).blocked) {
+        return response(429, { error: 'LOGIN_THROTTLED', message: 'عدد المحاولات كبير. حاول لاحقاً.' });
+      }
+      try {
+        await changeOwnPassword(db, { userId, currentPassword, password, now, authorize() {
+          if (sessionFrom(headers, nowIso(), { touch: false })?.identity.sessionId !== sessionId) {
+            throw new AuthenticationError('SESSION_INVALID');
+          }
+        } });
+        return response(200, { changed: true }, { 'set-cookie': clearSessionCookies() });
+      } catch (error) {
+        if (error.code === 'SESSION_INVALID') return response(401, { error: error.code });
+        if (error.code !== 'CURRENT_PASSWORD_INVALID') throw error;
+        recordAttempt(identifierHash, sourceHash, false, now);
+        return response(403, { error: error.code, message: 'كلمة المرور الحالية غير صحيحة.' });
       }
     }
 
