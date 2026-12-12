@@ -249,11 +249,18 @@ export function revokeCustomerAccountLink(db, {
 
 function linkedCustomer(db, userId) {
   if (!userId) return null;
-  return db.prepare(`SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,
+  const verifiedLink = db.prepare(`SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,
       c.email,l.linked_at AS linkedAt
     FROM customer_user_links l
     JOIN customers c ON c.id=l.customer_id AND c.is_active=1
-    WHERE l.user_id=? AND l.revoked_at IS NULL`).get(userId) ?? null;
+    WHERE l.user_id=? AND l.revoked_at IS NULL`).get(userId);
+  if (verifiedLink) return verifiedLink;
+  return db.prepare(`SELECT c.id,c.display_name AS displayName,c.phone_display AS phone,
+      c.email,r.requested_at AS linkedAt
+    FROM customer_registration_requests r
+    JOIN customers c ON c.id=r.customer_id AND c.is_active=1
+    JOIN users u ON u.id=r.user_id AND u.is_active=1
+    WHERE r.user_id=? AND r.status='approved'`).get(userId) ?? null;
 }
 
 export function getLinkedCustomerForUser(db, { userId }) {
