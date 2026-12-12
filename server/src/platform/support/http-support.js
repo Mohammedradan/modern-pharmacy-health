@@ -28,7 +28,9 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
  });
  return async function handleSupport({method,path,headers={},body={},query={}}){
   const customerMessage=/^\/api\/v1\/customer\/support\/tickets\/([^/]+)\/messages$/.exec(path);
-  const staffMessage=/^\/api\/v1\/support\/tickets\/([^/]+)\/messages$/.exec(path);\n  const clinicalMessage=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)\/messages$/.exec(path);\n  const clinicalTicket=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)$/.exec(path);
+  const staffMessage=/^\/api\/v1\/support\/tickets\/([^/]+)\/messages$/.exec(path);
+  const clinicalMessage=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)\/messages$/.exec(path);
+  const clinicalTicket=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)$/.exec(path);
   const staffTicket=/^\/api\/v1\/support\/tickets\/([^/]+)$/.exec(path);
   try{
    if(path==='/api/v1/customer/support/tickets'&&method==='GET'){
