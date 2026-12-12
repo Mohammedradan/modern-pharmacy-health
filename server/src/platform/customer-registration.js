@@ -51,8 +51,8 @@ export async function registerStorefrontCustomer(db, {
   return transaction(db, () => {
     const mode = getCustomerRegistrationMode(db);
     if (mode === 'disabled') throw new CustomerRegistrationError('REGISTRATION_DISABLED');
-    const branch = db.prepare(\`SELECT b.id FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
-      WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1\`).get(branchId);
+    const branch = db.prepare(`SELECT b.id FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
+      WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1`).get(branchId);
     if (!branch) throw new CustomerRegistrationError('BRANCH_UNAVAILABLE');
     if (db.prepare('SELECT 1 FROM users WHERE phone=? OR (? IS NOT NULL AND email=?) LIMIT 1').get(normalizedPhone, normalizedEmail, normalizedEmail))
       throw new CustomerRegistrationError('ACCOUNT_ALREADY_EXISTS');
@@ -98,12 +98,12 @@ export function listCustomerRegistrationRequests(db,{actorUserId,branchId,status
   assertPermission(db,{userId:actorUserId,permissionCode:'customers.account.link',branchId});
   if(!['pending','approved','rejected','cancelled','all'].includes(status)||!Number.isSafeInteger(limit)||limit<1||limit>100)
     throw new CustomerRegistrationError('INVALID_REGISTRATION_QUERY');
-  const requests=db.prepare(\`SELECT r.id AS registrationId,r.status,r.requested_at AS requestedAt,
+  const requests=db.prepare(`SELECT r.id AS registrationId,r.status,r.requested_at AS requestedAt,
     r.reviewed_at AS reviewedAt,r.review_note AS reviewNote,u.id AS userId,
     u.display_name AS displayName,u.phone,u.email,c.id AS customerId
     FROM customer_registration_requests r JOIN users u ON u.id=r.user_id
     JOIN customers c ON c.id=r.customer_id WHERE r.branch_id=? AND (?='all' OR r.status=?)
-    ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.requested_at LIMIT ?\`)
+    ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.requested_at LIMIT ?`)
     .all(branchId,status,status,limit);
   return {requests};
 }
@@ -112,8 +112,8 @@ export function decideCustomerRegistration(db,{actorUserId,branchId,registration
   const reviewNote=requiredText(note,8,500,'reviewNote');
   return transaction(db,()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'customers.account.link',branchId});
-    const row=db.prepare(\`SELECT r.*,u.is_active AS user_active FROM customer_registration_requests r
-      JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.branch_id=?\`).get(registrationId,branchId);
+    const row=db.prepare(`SELECT r.*,u.is_active AS user_active FROM customer_registration_requests r
+      JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.branch_id=?`).get(registrationId,branchId);
     if(!row) throw new CustomerRegistrationError('REGISTRATION_NOT_FOUND');
     if(row.status!=='pending') throw new CustomerRegistrationError('REGISTRATION_ALREADY_REVIEWED');
     const approved=decision==='approve';
@@ -144,9 +144,9 @@ export function setRegisteredCustomerActive(db,{actorUserId,branchId,customerId,
   const reason=requiredText(note,8,500,'note');
   return transaction(db,()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'customers.account.link',branchId});
-    const row=db.prepare(\`SELECT r.id AS registrationId,r.user_id AS userId,c.is_active AS customerActive,u.is_active AS userActive
+    const row=db.prepare(`SELECT r.id AS registrationId,r.user_id AS userId,c.is_active AS customerActive,u.is_active AS userActive
       FROM customer_registration_requests r JOIN customers c ON c.id=r.customer_id
-      JOIN users u ON u.id=r.user_id WHERE r.customer_id=? AND r.branch_id=? AND r.status='approved'\`).get(customerId,branchId);
+      JOIN users u ON u.id=r.user_id WHERE r.customer_id=? AND r.branch_id=? AND r.status='approved'`).get(customerId,branchId);
     if(!row) throw new CustomerRegistrationError('APPROVED_CUSTOMER_NOT_FOUND');
     if((row.userActive===1)===isActive&&(row.customerActive===1)===isActive)
       return {customerId,userId:row.userId,isActive,changed:false,revokedSessions:0};
