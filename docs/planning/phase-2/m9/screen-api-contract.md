@@ -431,3 +431,12 @@ Before accepting an order, the platform checks whether any line requires a presc
 
 
 The pharmacist-only prescription detail response includes the linked order (when present) and its immutable line snapshots. Review UI presents this context before approval; an unlinked prescription remains an archive/review record and cannot satisfy an order acceptance requirement. Staff image responses use `Cache-Control: private, no-store`.
+
+
+## 37. Safe shared-catalog product lifecycle (M9.31)
+
+`PATCH /api/v1/catalog/products/:id/status` accepts `{isActive:boolean}`. The caller must have branch catalog-management access for the active workspace and the global `catalog.product.archive` permission (assigned only to the System Owner). Product detail exposes `canManageLifecycle:boolean`.
+
+Deactivation is rejected with HTTP 409 while any branch has non-zero on-hand/reserved inventory, an active stock reservation, a non-terminal order line, or a draft goods-receipt line for the product. A successful deactivation sets the shared product master inactive, hides all `branch_storefront_products` publication rows, and appends a global product audit event and per-branch visibility audit events. No historical records are deleted.
+
+Reactivation sets the shared master active but deliberately leaves all storefront rows hidden. Branches must explicitly republish the product. Branch staff use the existing branch-scoped storefront visibility operation and cannot change global product lifecycle.

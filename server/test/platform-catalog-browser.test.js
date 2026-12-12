@@ -16,6 +16,7 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/trackingPolicy/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements/);
  assert.match(html,/id="product-detail"/);
+ assert.match(html,/id="product-status-button"/);
  assert.match(script,/api\.request\('\/catalog\/products\/'\+encodeURIComponent\(productId\)\)/);
  assert.match(script,/detail-barcodes/);
  assert.match(script,/detail-prices/);
@@ -46,6 +47,11 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/\/barcodes/);
  assert.match(script,/\/catalog\/products\/.*\/prices/);
  assert.match(script,/commandKey/);
+ assert.match(script,/canManageLifecycle/);
+ assert.match(script,/status/);
+ assert.match(script,/storefrontsHidden/);
+ assert.match(script,/إعادة تفعيل الصنف/);
+ assert.match(script,/أرشفة الصنف/);
  assert.match(script,/state\.branchId=data\.branchId/);
  assert.match(styles,/\.product-grid/);
  assert.match(home,/href="\/catalog-browser\.html"/);

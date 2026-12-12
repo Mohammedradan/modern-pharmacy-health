@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { hasPermission } from '../authorization.js';
 import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
-  setBranchProductPrice, listCatalogProducts, deactivateCatalogProduct,
+  setBranchProductPrice, listCatalogProducts, setCatalogProductStatus,
   updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit, lookupCatalogBarcode
 } from './service.js';
 
@@ -25,6 +26,7 @@ function mapError(error, onError) {
   if (error instanceof IdempotencyConflictError) {
     return response(409, { error:'IDEMPOTENCY_CONFLICT', message:'مفتاح الطلب مستخدم لعملية مختلفة أو غير مكتملة.' });
   }
+  if (error?.code === 'FORBIDDEN') return response(403, { error:'FORBIDDEN', message:'ليست لديك صلاحية أرشفة أو إعادة تفعيل الصنف على مستوى الكتالوج.' });
   if (error instanceof PlatformPolicyError) {
     return response(error.status, { error:error.code, message:error.message });
   }
@@ -34,7 +36,7 @@ function mapError(error, onError) {
   if (/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|overlapping/.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CONFLICT', message:'يتعارض التغيير مع بيانات موجودة أو فترة سارية.' });
   }
-  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened/i.test(String(error?.message || ''))) {
+  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened|on-hand or reserved stock|active stock reservation|open order|draft goods receipt/i.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CHANGE_REJECTED', message:'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
   }
   return response(500, { error:'INTERNAL_ERROR' });
@@ -137,7 +139,7 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (productMatch && method === 'GET') {
-        const { branch } = authorizePlatformRequest(db, {
+        const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
@@ -148,6 +150,8 @@ export function createCatalogHttpHandlers(db, {
           FROM products WHERE id=?`).get(productId);
         if(!product) return response(404,{error:'PRODUCT_NOT_FOUND'});
         product.requiresPrescription=product.requiresPrescription===1;
+        product.isActive=product.isActive===1;
+        product.canManageLifecycle=hasPermission(db,{userId:identity.userId,permissionCode:'catalog.product.archive'});
         const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
           pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
           CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.is_base AS isBase,
@@ -300,14 +304,14 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (statusMatch && method === 'PATCH') {
-        if (body.isActive !== false) return response(400, { error:'INVALID_PRODUCT_STATUS' });
+        if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_PRODUCT_STATUS' });
         const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.manage', now:clock().toISOString()
         });
-        return response(200, { result:deactivateCatalogProduct(db, {
+        return response(200, { result:setCatalogProductStatus(db, {
           actorUserId:identity.userId, branchId:branch.id,
-          productId:decodeURIComponent(statusMatch[1]),
+          productId:decodeURIComponent(statusMatch[1]), isActive:body.isActive,
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }

@@ -47,3 +47,5 @@
 .unit-version-item{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #dce8e7;border-radius:10px;background:#f9fbfa;min-width:0}
 .unit-version-item span,.unit-version-item small{color:#526d6a;overflow-wrap:anywhere}
 @media(max-width:600px){.unit-version-list{grid-template-columns:1fr}}
+
+.detail-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.detail-actions button:disabled{opacity:.6;cursor:wait}

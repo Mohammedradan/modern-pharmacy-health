@@ -412,26 +412,71 @@ export function listCatalogProducts(db, { search = '', limit = 50, afterSku = nu
   }));
 }
 
-export function deactivateCatalogProduct(db, {
-  actorUserId, branchId, productId, requestId = randomUUID(), idempotencyKey = null,
-  now = new Date().toISOString()
+export function setCatalogProductStatus(db, {
+  actorUserId, branchId, productId, isActive, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
 }) {
+  if (typeof isActive !== 'boolean') throw new TypeError('isActive must be a boolean.');
   return transaction(db, () => {
-    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
+    // Products are shared master records, not branch-local records. Lifecycle changes
+    // therefore require an explicit global owner permission.
+    assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.archive' });
     const product = db.prepare('SELECT id,sku,name,is_active FROM products WHERE id=?').get(productId);
     if (!product) throw new Error('Product is unavailable.');
-    if (product.is_active === 0) return { id: productId, isActive: false, changed: false };
-    db.prepare('UPDATE products SET is_active=0,updated_by=?,updated_at=? WHERE id=?')
-      .run(actorUserId, now, productId);
+    const wasActive = product.is_active === 1;
+    if (wasActive === isActive) return { id: productId, isActive, changed: false, storefrontsHidden: 0 };
+
+    let storefrontsHidden = 0;
+    if (!isActive) {
+      const stock = db.prepare(`SELECT 1 FROM inventory_balances
+        WHERE product_id=? AND (on_hand_base>0 OR reserved_base>0) LIMIT 1`).get(productId);
+      if (stock) throw new Error('Product still has on-hand or reserved stock.');
+      const reservation = db.prepare(`SELECT 1 FROM stock_reservation_lines l
+        JOIN stock_reservations r ON r.id=l.reservation_id AND r.branch_id=l.branch_id
+        WHERE l.product_id=? AND r.status='active' LIMIT 1`).get(productId);
+      if (reservation) throw new Error('Product still has an active stock reservation.');
+      const openOrder = db.prepare(`SELECT 1 FROM order_lines l
+        JOIN orders o ON o.id=l.order_id AND o.branch_id=l.branch_id
+        WHERE l.product_id=? AND o.status NOT IN ('delivered','rejected','cancelled','delivery_failed')
+        LIMIT 1`).get(productId);
+      if (openOrder) throw new Error('Product is still used by an open order.');
+      const draftReceipt = db.prepare(`SELECT 1 FROM goods_receipt_lines l
+        JOIN goods_receipts r ON r.id=l.receipt_id AND r.branch_id=l.branch_id
+        WHERE l.product_id=? AND r.status='draft' LIMIT 1`).get(productId);
+      if (draftReceipt) throw new Error('Product is still used by a draft goods receipt.');
+
+      const visibleBranches = db.prepare('SELECT branch_id AS branchId FROM branch_storefront_products WHERE product_id=? AND is_visible=1')
+        .all(productId);
+      db.prepare('UPDATE branch_storefront_products SET is_visible=0,updated_by=?,updated_at=? WHERE product_id=? AND is_visible=1')
+        .run(actorUserId, now, productId);
+      storefrontsHidden = visibleBranches.length;
+      for (const item of visibleBranches) {
+        appendAuditEvent(db, {
+          actorUserId, branchId:item.branchId, action:'storefront.product.hidden_by_global_archive',
+          entityType:'storefront_product', entityId:productId,
+          before:{isVisible:true}, after:{isVisible:false,reason:'product_archived'},
+          requestId, occurredAt:now
+        });
+      }
+    }
+
+    db.prepare('UPDATE products SET is_active=?,updated_by=?,updated_at=? WHERE id=?')
+      .run(isActive ? 1 : 0, actorUserId, now, productId);
     appendAuditEvent(db, {
-      actorUserId, branchId, action: 'catalog.product.deactivated',
-      entityType: 'product', entityId: productId,
-      before: { isActive: true }, after: { isActive: false, sku: product.sku },
-      requestId, occurredAt: now
+      actorUserId, branchId:null,
+      action:isActive ? 'catalog.product.reactivated' : 'catalog.product.deactivated',
+      entityType:'product', entityId:productId,
+      before:{isActive:wasActive,sku:product.sku},
+      after:{isActive,sku:product.sku,storefrontsHidden},
+      requestId, occurredAt:now
     });
-    return { id: productId, isActive: false, changed: true };
-  }, { actorUserId, branchId, operation:'catalog.product.deactivate', key:idempotencyKey,
-    request:{ productId, isActive:false }, resourceType:'product', now });
+    return { id:productId, isActive, changed:true, storefrontsHidden };
+  }, { actorUserId, branchId, operation:'catalog.product.status', key:idempotencyKey,
+    request:{ productId, isActive }, resourceType:'product', now });
+}
+
+export function deactivateCatalogProduct(db, input) {
+  return setCatalogProductStatus(db, { ...input, isActive:false });
 }
 
 
