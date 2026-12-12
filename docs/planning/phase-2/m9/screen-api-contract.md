@@ -428,3 +428,6 @@ Catalog product create/update accepts optional `requiresPrescription: boolean` (
 When an order is created, `order_lines.requires_prescription` snapshots the product policy. The order detail API exposes `requiresPrescription: boolean` per line. Changing the catalog policy later does not modify existing order lines.
 
 Before accepting an order, the platform checks whether any line requires a prescription. If so, at least one `approved` prescription must be linked to that exact order, customer and branch. Otherwise acceptance returns a conflict and no stock reservation is created. The approval is produced by the M9.27 pharmacist-only review API. This check does not dispense or invoice the order.
+
+
+The pharmacist-only prescription detail response includes the linked order (when present) and its immutable line snapshots. Review UI presents this context before approval; an unlinked prescription remains an archive/review record and cannot satisfy an order acceptance requirement. Staff image responses use `Cache-Control: private, no-store`.
