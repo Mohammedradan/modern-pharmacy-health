@@ -9,7 +9,6 @@ const modeLabels = {
 const modeNames = { auto_approve: 'تفعيل تلقائي', manual_approval: 'موافقة يدوية', disabled: 'متوقف' };
 let branchId = '';
 let registrations = [];
-let customers = [];
 
 function message(text, error = false) {
   const box = $('#registration-admin-message');
@@ -46,12 +45,8 @@ async function saveMode() {
 async function loadQueue() {
   if (!branchId) return;
   const status = $('#registration-status-filter').value;
-  const [queue, directory] = await Promise.all([
-    api.request(route('/customer-registrations?status=' + encodeURIComponent(status) + '&limit=100')),
-    api.request(route('/customers?limit=100'))
-  ]);
+  const queue = await api.request(route('/customer-registrations?status=' + encodeURIComponent(status) + '&limit=100'));
   registrations = queue.requests || [];
-  customers = directory.customers || [];
   renderQueue();
 }
 function renderQueue() {
@@ -81,12 +76,9 @@ function renderQueue() {
       actions.append(button('موافقة', 'primary', node => decide(item, 'approve', node)));
       actions.append(button('رفض', 'danger-button', node => decide(item, 'reject', node)));
     } else if (item.status === 'approved') {
-      const customer = customers.find(row => row.id === item.customerId);
-      if (customer) {
-        const active = customer.status === 'active';
-        actions.append(button(active ? 'تعليق الحساب' : 'إعادة تفعيل الحساب', active ? 'danger-button' : 'secondary',
-          node => setAccountStatus(item, !active, node)));
-      }
+      const active = item.isActive === true || item.isActive === 1;
+      actions.append(button(active ? 'تعليق الحساب' : 'إعادة تفعيل الحساب', active ? 'danger-button' : 'secondary',
+        node => setAccountStatus(item, !active, node)));
     }
     if (actions.childElementCount) card.append(actions);
     list.append(card);
