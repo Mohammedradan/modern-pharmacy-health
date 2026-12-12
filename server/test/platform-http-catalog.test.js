@@ -303,3 +303,24 @@ test('branch price mutation rejects a branch without active user membership', as
   });
   assert.equal(result.status,403);
 });
+
+test('catalog API persists, exposes and audits prescription-required product policy',async t=>{
+ const {handler,headers,db}=setup(t);
+ const created=await handler({method:'POST',path:'/api/v1/catalog/products',
+  headers:{...headers,'idempotency-key':'catalog-rx-create-01'},
+  body:{sku:'RX-REQ-1',name:'دواء يتطلب وصفة',baseUnitId:'unit-tablet',requiresPrescription:true}});
+ assert.equal(created.status,201);
+ assert.equal(created.body.product.requiresPrescription,true);
+ const id=created.body.product.id;
+ const detail=await handler({method:'GET',path:'/api/v1/catalog/products/'+id,headers:{cookie:headers.cookie}});
+ assert.equal(detail.body.product.requiresPrescription,true);
+ const list=await handler({method:'GET',path:'/api/v1/catalog/products',headers:{cookie:headers.cookie}});
+ assert.equal(list.body.products.find(p=>p.id===id).requiresPrescription,true);
+ const updated=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+id,
+  headers:{...headers,'idempotency-key':'catalog-rx-update-01'},body:{requiresPrescription:false}});
+ assert.equal(updated.status,200);assert.equal(updated.body.product.requiresPrescription,false);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE entity_id=? AND action='catalog.product.updated'").get(id).n,1);
+ const invalid=await handler({method:'PATCH',path:'/api/v1/catalog/products/'+id,
+  headers:{...headers,'idempotency-key':'catalog-rx-update-02'},body:{requiresPrescription:'yes'}});
+ assert.equal(invalid.status,400);
+});
