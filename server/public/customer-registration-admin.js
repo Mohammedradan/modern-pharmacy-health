@@ -25,7 +25,7 @@ function button(text, cls, action) {
   return node;
 }
 async function loadMode() {
-  const data = await api.request('/storefront/registration-settings');
+  const data = await api.request('/identity/customer-registration-settings');
   $('#registration-mode').value = data.mode;
   $('#registration-mode-help').textContent = modeLabels[data.mode] || '';
 }
@@ -33,7 +33,7 @@ async function saveMode() {
   const select = $('#registration-mode'), save = $('#save-registration-mode');
   save.disabled = true;
   try {
-    const result = await api.request('/storefront/registration-settings', {
+    const result = await api.request('/identity/customer-registration-settings', {
       method: 'PATCH', body: { mode: select.value }
     });
     select.value = result.result.mode;
