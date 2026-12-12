@@ -99,6 +99,16 @@ export function listBranchSupportTickets(db,{actorUserId,branchId,status=null,li
   return rows.map(row=>({...shapeTicket(row),customerName:row.customerName,customerPhone:row.customerPhone,
     messages:messages(db,row.id,canReviewClinical)}));
 }
+export function listClinicalSupportTickets(db,{actorUserId,branchId,limit=100}) {
+  assertPermission(db,{userId:actorUserId,permissionCode:'prescriptions.read',branchId});
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100) throw new RangeError('limit must be between 1 and 100.');
+  const rows=db.prepare(`SELECT t.*,c.display_name AS customerName,c.phone_display AS customerPhone
+    FROM support_tickets t JOIN customers c ON c.id=t.customer_id
+    WHERE t.branch_id=? AND t.category='clinical'
+    ORDER BY CASE WHEN t.status IN ('resolved','closed') THEN 1 ELSE 0 END,t.updated_at,t.id LIMIT ?`).all(branchId,limit);
+  return rows.map(row=>({...shapeTicket(row),customerName:row.customerName,customerPhone:row.customerPhone,
+    messages:messages(db,row.id,true)}));
+}
 export function addCustomerSupportMessage(db,{userId,ticketId,body,now}) {
   const customer=customerFor(db,userId);
   const message=text(body,'message',2000,1);
