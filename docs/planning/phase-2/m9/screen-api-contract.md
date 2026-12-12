@@ -372,3 +372,10 @@ Every write requires `catalog.product.manage`, CSRF protection and an idempotenc
 The product detail read includes each product-unit version with exact numerator and denominator, version number, `canPurchase`, `canSell`, `validFrom` and `validTo`. Catalog managers add a version through `POST /api/v1/catalog/products/:id/units`, permission `catalog.product.manage`, with `unitId`, positive integer `numerator` and `denominator`, boolean purchase/sale flags and normalized UTC `effectiveAt`.
 
 The service versions the mapping by closing the prior open record and appending a new record. It enforces a strictly later effective timestamp and preserves immutable history. The base unit must remain exactly 1:1. At least one of purchase or sale must be enabled. The browser sends no inventory quantity or cost and cannot edit old conversion rows.
+
+
+## 30. Prescription image validation and private delivery (M9.24)
+
+The legacy `POST /api/orders` prescription-request flow accepts only `data:image/jpeg;base64,...` or `data:image/png;base64,...` payloads. The server enforces canonical base64 and a maximum decoded size of 5 MiB before inserting the BLOB. PNG parsing verifies signature, IHDR ordering/uniqueness, chunk bounds and CRCs, IDAT presence, terminal IEND and no trailing bytes. JPEG validation requires SOI, a frame marker prefix and terminal EOI. Client-supplied MIME metadata alone is never trusted.
+
+`GET /api/orders/:id/image` is authorized for the owning customer or an administrator only; unknown, non-owned and missing images return not-found. Successful responses use the stored validated MIME type, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox`. Images are not exposed through public storefront URLs.
