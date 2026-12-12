@@ -7,7 +7,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { hashPassword } from '../src/platform/authentication.js';
+import { createSession, hashPassword } from '../src/platform/authentication.js';
 import { createAuthHttpHandlers } from '../src/platform/http-auth.js';
 
 async function fixture(t) {
@@ -99,8 +99,47 @@ test('HTTP login issues secure host-only cookie and session endpoint reveals onl
   assert.equal(session.status, 200);
   assert.equal(session.body.authenticated, true);
   assert.equal(session.body.user.id, userId);
+  assert.equal(session.body.user.display_name, 'Owner');
+  assert.equal(session.body.user.email, 'owner@example.test');
+  assert.deepEqual(session.body.user.roles, ['owner']); // owner has both global and branch assignments
+  const { permissions } = session.body.user;
+  assert.equal(new Set(permissions).size, permissions.length);
+  assert.ok(permissions.includes('orders.read'));
+  assert.ok(permissions.includes('customers.account.link'));
+  assert.ok(!permissions.includes('platform.setup.manage'));
+  assert.ok(!permissions.includes('customer.self.read'));
   assert.equal('password' in session.body.user, false);
   assert.equal('csrfToken' in session.body, false);
+});
+
+test('session navigation uses active roles and memberships without mixing branch grants', async t => {
+  const { db, userId, branchId, handler } = await fixture(t);
+  const now = '2026-06-01T00:00:00.000Z';
+  const path = '/api/v1/auth/session';
+  assert.deepEqual((await handler({ method: 'GET', path })).body, { authenticated: false });
+  db.prepare('INSERT INTO branches(id,code,name,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('other', 'OTHER', 'Other branch', now, now);
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run('staff', 'Staff', now, now);
+  for (const [branch, role] of [[branchId, 'role-courier'], ['other', 'role-branch-manager']]) {
+    db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+      .run(branch, 'staff', now, userId);
+    db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+      .run('staff-' + role, 'staff', role, branch, now, userId);
+  }
+  const { token } = createSession(db, { userId: 'staff', now });
+  const read = async () => (await handler({
+    method: 'GET', path, headers: { cookie: '__Host-pharmacy_session=' + token }
+  })).body.user;
+  const staff = await read();
+  assert.deepEqual(staff.roles, ['branch_manager', 'courier']);
+  // Account linking has its own branch picker. Orders and other workspaces use the default branch.
+  assert.deepEqual(staff.permissions, ['customers.account.link', 'fulfillment.deliver.assigned']);
+  db.prepare('UPDATE branch_users SET is_active=0 WHERE user_id=? AND branch_id=?').run('staff', branchId);
+  assert.deepEqual((await read()).permissions, ['customers.account.link']);
+  db.prepare('UPDATE roles SET is_active=0 WHERE code=?').run('branch_manager');
+  assert.deepEqual((await read()).roles, []);
+  assert.deepEqual((await read()).permissions, []);
 });
 
 test('HTTP session refresh uses the configured idle timeout', async t => {
@@ -119,19 +158,18 @@ test('HTTP session refresh uses the configured idle timeout', async t => {
   assert.equal(row.idle_expires_at, '2026-06-01T00:06:00.000Z');
 });
 
-test('login rejects foreign or missing Origin before credential work', async t => {
+test('login and enrollment still reject foreign or missing Origin before credential work', async t => {
   const { handler } = await fixture(t);
-  const foreign = await handler({
-    method: 'POST', path: '/api/v1/auth/login',
-    headers: { origin: 'https://attacker.example' },
-    body: { identifier: 'owner@example.test', password: 'wrong-password' }
-  });
-  assert.equal(foreign.status, 403);
-  const missing = await handler({
-    method: 'POST', path: '/api/v1/auth/login',
-    headers: {}, body: { identifier: 'owner@example.test', password: 'wrong-password' }
-  });
-  assert.equal(missing.status, 403);
+  for (const path of ['/api/v1/auth/login', '/api/v1/auth/enroll']) {
+    for (const headers of [{ origin: 'https://attacker.example' }, {}]) {
+      const result = await handler({
+        method: 'POST', path, headers,
+        body: { identifier: 'owner@example.test', password: 'wrong-password' }
+      });
+      assert.equal(result.status, 403);
+      assert.equal(result.body.error, 'ORIGIN_REJECTED');
+    }
+  }
 });
 
 test('login throttles repeated failures without disclosing account existence or extending lockout on blocked retries', async t => {

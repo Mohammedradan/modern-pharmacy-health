@@ -1,23 +1,54 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#083c43"><title>رفع الوصفة الطبية - الصيدلية الحديثة</title>
-<link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/support.css">
-<script type="module" src="/customer-prescriptions.js"></script></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>رفع الوصفة الطبية - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/support.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <script type="module" src="/customer-prescriptions.js"></script>
+</head>
 <body>
-<header class="site-header"><a class="brand" href="/storefront.html">✚ الصيدلية الحديثة</a><nav><a class="header-link" href="/storefront.html">المتجر</a><a class="header-link" href="/customer-support.html">الدعم</a></nav></header>
-<main class="page support-page">
-<section id="login-panel" class="panel login-panel"><h1>دخول العملاء</h1><p>استخدم حساب العميل المعتمد لإرسال وصفة طبية بأمان.</p>
-<form id="login-form"><label for="identifier">رقم الهاتف أو البريد الإلكتروني</label><input id="identifier" name="identifier" required autocomplete="username">
-<label for="password">كلمة المرور</label><input id="password" name="password" type="password" required autocomplete="current-password">
-<button class="primary" type="submit">تسجيل الدخول</button></form></section>
-<section id="workspace" hidden><div class="support-heading"><div><h1>وصفاتي الطبية</h1><p class="muted">ترسل الصور إلى الصيدلية عبر اتصال آمن، ولا تُعرض كرابط عام.</p></div><button id="logout" class="secondary" type="button">تسجيل الخروج</button></div>
-<section class="panel"><h2>إرسال وصفة جديدة</h2><form id="upload-form" class="support-form">
-<label for="order-id">ربط الوصفة بطلب (اختياري)</label><select id="order-id" name="orderId"><option value="">بدون طلب مرتبط</option></select>
-<label for="image">صورة الوصفة (JPG أو PNG، بحد أقصى 5 ميغابايت)</label><input id="image" name="image" type="file" accept="image/jpeg,image/png" required>
-<p class="muted">لا ترفع ملفات PDF أو مستندات أخرى. يراجع الصيدلي الوصفة؛ إرسال الصورة لا يعني اعتمادها أو صرف الدواء.</p>
-<button class="primary" type="submit">إرسال للمراجعة الصيدلانية</button><p id="feedback" class="feedback" role="status" aria-live="polite"></p>
-</form></section>
-<section class="panel"><div class="section-heading"><h2>سجل الوصفات</h2><button id="refresh" class="secondary" type="button">تحديث</button></div><div id="prescriptions" class="ticket-list"></div></section>
-<section id="image-viewer" class="panel" hidden><div class="section-heading"><h2>عرض الصورة الخاصة</h2><button id="close-image" class="secondary" type="button">إغلاق</button></div><img id="prescription-image" class="prescription-preview" alt="صورة الوصفة الطبية"></section>
-</section><p id="message" class="message" role="status" aria-live="polite"></p></main></body></html>
+  <main class="page support-page" hidden>
+    <div class="support-heading">
+      <div>
+        <h1>وصفاتي الطبية</h1>
+        <p class="muted">ترسل الصور إلى الصيدلية عبر اتصال آمن، ولا تُعرض كرابط عام.</p>
+      </div>
+    </div>
+    <section class="panel">
+      <h2>إرسال وصفة جديدة</h2>
+      <form id="upload-form" class="support-form">
+        <label for="order-id">ربط الوصفة بطلب (اختياري)</label>
+        <select id="order-id" name="orderId">
+          <option value="">بدون طلب مرتبط</option>
+        </select>
+        <label for="image">صورة الوصفة (JPG أو PNG، بحد أقصى 5 ميغابايت)</label>
+        <input id="image" name="image" type="file" accept="image/jpeg,image/png" required>
+        <p class="muted">لا ترفع ملفات PDF أو مستندات أخرى. يراجع الصيدلي الوصفة؛ إرسال الصورة لا يعني اعتمادها أو صرف الدواء.</p>
+        <button class="primary" type="submit">إرسال للمراجعة الصيدلانية</button>
+        <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="panel">
+      <div class="section-heading">
+        <h2>سجل الوصفات</h2>
+        <button id="refresh" class="secondary" type="button">تحديث</button>
+      </div>
+      <div id="prescriptions" class="ticket-list"></div>
+    </section>
+    <section id="image-viewer" class="panel" hidden>
+      <div class="section-heading">
+        <h2>عرض الصورة الخاصة</h2>
+        <button id="close-image" class="secondary" type="button">إغلاق</button>
+      </div>
+      <img id="prescription-image" class="prescription-preview" alt="صورة الوصفة الطبية">
+    </section>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>

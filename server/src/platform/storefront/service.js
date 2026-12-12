@@ -80,6 +80,29 @@ function sellableUnits(db, { branchId, productId, currencyCode, at }) {
   });
 }
 
+export function readStorefrontManagement(db, { actorUserId, branchId, search = '', afterSku = null }) {
+  assertPermission(db, { userId: actorUserId, permissionCode: 'storefront.manage', branchId });
+  if (typeof search !== 'string' || search.length > 128 ||
+      (afterSku !== null && (typeof afterSku !== 'string' || afterSku.length > 128))) {
+    throw new TypeError('Invalid product filter.');
+  }
+  const row = db.prepare('SELECT * FROM branch_storefront_settings WHERE branch_id=?').get(branchId);
+  const query = search.trim().toLowerCase();
+  const rows = db.prepare(`SELECT p.id,p.sku,p.name,p.generic_name AS genericName,p.normalized_sku,
+      p.is_active AS active,sp.is_visible AS visible
+    FROM products p LEFT JOIN branch_storefront_products sp ON sp.product_id=p.id AND sp.branch_id=?
+    WHERE (?='' OR instr(lower(p.name),?)>0 OR instr(lower(coalesce(p.generic_name,'')),?)>0 OR instr(p.normalized_sku,?)>0)
+      AND (? IS NULL OR p.normalized_sku>?)
+    ORDER BY p.normalized_sku LIMIT 51`).all(branchId, query, query, query, query, afterSku, afterSku);
+  return {
+    settings: { isEnabled: row?.is_enabled === 1, currencyCode: row?.default_currency_code ?? 'YER',
+      allowPickup: row?.allow_pickup !== 0, allowDelivery: row?.allow_delivery !== 0 },
+    products: rows.slice(0, 50).map(({ id, sku, name, genericName, active, visible }) =>
+      ({ id, sku, name, genericName, isActive: active === 1, isVisible: visible === 1 })),
+    nextCursor: rows.length > 50 ? rows[49].normalized_sku : null
+  };
+}
+
 export function setStorefrontSettings(db, {
   actorUserId, branchId, isEnabled, defaultCurrencyCode,
   allowPickup, allowDelivery, requestId = randomUUID(),
@@ -205,12 +228,13 @@ export function listStorefrontProducts(db, {
     ORDER BY p.normalized_sku,p.id LIMIT ?`)
     .all(branchId, query, query, query, query, cursor, cursor, limit);
   const products = rows.map(row => {
-    const isAvailable = getStorefrontAvailableBase(db, branchId, row.id, at) > 0n;
+    const available = getStorefrontAvailableBase(db, branchId, row.id, at);
     const units = sellableUnits(db, {
       branchId, productId: row.id, currencyCode: settings.currencyCode, at
     }).map(unit => ({
       ...unit,
-      isAvailable
+      isAvailable: unit.precisionPolicy === 'decimal' ? available > 0n :
+        available * BigInt(unit.conversionDenominator) >= BigInt(unit.conversionNumerator)
     }));
     return units.length ? {
       id: row.id, name: row.name, genericName: row.generic_name,

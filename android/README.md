@@ -25,6 +25,7 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 - Main-frame navigation remains same-origin; only the existing HTTPS health-reference allowlist may open externally after a user gesture.
 - File access remains disabled, mixed content remains blocked, and third-party cookies remain disabled.
 - The image picker continues to return content URIs from the system document picker.
+- The activity appends `ModernPharmacyApp` to the Android user agent. This is a layout hint only, never an authentication signal. In WebView the native toolbar stays visible and the shared web menu opens from a bottom button on small screens. Older WebViews with the default Android `; wv` marker use the same layout.
 
 The standard APK build uses the secure manifest unless -AllowLanHttp is explicitly supplied.
 
@@ -46,9 +47,10 @@ The automated build does not replace testing on the actual Android phones/tablet
 4. The image picker can select JPEG and PNG prescription images, returns a content URI, handles cancellation, and can upload through the authenticated customer flow.
 5. Disconnecting/rejoining Wi-Fi and stopping/restarting the server produces a recoverable connection error without silently changing the saved origin.
 6. Confirm the release APK has cleartext traffic disabled and the LAN APK is labelled/retained only as a development artifact.
+7. Verify there is only one toolbar on sign-in and across workspaces. Open and close the menu, navigate to an allowed section, then sign out. Check Back does not reveal the previous user's data.
 
 Record device model, Android version, server origin type (HTTPS/LAN), test date, and pass/fail for each item. Do not use real customer or prescription data during regression.
 
 ## Connecting to the platform runtime
 
-From the pharmacy computer, run `node server/start-phone.mjs` (or `npm run start:phone` from the server directory). The launcher starts the platform API on loopback and the platform web client on the selected private IPv4 address, normally port 3210. Enter the printed web-client address in the Android app; do not enter the internal API port 3211. The root page opens the platform navigation and does not load the legacy demo UI.
+From the pharmacy computer, run `node server/start-phone.mjs` (or `npm run start:phone` from the server directory). The launcher starts the platform API on loopback and the platform web client on the selected private IPv4 address, normally port 3210. Enter the printed web-client address in the Android app; do not enter the internal API port 3211. The root page checks the session first. Sign in once at `/login.html`; staff open the dashboard and linked customers open `/storefront.html`.

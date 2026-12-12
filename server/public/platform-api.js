@@ -44,7 +44,8 @@ function endpointPath(path, basePath) {
 export function createPlatformApi({
   fetchImpl = globalThis.fetch,
   cookieReader = () => globalThis.document?.cookie || '',
-  basePath = '/api/v1'
+  basePath = '/api/v1',
+  onUnauthorized
 } = {}) {
   if (typeof fetchImpl !== 'function' || typeof cookieReader !== 'function' ||
       typeof basePath !== 'string' || !/^\/[a-z0-9/_-]+$/.test(basePath) || basePath.endsWith('/')) {
@@ -117,6 +118,7 @@ export function createPlatformApi({
       });
     }
 
+    if (response.status === 401) onUnauthorized?.();
     if (response.status === 204) return null;
     if (response.ok && responseType === 'blob') return response.blob();
     let data;

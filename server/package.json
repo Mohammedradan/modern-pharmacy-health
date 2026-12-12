@@ -12,6 +12,7 @@
     "bootstrap": "node bootstrap.mjs",
     "backup": "node backup.mjs",
     "test": "node --test",
+    "platform:seed-demo": "node seed-demo.mjs",
     "platform:start": "node platform-server.mjs",
     "platform:enroll-owner": "node enroll-owner.mjs",
     "platform:reset-credential": "node reset-credential.mjs",

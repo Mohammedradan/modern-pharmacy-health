@@ -10,12 +10,12 @@ const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url
 const accountAdminHtml = readFileSync(new URL('../public/customer-account-admin.html', import.meta.url), 'utf8');
 const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
 
-test('customer storefront page is a standalone platform-API page with no legacy API fallback', () => {
+test('customer storefront uses the shared authenticated workspace with no legacy API fallback', () => {
   assert.match(html, /href="\/storefront\.css"/);
   assert.match(html, /src="\/storefront\.js"/);
-  assert.match(html, /id="login-form"/);
+  assert.doesNotMatch(html, /id="login-form"/);
   assert.match(html, /id="submit-order"/);
-  assert.match(script, /from '\.\/platform-api\.js'/);
+  assert.match(script, /from '\.\/platform-shell\.js'/);
   assert.match(script, /api\.request\('\/storefront\/quote'/);
   assert.match(script, /api\.request\('\/storefront\/orders'/);
   assert.match(script, /api\.request\('\/customer\/orders'/);
@@ -31,16 +31,16 @@ test('customer enrollment page redeems a one-time token without public registrat
   assert.match(enrollHtml, /name="userId"/);
   assert.match(enrollHtml, /name="enrollmentToken"/);
   assert.match(enrollHtml, /minlength="12"/);
-  assert.match(enrollHtml, /\/storefront\.html/);
+  assert.match(enrollHtml, /\/login\.html/);
   assert.match(enrollScript, /api\.request\('\/auth\/enroll'/);
-  assert.match(enrollScript, /window\.location\.replace\('\/storefront\.html'\)/);
+  assert.match(enrollScript, /startAuthForm\(/);
   assert.doesNotMatch(enrollScript, /localStorage|sessionStorage/);
   assert.doesNotMatch(enrollHtml, /name="email".*register|\/register/);
 });
 
 
 test('staff account provisioning page uses branch-scoped platform APIs and does not persist enrollment secrets', () => {
-  assert.match(accountAdminHtml, /id="login-form"/);
+  assert.doesNotMatch(accountAdminHtml, /id="login-form"/);
   assert.match(accountAdminHtml, /id="branch-select"/);
   assert.match(accountAdminHtml, /id="verification-note"/);
   assert.match(accountAdminHtml, /id="enrollment-token"/);

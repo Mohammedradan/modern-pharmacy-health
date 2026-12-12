@@ -1,0 +1,107 @@
+// One list for navigation, dashboard shortcuts and permitted post-login destinations.
+export const dashboard = { path: '/', label: 'لوحة الإدارة', icon: 'dashboard' };
+const staffPages = [
+  { path: '/operations.html', label: 'الطلبات والعمليات', icon: 'orders',
+    available: can => can('orders.read'),
+    description: 'مراجعة الطلبات وتجهيزها وتسليمها' },
+  { path: '/inventory.html', label: 'المخزون', icon: 'inventory',
+    available: can => can('inventory.read'),
+    description: 'متابعة الأرصدة والدفعات وحركة المخزون' },
+  { path: '/catalog-browser.html', label: 'دليل الأصناف', icon: 'catalog',
+    available: can => can('catalog.product.read'),
+    description: 'الأصناف والتصنيفات والوحدات والأسعار' },
+  { path: '/purchasing.html', label: 'المشتريات', icon: 'purchasing',
+    available: can => can('purchasing.invoice.read') || can('purchasing.payment.read') || can('purchasing.return.read'),
+    description: 'الموردون والفواتير والدفعات والمردودات' },
+  { path: '/receiving.html', label: 'الاستلام', icon: 'receiving',
+    available: can => can('inventory.receipt.post') && can('catalog.product.read'),
+    description: 'استلام البضائع وترحيل سندات الاستلام' },
+  { path: '/prescriptions.html', label: 'الوصفات الطبية', icon: 'prescription',
+    available: can => can('prescriptions.read'),
+    description: 'متابعة الوصفات ومراجعتها مع الطلبات' },
+  { path: '/customer-account-admin.html', label: 'حسابات العملاء', icon: 'customers',
+    available: can => can('customers.account.link'),
+    description: 'ربط حسابات العملاء وإصدار رموز التفعيل' },
+  { path: '/staff-support.html', label: 'الدعم الفني', icon: 'support',
+    available: can => can('support.manage') || can('prescriptions.read'),
+    description: 'متابعة التذاكر والرد على استفسارات العملاء' },
+  { path: '/courier.html', label: 'التوصيل', icon: 'courier',
+    available: can => can('fulfillment.deliver.assigned'),
+    description: 'متابعة مهام التوصيل المسندة إليك' }
+];
+const customerPages = [
+  { path: '/storefront.html', label: 'المتجر', icon: 'store' },
+  { path: '/customer-prescriptions.html', label: 'وصفاتي الطبية', icon: 'prescription' },
+  { path: '/customer-support.html', label: 'الدعم وخدمة العملاء', icon: 'support' }
+];
+
+const roleLabels = {
+  owner: 'مالك الصيدلية', branch_manager: 'مدير الفرع', pharmacist: 'صيدلي',
+  cashier: 'أمين الصندوق', inventory_officer: 'مسؤول المخزون', accountant: 'محاسب',
+  courier: 'مندوب توصيل', support_agent: 'موظف الدعم', customer: 'عميل'
+};
+
+export function roleLabel(user) {
+  return Object.keys(roleLabels).filter(role => user.roles?.includes(role))
+    .map(role => roleLabels[role]).join('، ') || 'حساب مستخدم';
+}
+
+export function pagesFor(user) {
+  const roles = new Set(user.roles);
+  const permissions = new Set(user.permissions);
+  const pages = [];
+  if (Object.keys(roleLabels).some(role => role !== 'customer' && roles.has(role))) {
+    const can = permission => permissions.has(permission);
+    pages.push(dashboard, ...staffPages.filter(page => page.available(can)));
+  }
+  if (roles.has('customer') && permissions.has('customer.self.read')) pages.push(...customerPages);
+  return pages;
+}
+
+export function pagePath(pathname) {
+  return pathname === '/index.html' ? '/' : pathname;
+}
+
+// Only literal, known local HTML paths. Never send the browser to an arbitrary URL,
+// an API, login/enrollment, or a screen unavailable to the newly signed-in user.
+export function safeReturnTo(value, pages = [dashboard, ...staffPages, ...customerPages]) {
+  if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
+  const path = pagePath(value.split(/[?#]/, 1)[0]);
+  return pages.some(page => page.path === path) ? value : '';
+}
+
+export function destinationFor(user, returnTo) {
+  const pages = pagesFor(user);
+  return safeReturnTo(returnTo, pages) || pages[0]?.path || '/';
+}
+
+export function authPath(path, returnTo) {
+  const target = safeReturnTo(returnTo);
+  return target && target !== '/' ? `${path}?returnTo=${encodeURIComponent(target)}` : path;
+}
+
+export async function sessionUser(api) {
+  try {
+    const session = await api.session();
+    return session?.authenticated === true && session.user ? session.user : null;
+  } catch (error) {
+    if (error.status === 401) return null;
+    throw error;
+  }
+}
+
+export function inAndroidApp(userAgent) {
+  // Older APKs use Android's default WebView UA. This is a layout hint only.
+  return /\bModernPharmacyApp\b/.test(userAgent) || /\bAndroid\b.*;\s*wv\b/i.test(userAgent);
+}
+
+export function preparePage() {
+  document.documentElement.classList.toggle('in-app', inAndroidApp(navigator.userAgent));
+  // Back/forward cache can restore a document without running its modules again.
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) document.body.hidden = true;
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) window.location.reload();
+  });
+}

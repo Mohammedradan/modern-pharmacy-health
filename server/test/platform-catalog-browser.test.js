@@ -4,11 +4,10 @@ import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../public/catalog-browser.html',import.meta.url),'utf8');
 const script=readFileSync(new URL('../public/catalog-browser.js',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../public/catalog-browser.css',import.meta.url),'utf8');
-const home=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 
 test('catalog browser uses authorized platform catalog reads and server-side search pagination',()=>{
- assert.match(html,/id="login-form"/);
- assert.match(script,/from '\.\/platform-api\.js'/);
+ assert.doesNotMatch(html, /id="login-form"/);
+ assert.match(script,/from '\.\/platform-shell\.js'/);
  assert.match(script,/api\.request\('\/catalog\/products\?/);
  assert.match(script,/api\.request\('\/catalog\/categories'/);
  assert.match(script,/api\.request\('\/catalog\/units'/);
@@ -54,5 +53,4 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/أرشفة الصنف/);
  assert.match(script,/state\.branchId=data\.branchId/);
  assert.match(styles,/\.product-grid/);
- assert.match(home,/href="\/catalog-browser\.html"/);
 });

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="dashboard" viewBox="0 0 24 24">
+    <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+    <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+  </symbol>
+  <symbol id="orders" viewBox="0 0 24 24">
+    <rect x="8" y="2" width="8" height="5" rx="2"/>
+    <path d="M8 4.5H6a2 2 0 0 0-2 2V20a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2M8 12h8m-8 5h5"/>
+  </symbol>
+  <symbol id="catalog" viewBox="0 0 24 24">
+    <path d="M12 6C9 4 5 4 2 4v15c3 0 7 0 10 2 3-2 7-2 10-2V4c-3 0-7 0-10 2Zm0 0v15M5.5 9l3 .5m-3 4 3 .5"/>
+  </symbol>
+  <symbol id="inventory" viewBox="0 0 24 24">
+    <path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5v4"/>
+  </symbol>
+  <symbol id="purchasing" viewBox="0 0 24 24">
+    <path d="M2 3h3l2.8 12.5a2 2 0 0 0 2 1.5H19m-12.8-9H22l-2.5 6H7.3"/>
+    <circle cx="10" cy="20.5" r="1"/><circle cx="18" cy="20.5" r="1"/>
+  </symbol>
+  <symbol id="receiving" viewBox="0 0 24 24">
+    <path d="M12 2v10m-4-4 4 4 4-4M6 6H5l-3 9v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4l-3-9h-1M2 15h6l2 2h4l2-2h6"/>
+  </symbol>
+  <symbol id="prescription" viewBox="0 0 24 24">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M12 11v7m-3.5-3.5h7"/>
+  </symbol>
+  <symbol id="customers" viewBox="0 0 24 24">
+    <circle cx="9" cy="7.5" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1m1-17a4 4 0 0 1 0 7.5m1 3a6 6 0 0 1 4 5.5v1"/>
+  </symbol>
+  <symbol id="support" viewBox="0 0 24 24">
+    <path d="M3 14v-3a9 9 0 0 1 18 0v6a5 5 0 0 1-5 5h-4"/>
+    <rect x="3" y="10" width="5" height="8" rx="2"/><rect x="16" y="10" width="5" height="8" rx="2"/>
+  </symbol>
+  <symbol id="courier" viewBox="0 0 24 24">
+    <path d="M4 17H2V5h12v12H8m6-9h4l4 5v4h-2m-6 0h2"/><circle cx="6" cy="17.5" r="2.3"/><circle cx="18" cy="17.5" r="2.3"/>
+  </symbol>
+  <symbol id="store" viewBox="0 0 24 24">
+    <path d="M4 12v9h16v-9M5 3h14l3 6a3.3 3.3 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.3 3.3 0 0 1 2 9zm5 18v-5h4v5"/>
+  </symbol>
+  <symbol id="user" viewBox="0 0 24 24">
+    <circle cx="12" cy="7.5" r="4.2"/><path d="M4.5 21v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1"/>
+  </symbol>
+  <symbol id="lock" viewBox="0 0 24 24">
+    <rect x="4" y="10" width="16" height="11.5" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 15v2"/>
+  </symbol>
+  <symbol id="eye" viewBox="0 0 24 24">
+    <path d="M2 12q4-7 10-7t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/>
+  </symbol>
+  <symbol id="eye-off" viewBox="0 0 24 24">
+    <path d="M3 3l18 18M9 5.5Q10.5 5 12 5q6 0 10 7-1 2-3 4M5.5 7.5A21 21 0 0 0 2 12q4 7 10 7 2.5 0 4.5-1.3M10 10a3 3 0 0 0 4 4"/>
+  </symbol>
+  <symbol id="logout" viewBox="0 0 24 24">
+    <path d="M10 7l-5 5 5 5M5 12h12M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>
+  </symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24">
+    <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 15h2m4 0h2"/>
+  </symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.3"/></symbol>
+</svg>

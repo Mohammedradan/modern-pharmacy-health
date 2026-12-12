@@ -3,38 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#083c43">
+  <meta name="theme-color" content="#073e45">
   <title>مهام التوصيل - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
   <link rel="stylesheet" href="/courier.css">
+  <link rel="stylesheet" href="/platform-shell.css">
   <script type="module" src="/courier.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="/">✚ الصيدلية الحديثة</a>
-    <nav><a class="header-link" href="/storefront.html">متجر العملاء</a></nav>
-  </header>
-  <main class="page courier-page">
-    <section id="login-panel" class="panel login-panel">
-      <h1>دخول مندوب التوصيل</h1>
-      <p>تعرض هذه الصفحة مهام التوصيل المسندة إلى حسابك فقط.</p>
-      <form id="login-form">
-        <label for="identifier">رقم الهاتف أو اسم الدخول</label>
-        <input id="identifier" name="identifier" autocomplete="username" required>
-        <label for="password">كلمة المرور</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <button class="primary" type="submit">تسجيل الدخول</button>
-      </form>
-    </section>
-    <section id="workspace" hidden>
-      <div class="workspace-heading">
-        <div><h1>مهام التوصيل</h1><p id="identity" class="muted"></p></div>
-        <div class="header-actions"><button id="refresh" class="secondary" type="button">تحديث</button><button id="logout" class="secondary" type="button">خروج</button></div>
-      </div>
-      <div class="notice">ستظهر هنا المهام المسندة لحسابك فقط. لا يمكنك فتح طلبات مندوب آخر أو تغيير حالة طلب غير مسند إليك.</div>
-      <div id="assignments" class="assignment-list" aria-live="polite"></div>
-    </section>
+  <main class="page courier-page" hidden>
+    <div class="workspace-heading">
+      <h1>مهام التوصيل</h1>
+      <div class="header-actions"><button id="refresh" class="secondary" type="button">تحديث</button></div>
+    </div>
+    <div class="notice">ستظهر هنا المهام المسندة لحسابك فقط. لا يمكنك فتح طلبات مندوب آخر أو تغيير حالة طلب غير مسند إليك.</div>
+    <div id="assignments" class="assignment-list" aria-live="polite"></div>
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
 </body>
 </html>

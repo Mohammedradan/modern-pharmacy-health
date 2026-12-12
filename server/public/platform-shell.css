@@ -1,0 +1,7 @@
+
+@media (max-width: 1060px) {
+  .in-app .mobile-bar { display: contents; }
+  .in-app .open-nav {
+    position: fixed;
+  }
+}

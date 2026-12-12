@@ -267,6 +267,12 @@ test('staff provisions a customer account with a one-time enrollment token that 
   assert.equal(activated.status, 201);
   assert.equal(activated.body.authenticated, true);
   assert.equal(Array.isArray(activated.headers['set-cookie']), true);
+  const session = await auth({
+    method: 'GET', path: '/api/v1/auth/session',
+    headers: { cookie: activated.headers['set-cookie'][0].split(';')[0] }
+  });
+  assert.deepEqual(session.body.user.roles, ['customer']);
+  assert.deepEqual(session.body.user.permissions, ['customer.self.read']);
   const authenticated = await authenticatePassword(db, {
     identifier: '+967777123470', password: 'SecureCustomerPassphrase!2026',
     now: '2026-06-01T00:03:00.000Z'

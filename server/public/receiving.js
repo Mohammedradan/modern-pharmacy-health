@@ -1,11 +1,10 @@
-import {createPlatformApi} from './platform-api.js';
-const api=createPlatformApi(),$=s=>document.querySelector(s);
+import { api, startWorkspace } from './platform-shell.js';
+
+const $=s=>document.querySelector(s);
 const state={products:[],units:[],locations:[],currency:null,receiptId:null,keys:null,posting:false};
 function key(){return globalThis.crypto?.randomUUID?.()||('recv-'+Date.now()+'-'+Math.random().toString(36).slice(2,14));}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
 function status(t){$('#receipt-status').textContent=t;}
-function showLogin(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
-function showWorkspace(){$('#login-panel').hidden=true;$('#workspace').hidden=false;}
 function decimalRatio(value,name,{maxScale=6,allowZero=false}={}){
  const s=String(value??'').trim();if(!/^(?:\d+)(?:\.\d+)?$/.test(s))throw new Error(name+' يجب أن يكون رقماً عشرياً موجباً.');
  const [whole,frac='']=s.split('.');if(frac.length>maxScale)throw new Error(name+' يحتوي منازل عشرية أكثر من المسموح.');
@@ -68,11 +67,8 @@ async function submitReceipt(){
 function reset(){state.receiptId=null;state.keys=null;state.lineAdded=false;$('#receipt-number').value='';$('#source-reference').value='';
  $('#quantity').value='';$('#unit-cost').value='';$('#batch').value='';$('#expiry').value='';$('#manufactured').value='';
  $('#rejected').value='0';$('#post-receipt').disabled=false;status('سند جديد. لن تتغير الأرصدة قبل نجاح الترحيل.');msg('');}
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),b=e.currentTarget.querySelector('button');b.disabled=true;
- try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const s=await api.session();
- if(!s?.authenticated)throw new Error('تعذر إنشاء جلسة دخول.');showWorkspace();await loadContext();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول.');}finally{b.disabled=false;}});
 $('#product').addEventListener('change',()=>loadUnits().catch(e=>msg(e.message,true)));
 $('#post-receipt').addEventListener('click',submitReceipt);
 $('#reset').addEventListener('click',reset);
-$('#logout').addEventListener('click',async()=>{try{await api.logout();reset();showLogin('تم تسجيل الخروج.');}catch(e){msg(e.message,true);}});
-(async()=>{try{const s=await api.session();if(s?.authenticated){showWorkspace();await loadContext();}}catch{showLogin();}})();
+
+startWorkspace(loadContext);

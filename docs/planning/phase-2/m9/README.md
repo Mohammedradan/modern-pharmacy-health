@@ -218,11 +218,11 @@ Regression coverage exercises customer ownership isolation, idempotent ticket cr
 
 ## 32. Customer and staff support interfaces (M9.26)
 
-The platform support API now has standalone browser interfaces:
+The platform support API has two workspaces behind the shared `/login.html` sign-in:
 
-- `/customer-support.html` provides customer login, ticket creation, optional linking to one of the customer's own orders, ticket history and customer-visible threaded replies.
-- `/staff-support.html` provides staff login, a branch-scoped support queue, ticket detail, customer replies and status changes.
-- Staff UI first requests the ordinary support queue. If the account lacks `support.manage`, it requests the separate clinical queue; the server remains the authority and never trusts a UI role flag.
+- `/customer-support.html` provides ticket creation, optional linking to one of the customer's own orders, ticket history and customer-visible threaded replies.
+- `/staff-support.html` provides a branch-scoped support queue, ticket detail, customer replies and status changes.
+- The staff UI selects the ordinary queue for `support.manage` and the clinical queue for `prescriptions.read` without general support access; the server remains the authority and never trusts a UI role flag.
 - Clinical ticket detail, replies and status changes use the pharmacist-specific API paths and remain governed by `prescriptions.read` / `prescriptions.review`.
 - The customer storefront and staff operations workspace link to their respective support pages.
 - All text from tickets and messages is rendered as text, not interpreted as HTML. The pages use the shared same-origin platform API client and do not persist session or ticket content in browser storage.
@@ -272,7 +272,7 @@ The Android LAN launcher previously started the legacy `server.mjs` demo runtime
 - `start-platform.mjs` applies idempotent migrations, starts `platform-server.mjs` on loopback, verifies its explicit `/api/v1/health` identity, then starts the same-origin web client.
 - `start-phone.mjs` now launches this paired runtime, binds the web client to the selected private IPv4 interface, keeps the API port loopback-only, and configures the exact LAN Origin and development-only non-Secure cookies required for HTTP.
 - `START-WINDOWS.cmd` and `npm start` now select the platform runtime; the old demo is available only through the explicit `npm run start:legacy` command.
-- The root landing page now links to platform-backed customer, operations, catalog, inventory, purchasing, courier, support and prescription screens rather than loading the legacy demo application.
+- The protected dashboard at `/` and the shared navigation link to workspaces available to the signed-in staff member. Customers enter the storefront instead. See the [shared sign-in contract](screen-api-contract.md#shared-sign-in-and-workspace-navigation).
 - Static serving rejects path traversal, unsupported file types and symlinks escaping the public root. The web runtime applies no-store, nosniff, referrer and restrictive CSP headers, including Blob image support for private prescription previews.
 - Runtime tests verify static path isolation, versioned API proxying, rejection of legacy endpoints, health identity and an end-to-end start of the API/web pair against an isolated migrated database.
 

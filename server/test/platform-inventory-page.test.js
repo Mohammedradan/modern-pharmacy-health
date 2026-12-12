@@ -4,11 +4,10 @@ import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../public/inventory.html',import.meta.url),'utf8');
 const script=readFileSync(new URL('../public/inventory.js',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../public/inventory.css',import.meta.url),'utf8');
-const home=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 
 test('inventory monitor reads branch balances, batches and locations through the shared platform client',()=>{
- assert.match(html,/id="login-form"/);
- assert.match(script,/from '\.\/platform-api\.js'/);
+ assert.doesNotMatch(html, /id="login-form"/);
+ assert.match(script,/from '\.\/platform-shell\.js'/);
  assert.match(script,/api\.request\('\/inventory\/balances'/);
  assert.match(script,/api\.request\('\/inventory\/batches'/);
  assert.match(script,/api\.request\('\/inventory\/locations'/);
@@ -24,5 +23,4 @@ test('inventory monitor reads branch balances, batches and locations through the
  assert.match(script,/method:'POST'/);
  assert.match(script,/renderCommands/);
  assert.match(styles,/\.table-scroll/);
- assert.match(home,/href="\/inventory\.html"/);
 });
