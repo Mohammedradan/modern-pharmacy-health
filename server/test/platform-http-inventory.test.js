@@ -94,6 +94,56 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   assert.equal(db.prepare('SELECT count(*) AS n FROM inventory_balances').get().n,1);
 });
 
+test('inventory HTTP transfer and adjustment commands enforce idempotency and preserve ledger balances',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M9-19-HTTP',
+    name:'دواء التحويل والتسوية',baseUnitId:'unit-tablet',now});
+  const createLocation=async(code,key)=>handler({method:'POST',path:'/api/v1/inventory/locations',
+    headers:{...headers,'idempotency-key':key},body:{code,name:code,locationType:'saleable'}});
+  const source=(await createLocation('M919-A','m919-location-a')).body.location;
+  const target=(await createLocation('M919-B','m919-location-b')).body.location;
+  const receipt=await handler({method:'POST',path:'/api/v1/inventory/receipts',
+    headers:{...headers,'idempotency-key':'m919-receipt-01'},
+    body:{receiptNumber:'M9-19-HTTP-GR',sourceType:'opening',receivedAt:now}});
+  await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/lines`,
+    headers:{...headers,'idempotency-key':'m919-receipt-line'},
+    body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:20,
+      batchNumber:'M9-19-LOT',expiryDate:'2027-01-01',locationId:source.id,unitCostScaled:'2500000'}});
+  const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
+    headers:{...headers,'idempotency-key':'m919-receipt-post'},body:{}});
+  assert.equal(posted.status,200);
+  const batch=db.prepare('SELECT id FROM batches WHERE branch_id=? AND product_id=?').get(branchId,product.id);
+  const transferBody={batchId:batch.id,productId:product.id,fromLocationId:source.id,toLocationId:target.id,
+    quantityBase:'8',reason:'نقل إلى رف البيع'};
+  const transfer=await handler({method:'POST',path:'/api/v1/inventory/transfers',
+    headers:{...headers,'idempotency-key':'m919-transfer-01'},body:transferBody});
+  assert.equal(transfer.status,201,errors.map(e=>e.message).join('; '));
+  const replay=await handler({method:'POST',path:'/api/v1/inventory/transfers',
+    headers:{...headers,'idempotency-key':'m919-transfer-01'},body:transferBody});
+  assert.equal(replay.status,201);
+  assert.equal(replay.body.movement.id,transfer.body.movement.id);
+  const transferConflict=await handler({method:'POST',path:'/api/v1/inventory/transfers',
+    headers:{...headers,'idempotency-key':'m919-transfer-01'},body:{...transferBody,quantityBase:'7'}});
+  assert.equal(transferConflict.status,409);
+  const adjustment=await handler({method:'POST',path:'/api/v1/inventory/adjustments',
+    headers:{...headers,'idempotency-key':'m919-adjustment-01'},
+    body:{batchId:batch.id,productId:product.id,locationId:target.id,direction:'loss',
+      quantityBase:'2',reason:'عجز بعد الجرد'}});
+  assert.equal(adjustment.status,201,errors.map(e=>e.message).join('; '));
+  const noCsrf=await handler({method:'POST',path:'/api/v1/inventory/adjustments',
+    headers:{origin:headers.origin,cookie:headers.cookie,'idempotency-key':'m919-no-csrf'},
+    body:{batchId:batch.id,productId:product.id,locationId:target.id,direction:'gain',
+      quantityBase:'1',reason:'must reject'}});
+  assert.equal(noCsrf.status,403);
+  const balances=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
+  const sourceBalance=balances.body.balances.find(x=>x.location_id===source.id);
+  const targetBalance=balances.body.balances.find(x=>x.location_id===target.id);
+  assert.equal(sourceBalance.on_hand_base,'12');
+  assert.equal(targetBalance.on_hand_base,'6');
+  assert.equal(balances.body.balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),'18');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE branch_id=? AND status='posted'").get(branchId).n,3);
+});
+
 test('inventory HTTP reservation endpoints use FEFO and do not change on-hand quantity',async t=>{
   const {db,userId,branchId,handler,headers}=setup(t);
   const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M4-HTTP-2',
