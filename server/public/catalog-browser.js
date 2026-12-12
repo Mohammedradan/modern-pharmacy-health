@@ -71,7 +71,8 @@ async function showProductDetail(productId){
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='SKU: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
    '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNames.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
-   '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+\n   '<div><span>الوصفة الطبية</span><strong>'+(p.requiresPrescription?'مطلوبة قبل قبول الطلب':'غير مطلوبة')+'</strong></div>'+
+   '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+
+   '<div><span>الوصفة الطبية</span><strong>'+(p.requiresPrescription?'مطلوبة قبل قبول الطلب':'غير مطلوبة')+'</strong></div>'+
    '<div><span>الحالة</span><strong>'+ (p.isActive?'نشط':'موقوف')+'</strong></div>';
   const bars=(data.barcodes||[]).filter(b=>!b.validTo);
   $('#detail-barcodes').innerHTML=bars.length?bars.map(b=>'<div class="detail-list-item"><strong>'+esc(b.code)+'</strong><span>'+esc(unitNames.get(b.productUnitId)||'وحدة غير معروفة')+'</span>'+(b.isPrimary?'<i class="pill">رئيسي</i>':'')+'</div>').join(''):'<p class="muted">لا يوجد باركود ساري لهذا الصنف.</p>';
