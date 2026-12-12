@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {createConnection} from 'node:net';
-import {networkInterfaces,randomUUID} from 'node:crypto';
+import {networkInterfaces} from 'node:os';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -34,7 +34,7 @@ process.env.PHARMACY_WEB_HOST=webHost;
 process.env.PHARMACY_WEB_PORT=String(webPort);
 process.env.PHARMACY_PLATFORM_HOST=apiHost;
 process.env.PHARMACY_PLATFORM_PORT=String(apiPort);
-if(phoneMode||webHost==='127.0.0.1'||webHost==='localhost'){
+if(!phoneMode&&!['127.0.0.1','localhost','::1'].includes(webHost))\n throw new Error('This launcher serves local development only; use a trusted HTTPS reverse proxy for remote hosting.');\nif(phoneMode||webHost==='127.0.0.1'||webHost==='localhost'||webHost==='::1'){
  process.env.PHARMACY_SECURE_COOKIES='false';
 }else if(process.env.PHARMACY_SECURE_COOKIES!=='true'){
  throw new Error('Non-loopback web hosting requires secure cookies and HTTPS termination.');
