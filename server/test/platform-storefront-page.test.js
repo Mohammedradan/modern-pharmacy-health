@@ -25,7 +25,7 @@ test('storefront is public, keeps customer API protected and persists guest cart
   assert.doesNotMatch(script, /\/api\/(?:login|register|orders|products|me)(?:['"?/])/);
   assert.match(script, /localStorage/); assert.match(script, /modern-pharmacy\.guest-cart\.v1/); assert.match(script, /sessionUser\(api\)/);
   assert.match(html, /delivery-region/); assert.match(html, /delivery-neighborhood/); assert.match(html, /store-whatsapp/); assert.match(html, /demo-banner/);
-  assert.match(styles, /max-width:600px/); assert.match(styles, /min-width:1200px/);
+  assert.match(styles, /max-width:600px/); assert.match(styles, /min-width:1200px/); assert.match(styles, /max-width:390px/); assert.match(styles, /min-width:1440px/);
   assert.match(styles, /\.product-grid/);
   assert.match(styles, /\.quote-summary/);
 });
