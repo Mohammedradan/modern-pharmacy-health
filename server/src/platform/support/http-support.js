@@ -1,0 +1,87 @@
+import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
+import { hasPermission } from '../authorization.js';
+import {
+ createCustomerSupportTicket,listCustomerSupportTickets,listBranchSupportTickets,
+ addCustomerSupportMessage,addStaffSupportMessage,updateSupportTicketStatus,getBranchSupportTicket,
+ SupportConflictError
+} from './service.js';
+
+function response(status,body){return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body};}
+function mapError(error,onError){
+ onError(error);
+ if(error instanceof PlatformPolicyError)return response(error.status,{error:error.code,message:error.message});
+ if(error instanceof SupportConflictError)return response(409,{error:error.message});
+ if(error instanceof TypeError||error instanceof RangeError)return response(400,{error:'INVALID_SUPPORT_REQUEST',message:error.message});
+ if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||'')))return response(409,{error:'SUPPORT_CONFLICT'});
+ return response(500,{error:'INTERNAL_ERROR'});
+}
+function idempotency(headers){
+ const value=headers['idempotency-key'];
+ if(typeof value!=='string'||value.length<8||value.length>128)throw new TypeError('An Idempotency-Key header is required.');
+ return value;
+}
+export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{}}={}){
+ if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length)throw new TypeError('Database and explicit allowedOrigins are required.');
+ const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
+ const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
+  method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
+ });
+ return async function handleSupport({method,path,headers={},body={},query={}}){
+  const customerMessage=/^\/api\/v1\/customer\/support\/tickets\/([^/]+)\/messages$/.exec(path);
+  const staffMessage=/^\/api\/v1\/support\/tickets\/([^/]+)\/messages$/.exec(path);
+  const staffTicket=/^\/api\/v1\/support\/tickets\/([^/]+)$/.exec(path);
+  try{
+   if(path==='/api/v1/customer/support/tickets'&&method==='GET'){
+    const {identity}=authorize(method,headers,'customer.self.read');
+    return response(200,{tickets:listCustomerSupportTickets(db,{userId:identity.userId,limit:query.limit===undefined?50:Number(query.limit)})??[]});
+   }
+   if(path==='/api/v1/customer/support/tickets'&&method==='POST'){
+    const {identity}=authorize(method,headers,'customer.self.read');
+    const ticket=createCustomerSupportTicket(db,{userId:identity.userId,category:body.category,subject:body.subject,
+     message:body.message,orderId:body.orderId??null,idempotencyKey:idempotency(headers),now:clock().toISOString()});
+    return response(ticket.replayed?200:201,ticket);
+   }
+   if(customerMessage&&method==='POST'){
+    const ticketId=decodeURIComponent(customerMessage[1]);
+    const {identity}=authorize(method,headers,'customer.self.read',
+     ({db:database,userId})=>Boolean(database.prepare(`SELECT 1 FROM support_tickets t
+      JOIN customer_user_links l ON l.customer_id=t.customer_id AND l.user_id=? AND l.revoked_at IS NULL
+      WHERE t.id=?`).get(userId,ticketId)));
+    return response(201,addCustomerSupportMessage(db,{userId:identity.userId,ticketId,body:body.message,now:clock().toISOString()}));
+   }
+   if(path==='/api/v1/support/tickets'&&method==='GET'){
+    const {identity,branch}=authorize(method,headers,'support.manage');
+    return response(200,{tickets:listBranchSupportTickets(db,{actorUserId:identity.userId,branchId:branch.id,
+      status:typeof query.status==='string'?query.status:null,limit:query.limit===undefined?100:Number(query.limit)})});
+   }
+   if(staffTicket&&method==='GET'){
+    const ticketId=decodeURIComponent(staffTicket[1]);
+    const {identity,branch}=authorize(method,headers,'support.manage',
+     ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM support_tickets WHERE id=? AND branch_id=?').get(ticketId,branchId)));
+    const ticket=getBranchSupportTicket(db,{branchId:branch.id,ticketId,actorUserId:identity.userId});
+    return ticket?response(200,{ticket}):response(404,{error:'TICKET_NOT_FOUND'});
+   }
+   if(staffMessage&&method==='POST'){
+    const ticketId=decodeURIComponent(staffMessage[1]);
+    const {identity,branch}=authorize(method,headers,'support.reply',
+     ({db:database,branchId,userId})=>{
+      const ticket=database.prepare('SELECT category FROM support_tickets WHERE id=? AND branch_id=?').get(ticketId,branchId);
+      return Boolean(ticket&&(ticket.category!=='clinical'||hasPermission(database,{userId,permissionCode:'prescriptions.review',branchId})));
+     });
+    return response(201,addStaffSupportMessage(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
+      body:body.message,now:clock().toISOString()}));
+   }
+   if(staffTicket&&method==='PATCH'){
+    const ticketId=decodeURIComponent(staffTicket[1]);
+    const {identity,branch}=authorize(method,headers,'support.manage',
+     ({db:database,branchId,userId})=>{
+      const ticket=database.prepare('SELECT category FROM support_tickets WHERE id=? AND branch_id=?').get(ticketId,branchId);
+      return Boolean(ticket&&(ticket.category!=='clinical'||hasPermission(database,{userId,permissionCode:'prescriptions.review',branchId})));
+     });
+    return response(200,updateSupportTicketStatus(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
+      status:body.status,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
+   }
+   return response(404,{error:'NOT_FOUND'});
+  }catch(error){return mapError(error,onError);}
+ };
+}
