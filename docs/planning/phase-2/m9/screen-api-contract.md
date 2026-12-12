@@ -397,3 +397,10 @@ Staff routes require branch membership and permissions:
 - Clinical tickets are deliberately excluded from ordinary support queues and details. The isolated `/api/v1/support/clinical-tickets` list/detail routes require `prescriptions.read`; clinical replies and status changes require `prescriptions.review`. The support-agent role does not receive those prescription permissions.
 
 Ticket categories are `delivery`, `complaint`, `account`, `clinical` and `other`; statuses are `open`, `in_progress`, `waiting_customer`, `resolved` and `closed`. Message bodies are append-only and limited to 2,000 characters. All writes require the existing origin/CSRF policy. Ticket creation is idempotent, branch and customer ownership are checked server-side, and ticket/message/status changes produce immutable audit events. Clinical support is a human review queue only; no automated diagnosis, prescribing or dispensing approval is provided.
+
+
+## 32. Customer and staff support interfaces (M9.26)
+
+`/customer-support.html` uses the shared `platform-api.js` client and requires an authenticated customer account. It loads `GET /customer/orders` for the optional order selector and `GET /customer/support/tickets` for the customer's own ticket history. Ticket creation posts `category`, `subject`, `message` and optional owned `orderId` to `POST /customer/support/tickets` with a fresh `Idempotency-Key`. Replies append to `POST /customer/support/tickets/:id/messages`. It does not use legacy `/api/support` routes or browser storage.
+
+`/staff-support.html` uses the same platform API client. It first requests `GET /support/tickets`; only when the server denies that permission does it attempt `GET /support/clinical-tickets`. Ticket details, replies and status updates are sent to the route family matching the ticket category. The UI makes no authorization decisions: the platform handler enforces branch membership, support permissions and pharmacist permissions on every request. Customer and staff navigation links are available from the storefront and operations pages.
