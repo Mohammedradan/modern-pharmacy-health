@@ -208,11 +208,12 @@ public final class MainActivity extends Activity {
                 current.getHost().equalsIgnoreCase(address.getHost()) && effectivePort(current) == effectivePort(address);
     }
 
-    private static boolean isHealthSource(Uri address) {
+    private static boolean isApprovedExternalLink(Uri address) {
         if (!"https".equals(address.getScheme()) || effectivePort(address) != 443 || address.getUserInfo() != null) return false;
         String host = address.getHost();
         return "gesund.bund.de".equalsIgnoreCase(host) || "www.nhs.uk".equalsIgnoreCase(host) ||
-                "medlineplus.gov".equalsIgnoreCase(host);
+                "medlineplus.gov".equalsIgnoreCase(host) || "wa.me".equalsIgnoreCase(host) ||
+                "api.whatsapp.com".equalsIgnoreCase(host);
     }
 
     private void connect(String value) {
@@ -241,11 +242,11 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri link = request.getUrl();
                 if (sameOrigin(link)) return false;
-                if (request.isForMainFrame() && request.hasGesture() && isHealthSource(link)) {
+                if (request.isForMainFrame() && request.hasGesture() && isApprovedExternalLink(link)) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, link));
                     } catch (ActivityNotFoundException unavailable) {
-                        Toast.makeText(MainActivity.this, "لا يوجد متصفح لفتح المصدر.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "لا يوجد متصفح لفتح الرابط.", Toast.LENGTH_SHORT).show();
                     }
                 }
                 return true;

@@ -25,7 +25,9 @@ function timestamp(value) {
 export function getEnabledStorefrontSettings(db, branchId) {
   return db.prepare(`SELECT b.id AS branchId,b.code AS branchCode,b.name AS branchName,
       s.default_currency_code AS currencyCode,c.minor_unit_scale AS minorUnitScale,s.allow_pickup AS allowPickup,
-      s.allow_delivery AS allowDelivery
+      s.allow_delivery AS allowDelivery,s.pharmacy_display_name AS pharmacyDisplayName,
+      s.pharmacy_phone AS pharmacyPhone,s.whatsapp_phone AS whatsappPhone,s.whatsapp_url AS whatsappUrl,
+      s.show_demo_banner AS showDemoBanner
     FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
     JOIN currencies c ON c.code=s.default_currency_code
     WHERE b.id=? AND b.is_active=1 AND s.is_enabled=1`).get(branchId) ?? null;
@@ -96,7 +98,9 @@ export function readStorefrontManagement(db, { actorUserId, branchId, search = '
     ORDER BY p.normalized_sku LIMIT 51`).all(branchId, query, query, query, query, afterSku, afterSku);
   return {
     settings: { isEnabled: row?.is_enabled === 1, currencyCode: row?.default_currency_code ?? 'YER',
-      allowPickup: row?.allow_pickup !== 0, allowDelivery: row?.allow_delivery !== 0 },
+      allowPickup: row?.allow_pickup !== 0, allowDelivery: row?.allow_delivery !== 0,
+      pharmacyDisplayName: row?.pharmacy_display_name ?? '', pharmacyPhone: row?.pharmacy_phone ?? '',
+      whatsappPhone: row?.whatsapp_phone ?? '', whatsappUrl: row?.whatsapp_url ?? '', showDemoBanner: row?.show_demo_banner !== 0 },
     products: rows.slice(0, 50).map(({ id, sku, name, genericName, active, visible }) =>
       ({ id, sku, name, genericName, isActive: active === 1, isVisible: visible === 1 })),
     nextCursor: rows.length > 50 ? rows[49].normalized_sku : null
@@ -105,11 +109,13 @@ export function readStorefrontManagement(db, { actorUserId, branchId, search = '
 
 export function setStorefrontSettings(db, {
   actorUserId, branchId, isEnabled, defaultCurrencyCode,
-  allowPickup, allowDelivery, requestId = randomUUID(),
+  allowPickup, allowDelivery, pharmacyDisplayName, pharmacyPhone, whatsappPhone, whatsappUrl, showDemoBanner,
+  requestId = randomUUID(),
   now = new Date().toISOString()
 }) {
   const at = timestamp(now);
   if (typeof isEnabled !== 'boolean') throw new TypeError('isEnabled must be a boolean.');
+  const clean = (value, fallback, name, max) => { if (value === undefined) return fallback ?? ''; if (typeof value !== 'string' || value.trim().length > max) throw new TypeError(name + ' is invalid.'); return value.trim(); };
   return (() => {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -126,20 +132,29 @@ export function setStorefrontSettings(db, {
       if (![0,1].includes(pickup) || ![0,1].includes(delivery) || (pickup === 0 && delivery === 0)) {
         throw new TypeError('At least one storefront fulfillment method must be enabled.');
       }
-      const before = current ? {
-        isEnabled: current.is_enabled === 1, currencyCode: current.default_currency_code,
-        allowPickup: current.allow_pickup === 1, allowDelivery: current.allow_delivery === 1
-      } : null;
+      const displayName=clean(pharmacyDisplayName,current?.pharmacy_display_name,'pharmacyDisplayName',120);
+      const contactPhone=clean(pharmacyPhone,current?.pharmacy_phone,'pharmacyPhone',32);
+      const whatsapp=clean(whatsappPhone,current?.whatsapp_phone,'whatsappPhone',32);
+      const whatsappLink=clean(whatsappUrl,current?.whatsapp_url,'whatsappUrl',256);
+      if(whatsappLink&&!/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(whatsappLink))throw new TypeError('whatsappUrl must be an HTTPS WhatsApp link.');
+      const demoBanner=showDemoBanner===undefined?(current?.show_demo_banner??1):(showDemoBanner===true?1:showDemoBanner===false?0:-1);
+      if(![0,1].includes(demoBanner))throw new TypeError('showDemoBanner must be a boolean.');
+      const before=current?{isEnabled:current.is_enabled===1,currencyCode:current.default_currency_code,
+        allowPickup:current.allow_pickup===1,allowDelivery:current.allow_delivery===1,
+        pharmacyDisplayName:current.pharmacy_display_name,pharmacyPhone:current.pharmacy_phone,
+        whatsappPhone:current.whatsapp_phone,whatsappUrl:current.whatsapp_url,showDemoBanner:current.show_demo_banner===1}:null;
       db.prepare(`INSERT INTO branch_storefront_settings(
-        branch_id,is_enabled,default_currency_code,allow_pickup,allow_delivery,updated_by,updated_at
-      ) VALUES(?,?,?,?,?,?,?)
+        branch_id,is_enabled,default_currency_code,allow_pickup,allow_delivery,pharmacy_display_name,
+        pharmacy_phone,whatsapp_phone,whatsapp_url,show_demo_banner,updated_by,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(branch_id) DO UPDATE SET is_enabled=excluded.is_enabled,
         default_currency_code=excluded.default_currency_code,allow_pickup=excluded.allow_pickup,
-        allow_delivery=excluded.allow_delivery,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
-        .run(branchId, isEnabled ? 1 : 0, currencyCode, pickup, delivery, actorUserId, at);
-      const after = {
-        isEnabled, currencyCode, allowPickup: pickup === 1, allowDelivery: delivery === 1
-      };
+        allow_delivery=excluded.allow_delivery,pharmacy_display_name=excluded.pharmacy_display_name,
+        pharmacy_phone=excluded.pharmacy_phone,whatsapp_phone=excluded.whatsapp_phone,whatsapp_url=excluded.whatsapp_url,
+        show_demo_banner=excluded.show_demo_banner,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+        .run(branchId,isEnabled?1:0,currencyCode,pickup,delivery,displayName,contactPhone,whatsapp,whatsappLink,demoBanner,actorUserId,at);
+      const after={isEnabled,currencyCode,allowPickup:pickup===1,allowDelivery:delivery===1,
+        pharmacyDisplayName:displayName,pharmacyPhone:contactPhone,whatsappPhone:whatsapp,whatsappUrl:whatsappLink,showDemoBanner:demoBanner===1};
       appendAuditEvent(db, {
         actorUserId, branchId, action: 'storefront.settings.updated',
         entityType: 'branch_storefront', entityId: branchId,
@@ -196,13 +211,17 @@ export function setStorefrontProductVisibility(db, {
 
 export function listStorefrontBranches(db) {
   return db.prepare(`SELECT b.id,b.code,b.name,s.default_currency_code AS currencyCode,
-      c.minor_unit_scale AS minorUnitScale,s.allow_pickup AS allowPickup,s.allow_delivery AS allowDelivery
+      c.minor_unit_scale AS minorUnitScale,s.allow_pickup AS allowPickup,s.allow_delivery AS allowDelivery,
+      s.pharmacy_display_name AS pharmacyDisplayName,s.pharmacy_phone AS pharmacyPhone,
+      s.whatsapp_phone AS whatsappPhone,s.whatsapp_url AS whatsappUrl,s.show_demo_banner AS showDemoBanner
     FROM branches b JOIN branch_storefront_settings s ON s.branch_id=b.id
     JOIN currencies c ON c.code=s.default_currency_code
     WHERE b.is_active=1 AND s.is_enabled=1 ORDER BY b.is_default DESC,b.name,b.code`)
     .all().map(row => ({
       id: row.id, code: row.code, name: row.name, currencyCode: row.currencyCode,
-      minorUnitScale: row.minorUnitScale, allowPickup: row.allowPickup === 1, allowDelivery: row.allowDelivery === 1
+      minorUnitScale: row.minorUnitScale, allowPickup: row.allowPickup === 1, allowDelivery: row.allowDelivery === 1,
+      pharmacyDisplayName: row.pharmacyDisplayName || row.name, pharmacyPhone: row.pharmacyPhone || '',
+      whatsappPhone: row.whatsappPhone || '', whatsappUrl: row.whatsappUrl || '', showDemoBanner: row.showDemoBanner === 1
     }));
 }
 
@@ -246,7 +265,9 @@ export function listStorefrontProducts(db, {
     branch: {
       id: settings.branchId, code: settings.branchCode, name: settings.branchName,
       currencyCode: settings.currencyCode, minorUnitScale: settings.minorUnitScale,
-      allowPickup: settings.allowPickup === 1, allowDelivery: settings.allowDelivery === 1
+      allowPickup: settings.allowPickup === 1, allowDelivery: settings.allowDelivery === 1,
+      pharmacyDisplayName: settings.pharmacyDisplayName || settings.branchName, pharmacyPhone: settings.pharmacyPhone || '',
+      whatsappPhone: settings.whatsappPhone || '', whatsappUrl: settings.whatsappUrl || '', showDemoBanner: settings.showDemoBanner === 1
     },
     products,
     nextCursor: rows.length === limit ? rows.at(-1).normalized_sku : null

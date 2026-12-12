@@ -4,38 +4,67 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#073e45">
-  <title>لوحة الإدارة - الصيدلية الحديثة</title>
+  <title>متجر الصيدلية الحديثة</title>
   <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
   <link rel="stylesheet" href="/platform-shell.css">
-  <link rel="stylesheet" href="/platform-home.css">
-  <script type="module" src="/platform-home.js"></script>
+  <script type="module" src="/storefront.js"></script>
 </head>
 <body>
-  <main class="page dashboard" hidden>
-    <div class="dashboard-heading">
-      <div>
-        <h1>لوحة الإدارة</h1>
-        <p>مرحباً، <bdi id="greeting"></bdi>. اختر القسم للبدء.</p>
+  <main class="page" hidden>
+<header class="store-header panel"><a class="app-brand" href="/"><img src="/pharmacy.svg" alt=""><span><bdi id="store-pharmacy-name">الصيدلية الحديثة</bdi><small>MODERN PHARMACY</small><small id="store-pharmacy-phone"></small></span></a><div class="store-header-actions"><a id="store-whatsapp" hidden rel="noopener noreferrer">واتساب الصيدلية</a><a id="store-login" href="/login.html?returnTo=%2Fstorefront.html">تسجيل الدخول</a><a id="store-register" href="/register.html">إنشاء حساب</a><a id="store-admin" href="/admin.html" hidden>بوابة الإدارة</a></div></header>
+<p id="demo-banner" class="demo-note" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>بيئة تجريبية. استخدم بيانات وهمية فقط، ولا ترفع وصفات حقيقية.</p>
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h1>تسوّق المنتجات</h1>
+          <p class="muted">اختر فرعاً يعرض متجره الإلكتروني، ثم أضف المنتجات إلى السلة.</p>
+        </div>
       </div>
-      <div class="today">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
-        <time id="today"></time>
+      <label for="branch-select">فرع الاستلام أو التوصيل</label>
+      <select id="branch-select"></select>
+      <div class="store-filters"><label for="product-search">البحث عن منتج<input id="product-search" type="search" placeholder="ابحث بالعربية أو الإنجليزية"></label><label for="category-filter">التصنيف<select id="category-filter"><option value="">كل التصنيفات</option></select></label></div>
+      <div id="products" class="product-grid" aria-live="polite"><p class="empty">جارٍ تحميل المنتجات المتاحة…</p></div>
+    </section>
+
+    <section class="panel">
+      <h2>سلة الطلب</h2>
+      <div id="cart-lines" class="cart-lines"></div>
+      <div id="quote-summary" class="quote-summary muted">أضف منتجاً للحصول على السعر والتوفر من الخادم.</div>
+      <div class="checkout-grid">
+        <div>
+          <label for="delivery-method">طريقة الاستلام</label>
+          <select id="delivery-method">
+            <option value="pickup">استلام من الفرع</option>
+            <option value="delivery">توصيل</option>
+          </select>
+        </div>
+        <div id="delivery-address-row" hidden>
+          <label for="delivery-region">المنطقة</label><input id="delivery-region" maxlength="100" autocomplete="address-level1" placeholder="مثال: صنعاء">
+<label for="delivery-neighborhood">الحي</label><input id="delivery-neighborhood" maxlength="100" autocomplete="address-level2" placeholder="اسم الحي">
+<label for="delivery-address">تفاصيل العنوان</label><textarea id="delivery-address" rows="2" maxlength="700" placeholder="الشارع، أقرب معلم، رقم المنزل"></textarea>
+<label class="check-label"><input id="save-delivery-address" type="checkbox"> حفظ هذا العنوان على هذا الجهاز</label>
+          <label for="saved-address">أو اختر عنواناً محفوظاً</label>
+          <select id="saved-address"></select>
+        </div>
       </div>
-    </div>
-      <p class="branch-label">الفرع النشط: <strong id="branch-name">جارٍ التحميل…</strong></p>
-      <section class="kpis" id="kpis" aria-live="polite"><p class="empty">جارٍ تحميل مؤشرات الأداء من الصيدلية…</p></section>
-      <section class="dashboard-columns">
-        <div class="panel dashboard-list"><div class="section-heading"><div><h2>أحدث الطلبات</h2><p class="muted">مباشرة من سجل العمليات</p></div><a class="text-link" href="/operations.html">كل الطلبات</a></div><div id="recent-orders" class="recent-orders"><p class="empty">جارٍ التحميل…</p></div></div>
-        <div class="panel dashboard-list" id="stock-panel"><h2>تنبيهات المخزون والصلاحية</h2><ul id="stock-alerts" class="stock-alerts"><li>جارٍ التحميل…</li></ul></div>
-      </section>
-      <div class="section-heading shortcut-heading"><div><h2>مساحات العمل</h2><p class="muted">الأدوات المتاحة وفق صلاحيات حسابك</p></div></div>
-      <div class="shortcuts" id="shortcuts"></div>
-      <section class="quick-actions"><a href="/catalog-browser.html">إضافة منتج</a><a href="/customer-account-admin.html">إضافة عميل</a><a href="/operations.html">مراجعة الطلبات ←</a><a href="/receiving.html">استلام مشتريات ←</a></section>
-      <p class="demo-note">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>
-      بيئة تجريبية. استخدم بيانات وهمية فقط، ولا ترفع وصفات حقيقية.
-    </p>
+      <label for="delivery-notes">ملاحظات إضافية (اختياري)</label>
+      <textarea id="delivery-notes" rows="2" maxlength="500"></textarea>
+      <p id="customer-identity" class="muted" hidden>صاحب الطلب: <strong id="customer-name"></strong> <bdi id="customer-phone"></bdi></p>
+      <button id="submit-order" class="primary" type="button" disabled>إرسال الطلب للصيدلية</button>
+      <p class="notice">إرسال الطلب لا يعني إتمام البيع ولا يحجز المخزون. يبقى الطلب «مرسلاً» حتى يراجعه موظف الصيدلية ويقبله؛ عند القبول يُعاد التحقق من التوفر ويُنفذ الحجز.</p>
+    </section>
+
+    <section id="customer-orders-panel" class="panel" hidden>
+      <h2>طلباتي السابقة</h2>
+      <div id="order-history" class="history-list"></div>
+    </section>
+
+    <section id="customer-addresses-panel" class="panel" hidden>
+      <h2>عناويني المحفوظة</h2>
+      <div id="saved-addresses" class="history-list"></div>
+    </section>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
 </body>

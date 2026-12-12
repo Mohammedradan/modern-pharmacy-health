@@ -59,7 +59,7 @@ test('platform web runtime serves only public platform pages and proxies only ve
 });
 
 test('platform dashboard starts the authenticated shell, not the legacy demo application',()=>{
- const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/admin.html',import.meta.url),'utf8');
  assert.match(html,/platform-home\.js/);
  assert.match(html,/platform-shell\.css/);
  assert.match(html,/id="shortcuts"/);

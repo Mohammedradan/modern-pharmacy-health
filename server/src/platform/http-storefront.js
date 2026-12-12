@@ -108,6 +108,8 @@ export function createStorefrontHttpHandlers(db, {
           actorUserId: identity.userId, branchId: branch.id,
           isEnabled: body.isEnabled, defaultCurrencyCode: body.defaultCurrencyCode,
           allowPickup: body.allowPickup, allowDelivery: body.allowDelivery,
+          pharmacyDisplayName: body.pharmacyDisplayName, pharmacyPhone: body.pharmacyPhone,
+          whatsappPhone: body.whatsappPhone, whatsappUrl: body.whatsappUrl, showDemoBanner: body.showDemoBanner,
           requestId: requestId(), now: clock().toISOString()
         }) });
       }

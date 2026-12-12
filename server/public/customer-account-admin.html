@@ -32,6 +32,30 @@
       <div id="customers" class="history-list"></div>
     </section>
 
+    <section id="registration-settings-panel" class="panel" data-requires="branches.manage" hidden>
+      <h2>التسجيل الذاتي للعملاء</h2>
+      <p class="muted">اختر طريقة استقبال طلبات التسجيل الجديدة.</p>
+      <label for="registration-mode">وضع التسجيل</label>
+      <select id="registration-mode">
+        <option value="auto_approve">تفعيل تلقائي</option>
+        <option value="manual_approval">موافقة يدوية</option>
+        <option value="disabled">متوقف</option>
+      </select>
+      <p id="registration-mode-help" class="muted"></p>
+      <button id="save-registration-mode" type="button" class="primary">حفظ إعداد التسجيل</button>
+    </section>
+    <section id="registration-queue-panel" class="panel" hidden>
+      <h2>طلبات التسجيل الذاتي</h2>
+      <label for="registration-status-filter">حالة الطلب</label>
+      <select id="registration-status-filter">
+        <option value="pending">بانتظار المراجعة</option><option value="all">كل الطلبات</option>
+        <option value="approved">المقبولة</option><option value="rejected">المرفوضة</option>
+      </select>
+      <label for="registration-review-note">ملاحظة المراجعة أو سبب تغيير حالة الحساب (8 أحرف على الأقل)</label>
+      <textarea id="registration-review-note" rows="2" minlength="8" maxlength="500" placeholder="اكتب سبب القرار أو التعليق"></textarea>
+      <div id="registration-queue" class="history-list"></div>
+    </section>
+    <div id="registration-admin-message" class="message" role="status" aria-live="polite"></div>
     <section id="enrollment-panel" class="panel" hidden>
       <h2>بيانات تفعيل الحساب</h2>
       <p class="notice">رابط التفعيل صالح لمدة 15 دقيقة ويُستخدم مرة واحدة. أرسله للعميل بقناة خاصة موثوقة.</p>

@@ -1,11 +1,21 @@
-import { api, currencyName, startWorkspace } from './platform-shell.js';
+import { createPlatformApi } from './platform-api.js';
+import { preparePage, sessionUser } from './platform-session.js';
+import { normalizeYemeniPhone } from './customer-phone.js';
+const api=createPlatformApi();
+const CART_KEY='modern-pharmacy.guest-cart.v1';
+const ADDRESS_KEY='modern-pharmacy.delivery-address.v1';
 
 const $ = selector => document.querySelector(selector);
 const state = {
   branches: [], branchId: '', products: [],
   addresses: [], cart: new Map(), quote: null, checkoutKey: null,
-  quoteVersion: 0, searchTimer: null
+  quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''}
 };
+function persistCart(){try{localStorage.setItem(CART_KEY,JSON.stringify({branchId:state.branchId,lines:[...state.cart.values()]}));}catch{}}
+function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\d+(?:\.\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
+function persistAddress(){const a={region:$('#delivery-region').value.trim(),neighborhood:$('#delivery-neighborhood').value.trim(),address:$('#delivery-address').value.trim()};state.localAddress=a;if($('#save-delivery-address').checked){try{localStorage.setItem(ADDRESS_KEY,JSON.stringify(a));}catch{}}else{try{localStorage.removeItem(ADDRESS_KEY);}catch{}}}
+function restoreAddress(){try{const a=JSON.parse(localStorage.getItem(ADDRESS_KEY)||'null');if(a&&typeof a==='object')state.localAddress={region:String(a.region||''),neighborhood:String(a.neighborhood||''),address:String(a.address||'')};}catch{}$('#delivery-region').value=state.localAddress.region;$('#delivery-neighborhood').value=state.localAddress.neighborhood;$('#delivery-address').value=state.localAddress.address;$('#save-delivery-address').checked=Boolean(state.localAddress.region||state.localAddress.neighborhood||state.localAddress.address);}
+function applyStoreBranding(b){$('#store-pharmacy-name').textContent=b?.pharmacyDisplayName||b?.name||'الصيدلية الحديثة';$('#store-pharmacy-phone').textContent=b?.pharmacyPhone||'';const link=$('#store-whatsapp');const phone=normalizeYemeniPhone(b?.whatsappPhone||'');const url=b?.whatsappUrl||(phone?'https://wa.me/'+phone.replace(/^\+/,''):'');if(url&&/^https:\/\/(?:wa\.me\/|api\.whatsapp\.com\/)/i.test(url)){link.href=url;link.hidden=false;}else link.hidden=true;$('#demo-banner').hidden=b?.showDemoBanner===false;}
 
 function showMessage(message, isError = false) {
   const box = $('#message');
@@ -14,6 +24,8 @@ function showMessage(message, isError = false) {
   clearTimeout(showMessage.timer);
   showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000);
 }
+
+function currencyName(code){return ({YER:'ريال يمني',SAR:'ريال سعودي',USD:'دولار أمريكي'})[code]||code||'';}
 
 function formatMinor(value, scale = 2, currency = 'YER') {
   try {
@@ -92,8 +104,9 @@ async function loadBranches() {
     $('#products').textContent = 'لا توجد فروع فعّلت متجرها الإلكتروني حالياً.';
     return;
   }
-  state.branchId = state.branches[0].id;
+  state.branchId = state.branches.some(b=>b.id===state.branchId)?state.branchId:state.branches[0].id;
   select.value = state.branchId;
+  applyStoreBranding(state.branches.find(b=>b.id===state.branchId));
   updateFulfillmentOptions();
   await loadCatalog();
 }
@@ -124,7 +137,7 @@ function renderProducts() {
     const card = document.createElement('article');
     card.className = 'product-card';
     const image = document.createElement('img'); image.className = 'product-image';
-    const sku = Number(String(product.sku || '').match(/(\\d+)$/)?.[1] || 1);
+    const sku = Number(String(product.sku || '').match(/(\d+)$/)?.[1] || 1);
     image.src = '/product-' + (sku <= 4 ? sku : sku === 3 ? 3 : sku === 18 ? 6 : sku % 4 + 1) + '.jpg';
     image.alt = ''; image.loading = 'lazy'; card.append(image);
     const title = document.createElement('h3'); title.textContent = product.name; card.append(title);
@@ -181,6 +194,7 @@ function renderProducts() {
         quantity: existing ? String(Number(existing.quantity) + 1) : '1'
       });
       invalidateQuote();
+      persistCart();
       renderCart();
       refreshQuote();
     });
@@ -228,6 +242,7 @@ function renderCart() {
       const value = input.value.trim();
       if (!value || Number(value) <= 0) state.cart.delete(key);
       else state.cart.set(key, { ...line, quantity: value });
+      persistCart();
       invalidateQuote();
       renderCart();
       refreshQuote();
@@ -245,6 +260,7 @@ function renderCart() {
     remove.textContent = 'حذف';
     remove.addEventListener('click', () => {
       state.cart.delete(key);
+      persistCart();
       invalidateQuote();
       renderCart();
       refreshQuote();
@@ -261,6 +277,8 @@ function renderQuoteSummary() {
   const quote = state.quote;
   if (!state.cart.size) {
     box.textContent = 'أضف منتجاً للحصول على السعر والتوفر من الخادم.';
+  } else if (!state.user) {
+    box.textContent = 'سلتك محفوظة على هذا الجهاز. سجّل الدخول أو أنشئ حساباً للتحقق من السعر وإرسال الطلب.';
   } else if (!quote) {
     box.textContent = 'جارٍ التحقق من الأسعار والتوفر من الخادم…';
   } else {
@@ -286,13 +304,13 @@ function renderQuoteSummary() {
       box.append(unavailable);
     }
   }
-  const deliveryValid = $('#delivery-method').value !== 'delivery' || $('#delivery-address').value.trim().length > 0;
-  $('#submit-order').disabled = !state.cart.size || !quote || !quote.allAvailable || !deliveryValid;
+  const deliveryValid = $('#delivery-method').value !== 'delivery' || ($('#delivery-region').value.trim() && $('#delivery-neighborhood').value.trim() && $('#delivery-address').value.trim());
+  $('#submit-order').disabled = !state.cart.size || (Boolean(state.user) && (!quote || !quote.allAvailable)) || !deliveryValid;
 }
 
 async function refreshQuote() {
   const version = ++state.quoteVersion;
-  if (!state.cart.size || !state.branchId) {
+  if (!state.cart.size || !state.branchId || !state.user) {
     state.quote = null;
     renderCart();
     return;
@@ -432,6 +450,7 @@ async function activateCustomer(user) {
     }
     throw error;
   }
+  state.user=user;$('#customer-identity').hidden=false;$('#customer-orders-panel').hidden=false;$('#customer-addresses-panel').hidden=false;
   $('#customer-name').textContent = customer.displayName || user.display_name;
   $('#customer-phone').textContent = customer.phone || '';
   await loadBranches();
@@ -440,11 +459,13 @@ async function activateCustomer(user) {
 
 $('#branch-select').addEventListener('change', async event => {
   state.branchId = event.target.value;
-  state.cart.clear();
+  applyStoreBranding(currentBranch());
+  persistCart();
   invalidateQuote();
   updateFulfillmentOptions();
   renderCart();
   await loadCatalog($('#product-search').value);
+  if(state.user&&state.cart.size)await refreshQuote();
 });
 
 $('#category-filter').addEventListener('change', renderProducts);
@@ -460,19 +481,21 @@ $('#delivery-method').addEventListener('change', () => {
   updateFulfillmentOptions();
   renderQuoteSummary();
 });
-$('#delivery-address').addEventListener('input', () => { state.checkoutKey = null; renderQuoteSummary(); });
+for(const field of ['#delivery-region','#delivery-neighborhood','#delivery-address'])$(field).addEventListener('input',()=>{state.checkoutKey=null;persistAddress();renderQuoteSummary();});
+$('#save-delivery-address').addEventListener('change',persistAddress);
 $('#delivery-notes').addEventListener('input', () => { state.checkoutKey = null; });
 $('#saved-address').addEventListener('change', event => {
   const address = state.addresses.find(item => item.id === event.target.value);
-  if (address) $('#delivery-address').value = address.addressText;
+  if(address){$('#delivery-address').value=address.addressText;$('#delivery-region').value=address.city||'';$('#delivery-neighborhood').value='';persistAddress();}
   state.checkoutKey = null;
   renderQuoteSummary();
 });
 
 $('#submit-order').addEventListener('click', async () => {
+  if(!state.user){window.location.assign('/login.html?returnTo='+encodeURIComponent('/storefront.html'));return;}
   if (!state.quote?.allAvailable || !state.cart.size) return;
   const deliveryMethod = $('#delivery-method').value;
-  const deliveryAddress = deliveryMethod === 'delivery' ? $('#delivery-address').value.trim() : null;
+  const deliveryAddress = deliveryMethod === 'delivery' ? [$('#delivery-region').value.trim(),$('#delivery-neighborhood').value.trim(),$('#delivery-address').value.trim()].join('، ') : null;
   if (deliveryMethod === 'delivery' && !deliveryAddress) {
     showMessage('أدخل عنوان التوصيل أولاً.', true);
     return;
@@ -497,6 +520,7 @@ $('#submit-order').addEventListener('click', async () => {
       }
     });
     state.cart.clear();
+    persistCart();
     state.quote = null;
     state.checkoutKey = null;
     renderCart();
@@ -515,4 +539,5 @@ $('#submit-order').addEventListener('click', async () => {
   }
 });
 
-startWorkspace(activateCustomer);
+async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();}
+initializeStorefront().catch(error=>showMessage(error.message||'تعذر تحميل المتجر.',true));

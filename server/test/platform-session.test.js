@@ -19,16 +19,16 @@ const paths = user => pagesFor(user).map(page => page.path);
 
 test('the dashboard and the shared menu use the same authorized workspaces', () => {
   assert.deepEqual(paths(owner), [
-    '/', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
+    '/admin.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
     '/staff-support.html', '/courier.html'
   ]);
   assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
-  assert.deepEqual(paths(courier), ['/', '/courier.html']);
+  assert.deepEqual(paths(courier), ['/admin.html', '/courier.html']);
   assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read'] }),
-    ['/', '/prescriptions.html', '/staff-support.html']);
+    ['/admin.html', '/prescriptions.html', '/staff-support.html']);
   assert.deepEqual(paths({ roles: ['inventory_officer'], permissions: ['purchasing.return.read'] }),
-    ['/', '/purchasing.html']);
+    ['/admin.html', '/purchasing.html']);
   assert.deepEqual(paths({ roles: ['customer'], permissions: ['orders.read'] }), []);
   assert.deepEqual(paths({}), []);
   assert.equal(roleLabel(owner), 'مالك الصيدلية');
@@ -37,12 +37,12 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
 });
 
 test('post-login routing defaults to the dashboard for staff and the storefront for customers', () => {
-  assert.equal(destinationFor(owner), '/');
-  assert.equal(destinationFor(courier), '/');
+  assert.equal(destinationFor(owner), '/admin.html');
+  assert.equal(destinationFor(courier), '/admin.html');
   assert.equal(destinationFor(customer), '/storefront.html');
   assert.equal(destinationFor(customer, '/customer-support.html'), '/customer-support.html');
-  assert.equal(destinationFor(owner, '/storefront.html'), '/');
-  assert.equal(destinationFor(courier, '/inventory.html'), '/');
+  assert.equal(destinationFor(owner, '/storefront.html'), '/admin.html');
+  assert.equal(destinationFor(courier, '/inventory.html'), '/admin.html');
   assert.equal(destinationFor(customer, '/index.html'), '/storefront.html');
   assert.equal(destinationFor(customer, '/customer-account-admin.html'), '/storefront.html');
 });
@@ -67,7 +67,7 @@ test('return destinations must be known local workspaces, never external, auth o
   ]) {
     assert.equal(safeReturnTo(path), '');
     assert.equal(authPath('/login.html', path), '/login.html');
-    assert.equal(destinationFor(owner, path), '/');
+    assert.equal(destinationFor(owner, path), '/admin.html');
   }
 });
 
@@ -87,8 +87,12 @@ test('one sign-in form and one shared guard cover every platform HTML entry poin
   assert.match(read('login.js'), /api\.login\(/);
   assert.match(read('auth-form.js'), /sessionUser\(api\)/);
   assert.match(read('platform-shell.js'), /api\.logout\(/);
-  const protectedFiles = [...paths(owner), ...paths(customer)].map(path => path === '/' ? 'index.html' : path.slice(1));
-  assert.deepEqual(files.sort(), ['login.html', 'enroll.html', ...protectedFiles].sort());
+  const protectedFiles = [...paths(owner), ...paths(customer)].map(path => path.slice(1)).filter(file => file !== 'storefront.html');
+  assert.deepEqual(files.sort(), ['index.html', 'login.html', 'enroll.html', 'register.html', 'storefront.html', ...protectedFiles].sort());
+  const registration = read('register.html');
+  assert.ok(registration.includes('id="register-form"'));
+  assert.ok(registration.includes('src="/register.js"'));
+  assert.ok(registration.includes('href="/login.html"'));
   for (const file of protectedFiles) {
     const html = read(file);
     assert.match(html, /<main [^>]*hidden>/, file);

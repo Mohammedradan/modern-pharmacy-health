@@ -32,7 +32,10 @@ test('Android WebView remains origin restricted and disables file access and mix
  assert.match(activity,/MIXED_CONTENT_NEVER_ALLOW/);
  assert.match(activity,/shouldInterceptRequest/);
  assert.match(activity,/sameOrigin\(resource\)/);
- assert.match(activity,/isHealthSource\(link\)/);
+ assert.match(activity,/isApprovedExternalLink\(link\)/);
+ assert.match(activity,/setDomStorageEnabled\(true\)/);
+ assert.match(activity,/\"wa\.me\"/);
+ assert.match(activity,/\"api\.whatsapp\.com\"/);
 });
 
 

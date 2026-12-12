@@ -34,8 +34,8 @@ function setup(t, limits={}) {
 }
 const regBody=(branchId,extra={})=>({displayName:'Customer One',phone:'0771234567',email:'customer@example.test',
   password:'customer-pass-8',branchId,...extra});
-const call=(handler,method,path,headers,body={},remoteAddress='192.0.2.20')=>
-  handler({method,path,headers,body,remoteAddress});
+const call=(handler,method,path,headers,body={},remoteAddress='192.0.2.20',query={})=>
+  handler({method,path,headers,body,query,remoteAddress});
 
 test('normalizes supported Yemeni mobile forms and rejects malformed numbers',()=>{
   for(const value of ['771234567','0771234567','967771234567','+967771234567','00967771234567','٠٧٧١٢٣٤٥٦٧'])
@@ -61,10 +61,13 @@ test('manual registration atomically creates inactive customer identity and admi
   const queue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers);
   assert.equal(queue.status,200);
   assert.equal(queue.body.requests.length,1);
+  assert.equal(Boolean(queue.body.requests[0].isActive), false);
   const decision=await call(x.identity,'POST',`/api/v1/branches/${x.branchId}/customer-registrations/${request.id}/decision`,
     x.headers,{decision:'approve',note:'Customer identity reviewed in branch'});
   assert.equal(decision.status,200);
   assert.equal(decision.body.result.status,'approved');
+  const approvedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers,{},'192.0.2.20',{status:'all'});
+  assert.equal(Boolean(approvedQueue.body.requests[0].isActive), true);
   assert.equal(x.db.prepare('SELECT is_active FROM users WHERE id=?').get(request.user_id).is_active,1);
   assert.equal(x.db.prepare("SELECT count(*) AS n FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code='customer'").get(request.user_id).n,1);
   assert.equal(getLinkedCustomerForUser(x.db,{userId:request.user_id}).id,request.customer_id);
@@ -157,6 +160,8 @@ test('rejection and suspension revoke sessions and append audit events',async t=
     x.headers,{isActive:false,note:'Customer account suspended after review'});
   assert.equal(status.status,200);
   assert.equal(status.body.result.revokedSessions,2);
+  const suspendedQueue=await call(x.identity,'GET',`/api/v1/branches/${x.branchId}/customer-registrations`,x.headers,{},'192.0.2.20',{status:'all'});
+  assert.equal(Boolean(suspendedQueue.body.requests.find(row=>row.customerId===active.customer_id).isActive), false);
   assert.throws(()=>authenticateSession(x.db,{token:customerSession.token,now:x.now,touch:false}),e=>e.code==='SESSION_INVALID');
   assert.equal(x.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.account.suspended'").get().n,1);
 });
