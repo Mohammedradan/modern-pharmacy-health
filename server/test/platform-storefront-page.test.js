@@ -10,6 +10,7 @@ const enrollScript = readFileSync(new URL('../public/enroll.js', import.meta.url
 const accountAdminHtml = readFileSync(new URL('../public/customer-account-admin.html', import.meta.url), 'utf8');
 const homeHtml = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const adminHtml = readFileSync(new URL('../public/admin.html', import.meta.url), 'utf8');
+const androidHost = readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java', import.meta.url), 'utf8');
 const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
 
 test('storefront is public, keeps customer API protected and persists guest cart', () => {
