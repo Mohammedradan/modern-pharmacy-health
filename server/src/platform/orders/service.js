@@ -444,7 +444,7 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
   if(order.status!=='under_review') throw new OrderConflictError('Only an order under review can be accepted.');
   const requiresPrescription=db.prepare('SELECT 1 FROM order_lines WHERE order_id=? AND requires_prescription=1 LIMIT 1').get(orderId);
   if(requiresPrescription){
-    const approved=db.prepare("SELECT 1 FROM prescriptions WHERE order_id=? AND branch_id=? AND status='approved' LIMIT 1").get(orderId,branchId);
+    const approved=db.prepare("SELECT 1 FROM prescriptions p JOIN orders o ON o.id=p.order_id AND o.branch_id=p.branch_id AND o.customer_id=p.customer_id WHERE p.order_id=? AND p.branch_id=? AND p.status='approved' LIMIT 1").get(orderId,branchId);
     if(!approved)throw new OrderConflictError('A pharmacist-approved prescription is required before this order can be accepted.');
   }
   const lines=orderLinesForReservation(db,orderId);
