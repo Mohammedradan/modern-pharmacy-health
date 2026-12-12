@@ -1,4 +1,5 @@
 import { api, startWorkspace } from './platform-shell.js';
+import { installCustomerRegistrationAdmin } from './customer-registration-admin.js';
 const $ = selector => document.querySelector(selector);
 const state = { branches: [], branchId: '', customers: [], searchTimer: null, status: '' };
 function showMessage(text, error = false) { const box = $('#message'); box.textContent = text; box.className = 'message visible' + (error ? ' error' : ''); clearTimeout(showMessage.timer); showMessage.timer = setTimeout(() => { box.className = 'message'; }, 5000); }
@@ -68,4 +69,7 @@ $('#create-customer-toggle').addEventListener('click', () => { const f = $('#cre
 $('#toggle-initial-password').addEventListener('click', e => { const slot=$('#initial-password-slot'); if(slot.firstChild){slot.replaceChildren();e.currentTarget.textContent='أريد تفعيل الحساب بكلمة مرور الآن';return;} const label=document.createElement('label');label.textContent='كلمة المرور الأولية (12 حرفاً على الأقل)';const input=document.createElement('input');input.name='password';input.type='password';input.minLength=12;input.autocomplete='new-password';input.placeholder='كلمة مرور قوية يختارها العميل';label.append(input);slot.append(label);e.currentTarget.textContent='استخدام رابط تفعيل لمرة واحدة';input.focus(); });
 $('#cancel-create-customer').addEventListener('click', () => { $('#create-customer-form').hidden = true; });
 $('#create-customer-form').addEventListener('submit', async e => { e.preventDefault(); const f=e.currentTarget, button=f.querySelector('[type=submit]'), data=Object.fromEntries(new FormData(f)); if (data.password && data.password.length < 12) return showMessage('كلمة المرور يجب أن تتكون من 12 حرفاً على الأقل.', true); if (!data.password) delete data.password; button.disabled=true; try { const r=await api.request(route(),{method:'POST',body:data}); showMessage('تم إنشاء حساب العميل ' + (data.password ? 'وتفعيله.' : 'وإصدار رمز تفعيله.')); if(r.result.enrollmentToken) displayEnrollment(r.result); f.reset(); f.hidden=true; await loadCustomers(); } catch(err) { showMessage(err.message || 'تعذر إنشاء الحساب.',true); } finally { button.disabled=false; } });
-startWorkspace(loadBranches);
+startWorkspace(async user => {
+ await loadBranches();
+ await installCustomerRegistrationAdmin(user, state.branches);
+});
