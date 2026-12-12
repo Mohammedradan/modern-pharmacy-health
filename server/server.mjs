@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createSupport } from './support.mjs';
 import { categories, seed } from './public/catalog.js';
 import { createPlatformProxy } from './src/platform/http-proxy.js';
+import { parsePrescriptionImage } from './prescription-image.mjs';
 
 const base = fileURLToPath(new URL('.', import.meta.url));
 const data = process.env.PHARMACY_DATA || join(base, 'data');
@@ -71,23 +72,14 @@ async function body(req) {
   } catch {}
   fail(400,'تعذر قراءة الطلب.');
 }
-function photo(data) {
-  if (!data) return null;
-  const parsed=/^data:(image\/(?:jpeg|png));base64,([a-zA-Z0-9+/]+={0,2})$/.exec(data);
-  if (!parsed) fail(400,'اختر صورة بصيغة JPG أو PNG.');
-  const bytes=Buffer.from(parsed[2],'base64');
-  if (bytes.length>5*1024*1024) fail(413,'الحد الأقصى للصورة 5 ميغابايت.');
-  const header=parsed[1]==='image/png' ? '89504e470d0a1a0a' : 'ffd8ff';
-  if (!bytes.toString('hex',0,header.length/2).startsWith(header)) fail(400,'تعذر قراءة صورة الوصفة.');
-  return [parsed[1],bytes];
-}
+
 function createOrder(user, input) {
   const name=str(input.name,120), phone=str(input.phone,40), address=str(input.address,350);
   if (!name || !/^[+\d٠-٩۰-۹()\s-]{6,40}$/.test(phone) || address.length<5) fail(400,'أدخل الاسم ورقم الهاتف وعنوان التوصيل.');
   const kind=input.kind;
   if (!['catalog','request'].includes(kind)) fail(400,'نوع الطلب غير صالح.');
   const request=kind==='request'?str(input.request,600):'';
-  const image=kind==='request'?photo(input.image):null;
+  const image=kind==='request'?parsePrescriptionImage(input.image):null;
   if (kind==='request' && !request && !image) fail(400,'أدخل اسم الدواء أو أرفق صورة الوصفة.');
   const items=kind==='catalog'?input.items:[];
   if (!Array.isArray(items) || (kind==='catalog' && (!items.length || items.length>50))) fail(400,'أضف منتجات إلى السلة.');
@@ -238,7 +230,7 @@ const server=createServer(async(req,res)=>{
       if (!owner || (user.role!=='admin' && owner.customer_id!==user.id)) fail(404,'الصورة غير موجودة.');
       const image=get('SELECT mime,image FROM prescriptions WHERE order_id=?',Number(order[1]));
       if (!image) fail(404,'الصورة غير موجودة.');
-      res.writeHead(200,{'Content-Type':image.mime,'Cache-Control':'private, no-store'}); res.end(image.image); return;
+      res.writeHead(200,{'Content-Type':image.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}); res.end(image.image); return;
     }
     if (order && method==='PATCH' && !order[2]) {
       authorize(user,'admin','agent'); return send(res,200,updateOrder(user,Number(order[1]),await body(req)));
