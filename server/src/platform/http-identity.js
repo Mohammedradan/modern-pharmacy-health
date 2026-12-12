@@ -69,7 +69,7 @@ export function createIdentityHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleIdentity({ method, path, headers = {}, body = {}, query = {} }) {
-    if (path === '/api/v1/identity/customer-registration-settings') {
+    if (path === '/api/v1/identity/customer-registration-settings' || path === '/api/v1/storefront/registration-settings') {
       if (!['GET','PATCH'].includes(method)) return response(405, { error: 'METHOD_NOT_ALLOWED' });
       try {
         const { identity } = authorizePlatformRequest(db, {
