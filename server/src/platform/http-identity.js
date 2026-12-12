@@ -74,7 +74,7 @@ export function createIdentityHttpHandlers(db, {
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
-    const registrationQueue = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customer-registrations$/.exec(path);
+    const registrationQueue = /^\/api\/v1\/branches\/([^/]+)\/customer-registrations$/.exec(path);
     if (registrationQueue) {
       if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       let branchId;
@@ -95,7 +95,7 @@ export function createIdentityHttpHandlers(db, {
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
-    const registrationDecision = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customer-registrations\\/([^/]+)\\/decision$/.exec(path);
+    const registrationDecision = /^\/api\/v1\/branches\/([^/]+)\/customer-registrations\/([^/]+)\/decision$/.exec(path);
     if (registrationDecision) {
       if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       let branchId, registrationId;
@@ -116,7 +116,7 @@ export function createIdentityHttpHandlers(db, {
       } catch (error) { return mapIdentityError(error, onError); }
     }
 
-    const customerAccountStatus = /^\\/api\\/v1\\/branches\\/([^/]+)\\/customers\\/([^/]+)\\/account-status$/.exec(path);
+    const customerAccountStatus = /^\/api\/v1\/branches\/([^/]+)\/customers\/([^/]+)\/account-status$/.exec(path);
     if (customerAccountStatus) {
       if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
       let branchId, customerId;
