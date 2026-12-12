@@ -78,7 +78,7 @@ test('staff ticket access is branch-scoped and clinical tickets are hidden from 
  assert.equal(hidden.status,404);
  const clinicalReply=await handler({method:'POST',path:'/api/v1/support/tickets/'+clinical.body.ticket.id+'/messages',
   headers:agentHeaders,body:{message:'I cannot review this prescription.'}});
- assert.equal(clinicalReply.status,403);
+ assert.equal(clinicalReply.status,404);
  const ownerList=await handler({method:'GET',path:'/api/v1/support/tickets',headers:ownerHeaders});
  assert.equal(ownerList.status,200);assert.equal(ownerList.body.tickets.length,2);
  const reply=await handler({method:'POST',path:'/api/v1/support/tickets/'+clinical.body.ticket.id+'/messages',
