@@ -86,13 +86,20 @@ export function createPlatformApi({
     }
 
     if (verb !== 'GET') {
-      const token = csrfCookie(cookieReader());
-      if (!token) {
-        throw new PlatformApiError('انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.', {
-          status: 0, code: 'CSRF_TOKEN_MISSING'
-        });
+      // Only login, enrollment and self-registration may establish a session without a prior CSRF cookie.
+      const startsSession = verb === 'POST' &&
+        (url === basePath + '/auth/login' ||
+         url === basePath + '/auth/enroll' ||
+         url === basePath + '/auth/register');
+      if (!startsSession) {
+        const token = csrfCookie(cookieReader());
+        if (!token) {
+          throw new PlatformApiError('انتهت حماية الجلسة. أعد تسجيل الدخول للمتابعة.', {
+            status: 0, code: 'CSRF_TOKEN_MISSING'
+          });
+        }
+        headers['X-CSRF-Token'] = token;
       }
-      headers['X-CSRF-Token'] = token;
       if (idempotencyKey !== undefined) {
         if (typeof idempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128) {
           throw new TypeError('Idempotency-Key must contain between 8 and 128 characters.');
