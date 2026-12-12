@@ -60,5 +60,5 @@ test('staff account provisioning page uses branch-scoped platform APIs and does 
 test('root route is the public storefront and the staff dashboard remains on a protected named route',()=>{
  assert.match(homeHtml,/src="\/storefront\.js"/);assert.doesNotMatch(homeHtml,/platform-home\.js/);
  assert.match(adminHtml,/platform-home\.js/);assert.match(adminHtml,/id="shortcuts"/);
- assert.match(script,/login\.html\?returnTo/);assert.match(script,/customer\/me/);
+ assert.match(script,/login\.html\?returnTo/);assert.match(script,/customer\/me/);assert.match(script,/location\.replace\('\/admin\.html'\)/);assert.match(androidHost,/setDomStorageEnabled\(true\)/);assert.match(androidHost,/"wa\.me"/);assert.match(androidHost,/"api\.whatsapp\.com"/);
 });
