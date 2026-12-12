@@ -365,3 +365,10 @@ The catalog browser exposes audited catalog-master operations:
 - `PATCH /api/v1/catalog/units/:id/status` with `isActive:false` deactivates only a unit with no active base-product or conversion references.
 
 Every write requires `catalog.product.manage`, CSRF protection and an idempotency key. Service operations append audit events. Read lists return active definitions only. The UI refreshes category/unit selectors after a successful mutation. No historical product-unit conversion, inventory balance or stock movement is rewritten.
+
+
+## 29. Effective-dated product-unit conversion management (M9.23)
+
+The product detail read includes each product-unit version with exact numerator and denominator, version number, `canPurchase`, `canSell`, `validFrom` and `validTo`. Catalog managers add a version through `POST /api/v1/catalog/products/:id/units`, permission `catalog.product.manage`, with `unitId`, positive integer `numerator` and `denominator`, boolean purchase/sale flags and normalized UTC `effectiveAt`.
+
+The service versions the mapping by closing the prior open record and appending a new record. It enforces a strictly later effective timestamp and preserves immutable history. The base unit must remain exactly 1:1. At least one of purchase or sale must be enabled. The browser sends no inventory quantity or cost and cannot edit old conversion rows.
