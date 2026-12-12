@@ -29,7 +29,7 @@ async function showProductDetail(productId){
  try{
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
   const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
-  state.detail=p;state.currencies=data.currencies||[];
+  state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
   $('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
   $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
   $('#edit-splittable').checked=Boolean(p.isSplittable);
@@ -75,11 +75,10 @@ async function load(reset=true){
  finally{state.loading=false;}
 }
 async function initialize(){
- const [categories,units,session]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units'),api.session()]);
+ const [categories,units]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units')]);
  state.categoryRows=categories.categories||[];state.unitRows=units.units||[];
  state.categories=new Map(state.categoryRows.map(c=>[c.id,c.name]));
  state.units=new Map(state.unitRows.map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
- state.branchId=session?.branch?.id||session?.branchId||null;
  fillCatalogOptions();await load(true);
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),b=e.currentTarget.querySelector('button');b.disabled=true;try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');state.user=session.user;showWorkspace();await initialize();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول.');}finally{b.disabled=false;}});
