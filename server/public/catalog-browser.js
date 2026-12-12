@@ -247,4 +247,4 @@ $('#detail-close').addEventListener('click',()=>{$('#product-detail').hidden=tru
 
 $('#refresh').addEventListener('click',()=>initialize().catch(e=>msg(e.message,true)));
 
-startWorkspace(initialize);
+startWorkspace(initialize, { shell: 'admin' });

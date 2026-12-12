@@ -5,6 +5,7 @@ import {
   StorefrontError, setStorefrontSettings, setStorefrontProductVisibility, readStorefrontManagement,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
 } from './storefront/service.js';
+import { readPublicStoreSettings } from './settings.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
@@ -52,6 +53,11 @@ export function createStorefrontHttpHandlers(db, {
         if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
         // Public storefront branch discovery is read-only and exposes enabled branches only.
         return response(200, { branches: listStorefrontBranches(db) });
+      }
+      if (path === '/api/v1/storefront/public-settings') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        // Guest-readable checkout controls: intake switch, fees, tax and announcement.
+        return response(200, { settings: readPublicStoreSettings(db) });
       }
       if (branchProducts) {
         if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });

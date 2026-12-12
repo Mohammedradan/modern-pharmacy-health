@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>الموظفون والصلاحيات - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/admin-shell.css">
+  <link rel="stylesheet" href="/admin-pages.css">
+  <link rel="stylesheet" href="/design.css">
+  <script type="module" src="/staff-admin.js"></script>
+  <script type="module" src="/navigation.js"></script>
+</head>
+<body>
+  <main class="page admin-page" hidden>
+    <div class="workspace-heading">
+      <div>
+        <h1>الموظفون والصلاحيات</h1>
+        <p class="muted">حسابات فريق الفرع النشط، الأدوار، ومصفوفة الصلاحيات</p>
+      </div>
+      <div class="heading-actions">
+        <button id="create-staff" class="primary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>موظف جديد
+        </button>
+        <button id="refresh-staff" class="secondary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث
+        </button>
+      </div>
+    </div>
+
+    <div class="view-group" id="staff-panel">
+      <div class="toolbar">
+        <div class="field grow">
+          <label for="staff-search">بحث</label>
+          <input id="staff-search" type="search" placeholder="الاسم أو البريد أو الهاتف" autocomplete="off">
+        </div>
+        <div class="field" id="role-filter-field" hidden>
+          <label for="role-filter">الدور</label>
+          <select id="role-filter"><option value="">كل الأدوار</option></select>
+        </div>
+        <div class="field">
+          <label for="status-filter">الحالة</label>
+          <select id="status-filter">
+            <option value="">كل الحالات</option>
+            <option value="active">نشط</option>
+            <option value="inactive">موقوف</option>
+          </select>
+        </div>
+        <button id="search-staff" class="secondary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>تصفية
+        </button>
+      </div>
+
+      <section class="panel">
+        <div id="staff-table" class="data-table-wrap" aria-live="polite">
+          <p class="empty">جارٍ تحميل الموظفين…</p>
+        </div>
+      </section>
+    </div>
+
+    <div class="view-group" id="matrix-panel">
+      <div data-requires="roles.read">
+        <div class="toolbar">
+          <div class="field grow">
+            <label for="matrix-role">الدور</label>
+            <select id="matrix-role"><option value="">اختر دوراً لعرض صلاحياته</option></select>
+          </div>
+          <p class="notice" id="matrix-readonly" hidden>للعرض فقط: تعديل المصفوفة يتطلب صلاحية إدارة الأدوار.</p>
+        </div>
+        <section class="panel">
+          <div id="matrix-container">
+            <p class="empty">اختر دوراً لعرض مصفوفة الصلاحيات.</p>
+          </div>
+          <div class="matrix-actions">
+            <button id="save-matrix" class="primary" type="button" hidden>حفظ صلاحيات الدور</button>
+            <span class="muted" id="matrix-status" role="status"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>

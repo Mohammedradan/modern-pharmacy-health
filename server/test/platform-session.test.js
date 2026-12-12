@@ -10,7 +10,8 @@ const owner = {
   permissions: [
     'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
     'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
-    'support.manage', 'fulfillment.deliver.assigned'
+    'support.manage', 'fulfillment.deliver.assigned',
+    'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read'
   ]
 };
 const customer = { roles: ['customer'], permissions: ['customer.self.read'] };
@@ -21,7 +22,9 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
   assert.deepEqual(paths(owner), [
     '/admin.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
-    '/staff-support.html', '/courier.html'
+    '/staff-support.html', '/courier.html',
+    '/reports.html', '/staff-admin.html', '/branches-admin.html', '/settings-admin.html',
+    '/audit-logs.html'
   ]);
   assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
   assert.deepEqual(paths(courier), ['/admin.html', '/courier.html']);

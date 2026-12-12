@@ -76,4 +76,4 @@ $('#adjust-form').addEventListener('submit',async e=>{
 });
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{state.tab=b.dataset.tab;render();}));
 
-startWorkspace(load);
+startWorkspace(load, { shell: 'admin' });

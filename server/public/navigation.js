@@ -12,6 +12,8 @@ function icon(name) {
 }
 
 function setupShell() {
+  // The executive admin shell builds its own sidebar and topbar.
+  if (document.body.dataset.shell === 'admin') return;
   const bar = main.firstElementChild;
   const profile = document.querySelector('.sidebar .profile');
   if (!profile || !bar?.querySelector('h1')) return;

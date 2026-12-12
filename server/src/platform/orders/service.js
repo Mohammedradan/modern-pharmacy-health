@@ -5,6 +5,7 @@ import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { getLinkedCustomerForUser } from '../customer-accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
+import { readStoreSettings } from '../settings.js';
 import { reserveStockFefo, releaseStockReservation } from '../inventory/service.js';
 
 const MAX = 9_223_372_036_854_775_807n;
@@ -265,6 +266,14 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
           (deliveryMethod === 'delivery' && settings.allowDelivery !== 1)) {
         throw new OrderConflictError('This fulfillment method is not available for the selected storefront.');
       }
+      // Store-level intake controls from the admin settings console.
+      const storeSettings = readStoreSettings(db);
+      if (storeSettings.maintenanceMode) {
+        throw new OrderConflictError('الصيدلية في وضع الصيانة حالياً؛ أعد المحاولة لاحقاً.');
+      }
+      if (!storeSettings.ordersEnabled) {
+        throw new OrderConflictError('استقبال الطلبات متوقف مؤقتاً؛ تواصل مع الصيدلية.');
+      }
       const access = db.prepare('SELECT 1 FROM customer_branch_access WHERE customer_id=? AND branch_id=?').get(customerId,branchId);
       if (!access) {
         db.prepare('INSERT INTO customer_branch_access(customer_id,branch_id,first_seen_at,first_seen_by) VALUES(?,?,?,?)')
@@ -284,12 +293,20 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       .get(at,branchId);
     const orderNumber=sequence.prefix+'-'+String(sequence.current_value).padStart(6,'0');
     const orderId=randomUUID();
-    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    // Storefront delivery orders carry the configured delivery fee; tax is
+    // finalized once the line subtotal is known (see below).
+    const storeCheckout = selfService ? readStoreSettings(db) : null;
+    const deliveryFeeMinor = storeCheckout && deliveryMethod==='delivery'
+      ? BigInt(storeCheckout.deliveryFeeMinor) : 0n;
+    if (deliveryFeeMinor > MAX) throw new RangeError('Delivery fee exceeds SQLite integer range.');
+    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,'submitted',deliveryMethod,
-        currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),at,actorUserId,actorUserId,at,at);
+        currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),
+        deliveryFeeMinor,0n,at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,requires_prescription,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
     const savedLines=[];
     const requestedBaseByProduct = new Map();
+    let lineSubtotalMinor = 0n;
     for(let index=0;index<normalizedLines.length;index++) {
       const line=normalizedLines[index];
       const product=db.prepare('SELECT p.id,p.sku,p.name,p.is_active,p.requires_prescription,pu.id AS product_unit_id,pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS to_base_numerator,CAST(pu.to_base_denominator AS TEXT) AS to_base_denominator,pu.can_sell,pu.valid_from,pu.valid_to,u.precision_policy,u.is_active AS unit_active FROM products p JOIN product_units pu ON pu.product_id=p.id JOIN units u ON u.id=pu.unit_id WHERE p.id=? AND pu.id=?')
@@ -312,8 +329,20 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       savedLines.push({productId:line.productId,productUnitId:line.productUnitId,baseQuantity:String(base),
         quotedUnitPriceMinor:amount===null?null:amount.toString(),priceSource:price?.source??null,
         requiresPrescription:product.requires_prescription===1});
+      if (selfService && amount !== null) {
+        const qtyNum = BigInt(line.quantityNumerator), qtyDen = BigInt(line.quantityDenominator);
+        lineSubtotalMinor += (amount * qtyNum + qtyDen / 2n) / qtyDen;
+      }
     }
+    let taxMinor = 0n;
     if (selfService) {
+      if (storeCheckout.minimumOrderMinor > 0 && lineSubtotalMinor < BigInt(storeCheckout.minimumOrderMinor)) {
+        throw new OrderConflictError('إجمالي الطلب أقل من الحد الأدنى المسموح للطلب من المتجر.');
+      }
+      if (storeCheckout.taxRateBp > 0) {
+        taxMinor = (lineSubtotalMinor * BigInt(storeCheckout.taxRateBp) + 5000n) / 10000n;
+        if (taxMinor > 0n) db.prepare('UPDATE orders SET tax_minor=? WHERE id=?').run(taxMinor, orderId);
+      }
       for (const [productId, requestedBase] of requestedBaseByProduct) {
         if (getStorefrontAvailableBase(db,branchId,productId,at) < requestedBase) {
           throw new OrderConflictError('Insufficient available stock for one or more storefront products.');
@@ -324,7 +353,8 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       event:{channel,deliveryMethod,lineCount:savedLines.length},now:at});
     audit(db,{actorUserId,branchId,action:'order.submitted',type:'order',id:orderId,
       after:{orderNumber,status:'submitted',lineCount:savedLines.length},now:at});
-    return {id:orderId,branchId,orderNumber,status:'submitted',deliveryMethod,currencyCode,lines:savedLines,submittedAt:at};
+    return {id:orderId,branchId,orderNumber,status:'submitted',deliveryMethod,currencyCode,lines:savedLines,
+      submittedAt:at,deliveryFeeMinor:String(deliveryFeeMinor),taxMinor:String(taxMinor)};
   });
 }
 

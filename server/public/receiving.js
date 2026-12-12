@@ -71,4 +71,4 @@ $('#product').addEventListener('change',()=>loadUnits().catch(e=>msg(e.message,t
 $('#post-receipt').addEventListener('click',submitReceipt);
 $('#reset').addEventListener('click',reset);
 
-startWorkspace(loadContext);
+startWorkspace(loadContext, { shell: 'admin' });

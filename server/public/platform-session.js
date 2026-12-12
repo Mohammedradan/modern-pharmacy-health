@@ -27,7 +27,22 @@ const staffPages = [
     description: 'متابعة التذاكر والرد على استفسارات العملاء' },
   { path: '/courier.html', label: 'التوصيل', icon: 'courier',
     available: can => can('fulfillment.deliver.assigned'),
-    description: 'متابعة مهام التوصيل المسندة إليك' }
+    description: 'متابعة مهام التوصيل المسندة إليك' },
+  { path: '/reports.html', label: 'التقارير والتحليلات', icon: 'reports',
+    available: can => can('reports.read'),
+    description: 'مبيعات ومشتريات ومخزون ونشاط التوصيل' },
+  { path: '/staff-admin.html', label: 'الموظفون والصلاحيات', icon: 'staff',
+    available: can => can('users.read') || can('users.manage'),
+    description: 'حسابات الموظفين والأدوار ومصفوفة الصلاحيات' },
+  { path: '/branches-admin.html', label: 'الفروع', icon: 'branches',
+    available: can => can('branches.manage'),
+    description: 'إضافة وتعديل الفروع وتفعيلها وتعيين الافتراضي' },
+  { path: '/settings-admin.html', label: 'إعدادات النظام', icon: 'settings',
+    available: can => can('settings.manage'),
+    description: 'بيانات الصيدلية والمتجر والمخزون والتشغيل' },
+  { path: '/audit-logs.html', label: 'سجل الرقابة', icon: 'audit',
+    available: can => can('audit.read'),
+    description: 'كل العمليات الحساسة مع الممثل والوقت والتفاصيل' }
 ];
 const customerPages = [
   { path: '/storefront.html', label: 'المتجر', icon: 'store' },

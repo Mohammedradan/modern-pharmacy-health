@@ -128,4 +128,4 @@ startWorkspace(user => {
   state.canReview = user.permissions.includes('orders.review');
   state.canDispatch = user.permissions.includes('fulfillment.dispatch');
   return loadOrders(false);
-});
+}, { shell: 'admin' });

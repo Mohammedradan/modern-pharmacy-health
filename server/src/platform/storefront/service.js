@@ -3,6 +3,7 @@ import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { convertToBase } from '../catalog/quantity.js';
+import { readStoreSettings } from '../settings.js';
 
 const MAX = 9_223_372_036_854_775_807n;
 
@@ -336,9 +337,20 @@ export function quoteStorefrontCart(db, {
   const availability = new Map([...requestedBaseByProduct].map(([productId,requestedBase]) =>
     [productId,getStorefrontAvailableBase(db,branchId,productId,at)>=requestedBase]));
   const allAvailable = [...availability.values()].every(Boolean);
+  // Checkout controls come from the admin settings document so the storefront
+  // quote, the stored order and the console always agree.
+  const storeSettings = readStoreSettings(db);
+  const taxMinor = storeSettings.taxRateBp > 0
+    ? (totalMinor * BigInt(storeSettings.taxRateBp) + 5000n) / 10000n : 0n;
   return {
     branchId, currencyCode: settings.currencyCode, minorUnitScale: settings.minorUnitScale, quotedAt: at,
     lines: quotedLines.map(line => ({ ...line, available: availability.get(line.productId) })),
-    totalMinor: totalMinor.toString(), allAvailable
+    totalMinor: totalMinor.toString(), allAvailable,
+    deliveryFeeMinor: String(storeSettings.deliveryFeeMinor),
+    minimumOrderMinor: String(storeSettings.minimumOrderMinor),
+    taxRateBp: storeSettings.taxRateBp,
+    taxMinor: taxMinor.toString(),
+    ordersEnabled: storeSettings.ordersEnabled,
+    maintenanceMode: storeSettings.maintenanceMode
   };
 }

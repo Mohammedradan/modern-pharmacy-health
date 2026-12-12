@@ -299,6 +299,8 @@ export function getCustomerSelfOrder(db, { userId, orderId }) {
       o.delivery_method AS deliveryMethod,o.currency_code AS currencyCode,
       o.contact_name AS contactName,o.contact_phone AS contactPhone,
       o.delivery_address AS deliveryAddress,o.delivery_notes AS deliveryNotes,
+      CAST(o.delivery_fee_minor AS TEXT) AS deliveryFeeMinor,
+      CAST(o.tax_minor AS TEXT) AS taxMinor,
       o.submitted_at AS submittedAt,o.updated_at AS updatedAt,
       b.id AS branchId,b.name AS branchName
     FROM orders o JOIN branches b ON b.id=o.branch_id

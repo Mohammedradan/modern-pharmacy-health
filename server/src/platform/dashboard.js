@@ -1,11 +1,13 @@
 import { hasPermission, AuthorizationError } from './authorization.js';
-import { listUserBranches } from './branches.js';
+import { resolveActiveBranchId } from './branches.js';
+import { readStoreSettings } from './settings.js';
 
 // Use base quantities, not a count of packs, rows or locations. Expiry alerts
 // count distinct batches with stock; low stock counts products once, net of
-// live reservations and excluding units that cannot be sold today.
-function stockAlerts(db, branchId, now) {
-  const lowStockBase = 10, expiryDays = 90;
+// live reservations and excluding units that cannot be sold today. The alert
+// thresholds come from the admin settings document so the console controls them.
+function stockAlerts(db, branchId, now, settings) {
+  const lowStockBase = settings.lowStockThreshold, expiryDays = settings.expiryAlertDays;
   const today = now.slice(0, 10);
   const until = new Date(Date.parse(now) + expiryDays * 86400000).toISOString().slice(0, 10);
   const rows = db.prepare(`WITH reserved AS (
@@ -44,21 +46,40 @@ function stockAlerts(db, branchId, now) {
   };
 }
 
-export function readDashboard(db, { userId, now }) {
-  const branch = listUserBranches(db, userId)[0];
+function todaySummary(db, branchId, now) {
+  const today = now.slice(0, 10);
+  const orders = db.prepare(`
+    SELECT count(*) AS count FROM orders
+    WHERE branch_id = ? AND substr(submitted_at, 1, 10) = ?`).get(branchId, today).count;
+  const sales = db.prepare(`
+    SELECT CAST(COALESCE(sum(total_minor), 0) AS INTEGER) AS totalMinor, count(*) AS count
+    FROM sales WHERE branch_id = ? AND status = 'posted' AND substr(posted_at, 1, 10) = ?`)
+    .get(branchId, today);
+  return { orders, salesTotalMinor: String(sales.totalMinor), salesCount: sales.count };
+}
+
+export function readDashboard(db, { userId, now = new Date().toISOString() }) {
+  const branchId = resolveActiveBranchId(db, userId);
+  if (!branchId) throw new AuthorizationError('FORBIDDEN');
+  const branch = db.prepare('SELECT id, name FROM branches WHERE id = ? AND is_active = 1').get(branchId);
   if (!branch) throw new AuthorizationError('FORBIDDEN');
-  const branchId = branch.id;
   const can = permissionCode => hasPermission(db, { userId, branchId, permissionCode });
-  const result = { branchName: branch.name, asOf: now };
+  const settings = readStoreSettings(db);
+  const result = { branchId: branch.id, branchName: branch.name, asOf: now };
   if (can('orders.read')) {
     result.orders = db.prepare(`SELECT count(*) FILTER (WHERE status='submitted') AS submitted,
         count(*) FILTER (WHERE status='under_review') AS underReview
       FROM orders WHERE branch_id=?`).get(branchId);
-    result.recentOrders = db.prepare(`SELECT order_number AS orderNumber,contact_name AS name,
-        status,delivery_method AS deliveryMethod,submitted_at AS submittedAt
-      FROM orders WHERE branch_id=? ORDER BY submitted_at DESC,id DESC LIMIT 5`).all(branchId);
+    result.recentOrders = db.prepare(`SELECT o.order_number AS orderNumber, o.contact_name AS name,
+        o.status, o.delivery_method AS deliveryMethod, o.submitted_at AS submittedAt,
+        (SELECT CAST(COALESCE(sum((ol.quoted_unit_price_minor * ol.entered_quantity_numerator
+          + ol.entered_quantity_denominator / 2) / ol.entered_quantity_denominator), 0) AS INTEGER)
+         FROM order_lines ol WHERE ol.order_id = o.id AND ol.quoted_unit_price_minor IS NOT NULL)
+        AS totalMinor
+      FROM orders o WHERE o.branch_id=? ORDER BY o.submitted_at DESC, o.id DESC LIMIT 6`).all(branchId);
+    result.today = todaySummary(db, branchId, now);
   }
-  if (can('inventory.read')) result.inventory = stockAlerts(db, branchId, now);
+  if (can('inventory.read')) result.inventory = stockAlerts(db, branchId, now, settings);
   const clinical = can('prescriptions.read');
   if (clinical) {
     result.pendingPrescriptions = db.prepare(`SELECT count(*) AS n FROM prescriptions

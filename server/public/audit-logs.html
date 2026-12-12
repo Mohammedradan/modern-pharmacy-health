@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073e45">
+  <title>سجل الرقابة - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/admin-shell.css">
+  <link rel="stylesheet" href="/admin-pages.css">
+  <link rel="stylesheet" href="/design.css">
+  <script type="module" src="/audit-logs.js"></script>
+  <script type="module" src="/navigation.js"></script>
+</head>
+<body>
+  <main class="page admin-page" hidden>
+    <div class="workspace-heading">
+      <div>
+        <h1>سجل الرقابة والتدقيق</h1>
+        <p class="muted">كل عملية حساسة في الفرع النشط مع الممثل والوقت والتفاصيل — سجل غير قابل للتعديل</p>
+      </div>
+      <div class="heading-actions">
+        <button id="print-audit" class="secondary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#print"></use></svg>طباعة
+        </button>
+        <button id="refresh-audit" class="secondary" type="button">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث
+        </button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="field grow">
+        <label for="audit-action">نوع الإجراء</label>
+        <select id="audit-action">
+          <option value="">كل الإجراءات</option>
+        </select>
+      </div>
+      <div class="field grow">
+        <label for="audit-actor">المستخدم</label>
+        <input id="audit-actor" type="search" placeholder="اسم المستخدم أو المعرّف" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="audit-entity">نوع السجل</label>
+        <input id="audit-entity" type="text" placeholder="order، user، product…" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="audit-from">من تاريخ</label>
+        <input id="audit-from" type="date">
+      </div>
+      <div class="field">
+        <label for="audit-to">إلى تاريخ</label>
+        <input id="audit-to" type="date">
+      </div>
+      <button id="apply-audit" class="primary" type="button">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>تصفية
+      </button>
+    </div>
+
+    <section class="panel">
+      <div id="audit-table" class="data-table-wrap" aria-live="polite">
+        <p class="empty">جارٍ تحميل سجل الرقابة…</p>
+      </div>
+      <div class="matrix-actions">
+        <button id="load-more-audit" class="secondary" type="button" hidden>تحميل المزيد</button>
+        <span class="muted" id="audit-count"></span>
+      </div>
+    </section>
+
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>
