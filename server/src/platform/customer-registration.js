@@ -71,12 +71,11 @@ export async function registerStorefrontCustomer(db, {
     const status=active?'approved':'pending', source=active?'self_service':'pending';
     db.prepare('INSERT INTO customer_registration_requests(id,user_id,customer_id,branch_id,normalized_phone,status,decision_source,requested_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(registrationId,userId,customerId,branchId,normalizedPhone,status,source,now,active?now:null);
-    if(active) {
-      const role=db.prepare("SELECT id FROM roles WHERE code='customer' AND is_active=1").get();
-      if(!role) throw new Error('Customer role is not configured.');
-      db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,NULL,?,?)')
-        .run(randomUUID(),userId,role.id,now,userId);
-    }
+    const role=db.prepare("SELECT id FROM roles WHERE code='customer' AND is_active=1").get();
+    if(!role) throw new Error('Customer role is not configured.');
+    // Pending accounts carry only the customer role but remain inactive and cannot create a session.
+    db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,NULL,?,?)')
+      .run(randomUUID(),userId,role.id,now,userId);
     appendAuditEvent(db,{actorUserId:userId,branchId,action:active?'customer.registration.auto_approved':'customer.registration.requested',
       entityType:'customer_registration',entityId:registrationId,
       after:{userId,customerId,mode,status,normalizedPhone},requestId,occurredAt:now});
