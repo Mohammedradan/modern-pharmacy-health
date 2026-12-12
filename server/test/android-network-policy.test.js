@@ -6,6 +6,8 @@ const standard=readFileSync(new URL('../../android/AndroidManifest.xml',import.m
 const lan=readFileSync(new URL('../../android/AndroidManifest.lan.xml',import.meta.url),'utf8');
 const build=readFileSync(new URL('../../android/build.ps1',import.meta.url),'utf8');
 const activity=readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java',import.meta.url),'utf8');
+const policy=readFileSync(new URL('../../android/src/com/modernpharmacy/app/NetworkPolicy.java',import.meta.url),'utf8');
+const policyTests=readFileSync(new URL('../../android/test/com/modernpharmacy/app/NetworkPolicyTest.java',import.meta.url),'utf8');
 const guide=readFileSync(new URL('../../android/README.md',import.meta.url),'utf8');
 const workflow=readFileSync(new URL('../../.github/workflows/android-build.yml',import.meta.url),'utf8');
 
@@ -15,11 +17,16 @@ test('Android default build disables cleartext while LAN HTTP requires an explic
  assert.match(build,/\[switch\]\$AllowLanHttp/);
  assert.match(build,/if \(\$AllowLanHttp\)/);
  assert.match(build,/AndroidManifest\.lan\.xml/);
+ assert.match(build,/NetworkPolicyTest\.java/);
+ assert.match(build,/NetworkPolicyTest/);
  assert.match(guide,/build\.ps1 -AllowLanHttp/);
 });
 
 test('Android WebView remains origin restricted and disables file access and mixed content',()=>{
- assert.match(activity,/privateIpv4\(host\)/);
+ assert.match(activity,/NetworkPolicy\.normalizeAddress\(raw\)/);
+ assert.match(policy,/privateIpv4\(host\)/);
+ assert.match(policy,/RFC/);
+ assert.match(policyTests,/public HTTP/);
  assert.match(activity,/setAllowFileAccess\(false\)/);
  assert.match(activity,/MIXED_CONTENT_NEVER_ALLOW/);
  assert.match(activity,/shouldInterceptRequest/);
