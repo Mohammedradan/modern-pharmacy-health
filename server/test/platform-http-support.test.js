@@ -101,3 +101,27 @@ test('staff status updates require CSRF and are audited',async t=>{
  assert.equal(updated.status,200);assert.equal(updated.body.status,'in_progress');
  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='support.ticket.status_changed'").get().n,1);
 });
+
+test('pharmacist receives a separate clinical queue and cannot browse general support tickets',async t=>{
+ const {db,branchId,handler,addCustomer}=fixture(t),a=addCustomer('pharmacist','777123460');
+ const clinical=await handler({method:'POST',path:'/api/v1/customer/support/tickets',headers:a.headers,
+  body:{category:'clinical',subject:'Medicine review',message:'Please ask the pharmacist to review this medicine question.'}});
+ const general=await handler({method:'POST',path:'/api/v1/customer/support/tickets',headers:{...a.headers,'idempotency-key':'customer-pharm-key-02'},
+  body:{category:'delivery',subject:'Delivery status',message:'Please check the current delivery status.'}});
+ const pharmacistId='pharmacist-support-test';
+ db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(pharmacistId,'Pharmacist',now,now);
+ db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run(branchId,pharmacistId,now,pharmacistId);
+ db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+  .run('pharmacist-support-role',pharmacistId,'role-pharmacist',branchId,now,pharmacistId);
+ const session=createSession(db,{userId:pharmacistId,now});
+ const headers={origin,cookie:'__Host-pharmacy_session='+session.token,'x-csrf-token':session.csrfToken};
+ const queue=await handler({method:'GET',path:'/api/v1/support/clinical-tickets',headers});
+ assert.equal(queue.status,200);assert.equal(queue.body.tickets.length,1);
+ const generalInClinical=await handler({method:'GET',path:'/api/v1/support/clinical-tickets/'+general.body.ticket.id,headers});
+ assert.equal(generalInClinical.status,404);
+ const generalQueue=await handler({method:'GET',path:'/api/v1/support/tickets',headers});
+ assert.equal(generalQueue.status,403);
+ const reply=await handler({method:'POST',path:'/api/v1/support/clinical-tickets/'+clinical.body.ticket.id+'/messages',
+  headers,body:{message:'The pharmacy team will review your question.'}});
+ assert.equal(reply.status,201);
+});
