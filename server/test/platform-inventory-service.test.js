@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
-import { getInventoryValuation,reconcileInventoryValuation } from '../src/platform/accounting/wac.js';
+import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
 import { reconcileAccounting } from '../src/platform/accounting/service.js';
 import { issueInvoiceForSale } from '../src/platform/finance/service.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
@@ -223,6 +223,7 @@ test('pre-invoice sale reversal restores WAC and reverses its original COGS jour
   assert.equal(reversed.productsReversed,1);
   assert.equal(reversed.journalReversed,true);
   assert.equal(getInventoryValuation(db,{branchId,productId:p.id})[0].quantity_base,'100');
+  assert.equal(planInventoryValuationRebuild(db,{branchId,productId:p.id})[0].rebuildable,true);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM inventory_issue_cost_reversals WHERE branch_id=?').get(branchId).n,1);
   assert.throws(()=>issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[],
     idempotencyKey:'invoice-after-sale-reversal',now}),/posted sale and stock issue/);
