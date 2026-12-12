@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
 const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null};
@@ -72,7 +72,7 @@ async function showProductDetail(productId){
     fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
-  $('#detail-name').textContent=p.name;$('#detail-sku').textContent='SKU: '+p.sku;
+  $('#detail-name').textContent=p.name;$('#detail-sku').textContent='رمز الصنف: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
    '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNames.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
    '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+
@@ -80,7 +80,7 @@ async function showProductDetail(productId){
    '<div><span>الحالة</span><strong>'+ (p.isActive?'نشط':'موقوف')+'</strong></div>';
   const bars=(data.barcodes||[]).filter(b=>!b.validTo);
   $('#detail-barcodes').innerHTML=bars.length?bars.map(b=>'<div class="detail-list-item"><strong>'+esc(b.code)+'</strong><span>'+esc(unitNames.get(b.productUnitId)||'وحدة غير معروفة')+'</span>'+(b.isPrimary?'<i class="pill">رئيسي</i>':'')+'</div>').join(''):'<p class="muted">لا يوجد باركود ساري لهذا الصنف.</p>';
-  $('#detail-prices').innerHTML=(data.prices||[]).length?data.prices.map(p=>'<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(p.currencyCode)+'</td><td>'+ (p.source==='branch'?'سعر خاص بالفرع':'السعر العام')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">لا يوجد سعر ساري حالياً.</td></tr>';
+  $('#detail-prices').innerHTML=(data.prices||[]).length?data.prices.map(p=>'<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(currencyName(p.currencyCode))+'</td><td>'+ (p.source==='branch'?'سعر خاص بالفرع':'السعر العام')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">لا يوجد سعر ساري حالياً.</td></tr>';
   panel.scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){panel.hidden=true;msg(e.message||'تعذر تحميل تفاصيل الصنف.',true);}
  finally{state.detailLoading=false;}
@@ -89,7 +89,7 @@ function render(){
  $('#count').textContent=state.products.length+' صنف';
  $('#products').innerHTML=state.products.length?state.products.map(p=>{
   const category=state.categories.get(p.categoryId)||'—',unit=state.units.get(p.baseUnitId)||p.baseUnitId;
-  return `<article class="product-card"><h2>${esc(p.name)}</h2><div class="sku">SKU: ${esc(p.sku)}</div>
+  return `<article class="product-card"><h2>${esc(p.name)}</h2><div class="sku">رمز الصنف: ${esc(p.sku)}</div>
    <div class="product-meta"><span>الاسم العلمي</span><span>${esc(p.genericName||'—')}</span><span>التصنيف</span><span>${esc(category)}</span>
    <span>الوحدة الأساسية</span><span>${esc(unit)}</span><span>تتبع المخزون</span><span>${esc(tracking[p.trackingPolicy]||p.trackingPolicy)}</span><span>الوصفة الطبية</span><span>${p.requiresPrescription?'مطلوبة':'غير مطلوبة'}</span>
    <span>الحالة</span><span><i class="pill ${p.isActive?'':'off'}">${p.isActive?'نشط':'موقوف'}</i></span></div>
@@ -110,9 +110,25 @@ async function load(reset=true){
  }catch(e){msg(e.message||'تعذر تحميل الأصناف.',true);}
  finally{state.loading=false;}
 }
-async function initialize(){
+async function initialize(user){
  await refreshTaxonomy();await load(true);
+ if(user?.permissions?.includes('storefront.manage')) await loadStorefrontBranches();
 }
+async function loadStorefrontBranches(){
+ const data=await api.request('/branches'), branches=(data.branches||[]).filter(b=>b.canManageStorefront); const select=$('#store-branch');select.replaceChildren();
+ for(const branch of branches)select.add(new Option(branch.name,branch.id));
+ if(!branches.length){$('#store-products').textContent='لا توجد فروع لديك صلاحية إدارة متجرها.';return;}
+ state.storeBranch=branches[0].id;select.value=state.storeBranch;await loadStorefront();
+}
+async function loadStorefront(){
+ if(!state.storeBranch)return;const data=await api.request('/branches/'+encodeURIComponent(state.storeBranch)+'/storefront');
+ $('#store-enabled').checked=data.settings.isEnabled;$('#store-pickup').checked=data.settings.allowPickup;$('#store-delivery').checked=data.settings.allowDelivery;
+ const root=$('#store-products');root.replaceChildren();
+ for(const product of data.products||[]){const row=document.createElement('div');row.className='store-product-row';const title=document.createElement('span');title.textContent=product.name+(product.genericName?' · '+product.genericName:'');const status=document.createElement('span');status.className='muted';status.textContent=product.isActive?'متاح في الكتالوج':'مؤرشف';const label=document.createElement('label');label.className='check-label';const input=document.createElement('input');input.type='checkbox';input.checked=product.isVisible;input.disabled=!product.isActive;input.setAttribute('aria-label',(product.isVisible?'إخفاء ':'إظهار ')+product.name);input.addEventListener('change',async()=>{input.disabled=true;try{await api.request('/branches/'+encodeURIComponent(state.storeBranch)+'/storefront/products/'+encodeURIComponent(product.id),{method:'PATCH',body:{isVisible:input.checked}});show('تم تحديث ظهور المنتج في المتجر.');}catch(error){input.checked=!input.checked;show(error.message||'تعذر تحديث المنتج.',true);}finally{input.disabled=false;}});label.append(input,product.isVisible?'ظاهر في المتجر':'عرض في المتجر');row.append(title,status,label);root.append(row);}
+}
+function show(text,error=false){const n=$('#message');n.textContent=text;n.className='message visible'+(error?' error':'');setTimeout(()=>n.className='message',4000);}
+$('#store-branch').addEventListener('change',e=>{state.storeBranch=e.target.value;loadStorefront().catch(err=>show(err.message,true));});
+$('#save-store-settings').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{await api.request('/branches/'+encodeURIComponent(state.storeBranch)+'/storefront',{method:'PATCH',body:{isEnabled:$('#store-enabled').checked,allowPickup:$('#store-pickup').checked,allowDelivery:$('#store-delivery').checked}});show('تم حفظ إعدادات المتجر.');}catch(err){show(err.message||'تعذر حفظ إعدادات المتجر.',true);}finally{b.disabled=false;}});
 let searchTimer=null;
 $('#search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(true),250);});
 $('#more').addEventListener('click',()=>load(false));

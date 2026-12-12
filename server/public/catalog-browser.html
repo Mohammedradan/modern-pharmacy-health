@@ -8,6 +8,7 @@
   <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css">
   <link rel="stylesheet" href="/catalog-browser.css">
+  <link rel="stylesheet" href="/storefront-admin.css">
   <link rel="stylesheet" href="/platform-shell.css">
   <script type="module" src="/catalog-browser.js"></script>
 </head>
@@ -26,7 +27,7 @@
       <h2>إضافة صنف جديد</h2>
       <p class="muted">إنشاء بيانات الصنف فقط؛ لا يضيف أي كمية للمخزون. استخدم شاشة الاستلام لإضافة الكميات وشاشة المخزون لإجراء التسويات.</p>
       <form id="product-create-form" class="catalog-form">
-        <label for="create-sku">SKU</label>
+        <label for="create-sku">رمز الصنف</label>
         <input id="create-sku" maxlength="96" required>
         <label for="create-name">اسم الصنف</label>
         <input id="create-name" maxlength="256" required>
@@ -46,6 +47,14 @@
         <label class="check-label"><input id="create-prescription" type="checkbox"> يتطلب وصفة طبية معتمدة</label>
         <button class="primary" type="submit">إنشاء الصنف</button>
       </form>
+    </section>
+    <section class="panel storefront-admin" data-requires="storefront.manage">
+      <div class="section-heading"><div><h2>إعدادات المتجر الإلكتروني</h2><p class="muted">تحكم بنشر المتجر وإظهار المنتجات لكل فرع.</p></div></div>
+      <label for="store-branch">الفرع</label><select id="store-branch"></select>
+      <label class="check-label"><input id="store-enabled" type="checkbox"> تفعيل استقبال الطلبات عبر المتجر</label>
+      <div class="storefulfilment"><label class="check-label"><input id="store-pickup" type="checkbox"> الاستلام من الفرع</label><label class="check-label"><input id="store-delivery" type="checkbox"> التوصيل</label></div>
+      <button id="save-store-settings" type="button" class="primary">حفظ إعدادات المتجر</button>
+      <div id="store-products" class="store-product-list" aria-live="polite"><p class="empty">جارٍ تحميل المنتجات…</p></div>
     </section>
     <section class="panel taxonomy-panel" data-requires="catalog.product.manage">
       <h2>إدارة التصنيفات ووحدات القياس</h2>
@@ -91,7 +100,7 @@
       </div>
     </section>
     <div class="toolbar">
-      <label for="search">بحث بالاسم أو الاسم العلمي أو SKU</label>
+      <label for="search">بحث بالاسم أو الاسم العلمي أو رمز الصنف</label>
       <input id="search" type="search" placeholder="اكتب اسم الصنف أو رمزه">
       <span id="count" class="muted"></span>
     </div>

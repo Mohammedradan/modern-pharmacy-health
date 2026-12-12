@@ -23,8 +23,16 @@
         <time id="today"></time>
       </div>
     </div>
-    <div class="shortcuts" id="shortcuts"></div>
-    <p class="demo-note">
+      <p class="branch-label">الفرع النشط: <strong id="branch-name">جارٍ التحميل…</strong></p>
+      <section class="kpis" id="kpis" aria-live="polite"><p class="empty">جارٍ تحميل مؤشرات الأداء من الصيدلية…</p></section>
+      <section class="dashboard-columns">
+        <div class="panel dashboard-list"><div class="section-heading"><div><h2>أحدث الطلبات</h2><p class="muted">مباشرة من سجل العمليات</p></div><a class="text-link" href="/operations.html">كل الطلبات</a></div><div id="recent-orders" class="recent-orders"><p class="empty">جارٍ التحميل…</p></div></div>
+        <div class="panel dashboard-list" id="stock-panel"><h2>تنبيهات المخزون والصلاحية</h2><ul id="stock-alerts" class="stock-alerts"><li>جارٍ التحميل…</li></ul></div>
+      </section>
+      <div class="section-heading shortcut-heading"><div><h2>مساحات العمل</h2><p class="muted">الأدوات المتاحة وفق صلاحيات حسابك</p></div></div>
+      <div class="shortcuts" id="shortcuts"></div>
+      <section class="quick-actions"><a href="/catalog-browser.html">إضافة منتج</a><a href="/customer-account-admin.html">إضافة عميل</a><a href="/operations.html">مراجعة الطلبات ←</a><a href="/receiving.html">استلام مشتريات ←</a></section>
+      <p class="demo-note">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>
       بيئة تجريبية. استخدم بيانات وهمية فقط، ولا ترفع وصفات حقيقية.
     </p>

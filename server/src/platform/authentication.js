@@ -57,15 +57,36 @@ export async function verifyPassword(password, encoded) {
   return timingSafeEqual(actual, expected);
 }
 
-/**
- * Consume a previously issued one-time enrollment token and set the user's password.
- * The caller must issue enrollment tokens only after a separately authorized setup action.
- */
-/**
- * Creates a short-lived one-time enrollment token after an explicit trusted authorization check.
- * The plaintext token is returned once and must be delivered through a trusted out-of-band channel.
- */
-export function issueCredentialEnrollment(db, {
+// Keep the phone alias used for lookup and for throttling identical. Existing
+// accounts with a literal local phone or email continue to work as before.
+export function loginIdentifier(value) {
+  const raw = value.trim().toLowerCase();
+  const compact = raw.replace(/[() .-]/g, '');
+  const local = /^(?:0|(?:\+|00)?967)?(\d{9})$/.exec(compact);
+  return local ? '+967' + local[1] : raw;
+}
+
+export function resolveAccountIdentifier(db, identifier) {
+  const raw = identifier.trim().toLowerCase();
+  return db.prepare(`SELECT id FROM users
+    WHERE lower(email)=? OR phone=? OR phone=?
+    ORDER BY (phone=?) DESC LIMIT 1`).get(raw, raw, loginIdentifier(raw), raw)?.id;
+}
+
+/** Issue a short-lived one-time token only after explicit authorization. */
+export function issueCredentialEnrollment(db, input) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const issued = issueEnrollmentWithinTransaction(db, input);
+    db.exec('COMMIT');
+    return issued;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function issueEnrollmentWithinTransaction(db, {
   actorUserId, userId, authorize, requestId = randomUUID(),
   now = new Date().toISOString(), lifetimeMs = 15 * 60 * 1000
 }) {
@@ -76,30 +97,65 @@ export function issueCredentialEnrollment(db, {
   const token = randomBytes(TOKEN_BYTES).toString('base64url');
   const id = randomUUID();
   const expiresAt = isoAfter(now, lifetimeMs);
+  authorize({ actorUserId, userId, permissionCode: 'platform.setup.manage' });
+  const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(userId);
+  if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
+  // Recheck inside the write transaction to prevent two concurrent enrollment tokens.
+  if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
+    throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
+  }
+  db.prepare(`UPDATE credential_enrollments SET consumed_at = ?
+    WHERE user_id = ? AND consumed_at IS NULL`).run(now, userId);
+  db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
+    VALUES(?,?,?,?,?)`).run(id, userId, sha256(token), now, expiresAt);
+  appendAuditEvent(db, {
+    actorUserId, action: 'auth.enrollment.issue', entityType: 'user',
+    entityId: userId, after: { enrollmentId: id, expiresAt },
+    requestId, occurredAt: now
+  });
+  return { enrollmentToken: token, expiresAt };
+}
+
+// Passwords are hashed before acquiring a write lock. The caller must check
+// authority and target identity under the same lock as this write.
+export function savePasswordWithinTransaction(db, {
+  userId, passwordHash, now, actorUserId = userId, branchId = null,
+  action = 'auth.credential.changed', requestId = randomUUID()
+}) {
+  db.prepare(`INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at,must_change_password)
+    VALUES(?,?,'scrypt',?,0)
+    ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash,
+      hash_algorithm=excluded.hash_algorithm, changed_at=excluded.changed_at, must_change_password=0
+  `).run(userId, passwordHash, now);
+  db.prepare('UPDATE credential_enrollments SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL')
+    .run(now, userId);
+  const revokedSessions = revokeUserSessions(db, { userId, now });
+  appendAuditEvent(db, {
+    actorUserId, branchId, action, entityType: 'user', entityId: userId,
+    after: { credentialUpdated: true, revokedSessions }, requestId, occurredAt: now
+  });
+  return { userId, credentialCreated: true, revokedSessions };
+}
+
+export async function changeOwnPassword(db, { userId, currentPassword, password, authorize, now }) {
+  const previous = db.prepare('SELECT password_hash FROM credentials WHERE user_id=?').get(userId);
+  if (!previous || !await verifyPassword(currentPassword, previous.password_hash)) {
+    throw new AuthenticationError('CURRENT_PASSWORD_INVALID');
+  }
+  const passwordHash = await hashPassword(password);
   db.exec('BEGIN IMMEDIATE');
   try {
-    authorize({ actorUserId, userId, permissionCode: 'platform.setup.manage' });
-    const target = db.prepare('SELECT id,is_active FROM users WHERE id = ?').get(userId);
-    if (!target || target.is_active !== 1) throw new AuthenticationError('USER_NOT_ENROLLABLE');
-    // Recheck inside the write transaction to prevent two concurrent enrollment tokens.
-    if (db.prepare('SELECT 1 FROM credentials WHERE user_id = ?').get(userId)) {
-      throw new AuthenticationError('CREDENTIAL_ALREADY_EXISTS');
+    authorize();
+    if (!db.prepare('SELECT 1 FROM credentials WHERE user_id=? AND password_hash=?').get(userId, previous.password_hash)) {
+      throw new AuthenticationError('SESSION_INVALID');
     }
-    db.prepare(`UPDATE credential_enrollments SET consumed_at = ?
-      WHERE user_id = ? AND consumed_at IS NULL`).run(now, userId);
-    db.prepare(`INSERT INTO credential_enrollments(id,user_id,token_hash,created_at,expires_at)
-      VALUES(?,?,?,?,?)`).run(id, userId, sha256(token), now, expiresAt);
-    appendAuditEvent(db, {
-      actorUserId, action: 'auth.enrollment.issue', entityType: 'user',
-      entityId: userId, after: { enrollmentId: id, expiresAt },
-      requestId, occurredAt: now
-    });
+    const result = savePasswordWithinTransaction(db, { userId, passwordHash, now });
     db.exec('COMMIT');
+    return result;
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
   }
-  return { enrollmentToken: token, expiresAt };
 }
 
 export async function consumeCredentialEnrollment(db, { userId, enrollmentToken, password, now = new Date().toISOString() }) {
@@ -120,31 +176,12 @@ export async function consumeCredentialEnrollment(db, { userId, enrollmentToken,
   try {
     const enrollment = db.prepare(`
       SELECT id FROM credential_enrollments
-      WHERE user_id = ? AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?
+      WHERE user_id IN (SELECT id FROM users WHERE id=? AND is_active=1) AND token_hash = ? AND consumed_at IS NULL AND expires_at > ?
     `).get(userId, tokenHash, now);
     if (!enrollment) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
-    db.prepare(`
-      INSERT INTO credentials(user_id,password_hash,hash_algorithm,changed_at,must_change_password)
-      VALUES(?,?,'scrypt',?,0)
-      ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash,
-        hash_algorithm=excluded.hash_algorithm, changed_at=excluded.changed_at, must_change_password=0
-    `).run(userId, passwordHash, now);
-    const changed = db.prepare(`
-      UPDATE credential_enrollments SET consumed_at = ?
-      WHERE id = ? AND consumed_at IS NULL
-    `).run(now, enrollment.id);
-    if (changed.changes !== 1) throw new AuthenticationError('ENROLLMENT_INVALID', 'Enrollment token is invalid or expired.');
-    const revokedSessions = db.prepare(
-      'UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL'
-    ).run(now, userId).changes;
-    appendAuditEvent(db, {
-      actorUserId: userId, action: 'auth.credential.changed',
-      entityType: 'user', entityId: userId,
-      after: { credentialUpdated: true, revokedSessions },
-      requestId: randomUUID(), occurredAt: now
-    });
+    const result = savePasswordWithinTransaction(db, { userId, passwordHash, now });
     db.exec('COMMIT');
-    return { userId, credentialCreated: true, revokedSessions };
+    return result;
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
@@ -163,13 +200,9 @@ export async function authenticatePassword(db, { identifier, password, now = new
   if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string') {
     throw new AuthenticationError('INVALID_CREDENTIALS');
   }
-  const normalized = identifier.trim().toLowerCase();
-  const user = db.prepare(`
-    SELECT u.id, u.is_active, c.password_hash
-    FROM users u JOIN credentials c ON c.user_id = u.id
-    WHERE lower(coalesce(u.email,'')) = ? OR lower(coalesce(u.phone,'')) = ?
-    LIMIT 1
-  `).get(normalized, normalized);
+  const id = resolveAccountIdentifier(db, identifier);
+  const user = id && db.prepare(`SELECT u.id, u.is_active, c.password_hash
+    FROM users u JOIN credentials c ON c.user_id = u.id WHERE u.id=?`).get(id);
 
   // Unknown users perform a dummy scrypt operation to reduce account-enumeration timing differences.
   if (!user) {
@@ -180,7 +213,8 @@ export async function authenticatePassword(db, { identifier, password, now = new
     throw new AuthenticationError('INVALID_CREDENTIALS');
   }
   const valid = await verifyPassword(password, user.password_hash);
-  if (!valid || user.is_active !== 1) throw new AuthenticationError('INVALID_CREDENTIALS');
+  if (!valid || user.is_active !== 1 || !db.prepare(`SELECT 1 FROM credentials
+      WHERE user_id=? AND password_hash=?`).get(user.id, user.password_hash)) throw new AuthenticationError('INVALID_CREDENTIALS');
   return { userId: user.id };
 }
 
@@ -293,7 +327,7 @@ export function revokeUserSessions(db, { userId, now = new Date().toISOString() 
  * Deactivation revokes every active session atomically and protects the final active System Owner.
  */
 export function setUserActive(db, {
-  actorUserId, userId, isActive, requestId = randomUUID(),
+  actorUserId, userId, isActive, requestId = randomUUID(), authorizeTarget,
   now = new Date().toISOString()
 }) {
   if (!actorUserId || !userId || typeof isActive !== 'boolean' || !requestId) {
@@ -305,6 +339,7 @@ export function setUserActive(db, {
       userId: actorUserId,
       permissionCode: 'users.account.manage'
     });
+    authorizeTarget?.();
     const target = db.prepare('SELECT id,is_active FROM users WHERE id=?').get(userId);
     if (!target) throw new AuthenticationError('USER_NOT_FOUND');
     if ((target.is_active === 1) === isActive) {
@@ -351,9 +386,11 @@ export function setUserActive(db, {
 
     db.prepare('UPDATE users SET is_active=?,updated_at=? WHERE id=?')
       .run(isActive ? 1 : 0, now, userId);
-    const revokedSessions = isActive ? 0 :
-      db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL')
-        .run(now, userId).changes;
+    if (!isActive) {
+      db.prepare('UPDATE credential_enrollments SET consumed_at=? WHERE user_id=? AND consumed_at IS NULL')
+        .run(now, userId);
+    }
+    const revokedSessions = isActive ? 0 : revokeUserSessions(db, { userId, now });
     appendAuditEvent(db, {
       actorUserId,
       action: isActive ? 'user.account.reactivated' : 'user.account.deactivated',

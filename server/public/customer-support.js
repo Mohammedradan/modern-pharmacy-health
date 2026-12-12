@@ -3,25 +3,25 @@ import { api, startWorkspace } from './platform-shell.js';
 const $=id=>document.getElementById(id);
 const categories={delivery:'التوصيل',complaint:'شكوى',account:'الحساب أو التطبيق',clinical:'سؤال دوائي أو وصفة',other:'أخرى'};
 const statuses={open:'مفتوحة',in_progress:'قيد المتابعة',waiting_customer:'بانتظار ردك',resolved:'تمت المعالجة',closed:'مغلقة'};
-let tickets=[];
+let tickets=[];let orderNumbers=new Map();
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function element(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
 function formatDate(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
  const result=await api.request('/customer/orders');
  const select=$('order-id');select.replaceChildren(new Option('بدون طلب مرتبط',''));
- for(const order of result.orders||[])select.add(new Option(order.orderNumber+' — '+(order.status||''),order.id));
+ orderNumbers=new Map((result.orders||[]).map(order=>[order.id,order.orderNumber]));for(const order of result.orders||[])select.add(new Option(order.orderNumber+' — '+(order.status||''),order.id));
 }
 function renderTickets(){
  const root=$('tickets');root.replaceChildren();
  if(!tickets.length){root.append(element('p','empty-state','لا توجد لديك تذاكر دعم حالياً.'));return;}
- for(const ticket of tickets){
+ for(const [index,ticket] of tickets.entries()){
   const card=element('article','ticket-card');
   const heading=element('div','ticket-heading');
   heading.append(element('h3','',categories[ticket.category]+' · '+ticket.subject),
    element('span','status-chip',statuses[ticket.status]||ticket.status));
-  card.append(heading,element('p','muted','تذكرة '+ticket.id.slice(0,8)+' · '+formatDate(ticket.createdAt)));
-  if(ticket.orderId)card.append(element('p','muted','طلب مرتبط: '+ticket.orderId));
+  card.append(heading,element('p','muted','تذكرة دعم رقم '+(index+1)+' · '+formatDate(ticket.createdAt)));
+  if(ticket.orderId)card.append(element('p','muted','الطلب المرتبط: '+(orderNumbers.get(ticket.orderId)||'طلبك')));
   const thread=element('div','ticket-thread');
   for(const item of ticket.messages||[]){
    const bubble=element('article','ticket-message '+(item.authorUserId===null?'':''));

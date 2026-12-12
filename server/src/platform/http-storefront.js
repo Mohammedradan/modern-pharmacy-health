@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
 import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from './orders/service.js';
 import {
-  StorefrontError, setStorefrontSettings, setStorefrontProductVisibility,
+  StorefrontError, setStorefrontSettings, setStorefrontProductVisibility, readStorefrontManagement,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
 } from './storefront/service.js';
 
@@ -95,11 +95,14 @@ export function createStorefrontHttpHandlers(db, {
         }) });
       }
       if (branchSettings) {
-        if (method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        if (method !== 'PATCH' && method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
         let branchId;
         try { branchId = decodeURIComponent(branchSettings[1]); }
         catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
         const { identity, branch } = authorize(method, headers, 'storefront.manage', branchId);
+        if (method === 'GET') return response(200, readStorefrontManagement(db, {
+          actorUserId: identity.userId, branchId: branch.id, search: query.search, afterSku: query.afterSku
+        }));
         return response(200, { settings: setStorefrontSettings(db, {
           actorUserId: identity.userId, branchId: branch.id,
           isEnabled: body.isEnabled, defaultCurrencyCode: body.defaultCurrencyCode,
