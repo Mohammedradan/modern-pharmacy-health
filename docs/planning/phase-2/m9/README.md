@@ -2,7 +2,7 @@
 
 **Branch:** `implementation/phase-2-m9-client-integration`  
 **Baseline:** M0–M8 merged; isolated v1 platform API and the new branch-scoped operational, sales and finance services.  
-**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 is in implementation: product detail, effective barcode and branch-aware price visibility. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
+**Status:** M9.1–M9.13 merged, including customer storefront, controlled account activation, staff order operations, courier delivery and dispatch, inventory monitor, Android network hardening and automated APK builds. M9.14 catalog browser, M9.15 goods receiving, M9.16 supplier invoices, M9.17 supplier payments and M9.18 supplier returns/credit notes are also merged. M9.19 controlled inventory transfers and adjustments is merged. M9.20 product detail, effective barcode and branch-aware price visibility is merged. M9.21 is in implementation: controlled catalog product creation/editing, barcode assignment and branch pricing. Remaining work includes broader catalog administration, support, prescription handling, physical-device Android/LAN regression and final cutover.  
 **Scope:** connect the existing customer, administration and courier experiences to the new platform API without reintroducing legacy direct-database business logic.
 
 ## Objective
@@ -112,7 +112,7 @@ Before changing UI behavior, create a route/screen inventory and map each action
 
 ## Current next action
 
-After M9.20, complete remaining catalog administration and support/prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
+After M9.21, complete remaining catalog administration gaps, then design and implement the dedicated support and prescription workflows. Physical-device Android/LAN regression and final cutover remain outstanding. Physical-device Android/LAN regression and final cutover remain outstanding. Customer account ownership and customer-scoped order history are now enforced by the platform; the storefront and controlled enrollment are merged. Do not remove legacy screens until every corresponding platform workflow, Android/LAN regression and cutover gate is verified.
 
 ## 25. Controlled inventory transfers and adjustments (M9.19)
 
@@ -136,3 +136,16 @@ The endpoint returns the selected product, its unit versions, only currently eff
 The UI exposes a detail action on each catalog card and displays the scientific name, base unit, tracking policy, active state, current barcodes and effective prices. The endpoint is read-only, requires `catalog.product.read`, derives branch context from the session, and uses no-store responses. It does not expose cost, inventory balances or mutation controls.
 
 Regression coverage verifies authentication, missing products, currently effective barcode mappings, branch-price precedence over global price, and the browser's integer-safe rendering.
+
+
+## 27. Controlled catalog management (M9.21)
+
+The staff catalog browser now provides explicit catalog-master commands alongside read-only product search and detail:
+
+- Create a product with SKU, name, optional generic name/category, base unit, tracking policy and split policy. Product creation does not create or modify stock.
+- Update product metadata through the existing audited `PATCH /api/v1/catalog/products/:id` route. SKU and base-unit identity remain immutable in this workflow.
+- Add a barcode mapping to a current product-unit version through `POST /api/v1/catalog/products/:id/barcodes`.
+- Set a branch-specific price through `POST /api/v1/branches/:branchId/catalog/products/:productId/prices`. The active branch ID and currencies are supplied by the authenticated product-detail read; the browser never chooses an arbitrary branch.
+- All writes use the existing catalog permissions, CSRF validation, idempotency keys and server-side domain validation. The UI retains a key for safe retry and refreshes the server read model after success.
+
+Global price changes, product deletion, direct stock editing and cross-branch catalog administration are not exposed. Stock remains managed only through inventory workflows.

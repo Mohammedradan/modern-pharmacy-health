@@ -14,3 +14,15 @@
 .price-value{font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
 @media(max-width:760px){.detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.detail-summary{grid-template-columns:1fr}}
+
+.catalog-create-panel{margin:18px 0}
+.catalog-create-panel h2{margin:0 0 5px}.catalog-create-panel>p{margin:0 0 14px}
+.catalog-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+.catalog-form label{align-self:end;font-weight:600;color:#385b59}
+.catalog-form input:not([type="checkbox"]),.catalog-form select{width:100%;min-width:0;border:1px solid #cbdad8;border-radius:10px;padding:10px;background:#fff;color:#173d3a;font:inherit}
+.catalog-form button{grid-column:1/-1;width:100%;margin-top:4px}
+.catalog-form .check-label{display:flex;align-items:center;gap:8px}
+.catalog-form .check-label input{width:auto}
+.detail-admin{margin-top:22px;padding-top:12px;border-top:1px solid #dce8e7}
+.detail-admin h3{margin-top:18px}
+@media(max-width:650px){.catalog-form{grid-template-columns:1fr}}

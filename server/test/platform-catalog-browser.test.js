@@ -20,7 +20,16 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/detail-barcodes/);
  assert.match(script,/detail-prices/);
  assert.match(script,/formatMinor/);
- assert.doesNotMatch(script,/method:\s*'POST'|method:\s*'PATCH'/);
+ assert.match(html,/id="product-create-form"/);
+ assert.match(html,/id="product-edit-form"/);
+ assert.match(html,/id="barcode-form"/);
+ assert.match(html,/id="branch-price-form"/);
+ assert.match(script,/\/catalog\/products'.*method:'POST'/s);
+ assert.match(script,/method:'PATCH'/);
+ assert.match(script,/\/barcodes/);
+ assert.match(script,/\/catalog\/products\/.*\/prices/);
+ assert.match(script,/commandKey/);
+ assert.match(script,/state\.branchId=data\.branchId/);
  assert.match(styles,/\.product-grid/);
  assert.match(home,/href="\/catalog-browser\.html"/);
 });

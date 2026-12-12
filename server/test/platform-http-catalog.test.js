@@ -192,6 +192,8 @@ test('catalog product detail returns effective barcodes and branch-over-global a
   const detail=await handler({method:'GET',path:`/api/v1/catalog/products/${product.id}`,
     headers:{cookie:headers.cookie}});
   assert.equal(detail.status,200);
+  assert.equal(detail.body.branchId,branchId);
+  assert.ok(detail.body.currencies.some(c=>c.code==='YER'));
   assert.equal(detail.body.product.sku,'DETAIL-001');
   assert.equal(detail.body.barcodes.length,1);
   assert.equal(detail.body.barcodes[0].code,'6281234567890');

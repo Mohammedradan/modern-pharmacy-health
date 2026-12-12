@@ -1,6 +1,17 @@
 import {createPlatformApi} from './platform-api.js';
 const api=createPlatformApi(),$=s=>document.querySelector(s);
-const state={user:null,products:[],categories:new Map(),units:new Map(),search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false};
+const state={user:null,products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null};
+function idempotencyKey(){return globalThis.crypto?.randomUUID?.()||('catalog-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));}
+function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=idempotencyKey();return form.dataset.idempotencyKey;}
+function resetCommandKey(form){delete form.dataset.idempotencyKey;}
+function option(value,label){return '<option value="'+esc(value)+'">'+esc(label)+'</option>';}
+function fillSelect(node,items,placeholder){node.innerHTML=option('',placeholder)+items.join('');node.value='';}
+function fillCatalogOptions(){
+ const categories=state.categoryRows.map(x=>option(x.id,x.name));
+ fillSelect($('#create-category'),categories,'بدون تصنيف');
+ fillSelect($('#edit-category'),categories,'بدون تصنيف');
+ fillSelect($('#create-unit'),state.unitRows.map(x=>option(x.id,x.name+(x.symbol?' ('+x.symbol+')':''))),'اختر الوحدة الأساسية');
+}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
 function showLogin(t=''){$('#login-panel').hidden=false;$('#workspace').hidden=true;if(t)msg(t,true);}
@@ -18,6 +29,14 @@ async function showProductDetail(productId){
  try{
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
   const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
+  state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
+  $('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
+  $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
+  $('#edit-splittable').checked=Boolean(p.isSplittable);
+  const currentUnits=(data.units||[]).filter(u=>!u.validTo);
+  fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
+  fillSelect($('#price-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
+  fillSelect($('#price-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='SKU: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
    '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNames.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
@@ -57,14 +76,52 @@ async function load(reset=true){
 }
 async function initialize(){
  const [categories,units]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units')]);
- state.categories=new Map((categories.categories||[]).map(c=>[c.id,c.name]));
- state.units=new Map((units.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
- await load(true);
+ state.categoryRows=categories.categories||[];state.unitRows=units.units||[];
+ state.categories=new Map(state.categoryRows.map(c=>[c.id,c.name]));
+ state.units=new Map(state.unitRows.map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
+ fillCatalogOptions();await load(true);
 }
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.currentTarget),b=e.currentTarget.querySelector('button');b.disabled=true;try{await api.login(String(d.get('identifier')||'').trim(),String(d.get('password')||''));const session=await api.session();if(!session?.authenticated||!session.user)throw new Error('تعذر إنشاء جلسة دخول.');state.user=session.user;showWorkspace();await initialize();}catch(err){showLogin(err.message||'تعذر تسجيل الدخول.');}finally{b.disabled=false;}});
 let searchTimer=null;
 $('#search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>load(true),250);});
 $('#more').addEventListener('click',()=>load(false));
+for(const form of document.querySelectorAll('.catalog-form'))form.addEventListener('input',()=>resetCommandKey(form));
+$('#product-create-form').addEventListener('submit',async e=>{
+ e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const body={sku:$('#create-sku').value.trim(),name:$('#create-name').value.trim(),
+  genericName:$('#create-generic').value.trim()||null,categoryId:$('#create-category').value||null,
+  baseUnitId:$('#create-unit').value,trackingPolicy:$('#create-tracking').value,
+  isSplittable:$('#create-splittable').checked};
+ try{const result=await api.request('/catalog/products',{method:'POST',body,idempotencyKey:commandKey(form)});
+  resetCommandKey(form);form.reset();$('#create-splittable').checked=true;msg('تم إنشاء الصنف: '+result.product.sku);await load(true);await showProductDetail(result.product.id);
+ }catch(err){msg(err.message||'تعذر إنشاء الصنف.',true);}finally{button.disabled=false;}
+});
+$('#product-edit-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const body={name:$('#edit-name').value.trim(),genericName:$('#edit-generic').value.trim()||null,
+  categoryId:$('#edit-category').value||null,trackingPolicy:$('#edit-tracking').value,isSplittable:$('#edit-splittable').checked};
+ try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id),{method:'PATCH',body,idempotencyKey:commandKey(form)});
+  resetCommandKey(form);msg('تم تحديث بيانات الصنف.');await load(true);await showProductDetail(state.detail.id);
+ }catch(err){msg(err.message||'تعذر تحديث الصنف.',true);}finally{button.disabled=false;}
+});
+$('#barcode-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const body={productUnitId:$('#barcode-unit').value,code:$('#barcode-code').value.trim(),isPrimary:$('#barcode-primary').checked};
+ try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id)+'/barcodes',{method:'POST',body,idempotencyKey:commandKey(form)});
+  resetCommandKey(form);form.reset();msg('تم ربط الباركود بالصنف.');await showProductDetail(state.detail.id);
+ }catch(err){msg(err.message||'تعذر إضافة الباركود.',true);}finally{button.disabled=false;}
+});
+$('#branch-price-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.detail||!state.branchId){msg('تعذر تحديد الفرع النشط للجلسة.',true);return;}
+ const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const body={productUnitId:$('#price-unit').value,currencyCode:$('#price-currency').value,
+  amountMinor:$('#price-amount').value,effectiveAt:new Date().toISOString()};
+ try{await api.request('/branches/'+encodeURIComponent(state.branchId)+'/catalog/products/'+encodeURIComponent(state.detail.id)+'/prices',
+  {method:'POST',body,idempotencyKey:commandKey(form)});
+  resetCommandKey(form);form.reset();msg('تم تحديث سعر الفرع.');await showProductDetail(state.detail.id);
+ }catch(err){msg(err.message||'تعذر تحديث السعر.',true);}finally{button.disabled=false;}
+});
+
 $('#products').addEventListener('click',e=>{
  const button=e.target.closest('[data-product-id]');
  if(button)showProductDetail(button.dataset.productId);
