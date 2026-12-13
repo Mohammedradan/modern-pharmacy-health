@@ -273,6 +273,45 @@
         </div>
       </section>
     </div>
+    <div class="view-group" id="view-storefront" data-label="إعدادات المتجر" data-icon="store">
+      <section class="panel storefront-admin" data-requires="storefront.manage">
+        <div class="section-heading">
+          <h2>واجهة المتجر وظهور الأصناف</h2>
+          <p class="muted">تحكم في إعدادات متجر الفرع والأصناف الظاهرة فيه. يُطبَّق الحفظ على الفرع المختار.</p>
+        </div>
+        <div class="field">
+          <label for="store-branch">الفرع</label>
+          <select id="store-branch"></select>
+        </div>
+        <label class="check-label"><input id="store-enabled" type="checkbox"> المتجر مفعّل لهذا الفرع</label>
+        <div class="storefulfilment">
+          <label class="check-label"><input id="store-pickup" type="checkbox"> الاستلام من الفرع</label>
+          <label class="check-label"><input id="store-delivery" type="checkbox"> التوصيل للمنازل</label>
+        </div>
+        <div class="catalog-form">
+          <div class="field">
+            <label for="store-pharmacy-name">اسم الصيدلية المعروض</label>
+            <input id="store-pharmacy-name" maxlength="160">
+          </div>
+          <div class="field">
+            <label for="store-pharmacy-phone">الهاتف المعروض</label>
+            <input id="store-pharmacy-phone" maxlength="40">
+          </div>
+          <div class="field">
+            <label for="store-whatsapp-phone">هاتف واتساب</label>
+            <input id="store-whatsapp-phone" maxlength="40">
+          </div>
+          <div class="field">
+            <label for="store-whatsapp-url">رابط واتساب (اختياري)</label>
+            <input id="store-whatsapp-url" maxlength="300" placeholder="https://wa.me/...">
+          </div>
+        </div>
+        <label class="check-label"><input id="store-demo-banner" type="checkbox"> إظهار لافتة البيئة التجريبية</label>
+        <button id="save-store-settings" class="primary" type="button">حفظ إعدادات المتجر</button>
+        <h3 class="section-heading">ظهور الأصناف في المتجر</h3>
+        <div id="store-products" class="store-product-list"></div>
+      </section>
+    </div>
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
