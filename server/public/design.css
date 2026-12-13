@@ -12,65 +12,65 @@
    1 · DESIGN TOKENS
    -------------------------------------------------------------------------- */
 :root {
-  /* Brand — pharmacy deep green (reference UI) + fresh mint accent */
-  --brand: #0b5c50;
-  --brand-hover: #084a40;
-  --brand-soft: #e7f2ee;
-  --brand-line: #c5ddd6;
-  --teal: #0f766e;
-  --teal-soft: #e6f5f2;
-  --teal-line: #b9ded6;
-  --accent: #c08a2e;            /* amber — premium emphasis only */
-  --accent-soft: #fdf6e7;
-  --accent-line: #ecd9ac;
+  /* Brand — deep clinical navy (primary) + medical teal (fresh accent) */
+  --brand: #0f4c81;
+  --brand-hover: #0b3b66;
+  --brand-soft: #eaf1f8;
+  --brand-line: #c9d9ea;
+  --teal: #0e6e6b;
+  --teal-soft: #e5f4f1;
+  --teal-line: #b8e0d8;
+  --accent: #b48a3e;            /* champagne — premium emphasis only */
+  --accent-soft: #fbf8f1;
+  --accent-line: #eadcc0;
 
   /* Surfaces & page scaffold */
-  --page: #f3f7f6;
+  --page: #f3f6fa;
   --surface: #ffffff;
-  --surface-muted: #f4f8f7;
-  --line: #e3ebe9;
-  --line-strong: #cfdbd8;
+  --surface-muted: #f7f9fc;
+  --line: #e3e9f1;
+  --line-strong: #d3dde8;
 
   /* Ink & muted text */
-  --ink: #162622;
-  --ink-2: #2e4340;
-  --muted: #647571;
-  --muted-2: #8a9a96;
+  --ink: #172b43;
+  --ink-2: #30496b;
+  --muted: #64748b;
+  --muted-2: #8a97ab;
 
   /* Semantic states — success / warning / danger / info */
-  --success: #0e7a4d;
-  --success-soft: #e7f6ed;
-  --success-line: #b5e0c7;
-  --warning: #a06a10;
+  --success: #18794a;
+  --success-soft: #e8f6ee;
+  --success-line: #b8e2cd;
+  --warning: #96630d;
   --warning-soft: #fdf3e0;
   --warning-line: #eed9ac;
-  --danger: #c0443c;
-  --danger-hover: #9c332c;
-  --danger-soft: #fdeeed;
+  --danger: #ba3434;
+  --danger-hover: #932c2c;
+  --danger-soft: #fdeeee;
   --danger-line: #f2c8c4;
-  --info: #2c6f8e;
-  --info-soft: #ecf4f8;
-  --info-line: #c5d9e2;
+  --info: #2c5f8e;
+  --info-soft: #ecf2fa;
+  --info-line: #c5d8ec;
 
-  /* Dark rail (sidebar) — deep pharmacy green */
-  --rail: #0a443b;
-  --rail-2: #0d564b;
-  --rail-line: #17645a;
-  --rail-text: #c3d6d1;
-  --rail-muted: #8fa8a3;
-  --rail-accent: #a7e8cf;
+  /* Dark rail (sidebar) */
+  --rail: #0b1b32;
+  --rail-2: #122844;
+  --rail-line: #20344d;
+  --rail-text: #b9c8da;
+  --rail-muted: #8598b0;
+  --rail-accent: #a8efd5;
 
   /* Radius */
-  --radius-sm: 10px;
-  --radius-control: 12px;
-  --radius-card: 18px;
+  --radius-sm: 8px;
+  --radius-control: 10px;
+  --radius-card: 16px;
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-sm: 0 1px 3px rgb(16 42 38 / 6%);
-  --shadow-md: 0 6px 18px rgb(16 42 38 / 9%);
-  --shadow-lg: 0 16px 44px rgb(16 42 38 / 15%);
-  --focus-ring: 0 0 0 3px rgb(11 92 80 / 18%);
+  --shadow-sm: 0 1px 2px rgb(15 35 58 / 6%);
+  --shadow-md: 0 4px 14px rgb(15 35 58 / 9%);
+  --shadow-lg: 0 14px 40px rgb(15 35 58 / 15%);
+  --focus-ring: 0 0 0 3px rgb(15 76 129 / 18%);
 
   /* Spacing rhythm (4px base) */
   --s1: 4px;
@@ -127,25 +127,6 @@ body {
 .page :where(div, section, form, label, article),
 .field { min-width: 0; }
 h1, h2, h3 { line-height: 1.55; letter-spacing: normal; margin-top: 0; }
-
-/* Reference-UI section headers: RTL titles with a small vertical accent bar. */
-.panel > :is(h2, h3):first-of-type,
-.section-heading :is(h2, h3),
-.table-heading :is(h2, h3) {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.panel > :is(h2, h3):first-of-type::before,
-.section-heading :is(h2, h3)::before,
-.table-heading :is(h2, h3)::before {
-  content: "";
-  flex: none;
-  width: 4px;
-  height: 1.05em;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-}
 h1 { font-size: clamp(1.3rem, 2vw, 1.6rem); font-weight: 800; letter-spacing: -.01em; }
 h2 { font-size: 1.08rem; font-weight: 750; }
 h3 { font-size: .98rem; font-weight: 700; }
@@ -568,47 +549,47 @@ main[aria-busy='true'] .topbar::after {
    Loaded last across staff workspaces; no markup hooks or behavior changes.
    ========================================================================== */
 :root {
-  --brand: #0b5c50;
-  --brand-hover: #084a40;
-  --brand-soft: #e7f2ee;
-  --brand-line: #c5ddd6;
-  --teal: #0f766e;
-  --teal-soft: #e6f5f2;
-  --teal-line: #b9ded6;
-  --page: #f3f7f6;
+  --brand: #2563eb;
+  --brand-hover: #1d4ed8;
+  --brand-soft: #eff6ff;
+  --brand-line: #bfdbfe;
+  --teal: #0d9488;
+  --teal-soft: #f0fdfa;
+  --teal-line: #99f6e4;
+  --page: #f8fafc;
   --surface: #ffffff;
-  --surface-muted: #f4f8f7;
-  --line: #e3ebe9;
-  --line-strong: #cfdbd8;
-  --ink: #162622;
-  --ink-2: #2e4340;
-  --muted: #647571;
-  --muted-2: #8a9a96;
-  --rail: #0a443b;
-  --rail-2: #0d564b;
-  --rail-line: #17645a;
-  --rail-text: #c3d6d1;
-  --rail-muted: #8fa8a3;
-  --radius-control: 12px;
-  --radius-card: 18px;
-  --shadow-sm: 0 1px 3px rgb(16 42 38 / 6%);
-  --shadow-md: 0 8px 20px rgb(16 42 38 / 8%);
-  --focus-ring: 0 0 0 3px rgb(11 92 80 / 15%);
+  --surface-muted: #f8fafc;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --muted-2: #94a3b8;
+  --rail: #0f172a;
+  --rail-2: #1e293b;
+  --rail-line: #334155;
+  --rail-text: #f1f5f9;
+  --rail-muted: #cbd5e1;
+  --radius-control: 9px;
+  --radius-card: 14px;
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 6%);
+  --shadow-md: 0 8px 20px rgb(15 23 42 / 8%);
+  --focus-ring: 0 0 0 3px rgb(13 148 136 / 15%);
   --motion-fast: 150ms ease;
 }
 body { background: var(--page); color: var(--ink); }
-.sidebar { background: #0a443b; color: #eef5f2; border-inline-end-color: #17645a; }
-.sidebar-links a { color: #cfe0da; }
-.sidebar-links .icon { color: #a9c2bb; }
+.sidebar { background: #0f172a; color: #f8fafc; border-inline-end-color: #334155; }
+.sidebar-links a { color: #e2e8f0; }
+.sidebar-links .icon { color: #cbd5e1; }
 .sidebar-links a[aria-current] {
-  color: #fff; background: #10655a;
-  box-shadow: inset -3px 0 0 #7fd4b8;
+  color: #fff; background: #134e4a;
+  box-shadow: inset -3px 0 0 #0d9488;
 }
-.sidebar-links a[aria-current] .icon { color: #a7e8cf; }
-.sidebar-links a:hover { background: #0d564b; color: #fff; }
+.sidebar-links a[aria-current] .icon { color: #5eead4; }
+.sidebar-links a:hover { background: #1e293b; color: #fff; }
 .sidebar-top .app-brand { color: #fff; }
-.profile { color: #eef5f2; }
-.profile small { color: #a9c2bb; }
+.profile { color: #f8fafc; }
+.profile small { color: #cbd5e1; }
 
 /* Legacy workspace header (navigation.js generated topbar), kept independent
    from the responsive executive admin header. */
@@ -671,7 +652,7 @@ button, .btn, .topbar-action {
 }
 .panel { background: #fff; }
 table th, table td { padding: 12px 16px; }
-thead th { background: var(--surface-muted); color: var(--ink-2); }
+thead th { background: #f1f5f9; color: #334155; }
 tbody tr:hover td { background: #f8fafc; }
 
 /* Receiving labels wrap on narrow columns so long labels never overflow the

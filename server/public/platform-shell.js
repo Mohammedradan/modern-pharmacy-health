@@ -1,5 +1,5 @@
 import { createPlatformApi } from './platform-api.js';
-import { mountAdminNavigation, buildBottomTabs } from './admin-shell.js';
+import { mountAdminNavigation } from './admin-shell.js';
 import {
   authPath, dashboard, destinationFor, pagePath, pagesFor, preparePage, roleLabel, sessionUser
 } from './platform-session.js';
@@ -151,10 +151,8 @@ function mountNavigation(user, pages, current) {
     open.setAttribute('aria-expanded', 'false');
     document.body.classList.remove('drawer-open');
   });
-  // Floating bottom quick-tabs (mobile) reuse the drawer as the full menu.
-  const bottomTabs = buildBottomTabs({ pages, current, icon, onMore: () => open.click() });
   document.body.classList.add('shell');
-  document.body.prepend(mobileBar, drawer, bottomTabs);
+  document.body.prepend(mobileBar, drawer);
   const compact = window.matchMedia('(max-width: 1024px)');
   function layout() {
     if (drawer.open) drawer.close();
