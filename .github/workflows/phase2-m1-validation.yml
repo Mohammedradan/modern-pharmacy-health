@@ -51,6 +51,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Install locked development dependencies and check API contracts
+        working-directory: server
+        run: |
+          npm ci
+          npm run typecheck
+
       - name: Run platform tests
         working-directory: server
         run: npm test
