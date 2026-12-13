@@ -50,7 +50,7 @@ test('patient can create name and symptom requests; private PDF upload is valida
  assert.equal(invalid.status,415);
  const oversized=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:image/png;base64,'+Buffer.alloc(5*1024*1024+1).toString('base64')}});
  assert.equal(oversized.status,413);
- const pdf=Buffer.from('%PDF-1.7\nprivate medical attachment').toString('base64');
+ const pdf=Buffer.from('%PDF-1.7\nprivate medical attachment\n%%EOF').toString('base64');
  const upload=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+pdf}});
  assert.equal(upload.status,201);const id=upload.body.request.id,key=upload.body.request.attachmentStorageKey;
  assert.ok(key);assert.equal(readdirSync(join(f.storageDir,'treatment-requests')).length,1);assert.equal(readdirSync(f.publicDir).length,0);
@@ -81,7 +81,7 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  const otherSession=createSession(f.db,{userId:otherId,now}),otherHeaders={origin,cookie:'__Host-pharmacy_session='+otherSession.token,'x-csrf-token':otherSession.csrfToken};
  const denied=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:otherHeaders});
  assert.equal(denied.status,403);
- const fileRequest=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4').toString('base64')}});
+ const fileRequest=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\n%%EOF').toString('base64')}});
  const deniedFile=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+fileRequest.body.request.id+'/attachments/'+fileRequest.body.request.attachmentStorageKey,headers:otherHeaders});
  assert.equal(deniedFile.status,403);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.message_sent'").get(id));
