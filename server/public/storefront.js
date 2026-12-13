@@ -458,7 +458,7 @@ async function showOrderDetails(orderId, target) {
     details.append(note);
     const stages=[['submitted','تم إرسال الطلب'],['under_review','مراجعة الصيدلية'],['accepted','اعتماد الطلب'],['preparing','تجهيز الطلب'],['ready','جاهز للاستلام'],['dispatched','خرج للتوصيل'],['delivered','تم التسليم']];
     const current=stages.findIndex(([key])=>key===order.status),timeline=document.createElement('ol');timeline.className='order-timeline';
-    for(let index=0;index<stages.length;index++){const step=document.createElement('li');step.textContent=stages[index][1];if(index<current)step.classList.add('complete');if(index===current)step.classList.add('current');timeline.append(step);}
+    for(let index=0;index<stages.length;index++){const step=document.createElement('li');step.append(document.createTextNode(stages[index][1]));if(index<current){step.classList.add('complete');const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');mark.setAttribute('class','icon timeline-check');mark.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','/icons.svg#check');mark.append(use);step.append(mark);}if(index===current)step.classList.add('current');timeline.append(step);}
     if(current<0){const step=document.createElement('li');step.className='current';step.textContent=statusLabels[order.status]||'تحديث حالة الطلب';timeline.append(step);}
     details.append(timeline);
     target.replaceChildren(details);
