@@ -19,14 +19,14 @@ const MODULES = [
 
 const state = { categories: [] };
 const CATEGORY_ICONS = [
-  'building', 'store', 'hospital', 'prescription', 'pill', 'heart',
-  'users', 'user', 'briefcase', 'bank', 'globe', 'truck',
-  'catalog', 'inventory', 'support', 'branches', 'gift', 'star'
+  'building', 'store', 'prescription', 'user', 'bank', 'globe',
+  'catalog', 'inventory', 'support', 'courier', 'branches', 'gift', 'star', 'dashboard', 'customers', 'purchasing', 'receiving'
 ];
 const CATEGORY_ICON_ALIASES = {
-  pharmacy: 'store', medical: 'hospital', clinic: 'hospital',
-  medicine: 'pill', drug: 'pill', company: 'building',
-  organization: 'building', supplier: 'briefcase', delivery: 'truck'
+  pharmacy: 'store', medical: 'prescription', clinic: 'building',
+  medicine: 'prescription', drug: 'prescription', pill: 'prescription', hospital: 'building',
+  company: 'building', organization: 'building', supplier: 'purchasing',
+  delivery: 'courier', users: 'customers', briefcase: 'building', heart: 'customers'
 };
 function normalizeCategoryIcon(value) {
   const key = String(value || '').trim().toLowerCase();
