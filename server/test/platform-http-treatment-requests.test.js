@@ -48,6 +48,8 @@ test('patient can create name and symptom requests; private PDF upload is valida
  assert.equal(symptoms.status,201);
  const invalid=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:image/svg+xml;base64,PHN2Zy8+'}});
  assert.equal(invalid.status,415);
+ const oversized=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:image/png;base64,'+Buffer.alloc(5*1024*1024+1).toString('base64')}});
+ assert.equal(oversized.status,413);
  const pdf=Buffer.from('%PDF-1.7\nprivate medical attachment').toString('base64');
  const upload=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+pdf}});
  assert.equal(upload.status,201);const id=upload.body.request.id,key=upload.body.request.attachmentStorageKey;
@@ -62,6 +64,7 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  const id=created.body.request.id;
  const staffSend=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/messages',headers:f.staffHeaders,body:{body:'يرجى إرسال صورة أوضح.'}});
  assert.equal(staffSend.status,201);
+ let staffQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});assert.equal(staffQueue.body.requests[0].unreadStaff,0);
  let list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders});
  assert.equal(list.body.requests[0].unreadPatient,1);
  const patientMessages=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,query:{after_id:'0'}});
@@ -69,6 +72,7 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders});assert.equal(list.body.requests[0].unreadPatient,0);
  const patientSend=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,body:{body:'تم إرفاق صورة أوضح.'}});
  assert.equal(patientSend.status,201);
+ staffQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});assert.equal(staffQueue.body.requests[0].unreadStaff,1);
  const staffMessages=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/messages',headers:f.staffHeaders,query:{after_id:'0'}});
  assert.equal(staffMessages.status,200);assert.equal(staffMessages.body.messages.length,2);
  const otherId='tr-other-user';f.db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(otherId,'Other Patient',now,now);
@@ -77,6 +81,9 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  const otherSession=createSession(f.db,{userId:otherId,now}),otherHeaders={origin,cookie:'__Host-pharmacy_session='+otherSession.token,'x-csrf-token':otherSession.csrfToken};
  const denied=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:otherHeaders});
  assert.equal(denied.status,403);
+ const fileRequest=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4').toString('base64')}});
+ const deniedFile=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+fileRequest.body.request.id+'/attachments/'+fileRequest.body.request.attachmentStorageKey,headers:otherHeaders});
+ assert.equal(deniedFile.status,403);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.message_sent'").get(id));
 });
 test('rejected requests close the conversation and block later patient messages',async t=>{
