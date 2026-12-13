@@ -18,6 +18,24 @@ const MODULES = [
 ];
 
 const state = { categories: [] };
+const CATEGORY_ICONS = [
+  'building', 'store', 'hospital', 'prescription', 'pill', 'heart',
+  'users', 'user', 'briefcase', 'bank', 'globe', 'truck',
+  'catalog', 'inventory', 'support', 'branches', 'gift', 'star'
+];
+const CATEGORY_ICON_ALIASES = {
+  pharmacy: 'store', medical: 'hospital', clinic: 'hospital',
+  medicine: 'pill', drug: 'pill', company: 'building',
+  organization: 'building', supplier: 'briefcase', delivery: 'truck'
+};
+function normalizeCategoryIcon(value) {
+  const key = String(value || '').trim().toLowerCase();
+  const normalized = CATEGORY_ICON_ALIASES[key] || key;
+  return CATEGORY_ICONS.includes(normalized) ? normalized : 'building';
+}
+function categoryIcon(value) {
+  return icon(normalizeCategoryIcon(value));
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -48,7 +66,7 @@ function openCategoryDialog(category) {
   const fields = [
     { name: 'code', label: 'كود الفئة (يُستخدم في تقليص الطلبات — أحرف إنجليزية صغيرة)', required: true, placeholder: 'pharmacy', pattern: '[a-z][a-z0-9_-]{2,40}', editable: !editing, full: true },
     { name: 'nameAr', label: 'اسم الفئة', required: true, minlength: 2 },
-    { name: 'icon', label: 'أيقونة (اسم رمز في icons.svg)', placeholder: 'building' },
+    { name: 'icon', label: 'أيقونة الفئة', iconSelect: true },
     { name: 'themeAccent', label: 'لون الشريط المميز (hex)', placeholder: '#087c68', pattern: '^#[0-9a-fA-F]{6}$' },
     { name: 'description', label: 'الوصف', full: true, textarea: true },
     { name: 'defaultLandingRoute', label: 'المسار الافتراضي بعد الاعتماد (/….html)', placeholder: '/entity-portal.html', pattern: '^/[a-z0-9-]+\\.html$' },
@@ -94,10 +112,18 @@ function openCategoryDialog(category) {
     } else {
       const label = element('label', '', field.label);
       label.htmlFor = `category-${field.name}`;
-      input = field.textarea ? document.createElement('textarea') : document.createElement('input');
+      input = field.iconSelect ? document.createElement('select') : (field.textarea ? document.createElement('textarea') : document.createElement('input'));
       input.id = `category-${field.name}`;
       input.name = field.name;
       if (field.placeholder) input.placeholder = field.placeholder;
+      if (field.iconSelect) {
+        for (const name of CATEGORY_ICONS) {
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          input.append(option);
+        }
+      }
       if (field.required) input.required = true;
       if (field.minlength) input.minLength = field.minlength;
       if (field.pattern) input.pattern = field.pattern;
@@ -111,7 +137,7 @@ function openCategoryDialog(category) {
     inputs[field.name] = input;
     if (category) {
       if (field.checkbox) input.checked = !!category[field.name];
-      else input.value = category[field.name] ?? '';
+      else input.value = field.iconSelect ? normalizeCategoryIcon(category[field.name]) : (category[field.name] ?? '');
     } else {
       if (field.checkbox) input.checked = field.name === 'isActive';
     }
@@ -231,7 +257,9 @@ function renderRow(category) {
   const row = element('tr');
   const main = element('td');
   main.append(element('strong', 'cell-main', category.nameAr));
-  main.append(element('small', 'cell-sub', `${category.icon} · ${category.code}`));
+  const iconLine = element('small', 'cell-sub');
+  iconLine.append(categoryIcon(category.icon), document.createTextNode(` ${normalizeCategoryIcon(category.icon)} · ${category.code}`));
+  main.append(iconLine);
   const desc = element('td');
   desc.append(element('small', '', category.description || '—'));
   const allowed = element('td');
