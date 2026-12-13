@@ -1,6 +1,7 @@
+import {fileURLToPath} from "node:url";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -130,4 +131,45 @@ test('platform launcher starts an isolated API and platform-only web origin end 
  assert.equal(font.headers.get('content-type'),'font/woff2');
  const legacy=await fetch(base+'/api/orders');
  assert.equal(legacy.status,404);
+});
+
+test('optional dashboard serves only its exact route and compiled JS/CSS with platform CSP', async t => {
+ const root=mkdtempSync(join(tmpdir(),'dashboard-build-'));
+ const dashboardDir=join(root,'dist');
+ const web=createPlatformWebServer({publicDir:root,dashboardDir});
+ const base=await listen(web);
+ t.after(async()=>{await close(web);rmSync(root,{recursive:true,force:true});});
+ assert.equal((await fetch(base+'/app/dashboard')).status,404);
+ mkdirSync(dashboardDir);
+ writeFileSync(join(root,'index.html'),'store');
+ writeFileSync(join(dashboardDir,'index.html'),'pilot');
+ writeFileSync(join(dashboardDir,'index-123.js'),'export {}');
+ writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
+ writeFileSync(join(dashboardDir,'private.js'),'not public');
+ symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
+ const page=await fetch(base+'/app/dashboard?direct=1');
+ assert.equal(await page.text(),'pilot');
+ assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
+ assert.equal(await (await fetch(base+'/')).text(),'store');
+ for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js']){
+  assert.equal((await fetch(base+path)).status,404);
+ }
+ for(const ext of ['js','css']) assert.equal((await fetch(base+'/app/index-123.'+ext)).status,200);
+});
+
+const pilotBuild = new URL('../../web/dist/', import.meta.url);
+test('built dashboard uses only accessible same-origin bundles', {
+ skip: !existsSync(new URL('index.html', pilotBuild)) && !process.env.REQUIRE_DASHBOARD_BUILD
+}, async t => {
+ const web=createPlatformWebServer({publicDir:fileURLToPath(new URL('../public/',import.meta.url)),dashboardDir:fileURLToPath(pilotBuild)});
+ const base=await listen(web);
+ t.after(()=>close(web));
+ const html=await (await fetch(base+'/app/dashboard')).text();
+ const assets=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match=>match[1]).filter(path=>path!=='/admin.html');
+ assert.ok(assets.some(path=>path.endsWith('.js')));
+ assert.ok(assets.some(path=>path.endsWith('.css')));
+ for(const path of assets){
+  assert.match(path,/^\/app\/index-[\w-]+\.(css|js)$/);
+  assert.equal((await fetch(base+path)).status,200);
+ }
 });

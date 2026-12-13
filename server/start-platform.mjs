@@ -76,7 +76,8 @@ api.once('exit',code=>{
 });
 try{
  await waitForPlatformApi(api);
- web=createPlatformWebServer({publicDir:join(serverDir,'public'),platformUpstreamUrl:'http://'+apiHost+':'+apiPort,
+ web=createPlatformWebServer({publicDir:join(serverDir,'public'),dashboardDir:join(serverDir,'..','web','dist'),
+  platformUpstreamUrl:'http://'+apiHost+':'+apiPort,
   logger:error=>console.error('Platform web request failed:',error.message)});
  await new Promise((resolve,reject)=>{
   web.once('error',reject);

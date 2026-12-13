@@ -100,12 +100,13 @@ export function pagePath(pathname) {
   return pathname === '/index.html' ? '/admin.html' : pathname;
 }
 
-// Only literal, known local HTML paths. Never send the browser to an arbitrary URL,
+// Only literal, known local paths. Never send the browser to an arbitrary URL,
 // an API, login/enrollment, or a screen unavailable to the newly signed-in user.
 export function safeReturnTo(value, pages) {
   const list = pages ?? [dashboard, ...staffPages, ...customerPages];
   if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
   const path = pagePath(value.split(/[?#]/, 1)[0]);
+  if (path === '/app/dashboard' && list.includes(dashboard)) return value;
   return list.some(page => page.path === path) ? value : '';
 }
 

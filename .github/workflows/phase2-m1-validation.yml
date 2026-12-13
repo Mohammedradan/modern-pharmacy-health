@@ -36,6 +36,7 @@ on:
       - main
     paths:
       - "server/**"
+      - "web/**"
       - "docs/planning/phase-2/**"
       - ".github/workflows/phase2-m1-validation.yml"
 
@@ -57,7 +58,15 @@ jobs:
           npm ci
           npm run typecheck
 
+      - name: Build optional React dashboard
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
       - name: Run platform tests
+        env:
+          REQUIRE_DASHBOARD_BUILD: "1"
         working-directory: server
         run: npm test
 
