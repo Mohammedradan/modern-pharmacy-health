@@ -97,3 +97,26 @@ test('rejected requests close the conversation and block later patient messages'
  assert.equal(blocked.status,409);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.reject'").get(id));
 });
+
+test('prescription-only quote requires attached prescription and pharmacist verification before order conversion',async t=>{
+ const f=fixture(t);
+ const product=createCatalogProduct(f.db,{actorUserId:f.userId,branchId:f.branchId,sku:'TR-RX-001',name:'دواء يتطلب وصفة',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',requiresPrescription:true,now});
+ setBranchProductPrice(f.db,{actorUserId:f.userId,branchId:f.branchId,productId:product.id,productUnitId:product.baseProductUnitId,currencyCode:'YER',amountMinor:'250',effectiveAt:now,idempotencyKey:'tr-rx-price-001',now});
+ const created=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'medicine_name',medicineName:'دواء يتطلب وصفة'}});
+ const id=created.body.request.id;
+ const quoteBody={requestId:id,action:'quote',prescriptionVerified:true,items:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:'1',quantityDenominator:'1',currencyCode:'YER',prescriptionVerified:true}]};
+ const withoutMedia=await f.handler({method:'POST',path:'/api/v1/treatment-requests',headers:f.staffHeaders,body:quoteBody});
+ assert.equal(withoutMedia.status,409);
+ const pdf='data:application/pdf;base64,'+Buffer.from('%PDF-1.7\nPrescription\n%%EOF').toString('base64');
+ const attached=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,body:{body:'هذه صورة الوصفة.',attachmentBase64:pdf}});
+ assert.equal(attached.status,201);
+ const quoted=await f.handler({method:'POST',path:'/api/v1/treatment-requests',headers:f.staffHeaders,body:quoteBody});
+ assert.equal(quoted.status,200);assert.equal(quoted.body.request.status,'quoted');
+ assert.equal(quoted.body.request.items[0].prescriptionVerified,true);
+ assert.equal(quoted.body.request.items[0].unitPriceMinor,'250');
+ const approved=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',headers:f.customerHeaders,body:{deliveryMethod:'pickup'}});
+ assert.equal(approved.status,201);assert.equal(approved.body.order.customerId,f.customer.id);
+ const row=f.db.prepare('SELECT status,order_id,prescription_verified_by FROM treatment_requests WHERE id=?').get(id);
+ assert.equal(row.status,'converted_to_order');assert.equal(row.order_id,approved.body.order.id);assert.equal(row.prescription_verified_by,f.pharmacistId);
+ assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.converted_to_order'").get(id));
+});
