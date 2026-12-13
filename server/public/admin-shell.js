@@ -1,3 +1,4 @@
+import { mountDock, workspaceSearch } from './care-nav.js';
 // Executive app shell for every staff workspace: a grouped, collapsible
 // sidebar on desktop (slide-over drawer on mobile) plus a topbar carrying the
 // breadcrumb, the interactive active-branch switcher, permission-aware quick
@@ -88,6 +89,7 @@ function buildBranchSwitcher(api, context, onSwitched) {
   wrap.append(element('span', 'branch-switcher-label', 'الفرع النشط'));
   const select = element('select');
   select.id = 'active-branch-switcher';
+  select.setAttribute('aria-label', 'الفرع النشط');
   for (const branch of context.branches) {
     const option = document.createElement('option');
     option.value = branch.id;
@@ -262,7 +264,13 @@ function buildTopbar({ user, pages, current, api, icon, openPasswordDialog, redi
   if (permissions.has('orders.read')) {
     actions.append(quickAction({ label: 'مراجعة الطلبات', iconName: 'orders', href: '/operations.html?status=submitted' }));
   }
-  topbar.append(breadcrumb, actions);
+  const search = workspaceSearch(pages, icon);
+  const alerts = element('a', 'alert-link');
+  alerts.href = '/admin.html#alerts-panel';
+  alerts.setAttribute('aria-label', 'تنبيهات التشغيل');
+  alerts.append(icon('bell'));
+  topbar.append(breadcrumb, search, actions);
+  if (permissions.has('orders.read') || permissions.has('inventory.read')) topbar.append(alerts);
   topbar.append(buildAccountMenu(user, { openPasswordDialog, redirectAfterLogout, api, icon }));
 
   // Branch switcher is appended asynchronously so a slow API never blocks the shell.
@@ -301,6 +309,7 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   open.setAttribute('aria-controls', drawer.id);
   open.setAttribute('aria-expanded', 'false');
   open.append(icon('menu'), 'القائمة');
+  mountDock(pages, open, icon);
   mobileBar.append(open, brand(pages[0]?.path || '/admin.html'));
   open.addEventListener('click', () => {
     drawer.showModal();
@@ -320,11 +329,20 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   });
   drawer.append(sidebar);
 
+  const search = topbar.querySelector('.workspace-search');
+  const alerts = topbar.querySelector('.alert-link');
   const compact = window.matchMedia('(max-width: 1024px)');
   function layout() {
     if (drawer.open) drawer.close();
-    if (compact.matches) drawer.append(sidebar);
-    else document.body.prepend(sidebar);
+    if (compact.matches) {
+      drawer.append(sidebar);
+      mobileBar.append(search);
+      if (alerts) mobileBar.append(alerts);
+    } else {
+      document.body.prepend(sidebar);
+      topbar.querySelector('.breadcrumb').after(search);
+      if (alerts) topbar.querySelector('.topbar-actions').after(alerts);
+    }
   }
   compact.addEventListener('change', layout);
 

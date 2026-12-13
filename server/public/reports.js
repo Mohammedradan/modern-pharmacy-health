@@ -110,7 +110,19 @@ function renderSales(report) {
   );
   const statusRows = Object.entries(report.orders.byStatus)
     .map(([status, count]) => [STATUS_LABELS[status] || status, count]);
-  root.append(block('الطلبات حسب الحالة', table(['الحالة', 'العدد'], statusRows, [null, 'number'])));
+  const distribution = table(['الحالة', 'العدد'], statusRows, [null, 'number']);
+  if (report.orders.count > 0) {
+    const rows = distribution.querySelectorAll('tbody tr');
+    statusRows.forEach(([, count], index) => {
+      const share = document.createElement('progress');
+      share.className = 'status-share';
+      share.max = report.orders.count;
+      share.value = count;
+      share.setAttribute('aria-hidden', 'true');
+      rows[index].cells[1].append(share);
+    });
+  }
+  root.append(block('الطلبات حسب الحالة', distribution));
   const salesRows = report.sales.map(row => [
     STATUS_LABELS[row.status] || row.status, row.count, row.totalMinor, row.discountMinor, row.taxMinor
   ]);

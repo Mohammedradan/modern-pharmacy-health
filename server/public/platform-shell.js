@@ -1,3 +1,4 @@
+import { mountDock } from './care-nav.js';
 import { createPlatformApi } from './platform-api.js';
 import { mountAdminNavigation } from './admin-shell.js';
 import {
@@ -101,7 +102,7 @@ function account(user) {
   return footer;
 }
 
-function mountNavigation(user, pages, current) {
+export function mountNavigation(user, pages, current) {
   const sidebar = element('aside', 'sidebar');
   const top = element('div', 'sidebar-top');
   const home = pages[0]?.path || '/';
@@ -121,6 +122,14 @@ function mountNavigation(user, pages, current) {
   }
   if (user.roles?.includes('customer')) {
     const orders = element('a'); orders.href = '/storefront.html#order-history'; orders.append(icon('orders'), 'طلباتي'); nav.append(orders);
+    for (const [hash, label, glyph] of [
+      ['view-addresses', 'عناويني المحفوظة', 'pin'], ['view-treatment', 'طلباتي العلاجية', 'chat']
+    ]) {
+      const link = element('a');
+      link.href = '/storefront.html#' + hash;
+      link.append(icon(glyph), label);
+      nav.append(link);
+    }
   }
   sidebar.append(top, nav, account(user));
 
@@ -134,6 +143,7 @@ function mountNavigation(user, pages, current) {
   open.setAttribute('aria-controls', drawer.id);
   open.setAttribute('aria-expanded', 'false');
   open.append(icon('menu'), 'القائمة');
+  mountDock(pages, open, icon, user.roles?.includes('customer'));
   mobileBar.append(open, brand(home));
   open.addEventListener('click', () => {
     drawer.showModal();

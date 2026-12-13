@@ -1,5 +1,6 @@
 import { createPlatformApi } from './platform-api.js';
-import { preparePage, sessionUser } from './platform-session.js';
+import { mountNavigation } from './platform-shell.js';
+import { pagesFor, preparePage, sessionUser } from './platform-session.js';
 import { loadOffersSection } from './offers-section.js';
 import { normalizeYemeniPhone } from './customer-phone.js';
 const api=createPlatformApi();
@@ -170,12 +171,6 @@ function renderProducts() {
     const title = document.createElement('h3'); title.textContent = product.name; card.append(title);
     if (product.genericName) { const english = document.createElement('p'); english.className = 'product-english'; english.lang = 'en'; english.dir = 'ltr'; english.textContent = product.genericName; card.append(english); }
     if (product.requiresPrescription) { const badge = document.createElement('span'); badge.className = 'rx-badge'; badge.textContent = 'يتطلب وصفة طبية'; card.append(badge); }
-    if (product.genericName) {
-      const generic = document.createElement('p');
-      generic.className = 'muted';
-      generic.textContent = product.genericName;
-      card.append(generic);
-    }
     if (product.categoryName) {
       const category = document.createElement('small');
       category.className = 'muted';
@@ -193,7 +188,17 @@ function renderProducts() {
     }
     const firstAvailable = product.units.find(unit => unit.isAvailable);
     if (firstAvailable) unitSelect.value = firstAvailable.productUnitId;
-    card.append(unitSelect);
+    unitSelect.setAttribute('aria-label', 'الوحدة · ' + product.name);
+    const price = document.createElement('strong');
+    price.className = 'unit-price';
+    function updatePrice() {
+      const unit = product.units.find(item => item.productUnitId === unitSelect.value);
+      price.textContent = unit ? formatMinor(unit.price.amountMinor,
+        currentBranch()?.minorUnitScale ?? 2, unit.price.currencyCode) : '';
+    }
+    unitSelect.addEventListener('change', updatePrice);
+    updatePrice();
+    card.append(unitSelect, price);
     const availability = document.createElement('p');
     availability.className = 'availability';
     availability.textContent = product.units.some(unit => unit.isAvailable) ? 'متوفر حالياً' : 'غير متوفر حالياً';
@@ -237,6 +242,9 @@ function quoteLineMap() {
 }
 
 function renderCart() {
+  $('#cart-count').textContent = state.cart.size || '';
+  const dockCart = document.querySelector('.care-dock [href$="#shop-cart"]');
+  if (dockCart) dockCart.dataset.count = state.cart.size || '';
   const container = $('#cart-lines');
   container.replaceChildren();
   if (!state.cart.size) {
@@ -575,6 +583,8 @@ $('#branch-select').addEventListener('change', async event => {
 
 $('#category-filter').addEventListener('change', renderProducts);
 $('#product-search').addEventListener('input', () => {
+  if ($('#view-shop').classList.contains('is-inactive') || location.hash === '#shop-cart') location.hash = 'view-shop';
+  $('#view-shop').classList.toggle('searching', Boolean($('#product-search').value.trim()));
   clearTimeout(state.searchTimer);
   state.searchTimer = setTimeout(() => {
     loadCatalog($('#product-search').value).catch(error => showMessage(error.message, true));
@@ -597,7 +607,7 @@ $('#saved-address').addEventListener('change', event => {
 });
 
 $('#submit-order').addEventListener('click', async () => {
-  if(!state.user){window.location.assign('/login.html?returnTo='+encodeURIComponent('/storefront.html'));return;}
+  if(!state.user){window.location.assign('/login.html?returnTo='+encodeURIComponent('/storefront.html#shop-cart'));return;}
   if (!state.quote?.allAvailable || !state.cart.size) return;
   const deliveryMethod = $('#delivery-method').value;
   const deliveryAddress = deliveryMethod === 'delivery' ? [$('#delivery-region').value.trim(),$('#delivery-neighborhood').value.trim(),$('#delivery-address').value.trim()].join('، ') : null;
@@ -644,5 +654,57 @@ $('#submit-order').addEventListener('click', async () => {
   }
 });
 
-async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;try{const pub=await api.request('/storefront/public-settings');state.settings=pub.settings||null;}catch{state.settings=null;}applyPublicSettings();let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#treatment-requests-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#treatment-requests-panel').hidden=true;$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();loadOffersSection().catch(()=>{});}
-initializeStorefront().catch(error=>showMessage(error.message||'تعذر تحميل المتجر.',true));
+function showCustomerNavigation(user) {
+  const pages = pagesFor(user);
+  mountNavigation(user, pages, pages.find(page => page.path === '/storefront.html'));
+  $('#shop-profile').textContent = user.display_name || 'حسابي';
+  $('#shop-profile').hidden = false;
+  $('#track-orders').href = '#order-history';
+  $('#store-login').hidden = true;
+  $('#store-register').hidden = true;
+}
+
+function syncCartView() {
+  $('#view-shop').classList.toggle('cart-view', location.hash === '#shop-cart');
+}
+window.addEventListener('hashchange', syncCartView);
+
+async function initializeStorefront() {
+  preparePage();
+  restoreCart();
+  restoreAddress();
+  syncCartView();
+  document.querySelector('main').hidden = false;
+  try {
+    const pub = await api.request('/storefront/public-settings');
+    state.settings = pub.settings || null;
+  } catch { state.settings = null; }
+  applyPublicSettings();
+  let user = null;
+  try { user = await sessionUser(api); }
+  catch { showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.', true); }
+  if (user?.roles?.some(role => role !== 'customer')) {
+    window.location.replace('/admin.html');
+    return;
+  }
+  if (user?.roles?.includes('customer') && user.permissions?.includes('customer.self.read')) {
+    try { await activateCustomer(user); }
+    catch (error) {
+      state.user = null;
+      showMessage(error.message || 'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.', true);
+    }
+  }
+  if (state.user) showCustomerNavigation(user);
+  else {
+    for (const id of ['customer-orders-panel', 'customer-addresses-panel', 'treatment-requests-panel', 'customer-identity']) {
+      document.getElementById(id).hidden = true;
+    }
+    await loadBranches();
+  }
+  renderCart();
+  const target = document.getElementById(location.hash.slice(1));
+  if (target?.closest('.view-group')) target.scrollIntoView();
+  if (state.user && state.cart.size) await refreshQuote();
+  loadOffersSection().catch(() => {});
+}
+initializeStorefront().catch(error => showMessage(error.message || 'تعذر تحميل المتجر.', true));
