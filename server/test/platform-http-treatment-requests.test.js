@@ -71,11 +71,14 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  const patientMessages=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,query:{after_id:'0'}});
  assert.equal(patientMessages.status,200);assert.equal(patientMessages.body.messages[0].body,'يرجى إرسال صورة أوضح.');
  list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders});assert.equal(list.body.requests[0].unreadPatient,0);
- const patientSend=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,body:{body:'تم إرفاق صورة أوضح.'}});
+ const messagePdf='data:application/pdf;base64,'+Buffer.from('%PDF-1.7\\nChat image\\n%%EOF').toString('base64');
+ const patientSend=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,body:{body:'تم إرفاق صورة أوضح.',attachmentBase64:messagePdf}});
  assert.equal(patientSend.status,201);
  staffQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});assert.equal(staffQueue.body.requests[0].unreadStaff,1);
  const staffMessages=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/messages',headers:f.staffHeaders,query:{after_id:'0'}});
  assert.equal(staffMessages.status,200);assert.equal(staffMessages.body.messages.length,2);
+ const chatAttachment=staffMessages.body.messages.find(m=>m.attachmentStorageKey)?.attachmentStorageKey;assert.ok(chatAttachment);
+ const staffFile=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/attachments/'+chatAttachment,headers:f.staffHeaders});assert.equal(staffFile.status,200);
  const otherId='tr-other-user';
  const otherCustomer=createCustomer(f.db,{actorUserId:f.userId,branchId:f.branchId,displayName:'Other Patient',phone:'777123457',idempotencyKey:'tr-customer-002',now});
  f.db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)').run(otherId,'Other Patient',otherCustomer.phoneNormalized,now,now);
@@ -86,6 +89,7 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  const fileRequest=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders,body:{requestType:'prescription_image',attachmentBase64:'data:application/pdf;base64,'+Buffer.from('%PDF-1.4\n%%EOF').toString('base64')}});
  const deniedFile=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+fileRequest.body.request.id+'/attachments/'+fileRequest.body.request.attachmentStorageKey,headers:otherHeaders});
  assert.equal(deniedFile.status,403);
+ const deniedChatFile=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/attachments/'+chatAttachment,headers:otherHeaders});assert.equal(deniedChatFile.status,403);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.message_sent'").get(id));
 });
 test('rejected requests close the conversation and block later patient messages',async t=>{
