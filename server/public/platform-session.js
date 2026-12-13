@@ -106,6 +106,7 @@ export function safeReturnTo(value, pages) {
   const list = pages ?? [dashboard, ...staffPages, ...customerPages];
   if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
   const path = pagePath(value.split(/[?#]/, 1)[0]);
+  if (path === '/app/catalog' && list.some(page => page.path === '/catalog-browser.html')) return value;
   if (path === '/app/dashboard' && list.includes(dashboard)) return value;
   return list.some(page => page.path === path) ? value : '';
 }

@@ -1,0 +1,91 @@
+import { it, expect, vi, afterEach } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { displayMinor, toMinor, writer, readProduct } from '../src/catalog/model';
+import { Catalog } from '../src/catalog/Catalog';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request } }));
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+});
+it('preserves currency scale, Arabic digits and integers beyond Number precision', () => {
+  expect(toMinor('١٢٣٫٤٥', 2)).toBe('12345');
+  expect(toMinor('0.1', 3)).toBe('100');
+  expect(displayMinor('9', 3)).toBe('0.009');
+  expect(displayMinor('7', 0)).toBe('7');
+  expect(toMinor('92233720368547758.07', 2)).toBe('9223372036854775807');
+  for (const value of ['-1', '1e5', '1.234', '92233720368547758.08', ''])
+    expect(() => toMinor(value, 2)).toThrow();
+});
+it('retains key and effective time only for the same failed command', async () => {
+  const save = writer('a');
+  const change = {
+    path: '/catalog/products/p/prices',
+    method: 'POST' as const,
+    body: { amountMinor: '250' },
+    timed: true,
+  };
+  request.mockRejectedValueOnce(new Error('offline'));
+  await expect(save(change)).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(1);
+  await save(change);
+  await save(change);
+  const [first, retry, next] = request.mock.calls.map((call) => call[1]);
+  expect(first.body.expectedBranchId).toBe('a');
+  expect(first.body.effectiveAt).toBeTruthy();
+  expect(first).toEqual(retry);
+  expect(next.idempotencyKey).not.toBe(first.idempotencyKey);
+});
+it('rejects a detail read from another branch', async () => {
+  request.mockResolvedValue({
+    branchId: 'other',
+    product: {
+      id: 'p',
+      name: 'اسم',
+      sku: 'SKU',
+      genericName: null,
+      baseUnitId: 'u',
+      categoryId: null,
+      trackingPolicy: 'not_tracked',
+      isSplittable: 1,
+      requiresPrescription: false,
+      isActive: true,
+      canManageLifecycle: false,
+      hasInventoryHistory: false,
+    },
+    units: [],
+    barcodes: [],
+    prices: [],
+    currencies: [],
+  });
+  await expect(readProduct('p', 'a')).rejects.toThrow('تغيّر');
+});
+it('supports barcode submission with leading zeros and hides creation for readers', async () => {
+  const user = userEvent.setup();
+  request.mockImplementation(async (path) => {
+    if (path.includes('/barcodes/')) throw new Error('لم يتم العثور');
+    return { categories: [], units: [], branchId: 'a', products: [] };
+  });
+  render(
+    <Catalog
+      branchId="a"
+      workspace={{
+        activeBranchId: 'a',
+        branches: [],
+        name: '',
+        role: '',
+        pages: [],
+        canAddProduct: false,
+        canPrice: false,
+        canPublish: false,
+        data: null,
+      }}
+    />,
+  );
+  expect(screen.queryByText('إضافة صنف')).toBeNull();
+  await user.type(screen.getByLabelText('الباركود'), '00123');
+  await user.click(screen.getByLabelText('بحث بالباركود'));
+  expect(request).toHaveBeenCalledWith('/catalog/barcodes/00123');
+  expect(await screen.findByRole('alert')).toBeTruthy();
+});

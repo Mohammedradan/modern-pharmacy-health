@@ -1,5 +1,7 @@
+import { normalizeLookupCode } from './quantity.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { resolveActiveBranchId } from '../branches.js';
 import { hasPermission } from '../authorization.js';
 import { IdempotencyConflictError } from './service.js';
 import {
@@ -53,6 +55,17 @@ export function createCatalogHttpHandlers(db, {
   const cookieName = secureCookies ? '__Host-pharmacy_session' : 'pharmacy_session';
 
   return async function handleCatalog({ method, path, headers = {}, body = {}, query = {} }) {
+    function authorizeWrite(permissionCode, requestedBranchId = null) {
+      const auth = authorizePlatformRequest(db, {
+        method, headers, allowedOrigins, cookieName, permissionCode, requestedBranchId, now:clock().toISOString()
+      });
+      // Optional precondition for editors opened before a branch switch (including explicit price URLs).
+      if (body.expectedBranchId !== undefined && (body.expectedBranchId !== auth.branch.id ||
+          (requestedBranchId !== null && requestedBranchId !== resolveActiveBranchId(db, auth.identity.userId)))) {
+        throw new PlatformPolicyError(409, 'BRANCH_CHANGED', 'تغيّر الفرع النشط. أعد تحميل الدليل.');
+      }
+      return auth;
+    }
     const unitCollection = path === '/api/v1/catalog/units';
     const categoryCollection = path === '/api/v1/catalog/categories';
     const productCollection = path === '/api/v1/catalog/products';
@@ -86,7 +99,10 @@ export function createCatalogHttpHandlers(db, {
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
         const limitValue = query.limit === undefined ? 50 : Number(query.limit);
+        if (query.active !== undefined && !['0','1'].includes(query.active)) throw new TypeError('Invalid status');
         const products = listCatalogProducts(db, {
+          categoryId: query.categoryId || null,
+          active: query.active === undefined ? null : Number(query.active),
           search: typeof query.search === 'string' ? query.search : '',
           limit: limitValue,
           afterSku: typeof query.afterSku === 'string' ? query.afterSku : null
@@ -98,44 +114,39 @@ export function createCatalogHttpHandlers(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
+        const after = query.afterCode === undefined ? null : normalizeLookupCode(query.afterCode);
         const includeInactive = query.includeInactive === '1' || query.includeInactive === 'true';
         return response(200, { units:db.prepare(`SELECT id,code,name,symbol,precision_policy AS precisionPolicy,is_active AS isActive
-          FROM units ${includeInactive ? '' : 'WHERE is_active=1'} ORDER BY normalized_code,id LIMIT 100`).all() });
+          FROM units WHERE (? OR is_active=1) AND (? IS NULL OR normalized_code>?)
+          ORDER BY normalized_code,id LIMIT 100`).all(Number(includeInactive),after,after) });
       }
       if (method === 'GET' && categoryCollection) {
         authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
+        const after = query.afterCode === undefined ? null : normalizeLookupCode(query.afterCode);
         const includeInactive = query.includeInactive === '1' || query.includeInactive === 'true';
         return response(200, { categories:db.prepare(`SELECT id,parent_id AS parentId,code,name,tracking_policy AS trackingPolicy,is_active AS isActive
-          FROM categories ${includeInactive ? '' : 'WHERE is_active=1'} ORDER BY normalized_code,id LIMIT 100`).all() });
+          FROM categories WHERE (? OR is_active=1) AND (? IS NULL OR normalized_code>?)
+          ORDER BY normalized_code,id LIMIT 100`).all(Number(includeInactive),after,after) });
       }
       if (method === 'POST' && unitCollection) {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(201, { unit:createCatalogUnit(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (method === 'POST' && categoryCollection) {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(201, { category:createCatalogCategory(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });
       }
       if (method === 'POST' && productCollection) {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(201, { product:createCatalogProduct(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
@@ -204,10 +215,7 @@ export function createCatalogHttpHandlers(db, {
         return response(200,{productId,units});
       }
       if (unitMatch && method === 'POST') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(201, { productUnit:addProductUnitVersion(db, {
           ...body, productId:decodeURIComponent(unitMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
@@ -215,10 +223,7 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (barcodeMatch && method === 'POST') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(201, { barcode:addProductBarcode(db, {
           ...body, productId:decodeURIComponent(barcodeMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
@@ -226,10 +231,7 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (priceMatch && method === 'POST') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.price.change', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.price.change');
         return response(201, { price:setGlobalProductPrice(db, {
           ...body, productId:decodeURIComponent(priceMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
@@ -238,11 +240,7 @@ export function createCatalogHttpHandlers(db, {
       }
       if (branchPriceMatch && method === 'POST') {
         const branchId = decodeURIComponent(branchPriceMatch[1]);
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.price.change', requestedBranchId:branchId,
-          now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.price.change', branchId);
         return response(201, { price:setBranchProductPrice(db, {
           ...body, productId:decodeURIComponent(branchPriceMatch[2]),
           actorUserId:identity.userId, branchId:branch.id,
@@ -252,10 +250,7 @@ export function createCatalogHttpHandlers(db, {
 
 
       if (categoryMatch && method === 'PATCH') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(200, { category:updateCatalogCategory(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           categoryId:decodeURIComponent(categoryMatch[1]),
@@ -263,10 +258,7 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (unitIdMatch && method === 'PATCH') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(200, { unit:updateCatalogUnit(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           unitId:decodeURIComponent(unitIdMatch[1]),
@@ -274,10 +266,7 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (productMatch && method === 'PATCH') {
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(200, { product:updateCatalogProduct(db, {
           ...body, actorUserId:identity.userId, branchId:branch.id,
           productId:decodeURIComponent(productMatch[1]),
@@ -286,10 +275,7 @@ export function createCatalogHttpHandlers(db, {
       }
       if (categoryStatusMatch && method === 'PATCH') {
         if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_CATEGORY_STATUS' });
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         const categoryId = decodeURIComponent(categoryStatusMatch[1]);
         const result = body.isActive
           ? reactivateCatalogCategory(db, { actorUserId:identity.userId, branchId:branch.id, categoryId,
@@ -300,10 +286,7 @@ export function createCatalogHttpHandlers(db, {
       }
       if (unitStatusMatch && method === 'PATCH') {
         if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_UNIT_STATUS' });
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         const unitId = decodeURIComponent(unitStatusMatch[1]);
         const result = body.isActive
           ? reactivateCatalogUnit(db, { actorUserId:identity.userId, branchId:branch.id, unitId,
@@ -314,10 +297,7 @@ export function createCatalogHttpHandlers(db, {
       }
       if (statusMatch && method === 'PATCH') {
         if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_PRODUCT_STATUS' });
-        const { identity, branch } = authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode:'catalog.product.manage', now:clock().toISOString()
-        });
+        const { identity, branch } = authorizeWrite('catalog.product.manage');
         return response(200, { result:setCatalogProductStatus(db, {
           actorUserId:identity.userId, branchId:branch.id,
           productId:decodeURIComponent(statusMatch[1]), isActive:body.isActive,

@@ -57,18 +57,29 @@ const context = z.object({
   branches: z.array(z.object({ id: z.string(), name: z.string(), code: z.string() })),
 });
 export type Profile = z.infer<typeof context> & { name: string; role: string };
-export type Workspace = Profile & { pages: Page[]; data: Summary | null; canAddProduct: boolean };
-const api = createPlatformApi();
-const login = () => location.replace(authPath('/login.html', '/app/dashboard'));
+export type Workspace = Profile & {
+  pages: Page[];
+  data: Summary | null;
+  canAddProduct: boolean;
+  canPrice: boolean;
+  canPublish: boolean;
+};
+export const api = createPlatformApi();
+export const catalogRoute = location.pathname === '/app/catalog';
+const login = () =>
+  location.replace(authPath('/login.html', catalogRoute ? '/app/catalog' : '/app/dashboard'));
 
 export async function loadWorkspace(): Promise<Workspace | void> {
   const user = await sessionUser(api);
   if (!user) return login();
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined);
   if (!pages.includes(dashboard)) return location.replace(destinationFor(user));
+  if (catalogRoute && !pages.some((p) => p.path === '/catalog-browser.html'))
+    return location.replace('/app/dashboard');
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
-    const data = branch.activeBranchId ? summary.parse(await api.request('/dashboard')) : null;
+    const data =
+      !catalogRoute && branch.activeBranchId ? summary.parse(await api.request('/dashboard')) : null;
     // A preference can change in another tab between reads. Never combine different branches.
     if (
       data &&
@@ -79,7 +90,9 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     return {
       ...branch,
       data,
-      pages,
+      pages: pages.map((p) => (p.path === '/catalog-browser.html' ? { ...p, path: '/app/catalog' } : p)),
+      canPrice: user.permissions?.includes('catalog.price.change') === true,
+      canPublish: user.permissions?.includes('storefront.manage') === true,
       name: user.display_name || 'حساب المستخدم',
       role: roleLabel(user),
       canAddProduct: user.permissions?.includes('catalog.product.manage') === true,
