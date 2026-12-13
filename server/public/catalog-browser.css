@@ -112,13 +112,13 @@
 .catalog-form button { grid-column: 1 / -1; width: 100%; margin-top: 4px; }
 .catalog-form .check-label { display: flex; align-items: center; gap: 9px; }
 .catalog-form .check-label input { width: auto; }
-.catalog-form input:disabled, .catalog-form select:disabled { background: #f1f5fa; color: var(--muted); cursor: not-allowed; }
+.catalog-form input:disabled, .catalog-form select:disabled { background: var(--surface-muted); color: var(--muted); cursor: not-allowed; }
 .taxonomy-form { grid-template-columns: 1fr; }
 .taxonomy-form button { grid-column: 1; }
 .detail-admin { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
 .detail-admin h3 { margin: 20px 0 8px; }
 .detail-admin h3:first-child { margin-top: 0; }
-.lock-note { display: block; margin: 8px 0 0; padding: 11px 13px; background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 10px; color: #7a4a11; font-size: .84rem; line-height: 1.6; }
+.lock-note { display: block; margin: 8px 0 0; padding: 11px 13px; background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 10px; color: var(--warning); font-size: .84rem; line-height: 1.6; }
 
 /* ---------- Unit versions / store products ---------- */
 .unit-version-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }

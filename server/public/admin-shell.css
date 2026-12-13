@@ -9,7 +9,7 @@
   font-size: .72rem;
   font-weight: 750;
   letter-spacing: .02em;
-  color: #7f93ad;
+  color: var(--rail-muted);
 }
 .nav-group .sidebar-links a,
 .admin-nav .nav-group a { margin: 0; }

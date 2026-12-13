@@ -45,6 +45,7 @@
   --warning-soft: #fdf3e0;
   --warning-line: #eed9ac;
   --danger: #ba3434;
+  --danger-hover: #932c2c;
   --danger-soft: #fdeeee;
   --danger-line: #f2c8c4;
   --info: #2c5f8e;
@@ -57,6 +58,7 @@
   --rail-line: #20344d;
   --rail-text: #b9c8da;
   --rail-muted: #8598b0;
+  --rail-accent: #a8efd5;
 
   /* Radius */
   --radius-sm: 8px;
