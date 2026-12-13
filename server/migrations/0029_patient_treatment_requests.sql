@@ -77,3 +77,8 @@ INSERT INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN ('treatment_requests.read','treatment_requests.review')
 WHERE r.code IN ('pharmacist','owner','branch_manager')
 ON CONFLICT DO NOTHING;
+
+-- Pharmacists may create the patient-approved order produced by their treatment quote.
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='orders.create'
+WHERE r.code='pharmacist';
