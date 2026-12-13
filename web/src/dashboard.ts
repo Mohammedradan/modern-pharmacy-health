@@ -60,26 +60,41 @@ export type Profile = z.infer<typeof context> & { name: string; role: string };
 export type Workspace = Profile & {
   pages: Page[];
   data: Summary | null;
+  canAdjust: boolean;
   canAddProduct: boolean;
   canPrice: boolean;
   canPublish: boolean;
 };
 export const api = createPlatformApi();
 export const catalogRoute = location.pathname === '/app/catalog';
-const login = () =>
-  location.replace(authPath('/login.html', catalogRoute ? '/app/catalog' : '/app/dashboard'));
+export const inventoryRoute = location.pathname === '/app/inventory';
+export const login = () =>
+  location.replace(
+    authPath(
+      '/login.html',
+      inventoryRoute
+        ? '/app/inventory' + location.hash
+        : catalogRoute
+          ? '/app/catalog'
+          : '/app/dashboard',
+    ),
+  );
 
 export async function loadWorkspace(): Promise<Workspace | void> {
   const user = await sessionUser(api);
   if (!user) return login();
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined);
   if (!pages.includes(dashboard)) return location.replace(destinationFor(user));
+  if (inventoryRoute && !pages.some((p) => p.path === '/inventory.html'))
+    return location.replace('/app/dashboard');
   if (catalogRoute && !pages.some((p) => p.path === '/catalog-browser.html'))
     return location.replace('/app/dashboard');
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
-      !catalogRoute && branch.activeBranchId ? summary.parse(await api.request('/dashboard')) : null;
+      !inventoryRoute && !catalogRoute && branch.activeBranchId
+        ? summary.parse(await api.request('/dashboard'))
+        : null;
     // A preference can change in another tab between reads. Never combine different branches.
     if (
       data &&
@@ -90,7 +105,12 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     return {
       ...branch,
       data,
-      pages: pages.map((p) => (p.path === '/catalog-browser.html' ? { ...p, path: '/app/catalog' } : p)),
+      pages: pages.map((p) => {
+        if (p.path === '/inventory.html') return { ...p, path: '/app/inventory' };
+        if (p.path === '/catalog-browser.html') return { ...p, path: '/app/catalog' };
+        return p;
+      }),
+      canAdjust: user.permissions?.includes('inventory.adjust') === true,
       canPrice: user.permissions?.includes('catalog.price.change') === true,
       canPublish: user.permissions?.includes('storefront.manage') === true,
       name: user.display_name || 'حساب المستخدم',

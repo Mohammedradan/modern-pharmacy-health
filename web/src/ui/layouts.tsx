@@ -37,7 +37,7 @@ export function StaffLayout({ navigation, toolbar, home, shortcuts, children }: 
       <main>{children}</main>
       <div className="dock" role="navigation" aria-label="الوصول السريع">
         {[home, ...shortcuts].map((p) => (
-          <a key={p.path} href={p.path}>
+          <a key={p.path} href={p.path} aria-current={location.pathname === p.path ? 'page' : undefined}>
             <Icon name={p.icon} />
             {p.label}
           </a>

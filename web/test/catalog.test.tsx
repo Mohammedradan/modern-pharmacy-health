@@ -77,6 +77,7 @@ it('supports barcode submission with leading zeros and hides creation for reader
         role: '',
         pages: [],
         canAddProduct: false,
+        canAdjust: false,
         canPrice: false,
         canPublish: false,
         data: null,

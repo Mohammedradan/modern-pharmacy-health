@@ -1,0 +1,104 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { InventoryPage } from '../src/inventory/InventoryPage';
+import { prepare, movements, readStock, type Draft, type Stock } from '../src/inventory/model';
+import { writer } from '../src/command';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request } }));
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+});
+const item = {
+  product_id: 'p',
+  sku: 'MP-01',
+  product_name: 'منتج',
+  batch_number: 'L1',
+  expiry_date: null,
+  is_expired: false,
+  on_hand_base: '9007199254740995',
+  reserved_base: '2',
+  available_base: '9007199254740993',
+};
+const data: Stock = {
+  branchId: 'a',
+  asOf: '2026-12-13',
+  locations: ['A', 'B'].map((id) => ({ id, code: id, name: id, type: 'saleable' })),
+  balances: [
+    {
+      ...item,
+      location_id: 'A',
+      location_code: 'A',
+      location_name: 'A',
+      batch_id: 'lot',
+      batch_status: 'active',
+    },
+  ],
+  batches: [{ ...item, id: 'lot', unit: 'قرص', received_at: '2026-01-01', status: 'active' }],
+  alerts: { lowStockBase: 10, expiryDays: 30, lowStock: 0, nearExpiry: 0, alerts: [] },
+};
+const draft: Draft = {
+  op: 'transfer',
+  batchId: 'lot',
+  locationId: 'A',
+  destination: 'B',
+  reason: 'توزيع',
+  quantity: '٣',
+};
+it('reviews exact base units and never consumes reserved stock', () => {
+  const { review, change } = prepare(data, { ...draft, quantity: item.available_base });
+  expect(review).toContain('A: من 9007199254740995 إلى 2');
+  expect(change.body.quantityBase).toBe(item.available_base);
+  for (const quantity of ['9007199254740994', '0', '1.1', '1e2', '-1'])
+    expect(() => prepare(data, { ...draft, quantity })).toThrow();
+  expect(prepare(data, { ...draft, op: 'gain' }).change.body).toMatchObject({
+    quantityBase: '3',
+    locationId: 'A',
+    direction: 'gain',
+  });
+});
+it('blocks unsafe transfers and status changes', () => {
+  for (const patch of [{ reason: ' ' }, { destination: 'A' }, { op: 'block' as const }])
+    expect(() => prepare(data, { ...draft, ...patch })).toThrow();
+  const held = structuredClone(data);
+  held.locations[0]!.type = 'quarantine';
+  expect(() => prepare(held, draft)).toThrow(/الحجر/);
+  held.batches[0]!.status = 'blocked';
+  held.batches[0]!.is_expired = true;
+  expect(() => prepare(held, { ...draft, op: 'unblock' })).toThrow();
+});
+it('reuses the branch-bound transfer key only on explicit retry', async () => {
+  const write = writer('a');
+  const { change } = prepare(data, draft);
+  request.mockRejectedValueOnce(new Error('network'));
+  await expect(write(change)).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(1);
+  await write(change);
+  await write(change);
+  const [first, retry, next] = request.mock.calls;
+  expect(first).toEqual([
+    '/inventory/transfers',
+    expect.objectContaining({
+      body: expect.objectContaining({
+        expectedBranchId: 'a',
+        quantityBase: '3',
+        fromLocationId: 'A',
+        toLocationId: 'B',
+      }),
+    }),
+  ]);
+  expect(retry).toEqual(first);
+  expect(next![1].idempotencyKey).not.toBe(first![1].idempotencyKey);
+});
+it('rejects stale snapshots and stale movement pages', async () => {
+  request.mockResolvedValueOnce(data).mockResolvedValueOnce({ branchId: 'a', rows: [], hasMore: false });
+  await expect(readStock('b')).rejects.toThrow(/الفرع/);
+  await expect(movements('b', 'x&y', 'A', 'transfer', 2)).rejects.toThrow(/الفرع/);
+  expect(request.mock.calls[1]![0]).toContain('search=x%26y&location=A&type=transfer&offset=12');
+});
+it('shows inventory without write controls for a reader', async () => {
+  request.mockResolvedValueOnce(data);
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+  expect(await screen.findByText('9,007,199,254,740,993')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /تحويل|تسوية/ })).toBeNull();
+});

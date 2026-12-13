@@ -1,3 +1,4 @@
+import { inventoryOverview, movementHistory } from './overview.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
 import {
@@ -38,7 +39,18 @@ export function createInventoryHttpHandlers(db,{
   if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
   const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
   return async function handleInventory({method,path,headers={},body={},query={}}) {
+    function checkBranch(branch) {
+      if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id) {
+        throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل المخزون.');
+      }
+    }
     try {
+      if(method==='GET' && (path==='/api/v1/inventory/overview'||path==='/api/v1/inventory/movements')) {
+        const now=clock().toISOString();
+        const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+          permissionCode:'inventory.read',now});
+        return response(200,path.endsWith('/overview') ? inventoryOverview(db,branch.id,now) : movementHistory(db,branch.id,query));
+      }
       if(path==='/api/v1/inventory/receiving-context'&&method==='GET') {
         const {branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.receipt.post',now:clock().toISOString()});
@@ -87,6 +99,7 @@ export function createInventoryHttpHandlers(db,{
       if(batchStatus&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.adjust',now:clock().toISOString()});
+        checkBranch(branch);
         return response(200,{batch:setBatchBlocked(db,{actorUserId:identity.userId,branchId:branch.id,
           batchId:decodeURIComponent(batchStatus[1]),blocked:body.blocked,reason:body.reason,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
@@ -123,12 +136,14 @@ export function createInventoryHttpHandlers(db,{
       if(path==='/api/v1/inventory/transfers'&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.adjust',now:clock().toISOString()});
+        checkBranch(branch);
         return response(201,{movement:transferStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/inventory/adjustments'&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.adjust',now:clock().toISOString()});
+        checkBranch(branch);
         return response(201,{movement:adjustStock(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }

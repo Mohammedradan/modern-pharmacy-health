@@ -147,6 +147,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
  writeFileSync(join(dashboardDir,'private.js'),'not public');
  symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
+ assert.equal(await (await fetch(base+'/app/inventory')).text(),'pilot');
  assert.equal(await (await fetch(base+'/app/catalog')).text(),'pilot');
  assert.equal((await fetch(base+'/app/catalog/other')).status,404);
  const page=await fetch(base+'/app/dashboard?direct=1');

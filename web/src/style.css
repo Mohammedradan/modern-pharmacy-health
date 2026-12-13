@@ -698,7 +698,7 @@ footer {
     font-size: 10px;
     padding: 2px;
   }
-  .dock a:first-child {
+  .dock a[aria-current='page'] {
     color: var(--teal);
   }
   .shortcuts a {
