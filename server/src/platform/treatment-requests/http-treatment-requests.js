@@ -42,8 +42,8 @@ export function createTreatmentRequestsHttpHandlers(db,{allowedOrigins,secureCoo
    const linked=getLinkedCustomerForUser(db,{userId:identity.userId});
    const branch=db.prepare('SELECT linked_branch_id AS branchId FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL').get(identity.userId);
    if(!linked||!branch?.branchId)return response(404,{error:'CUSTOMER_BRANCH_NOT_FOUND'});
-   const catalog=listStorefrontProducts(db,{branchId:branch.branchId,search:typeof query.search==='string'?query.search:'',limit:Math.min(20,Math.max(1,Number(query.limit)||10)),now:clock().toISOString()});
-   return response(200,{products:catalog.products||catalog.items||[]});
+   let products=[];try{const catalog=listStorefrontProducts(db,{branchId:branch.branchId,search:typeof query.search==='string'?query.search:'',limit:Math.min(20,Math.max(1,Number(query.limit)||10)),now:clock().toISOString()});products=catalog.products||[];}catch{products=[];}
+   return response(200,{products});
   }
   if(customer&&method==='POST'){const {identity}=authorize(method,headers,'customer.self.read');const file=parseAttachment(body.attachmentBase64);stored=await save(file);try{const request=service.createTreatmentRequest(db,{...body,attachment:stored,userId:identity.userId,now:clock().toISOString()});return response(201,{request});}catch(e){await remove(stored);throw e;}}
   if(customer&&method==='GET'){const {identity}=authorize(method,headers,'customer.self.read');return response(200,{requests:service.listCustomerTreatmentRequests(db,{userId:identity.userId,limit:query.limit===undefined?50:Number(query.limit)})||[]});}
