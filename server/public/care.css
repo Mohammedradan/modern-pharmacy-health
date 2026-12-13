@@ -640,3 +640,6 @@
   .admin-shell .page.dashboard .admin-topbar { gap: 5px; }
   .admin-shell .page.dashboard .kpis { margin-bottom: 10px; }
 }
+
+/* The Android APK provides its own native header at every compact viewport. */
+@media (max-width: 1024px) { html.in-app .mobile-bar { display: none !important; } }
