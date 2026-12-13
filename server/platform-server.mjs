@@ -60,17 +60,14 @@ const prescriptionsHandler = createPrescriptionsHttpHandlers(db, { allowedOrigin
   publicDir:join(serverDir,'public') });
 const treatmentRequestsHandler = createTreatmentRequestsHttpHandlers(db, { allowedOrigins, secureCookies,
   storageDir:process.env.PHARMACY_PRIVATE_FILES_DIR || join(serverDir,'data','private'),
-  publicDir:join(serverDir,'public') });
+  publicDir:join(serverDir,'public'),defaultCountryCode:process.env.PHARMACY_DEFAULT_COUNTRY_CODE || '+967' });
 const adminHandler = createAdminHttpHandlers(db, { allowedOrigins, secureCookies });
 const entityHandler = createEntityHttpHandlers(db, { allowedOrigins, secureCookies, throttleSecret });
 const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, treatmentRequestsHandler, identityHandler, adminHandler, entityHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,
-  maxBodyBytesForPath:({method,path})=>method==='POST'&&(
-    path==='/api/v1/customer/prescriptions'||
-    path==='/api/v1/customer/treatment-requests/attachments'||
-    path==='/api/v1/treatment-requests/attachments')?5*1024*1024:16*1024,
+  maxBodyBytesForPath:({method,path})=>method==='POST'&&(path==='/api/v1/customer/prescriptions'||path.includes('/treatment-requests'))?7*1024*1024:16*1024,
   logger: error => console.error('Platform HTTP request failed:', error.message)
 });
 

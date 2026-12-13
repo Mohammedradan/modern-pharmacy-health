@@ -735,4 +735,3 @@ export function getTreatmentMessageAttachment(db,{requestId,messageId,viewer}){
       FROM treatment_request_messages WHERE id=? AND request_id=?)`).get(String(messageId),requestId);
   return row?.attachment_storage_key?{storageKey:row.attachment_storage_key,mimeType:row.mime_type}:null;
 }
-

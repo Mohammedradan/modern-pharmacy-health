@@ -22,6 +22,9 @@ const staffPages = [
   { path: '/customer-account-admin.html', label: 'حسابات العملاء', icon: 'customers',
     available: can => can('customers.account.link'),
     description: 'ربط حسابات العملاء وإصدار رموز التفعيل' },
+  { path: '/treatment-review.html', label: 'طلبات العلاج', icon: 'prescription',
+    available: can => can('treatment_requests.read'),
+    description: 'مراجعة طلبات العلاج والتسعير والمحادثة مع المرضى' },
   { path: '/staff-support.html', label: 'الدعم الفني', icon: 'support',
     available: can => can('support.manage') || can('prescriptions.read'),
     description: 'متابعة التذاكر والرد على استفسارات العملاء' },
@@ -57,6 +60,7 @@ const customerPages = [
   { path: '/storefront.html', label: 'المتجر', icon: 'store' },
   { path: '/treatment-request.html', label: 'طلب علاج واستشارة', icon: 'chat' },
   { path: '/customer-prescriptions.html', label: 'وصفاتي الطبية', icon: 'prescription' },
+  { path: '/treatment-request.html', label: 'طلب علاج واستشارة', icon: 'prescription' },
   { path: '/customer-support.html', label: 'الدعم وخدمة العملاء', icon: 'support' }
 ];
 
