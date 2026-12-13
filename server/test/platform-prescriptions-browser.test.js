@@ -5,6 +5,14 @@ const customerHtml=readFileSync(new URL('../public/customer-prescriptions.html',
 const customerScript=readFileSync(new URL('../public/customer-prescriptions.js',import.meta.url),'utf8');
 const staffHtml=readFileSync(new URL('../public/prescriptions.html',import.meta.url),'utf8');
 const staffScript=readFileSync(new URL('../public/prescriptions.js',import.meta.url),'utf8');
+const patientHtml=readFileSync(new URL('../public/treatment-request.html',import.meta.url),'utf8');
+const patientScript=readFileSync(new URL('../public/treatment-request.js',import.meta.url),'utf8');
+const reviewScript=readFileSync(new URL('../public/treatment-review.js',import.meta.url),'utf8');
+const chatScript=readFileSync(new URL('../public/treatment-chat.js',import.meta.url),'utf8');
+const featureCss=readFileSync(new URL('../public/treatment-request.css',import.meta.url),'utf8');
+const storefrontHtml=readFileSync(new URL('../public/storefront.html',import.meta.url),'utf8');
+
+function count(source,pattern){return [...source.matchAll(pattern)].length;}
 
 test('customer prescription page uploads only bounded JPEG/PNG bytes and reads only private customer images',()=>{
  assert.match(customerHtml,/accept="image\/jpeg,image\/png"/);
@@ -32,4 +40,67 @@ test('pharmacist review page uses the separate permission-protected queue and re
  assert.match(staffScript,/قارن الوصفة المرفقة/);
  assert.match(staffScript,/URL\.revokeObjectURL/);
  assert.doesNotMatch(staffScript,/localStorage|sessionStorage|\/api\/orders/);
+});
+
+
+test('patient treatment screen offers the three intake modes, private preview and the status rail',()=>{
+  assert.match(patientHtml,/accept="image\/\*"/);
+  assert.match(patientHtml,/data-mode="prescription_image"/);
+  assert.match(patientHtml,/data-mode="medicine_name"/);
+  assert.match(patientHtml,/data-mode="symptom_consultation"/);
+  assert.match(patientHtml,/id="age-group"/);
+  assert.match(patientHtml,/id="allergies"/);
+  assert.match(patientHtml,/id="chronic-conditions"/);
+  assert.match(patientHtml,/لا تُغني عن الطبيب/);
+  assert.match(patientScript,/startWorkspace\(/);
+  assert.match(patientScript,/5 \* 1024 \* 1024/);
+  assert.match(patientScript,/responseType: 'blob'/);
+  assert.match(patientScript,/URL\.revokeObjectURL/);
+  assert.match(patientScript,/createTreatmentChat\(/);
+  assert.match(patientScript,/اعتماد وإتمام الطلب/);
+  assert.match(patientScript,/\['submitted', 'تم الإرسال'\]/);
+  assert.match(patientScript,/\/customer\/treatment-requests/);
+  assert.doesNotMatch(patientScript,/innerHTML/);
+  assert.doesNotMatch(patientScript,/localStorage|sessionStorage|data:image/);
+});
+
+test('the shared conversation polls lightly, pauses when hidden and never renders markup',()=>{
+  assert.match(chatScript,/POLL_INTERVAL_MS=10000/);
+  assert.match(chatScript,/after_id/);
+  assert.match(chatScript,/visibilitychange/);
+  assert.match(chatScript,/document\.hidden/);
+  assert.match(chatScript,/textContent/);
+  assert.match(chatScript,/responseType:'blob'/);
+  assert.match(chatScript,/URL\.revokeObjectURL/);
+  assert.match(chatScript,/المحادثة مغلقة للقراءة فقط/);
+  assert.doesNotMatch(chatScript,/innerHTML/);
+  assert.doesNotMatch(chatScript,/WebSocket|socket\.io|EventSource/);
+  assert.doesNotMatch(chatScript,/localStorage|sessionStorage/);
+});
+
+test('the pharmacist board keeps the queue filters, review tools and canned replies without innerHTML',()=>{
+  for(const filter of ['all','new','unread','awaiting_patient','needs_info','completed']){
+    assert.match(reviewScript,new RegExp("'" + filter + "'"));
+  }
+  assert.match(reviewScript,/zoom/);
+  assert.match(reviewScript,/rotate/);
+  assert.match(reviewScript,/verify-prescription/);
+  assert.match(reviewScript,/\/quote'/);
+  assert.match(reviewScript,/\/reject'/);
+  assert.match(reviewScript,/\/request-info'/);
+  assert.match(reviewScript,/يرجى توضيح العمر أو الوزن لتأكيد الجرعة/);
+  assert.match(reviewScript,/يرجى إرسال صورة أوضح لاسم الدواء بالروشتة/);
+  assert.match(reviewScript,/createTreatmentChat\(/);
+  assert.doesNotMatch(reviewScript,/innerHTML/);
+  assert.match(staffScript,/from '\.\/treatment-review\.js'/);
+  assert.match(staffHtml,/treatment-request\.css/);
+  assert.match(staffHtml,/data-requires="treatment_requests\.read"/);
+});
+
+test('the storefront links the treatment screen and the feature stays CSS-isolated',()=>{
+  assert.match(storefrontHtml,/href="\/treatment-request\.html"/);
+  assert.match(storefrontHtml,/treatment-request\.css/);
+  assert.match(featureCss,/--brand/);
+  assert.doesNotMatch(featureCss,/@import|innerHTML|position: fixed;\s*top: 0/);
+  assert.equal(count(featureCss,/\.treatment-entry \{/g),1);
 });

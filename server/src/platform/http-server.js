@@ -38,12 +38,23 @@ export function createPlatformHttpServer({
       if (method !== 'GET') {
         const contentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase();
         const binaryPrescriptionUpload=method==='POST'&&url.pathname==='/api/v1/customer/prescriptions';
+        // Private treatment-request media (request attachment + in-chat images) is
+        // streamed as raw bytes; the handler verifies the real file signature.
+        const binaryTreatmentUpload=method==='POST'&&
+          (url.pathname==='/api/v1/customer/treatment-requests/attachments'||
+           url.pathname==='/api/v1/treatment-requests/attachments');
+        const binaryUpload=binaryPrescriptionUpload||binaryTreatmentUpload;
         if(binaryPrescriptionUpload&&!['image/jpeg','image/png'].includes(contentType)){
           res.writeHead(415,{'content-type':'application/json; charset=utf-8'});
           res.end(JSON.stringify({error:'PRESCRIPTION_IMAGE_REQUIRED'}));
           return;
         }
-        if(!binaryPrescriptionUpload&&contentType!=='application/json'){
+        if(binaryTreatmentUpload&&!['image/jpeg','image/png','image/webp','application/pdf'].includes(contentType)){
+          res.writeHead(415,{'content-type':'application/json; charset=utf-8'});
+          res.end(JSON.stringify({error:'PRESCRIPTION_IMAGE_REQUIRED'}));
+          return;
+        }
+        if(!binaryUpload&&contentType!=='application/json'){
           res.writeHead(415,{'content-type':'application/json; charset=utf-8'});
           res.end(JSON.stringify({error:'JSON_REQUIRED'}));
           return;
@@ -64,7 +75,7 @@ export function createPlatformHttpServer({
           chunks.push(chunk);
         }
         const raw=Buffer.concat(chunks);
-        if(binaryPrescriptionUpload){
+        if(binaryUpload){
           body=raw;
         }else{
           try{

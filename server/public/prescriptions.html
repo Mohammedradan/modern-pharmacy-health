@@ -12,33 +12,53 @@
   <link rel="stylesheet" href="/platform-shell.css">
   <link rel="stylesheet" href="/admin-shell.css">
   <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/treatment-request.css">
   <script type="module" src="/prescriptions.js"></script>
   <script type="module" src="/navigation.js"></script>
 </head>
 <body>
-  <main class="page support-page" hidden>
+  <main class="page support-page tr-page" hidden>
     <div class="support-heading">
-      <h1>مراجعة الوصفات الطبية</h1><a class="primary" href="/treatment-review.html">طلبات العلاج والاستشارات</a>
+      <div>
+        <h1>مراجعة الوصفات وطلبات العلاج</h1>
+        <p class="muted">طابور موحّد للوصفات وطلبات العلاج، مع محادثة مباشرة مع المريض وتأشير مطابقة الوصفة قبل التسعير.</p>
+      </div>
+      <div class="tr-tabs" role="tablist" aria-label="أقسام المراجعة">
+        <button class="tr-tab" id="tab-requests" type="button" role="tab" aria-selected="true" aria-controls="treatment-panel" data-view="requests">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg>طلبات العلاج والمحادثة
+        </button>
+        <button class="tr-tab" id="tab-prescriptions" type="button" role="tab" aria-selected="false" aria-controls="prescriptions-panel" data-view="prescriptions" tabindex="-1">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#prescription"></use></svg>صور الوصفات
+        </button>
+      </div>
     </div>
-    <div class="support-layout">
-      <section class="panel">
-        <div class="section-heading">
-          <h2>قائمة المراجعة</h2>
-          <button id="refresh" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث</button>
-        </div>
-        <div id="queue" class="ticket-list"></div>
-      </section>
-      <section class="panel">
-        <h2>تفاصيل الوصفة</h2>
-        <div id="detail" class="empty-state">
-          اختر وصفة من القائمة.
-        </div>
-      </section>
-    </div>
-    <section id="image-viewer" class="panel" hidden>
-      <h2>صورة الوصفة الخاصة</h2>
-      <img id="prescription-image" class="prescription-preview" alt="صورة الوصفة الطبية">
+
+    <section id="treatment-panel" class="panel" role="tabpanel" aria-labelledby="tab-requests" data-requires="treatment_requests.read">
+      <div id="treatment-board"></div>
     </section>
+
+    <section id="prescriptions-panel" role="tabpanel" aria-labelledby="tab-prescriptions" hidden>
+      <div class="support-layout">
+        <section class="panel">
+          <div class="section-heading">
+            <h2>قائمة المراجعة</h2>
+            <button id="refresh" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث</button>
+          </div>
+          <div id="queue" class="ticket-list"></div>
+        </section>
+        <section class="panel">
+          <h2>تفاصيل الوصفة</h2>
+          <div id="detail" class="empty-state">
+            اختر وصفة من القائمة.
+          </div>
+        </section>
+      </div>
+      <section id="image-viewer" class="panel" hidden>
+        <h2>صورة الوصفة الخاصة</h2>
+        <img id="prescription-image" class="prescription-preview" alt="صورة الوصفة الطبية">
+      </section>
+    </section>
+
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>

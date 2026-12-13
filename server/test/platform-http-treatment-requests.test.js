@@ -69,14 +69,18 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  let list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders});
  assert.equal(list.body.requests[0].unreadPatient,1);
  const patientMessages=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,query:{after_id:'0'}});
- assert.equal(patientMessages.status,200);assert.equal(patientMessages.body.messages[0].body,'يرجى إرسال صورة أوضح.');
+ assert.equal(patientMessages.status,200);
+ // The intake greeting precedes the reply, so select the pharmacist line by author.
+ assert.equal(patientMessages.body.messages.find(m=>m.senderRole==='pharmacist').body,'يرجى إرسال صورة أوضح.');
  list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.customerHeaders});assert.equal(list.body.requests[0].unreadPatient,0);
  const messagePdf='data:application/pdf;base64,'+Buffer.from('%PDF-1.7\\nChat image\\n%%EOF').toString('base64');
  const patientSend=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.customerHeaders,body:{body:'تم إرفاق صورة أوضح.',attachmentBase64:messagePdf}});
  assert.equal(patientSend.status,201);
  staffQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});assert.equal(staffQueue.body.requests[0].unreadStaff,1);
  const staffMessages=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/messages',headers:f.staffHeaders,query:{after_id:'0'}});
- assert.equal(staffMessages.status,200);assert.equal(staffMessages.body.messages.length,2);
+ assert.equal(staffMessages.status,200);
+ // Greeting + pharmacist reply + patient message with the chat attachment.
+ assert.equal(staffMessages.body.messages.length,3);
  const chatAttachment=staffMessages.body.messages.find(m=>m.attachmentStorageKey)?.attachmentStorageKey;assert.ok(chatAttachment);
  const staffFile=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/attachments/'+chatAttachment,headers:f.staffHeaders});assert.equal(staffFile.status,200);
  const otherId='tr-other-user';

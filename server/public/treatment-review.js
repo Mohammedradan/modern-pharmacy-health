@@ -1,23 +1,694 @@
-import {api,startWorkspace} from './platform-shell.js';
-const $=id=>document.getElementById(id),state={items:[],selected:null,products:[],quote:[],afterId:0,rotation:0,zoom:1,poll:null};
-const labels={submitted:'جديد',under_review:'قيد المراجعة',needs_info:'يحتاج توضيح',quoted:'بانتظار موافقة المريض',converted_to_order:'مكتمل',rejected:'مرفوض',cancelled:'ملغى'};
-const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
-function notify(t,error=false){const n=$('message');n.textContent=t;n.className='message visible'+(error?' error':'');}
-async function loadQueue(){const q=new URLSearchParams();if($('status').value)q.set('status',$('status').value);if($('type').value)q.set('type',$('type').value);if($('unread').checked)q.set('unread','true');const r=await api.request('/treatment-requests?'+q);state.items=r.requests||[];renderQueue();}
-function renderQueue(){const root=$('queue');root.replaceChildren();const search=$('search').value.trim().toLowerCase();const list=state.items.filter(x=>(x.patientName+' '+x.patientPhone).toLowerCase().includes(search));if(!list.length){root.append(el('p','empty-state','لا توجد طلبات مطابقة.'));return;}for(const item of list){const b=el('button','queue-row'+(state.selected?.id===item.id?' selected':''));b.type='button';b.append(el('strong','',item.patientName+' · '+(item.medicineName||labels[item.requestType]||'طلب علاج')),el('span','status-chip',labels[item.status]||item.status),el('small','muted',item.unreadStaff+' رسائل غير مقروءة'));b.addEventListener('click',()=>openRequest(item.id));root.append(b);}}
-async function openRequest(id){const item=state.items.find(x=>x.id===id);state.selected=item||null;if(!item)return;$('workspace').hidden=false;$('patient-detail').replaceChildren(el('h3','',item.patientName),el('p','muted','الهاتف: '+(item.patientPhone||'—')),el('p','', 'نوع الطلب: '+item.requestType),el('p','', 'الحالة: '+labels[item.status]),el('p','', 'الأعراض: '+(item.symptoms||'—')),el('p','', 'المدة: '+(item.symptomDuration||'—')),el('p','', 'العمر: '+(item.ageGroup||'—')),el('p','', 'الحساسية: '+(item.allergies||'—')),el('p','', 'الأمراض المزمنة: '+(item.chronicConditions||'—')),el('p','', 'ملاحظة: '+(item.note||'—')));$('medical-attachment').replaceChildren();if(item.attachmentStorageKey){const mediaUrl='/api/v1/treatment-requests/'+encodeURIComponent(id)+'/attachments/'+item.attachmentStorageKey;if(item.attachmentMimeType==='application/pdf'){const link=el('a','','فتح ملف PDF المحمي');link.href=mediaUrl;link.target='_blank';link.rel='noopener';$('medical-attachment').append(link);}else{const img=el('img','private-preview');img.src=mediaUrl;img.alt='مرفق طبي محمي';const tools=el('div','image-tools');const zoomIn=el('button','secondary','تكبير'),zoomOut=el('button','secondary','تصغير'),rotate=el('button','secondary','تدوير');zoomIn.type=zoomOut.type=rotate.type='button';zoomIn.onclick=()=>{state.zoom=Math.min(3,state.zoom+.2);img.style.transform='scale('+state.zoom+') rotate('+state.rotation+'deg)';};zoomOut.onclick=()=>{state.zoom=Math.max(.6,state.zoom-.2);img.style.transform='scale('+state.zoom+') rotate('+state.rotation+'deg)';};rotate.onclick=()=>{state.rotation=(state.rotation+90)%360;img.style.transform='scale('+state.zoom+') rotate('+state.rotation+'deg)';};tools.append(zoomIn,zoomOut,rotate);$('medical-attachment').append(tools,img);}}if(item.status==='submitted'){const start=el('button','primary','بدء المراجعة');start.type='button';start.onclick=async()=>{try{await api.request('/treatment-requests',{method:'POST',body:{requestId:id,action:'start'}});await loadQueue();await openRequest(id);}catch(e){notify(e.message,true);}};$('patient-detail').append(start);}state.afterId=0;await loadMessages(true);startPolling();renderQueue();}
-async function searchProducts(){const term=$('product-search').value.trim();if(term.length<2){$('product-results').replaceChildren();return;}try{const r=await api.request('/catalog/products?search='+encodeURIComponent(term)+'&limit=12');state.products=r.products||[];const root=$('product-results');root.replaceChildren();for(const p of state.products){const b=el('button','product-result');b.type='button';b.append(el('span','',p.name+' · '+p.sku),el('small','',p.requiresPrescription?'يتطلب وصفة':''));b.addEventListener('click',()=>addProduct(p));root.append(b);}}catch(e){notify(e.message,true);}}
-async function addProduct(p){try{const r=await api.request('/catalog/products/'+encodeURIComponent(p.id)+'/units');const unit=r.units?.find(x=>x.canSell)||r.units?.[0];if(!unit)throw new Error('لا توجد وحدة بيع متاحة.');if(state.quote.some(x=>x.productId===p.id))return;state.quote.push({productId:p.id,productUnitId:unit.id,productName:p.name,quantityNumerator:'1',quantityDenominator:'1',unitPriceMinor:'0',currencyCode:'YER',isAlternative:false,dosageNote:'',requiresPrescription:p.requiresPrescription});renderQuote();}catch(e){notify(e.message,true);}}
-function renderQuote(){const root=$('selected-items');root.replaceChildren();for(const item of state.quote){const row=el('div','selected-quote-item');row.append(el('strong','',item.productName));const qty=document.createElement('input');qty.type='number';qty.min='1';qty.value=item.quantityNumerator;qty.setAttribute('aria-label','الكمية');qty.onchange=()=>item.quantityNumerator=qty.value;const price=document.createElement('input');price.type='text';price.value=item.unitPriceMinor==='0'?'يحدد من الكتالوج':item.unitPriceMinor;price.readOnly=true;price.setAttribute('aria-label','سعر الكتالوج بالوحدة الصغرى');const alt=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.checked=item.isAlternative;check.onchange=()=>item.isAlternative=check.checked;alt.append(check,'بديل');const dosage=document.createElement('input');dosage.placeholder='ملاحظة الجرعة';dosage.value=item.dosageNote;dosage.oninput=()=>item.dosageNote=dosage.value;const remove=el('button','secondary','حذف');remove.type='button';remove.onclick=()=>{state.quote=state.quote.filter(x=>x!==item);renderQuote();};row.append(qty,price,alt,dosage,remove);root.append(row);}}
-$('product-search').addEventListener('input',()=>{clearTimeout(state.searchTimer);state.searchTimer=setTimeout(searchProducts,250);});
-$('quote-form').addEventListener('submit',async e=>{e.preventDefault();if(!state.selected)return;try{const items=state.quote.map(x=>({...x,prescriptionVerified:$('prescription-verified').checked}));const r=await api.request('/treatment-requests',{method:'POST',body:{requestId:state.selected.id,action:'quote',items,notes:$('pharmacist-notes').value,usageInstructions:$('usage-instructions').value,prescriptionVerified:$('prescription-verified').checked}});state.quote=(r.request.items||[]).map(x=>({...x,unitPriceMinor:x.unitPriceMinor||'0'}));renderQuote();notify('تم إرسال التسعيرة للمريض.');state.selected=r.request;await loadQueue();await openRequest(r.request.id);}catch(err){notify(err.message,true);}});
-$('needs-info-form').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api.request('/treatment-requests',{method:'POST',body:{requestId:state.selected.id,action:'needs_info',notes:e.currentTarget.elements.notes.value}});await loadQueue();await openRequest(r.request.id);notify('تم طلب التوضيح من المريض.');}catch(err){notify(err.message,true);}});
-$('reject-form').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api.request('/treatment-requests',{method:'POST',body:{requestId:state.selected.id,action:'reject',rejectionReason:e.currentTarget.elements.reason.value}});await loadQueue();await openRequest(r.request.id);notify('تم رفض الطلب وتسجيل السبب.');}catch(err){notify(err.message,true);}});
-async function loadMessages(initial=false){if(!state.selected)return;const r=await api.request('/treatment-requests/'+encodeURIComponent(state.selected.id)+'/messages?after_id='+state.afterId);const root=$('staff-messages');if(initial)root.replaceChildren();for(const m of r.messages||[]){state.afterId=Math.max(state.afterId,Number(m.id));const b=el('article','staff-message '+m.senderRole,m.body);if(m.attachmentStorageKey){const a=el('a','','عرض المرفق');a.href='/api/v1/treatment-requests/'+encodeURIComponent(state.selected.id)+'/attachments/'+m.attachmentStorageKey;a.target='_blank';b.append(a);}root.append(b);}}
-$('staff-messages').addEventListener('click',()=>{});
-document.querySelectorAll('.quick-replies button').forEach(b=>b.addEventListener('click',()=>{$('staff-chat').elements.body.value=b.textContent;$('staff-chat').elements.body.focus();}));
-$('staff-chat').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,body={body:f.elements.body.value.trim()},file=f.elements.attachment.files[0];try{if(file){if(file.size>5*1024*1024)throw new Error('الحد الأقصى 5 ميغابايت.');body.attachmentBase64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}await api.request('/treatment-requests/'+encodeURIComponent(state.selected.id)+'/messages',{method:'POST',body});f.reset();await loadMessages();}catch(err){notify(err.message,true);}});
-document.querySelectorAll('.review-tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.review-tabs button').forEach(x=>x.classList.toggle('active',x===b));$('quote-tab').hidden=b.dataset.tab!=='quote';$('chat-tab').hidden=b.dataset.tab!=='chat';}));
-$('search').addEventListener('input',renderQueue);$('status').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('type').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('unread').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('refresh').addEventListener('click',()=>loadQueue().catch(e=>notify(e.message,true)));
-function stopPolling(){if(state.poll)clearInterval(state.poll);state.poll=null;}function startPolling(){stopPolling();if(document.hidden||!state.selected)return;state.poll=setInterval(()=>{if(!document.hidden&&state.selected)loadMessages().catch(()=>{});},10000);}document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPolling();else if(state.selected){loadMessages().catch(()=>{});startPolling();}});
-startWorkspace(()=>loadQueue(),{shell:'admin'});
+import { createTreatmentChat } from './treatment-chat.js';
+
+/**
+ * Pharmacist treatment-request review workspace, mounted inside
+ * prescriptions.html as a second tab.
+ *
+ * Layout (split workspace):
+ *   queue + filters  |  patient facts + protected image viewer
+ *                    |  tabs: pricing/alternatives  ·  live conversation
+ *
+ * Every DOM text write goes through textContent, so patient-supplied notes,
+ * medicine names and messages cannot inject markup into the staff console.
+ */
+
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const TYPE_LABELS = {
+  prescription_image: 'صورة وصفة', medicine_name: 'اسم دواء', symptom_consultation: 'استشارة أعراض'
+};
+const STATUS_LABELS = {
+  submitted: 'جديد', under_review: 'قيد المراجعة', needs_info: 'يحتاج توضيحاً', quoted: 'بانتظار موافقة المريض',
+  approved: 'معتمد', converted_to_order: 'مكتمل · محوّل لطلب', rejected: 'مرفوض', cancelled: 'ملغى'
+};
+const FILTERS = [
+  ['all', 'الكل'], ['new', 'جديد'], ['unread', 'رسائل غير مقروءة'],
+  ['awaiting_patient', 'بانتظار موافقة المريض'], ['needs_info', 'يحتاج توضيح'], ['completed', 'مكتمل']
+];
+const QUICK_REPLIES = [
+  'يرجى توضيح العمر أو الوزن لتأكيد الجرعة.',
+  'الصنف الأصلي غير متوفر حالياً وأضفنا لك بديلاً مطابقاً بنفس المادة الفعالة.',
+  'يرجى إرسال صورة أوضح لاسم الدواء بالروشتة.',
+  'تم تثبيت الجرعة المطلوبة؛ يرجى مراجعة التسعيرة واعتمادها.'
+];
+const CLOSED = new Set(['rejected', 'cancelled', 'converted_to_order']);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+function svgIcon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '/icons.svg#' + name);
+  svg.append(use);
+  return svg;
+}
+function formatDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  try { return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
+  catch { return String(value); }
+}
+function currencyName(code) { return ({ YER: 'ريال يمني', SAR: 'ريال سعودي', USD: 'دولار أمريكي' })[code] || code || ''; }
+function formatMinor(value, scale = 2, currency = 'YER') {
+  try {
+    const amount = BigInt(value);
+    const divisor = 10n ** BigInt(scale);
+    const whole = amount / divisor;
+    const fraction = (amount % divisor).toString().padStart(scale, '0');
+    return (scale ? whole.toString() + '.' + fraction : whole.toString()) + ' ' + currencyName(currency);
+  } catch { return String(value ?? '') + ' ' + currencyName(currency); }
+}
+
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false }) {
+  if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
+  if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
+
+  const state = {
+    filter: 'all', type: 'all', search: '',
+    requests: [], selectedId: null, detail: null,
+    quote: [], catalog: [], branchId: null,
+    chat: null, chatChannel: null, objectUrl: null,
+    zoom: 1, rotation: 0, busy: false, tab: 'pricing'
+  };
+
+  /* -------------------------------------------------------------- layout */
+  const toolbar = el('div', 'toolbar');
+  const filterRow = el('div', 'tr-filter-row');
+  const chips = new Map();
+  for (const [key, label] of FILTERS) {
+    const chip = el('button', 'tr-chip');
+    chip.type = 'button';
+    chip.dataset.filter = key;
+    chip.setAttribute('aria-pressed', String(key === 'all'));
+    chip.append(el('span', '', label), el('span', 'tr-count', '0'));
+    chip.addEventListener('click', () => {
+      state.filter = key;
+      for (const [name, other] of chips) other.setAttribute('aria-pressed', String(name === key));
+      loadQueue().catch(error => notify(error.message, true));
+    });
+    chips.set(key, chip);
+    filterRow.append(chip);
+  }
+  const searchField = el('input');
+  searchField.type = 'search';
+  searchField.placeholder = 'ابحث باسم المريض أو رقم الهاتف أو الدواء';
+  searchField.setAttribute('aria-label', 'بحث في طابور طلبات العلاج');
+  let searchTimer = null;
+  searchField.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.search = searchField.value.trim(); loadQueue().catch(() => {}); }, 260);
+  });
+  const typeField = el('select');
+  typeField.setAttribute('aria-label', 'تصفية حسب نوع الطلب');
+  for (const [value, label] of [['all', 'كل الأنواع'], ['prescription_image', 'صورة وصفة'],
+    ['medicine_name', 'اسم دواء'], ['symptom_consultation', 'استشارة أعراض']]) {
+    const option = el('option', '', label);
+    option.value = value;
+    typeField.append(option);
+  }
+  typeField.addEventListener('change', () => { state.type = typeField.value; loadQueue().catch(() => {}); });
+  const toolbarRow = el('div', 'tr-grid-2');
+  toolbarRow.append(searchField, typeField);
+  toolbar.append(filterRow, toolbarRow);
+
+  const workspace = el('div', 'tr-workspace');
+  const queuePanel = el('section', 'panel');
+  const queueHead = el('div', 'section-heading');
+  const refresh = el('button', 'secondary');
+  refresh.type = 'button';
+  refresh.append(svgIcon('refresh'), 'تحديث');
+  refresh.addEventListener('click', () => loadQueue().catch(error => notify(error.message, true)));
+  queueHead.append(el('h2', '', 'طابور طلبات العلاج'), refresh);
+  const queue = el('div', 'tr-queue');
+  queuePanel.append(queueHead, queue);
+
+  const detailPanel = el('section', 'panel');
+  const detailRoot = el('div', 'tr-review');
+  detailPanel.append(detailRoot);
+  workspace.append(queuePanel, detailPanel);
+  root.replaceChildren(toolbar, workspace);
+
+  function detailPlaceholder(text) {
+    const empty = el('div', 'tr-empty');
+    empty.append(svgIcon('clipboard'), el('p', '', text));
+    detailRoot.replaceChildren(empty);
+  }
+  detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+
+  /* --------------------------------------------------------------- queue */
+  function renderQueue() {
+    queue.replaceChildren();
+    if (!state.requests.length) {
+      const empty = el('div', 'tr-empty');
+      empty.append(svgIcon('inbox'), el('p', '', 'لا توجد طلبات مطابقة للمرشح الحالي.'));
+      queue.append(empty);
+      return;
+    }
+    for (const item of state.requests) {
+      const button = el('button', 'tr-queue-item');
+      button.type = 'button';
+      button.setAttribute('aria-current', String(item.id === state.selectedId));
+      const head = el('strong');
+      head.append(el('span', '', item.customerName || 'مريض'),
+        item.unreadStaffMessages > 0 ? el('span', 'tr-badge unread', String(item.unreadStaffMessages)) : el('span', ''));
+      button.append(head,
+        el('small', '', (TYPE_LABELS[item.requestType] || '') + ' · ' + (STATUS_LABELS[item.status] || item.status)),
+        el('small', '', (item.medicineName || item.customerPhone || '') + (item.itemCount ? ' · ' + item.itemCount + ' صنف مسعّر' : '')),
+        el('small', '', 'آخر نشاط: ' + formatDate(item.lastMessageAt || item.updatedAt)));
+      button.addEventListener('click', () => select(item.id).catch(error => notify(error.message, true)));
+      queue.append(button);
+    }
+  }
+
+  function renderChips() {
+    const counts = { all: state.requests.length };
+    for (const item of state.requests) {
+      if (item.status === 'submitted') counts.new = (counts.new || 0) + 1;
+      if (item.status === 'quoted') counts.awaiting_patient = (counts.awaiting_patient || 0) + 1;
+      if (item.status === 'needs_info') counts.needs_info = (counts.needs_info || 0) + 1;
+      if (item.status === 'converted_to_order') counts.completed = (counts.completed || 0) + 1;
+      if (item.unreadStaffMessages > 0) counts.unread = (counts.unread || 0) + 1;
+    }
+    for (const [key, chip] of chips) {
+      const count = counts[key] || 0;
+      chip.querySelector('.tr-count').textContent = count ? String(count) : '';
+      chip.disabled = key !== 'all' && count === 0;
+    }
+  }
+
+  async function loadQueue() {
+    const params = new URLSearchParams({ filter: state.filter, limit: '100' });
+    if (state.type !== 'all') params.set('type', state.type);
+    if (state.search) params.set('search', state.search);
+    const result = await api.request('/treatment-requests?' + params.toString());
+    state.requests = result.requests || [];
+    state.branchId = result.branchId || state.branchId;
+    if (state.selectedId && !state.requests.some(item => item.id === state.selectedId)) {
+      state.selectedId = null;
+      state.detail = null;
+      teardownChat();
+      detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    }
+    renderQueue();
+    renderChips();
+  }
+
+  /* --------------------------------------------------------- detail view */
+  function teardownChat() {
+    if (state.chat) { state.chat.destroy(); state.chat = null; }
+    state.chatChannel = null;
+  }
+  function revokePreview() {
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = null;
+  }
+
+  async function select(id) {
+    revokePreview();
+    teardownChat();
+    state.selectedId = id;
+    state.quote = [];
+    state.zoom = 1;
+    state.rotation = 0;
+    state.tab = 'pricing';
+    const result = await api.request('/treatment-requests/' + encodeURIComponent(id));
+    state.detail = result.request;
+    renderQueue();
+    renderDetail();
+    const index = state.requests.findIndex(item => item.id === id);
+    if (index >= 0) state.requests[index] = { ...state.requests[index], unreadStaffMessages: 0 };
+    renderChips();
+    if (state.branchId) loadCatalog('').catch(() => {});
+  }
+
+  async function reloadDetail() {
+    if (!state.selectedId) return;
+    const result = await api.request('/treatment-requests/' + encodeURIComponent(state.selectedId));
+    state.detail = result.request;
+    renderDetail();
+  }
+
+  function patientFacts(request) {
+    const wrap = el('div', 'tr-patient-card');
+    const head = el('div', 'tr-card-head');
+    const title = el('div');
+    title.append(el('h2', '', request.customer?.name || 'مريض'),
+      el('p', 'tr-card-meta', 'هاتف: ' + (request.customer?.phone || request.customer?.normalizedPhone || '—') + ' · أُرسل ' + formatDate(request.createdAt)));
+    head.append(title, el('span', 'tr-badge gold', STATUS_LABELS[request.status] || request.status));
+    wrap.append(head);
+
+    if (canReview && request.status === 'submitted') {
+      const claim = el('button', 'primary');
+      claim.type = 'button';
+      claim.append(svgIcon('clipboard'), 'استلام المراجعة');
+      claim.addEventListener('click', async () => {
+        claim.disabled = true;
+        try {
+          await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/review', { method: 'POST', body: {} });
+          notify('تم استلام المراجعة وإشعار المريض أن الصيدلي يراجع الطلب الآن.');
+          await Promise.all([loadQueue(), reloadDetail()]);
+        } catch (error) {
+          notify(error.message || 'تعذر استلام المراجعة.', true);
+          claim.disabled = false;
+        }
+      });
+      wrap.append(claim);
+    }
+
+    const grid = el('div', 'tr-patient-grid');
+    const push = (label, value) => {
+      if (value === null || value === undefined || value === '') return;
+      const cell = el('div', 'tr-cell');
+      cell.append(el('small', '', label), el('strong', '', String(value)));
+      grid.append(cell);
+    };
+    push('نوع الطلب', TYPE_LABELS[request.requestType]);
+    push('اسم الدواء', request.medicineName);
+    push('الكمية أو التركيز', request.dosageQuantity);
+    push('مدة الأعراض', request.symptomDuration);
+    push('الفئة العمرية', ({ child: 'طفل', teen: 'مراهق', adult: 'بالغ', elderly: 'كبير سن' })[request.ageGroup]);
+    push('الحساسية الدوائية', request.allergies || 'لا يوجد');
+    push('الأمراض المزمنة', request.chronicConditions || 'لا يوجد');
+    push('مطابقة الوصفة', request.prescriptionVerifiedAt ? 'موثّقة ' + formatDate(request.prescriptionVerifiedAt) : 'لم تُؤشر بعد');
+    wrap.append(grid);
+    if (request.symptomsDescription) {
+      wrap.append(el('p', '', 'الأعراض: ' + request.symptomsDescription));
+    }
+    if (request.patientNote) wrap.append(el('p', 'muted', 'ملاحظة المريض: ' + request.patientNote));
+    if (request.rejectionReason) wrap.append(el('p', 'tr-safety', 'سبب الرفض: ' + request.rejectionReason));
+    if (request.order) {
+      wrap.append(el('p', 'notice', 'تم تحويل الطلب إلى أمر شراء ' + request.order.orderNumber + ' · الحالة ' + request.order.status + '.'));
+    }
+    return wrap;
+  }
+
+  function imageViewer(request) {
+    const viewer = el('div', 'tr-viewer');
+    const stage = el('div', 'tr-viewer-stage');
+    const tools = el('div', 'tr-viewer-tools');
+    const pdf = request.attachment?.mimeType === 'application/pdf';
+    let image = null;
+
+    if (!request.attachment) {
+      stage.append(el('p', 'tr-pdf', 'لا يوجد مرفق مرئي لهذا الطلب.'));
+    } else if (pdf) {
+      const open = el('button', 'secondary');
+      open.type = 'button';
+      open.append(svgIcon('download'), 'فتح مستند PDF المحمي');
+      open.addEventListener('click', async () => {
+        try {
+          const blob = await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/attachment', { responseType: 'blob' });
+          const url = URL.createObjectURL(blob);
+          window.open(url, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (error) { notify(error.message || 'تعذر فتح المستند.', true); }
+      });
+      stage.append(el('p', 'tr-pdf', 'مستند PDF محمي · ' + Math.ceil(request.attachment.sizeBytes / 1024) + ' كيلوبايت'));
+      tools.append(open);
+    } else {
+      stage.append(el('p', 'tr-pdf', 'جارٍ تحميل الصورة المحمية…'));
+      const zoomOut = el('button', 'secondary');
+      zoomOut.type = 'button'; zoomOut.append(svgIcon('zoom-out'), 'تصغير');
+      const zoomIn = el('button', 'secondary');
+      zoomIn.type = 'button'; zoomIn.append(svgIcon('zoom-in'), 'تكبير');
+      const rotate = el('button', 'secondary');
+      rotate.type = 'button'; rotate.append(svgIcon('rotate'), 'تدوير');
+      const scale = el('span', 'tr-viewer-scale', '100%');
+      const reset = el('button', 'secondary');
+      reset.type = 'button'; reset.append(svgIcon('refresh'), 'إعادة ضبط');
+      const apply = () => {
+        if (!image) return;
+        image.style.transform = 'rotate(' + state.rotation + 'deg) scale(' + state.zoom + ')';
+        scale.textContent = Math.round(state.zoom * 100) + '%';
+      };
+      zoomIn.addEventListener('click', () => { state.zoom = Math.min(4, state.zoom + 0.25); apply(); });
+      zoomOut.addEventListener('click', () => { state.zoom = Math.max(0.5, state.zoom - 0.25); apply(); });
+      rotate.addEventListener('click', () => { state.rotation = (state.rotation + 90) % 360; apply(); });
+      reset.addEventListener('click', () => { state.zoom = 1; state.rotation = 0; apply(); });
+      tools.append(zoomIn, zoomOut, rotate, reset, scale);
+
+      const load = el('button', 'primary');
+      load.type = 'button';
+      load.append(svgIcon('eye'), 'عرض الصورة المحمية');
+      load.addEventListener('click', async () => {
+        load.disabled = true;
+        try {
+          const blob = await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/attachment', { responseType: 'blob' });
+          revokePreview();
+          state.objectUrl = URL.createObjectURL(blob);
+          image = el('img');
+          image.src = state.objectUrl;
+          image.alt = 'صورة الوصفة المحمية';
+          stage.replaceChildren(image);
+          apply();
+        } catch (error) {
+          notify(error.message || 'تعذر عرض الصورة.', true);
+          load.disabled = false;
+        }
+      });
+      tools.prepend(load);
+    }
+    viewer.append(stage, tools);
+
+    if (canReview && request.attachment && ['prescription_image', 'medicine_name', 'symptom_consultation'].includes(request.requestType)) {
+      const verify = el('button', 'secondary');
+      verify.type = 'button';
+      verify.append(svgIcon('check'), request.prescriptionVerifiedAt ? 'مطابقة الوصفة مؤشرة' : 'تأشير مطابقة الوصفة');
+      verify.disabled = Boolean(request.prescriptionVerifiedAt);
+      verify.addEventListener('click', async () => {
+        verify.disabled = true;
+        try {
+          await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/verify-prescription', {
+            method: 'POST', body: { note: 'أشّر الصيدلي مطابقة الوصفة مع الأصناف المطلوبة.' }
+          });
+          notify('تم تسجيل تأشير مطابقة الوصفة في سجل التدقيق.');
+          await reloadDetail();
+        } catch (error) {
+          notify(error.message || 'تعذر تسجيل التأشير.', true);
+          verify.disabled = false;
+        }
+      });
+      viewer.append(verify);
+    }
+    return viewer;
+  }
+
+  /* ------------------------------------------------------------- pricing */
+  function pricingPanel(request) {
+    const panel = el('div', 'tr-panel');
+    panel.id = 'tr-panel-pricing';
+    if (!canReview) {
+      panel.append(el('p', 'notice', 'حسابك يقرأ طلبات العلاج فقط؛ التسعير والتأشير والرد الصيدلاني تتطلب صلاحية treatment_requests.review.'));
+      if (request.quote?.items?.length) panel.append(el('p', 'muted', 'التسعيرة الحالية محفوظة لدى الصيدلي المختص.'));
+      return panel;
+    }
+    if (CLOSED.has(request.status)) {
+      panel.append(el('p', 'notice', request.status === 'converted_to_order'
+        ? 'تم اعتماد هذا الطلب وتحويله إلى أمر شراء. التسعيرة والمحادثة محفوظتان كمرجع.'
+        : 'الطلب مغلق؛ لا يمكن تعديل التسعيرة أو إرسال عرض جديد.'));
+    }
+
+    const searchWrap = el('div', 'tr-field tr-suggest-wrap');
+    const label = el('label', '', 'إضافة صنف من دليل الصيدلية');
+    const search = el('input');
+    search.type = 'search';
+    search.placeholder = 'ابحث باسم الصنف أو المادة الفعالة';
+    search.setAttribute('aria-label', 'بحث أصناف الصيدلية لإضافتها للتسعيرة');
+    const suggestions = el('ul', 'tr-suggest');
+    suggestions.setAttribute('role', 'listbox');
+    search.addEventListener('input', () => {
+      clearTimeout(search._timer);
+      const term = search.value.trim();
+      search._timer = setTimeout(() => loadCatalog(term).catch(() => {}), 220);
+    });
+    searchWrap.append(label, search, suggestions);
+    panel.append(searchWrap);
+
+    const cartList = el('div', 'tr-cart-list');
+    const totalRow = el('div', 'tr-total-row');
+    const totalValue = el('strong', '', '—');
+    totalRow.append(el('span', '', 'إجمالي العرض'), totalValue);
+    const notesField = el('div', 'tr-field');
+    const notes = el('textarea');
+    notes.rows = 2; notes.maxLength = 1500;
+    notes.placeholder = 'ملاحظات الصيدلي الظاهرة للمريض (اختياري)';
+    notes.value = request.pharmacistNotes || '';
+    notesField.append(el('label', '', 'ملاحظات الصيدلي'), notes);
+    const usageField = el('div', 'tr-field');
+    const usage = el('textarea');
+    usage.rows = 2; usage.maxLength = 1500;
+    usage.placeholder = 'تعليمات الاستخدام والجرعة';
+    usage.value = request.usageInstructions || '';
+    usageField.append(el('label', '', 'تعليمات الاستخدام'), usage);
+
+    const actionRow = el('div', 'tr-actions');
+    const sendQuote = el('button', 'primary');
+    sendQuote.type = 'button';
+    sendQuote.append(svgIcon('send'), 'إرسال التسعيرة للمريض');
+    const askInfo = el('button', 'secondary');
+    askInfo.type = 'button';
+    askInfo.append(svgIcon('chat'), 'طلب توضيح من المريض');
+    const reject = el('button', 'tr-danger');
+    reject.type = 'button';
+    reject.append(svgIcon('close'), 'رفض الطلب');
+    actionRow.append(sendQuote, askInfo, reject);
+    const reasonField = el('div', 'tr-field');
+    const reason = el('textarea');
+    reason.rows = 2; reason.maxLength = 1000;
+    reason.placeholder = 'سبب الرفض (إلزامي، 8 أحرف على الأقل)';
+    reasonField.append(el('label', '', 'سبب الرفض'), reason);
+    reasonField.hidden = true;
+
+    reject.addEventListener('click', async () => {
+      if (reasonField.hidden) { reasonField.hidden = false; reason.focus(); return; }
+      if (reason.value.trim().length < 8) { notify('اكتب سبب رفض واضحاً من 8 أحرف على الأقل.', true); return; }
+      if (!window.confirm('تأكيد رفض طلب العلاج؟ ستُغلق المحادثة للقراءة فقط.')) return;
+      try {
+        await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/reject', {
+          method: 'POST', body: { reason: reason.value.trim() }
+        });
+        notify('تم رفض الطلب وإشعار المريض بالسبب.');
+        await Promise.all([loadQueue(), reloadDetail()]);
+      } catch (error) { notify(error.message || 'تعذر رفض الطلب.', true); }
+    });
+
+    askInfo.addEventListener('click', async () => {
+      const message = state.chatChannel?.getDraft?.() || '';
+      if (message.trim().length < 3) { notify('اكتب سؤال التوضيح في حقل المحادثة أولاً.', true); return; }
+      try {
+        await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/request-info', {
+          method: 'POST', body: { message: message.trim() }
+        });
+        state.chatChannel?.clearDraft?.();
+        notify('تم طلب توضيح من المريض وتحديث حالة الطلب.');
+        await Promise.all([loadQueue(), reloadDetail(), state.chat?.refresh()]);
+      } catch (error) { notify(error.message || 'تعذر طلب التوضيح.', true); }
+    });
+
+    sendQuote.addEventListener('click', async () => {
+      if (!state.quote.length) { notify('أضف صنفاً واحداً على الأقل قبل إرسال التسعيرة.', true); return; }
+      sendQuote.disabled = true;
+      try {
+        await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/quote', {
+          method: 'POST',
+          body: {
+            items: state.quote.map(line => ({
+              productId: line.productId, productUnitId: line.productUnitId,
+              quantityNumerator: line.quantityNumerator, quantityDenominator: line.quantityDenominator || '1',
+              isAlternative: Boolean(line.isAlternative), dosageNote: line.dosageNote || null
+            })),
+            pharmacistNotes: notes.value.trim() || null,
+            usageInstructions: usage.value.trim() || null
+          }
+        });
+        notify('تم إرسال التسعيرة للمريض وإضافة رسالة نظام داخل المحادثة.');
+        state.quote = [];
+        await Promise.all([loadQueue(), reloadDetail(), state.chat?.refresh()]);
+      } catch (error) {
+        notify(error.message || 'تعذر إرسال التسعيرة.', true);
+      } finally { sendQuote.disabled = false; }
+    });
+
+    panel.append(cartList, totalRow, notesField, usageField, actionRow, reasonField);
+    state.pricing = { panel, cartList, totalValue, notes, usage };
+    renderQuoteCart();
+    return panel;
+  }
+
+  // The catalogue panel is long-lived: adding a product only repaints the cart, so
+  // the search box, focus and any in-progress quantity edits survive the click.
+  function renderQuoteCart() {
+    const parts = state.pricing;
+    if (!parts) return;
+    const { cartList, totalValue } = parts;
+    cartList.replaceChildren();
+    if (!state.quote.length) {
+      cartList.append(el('p', 'tr-empty', 'لم تُضف أصنافاً بعد. ابحث في الدليل وأضف الصنف أو البديل مع الجرعة.'));
+      totalValue.textContent = '—';
+      return;
+    }
+    let total = 0n;
+    state.quote.forEach((line, index) => {
+      const row = el('div', 'tr-cart-row');
+      const info = el('div');
+      const title = el('strong', '', line.name);
+      if (line.isAlternative) title.append(el('span', 'tr-alt-flag', 'بديل'));
+      info.append(title, el('small', '', line.sku + ' · ' + formatMinor(line.unitPriceMinor, 2, state.detail.currencyCode)));
+      try {
+        total += BigInt(line.lineTotalMinor);
+      } catch {}
+      const controls = el('div', 'tr-cart-line');
+      const qty = el('input');
+      qty.type = 'number'; qty.min = '1'; qty.max = '999'; qty.step = '1';
+      qty.value = String(line.quantityNumerator);
+      qty.addEventListener('change', () => {
+        const next = Math.max(1, Math.min(999, Number(qty.value) || 1));
+        line.quantityNumerator = String(next);
+        line.quantityDenominator = '1';
+        line.lineTotalMinor = (BigInt(line.unitPriceMinor) * BigInt(next)).toString();
+        renderQuoteCart();
+      });
+      const remove = el('button', 'tr-remove');
+      remove.type = 'button'; remove.textContent = 'حذف';
+      remove.addEventListener('click', () => { state.quote.splice(index, 1); renderQuoteCart(); });
+      controls.append(qty, remove);
+      row.append(info, controls);
+      const dose = el('div', 'tr-field');
+      const doseInput = el('input');
+      doseInput.placeholder = 'تعليمات الجرعة لهذا الصنف';
+      doseInput.maxLength = 300;
+      doseInput.value = line.dosageNote || '';
+      doseInput.addEventListener('input', () => { line.dosageNote = doseInput.value.trim() || null; });
+      const alt = el('label', 'tr-inline-note');
+      const altBox = el('input');
+      altBox.type = 'checkbox';
+      altBox.checked = Boolean(line.isAlternative);
+      altBox.addEventListener('change', () => { line.isAlternative = altBox.checked; renderQuoteCart(); });
+      alt.append(altBox, ' بديل مقترح بنفس المادة الفعالة');
+      dose.append(doseInput, alt);
+      row.append(dose);
+      cartList.append(row);
+    });
+    totalValue.textContent = formatMinor(total.toString(), 2, state.detail.currencyCode || 'YER');
+  }
+
+  async function loadCatalog(term) {
+    const branch = state.branchId;
+    if (!branch) return;
+    const result = await api.request('/storefront/branches/' + encodeURIComponent(branch) + '/products?limit=8&search=' + encodeURIComponent(term || ''));
+    state.catalog = result.products || [];
+    const list = detailRoot.querySelector('#tr-panel-pricing .tr-suggest');
+    if (!list) return;
+    list.replaceChildren();
+    for (const product of state.catalog.slice(0, 8)) {
+      const unit = product.units?.find(item => item.isAvailable) || product.units?.[0];
+      if (!unit) continue;
+      const li = el('li');
+      const button = el('button');
+      button.type = 'button';
+      button.setAttribute('role', 'option');
+      button.append(el('strong', '', product.name),
+        el('small', '', (product.genericName ? product.genericName + ' · ' : '') + formatMinor(unit.price.amountMinor, 2, unit.price.currencyCode)),
+        el('small', '', unit.isAvailable ? 'متوفر · ' + unit.name : 'غير متوفر حالياً · ' + unit.name));
+      if (product.requiresPrescription) button.append(el('span', 'tr-rx-flag', 'يتطلب وصفة'));
+      button.addEventListener('click', () => {
+        const existing = state.quote.find(line => line.productId === product.id && line.productUnitId === unit.productUnitId);
+        if (existing) {
+          existing.quantityNumerator = String(Number(existing.quantityNumerator) + 1);
+          existing.lineTotalMinor = (BigInt(existing.unitPriceMinor) * BigInt(existing.quantityNumerator)).toString();
+        } else {
+          state.quote.push({
+            productId: product.id, productUnitId: unit.productUnitId, name: product.name,
+            sku: product.sku || '', unitPriceMinor: unit.price.amountMinor,
+            quantityNumerator: '1', quantityDenominator: '1',
+            lineTotalMinor: unit.price.amountMinor, requiresPrescription: Boolean(product.requiresPrescription),
+            isAlternative: false, dosageNote: null
+          });
+        }
+        list.replaceChildren();
+        renderQuoteCart();
+        showTab('pricing');
+      });
+      li.append(button);
+      list.append(li);
+    }
+  }
+
+  /* ---------------------------------------------------------------- tabs */
+  function showTab(tab) {
+    state.tab = tab;
+    for (const button of detailRoot.querySelectorAll('.tr-tab')) {
+      button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+    }
+    detailRoot.querySelector('#tr-panel-pricing').hidden = tab !== 'pricing';
+    detailRoot.querySelector('#tr-panel-chat').hidden = tab !== 'chat';
+  }
+
+  function renderDetail() {
+    const request = state.detail;
+    if (!request) return detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    // Re-rendering the workspace must not leave an orphaned poller behind.
+    teardownChat();
+    state.pricing = null;
+    detailRoot.replaceChildren();
+    detailRoot.append(patientFacts(request), imageViewer(request));
+
+    const tabs = el('div', 'tr-tabs');
+    tabs.setAttribute('role', 'tablist');
+    const pricingTab = el('button', 'tr-tab');
+    pricingTab.type = 'button'; pricingTab.dataset.tab = 'pricing';
+    pricingTab.setAttribute('role', 'tab');
+    pricingTab.append(svgIcon('pill'), 'أدوات التسعير والبدائل');
+    const chatTab = el('button', 'tr-tab');
+    chatTab.type = 'button'; chatTab.dataset.tab = 'chat';
+    chatTab.setAttribute('role', 'tab');
+    chatTab.append(svgIcon('chat'), 'المحادثة المباشرة');
+    pricingTab.addEventListener('click', () => showTab('pricing'));
+    chatTab.addEventListener('click', () => showTab('chat'));
+    tabs.append(pricingTab, chatTab);
+
+    const pricing = pricingPanel(request);
+    const chatPanel = el('div', 'tr-panel');
+    chatPanel.id = 'tr-panel-chat';
+    chatPanel.hidden = true;
+    const quick = el('div', 'tr-quick-replies');
+    if (canReview) for (const text of QUICK_REPLIES) {
+      const button = el('button', '');
+      button.type = 'button';
+      button.textContent = text;
+      button.addEventListener('click', () => {
+        state.chatChannel?.setDraft?.(text);
+        showTab('chat');
+      });
+      quick.append(button);
+    }
+    const history = el('ul', 'tr-history');
+    for (const eventRow of request.history || []) {
+      const li = el('li');
+      li.append(el('strong', '', (eventRow.actorName || '') + ' · ' + (STATUS_LABELS[eventRow.eventType] || eventRow.eventType)),
+        el('small', '', formatDate(eventRow.occurredAt) + (eventRow.note ? ' · ' + eventRow.note : '')));
+      history.append(li);
+    }
+    if (canReview) chatPanel.append(el('p', 'tr-inline-note', 'ردود صيدلانية جاهزة (عدّلها قبل الإرسال):'));
+    chatPanel.append(quick, history);
+    const chatHost = el('div', 'tr-chat');
+    chatPanel.append(chatHost);
+
+    detailRoot.append(tabs, pricing, chatPanel);
+    showTab(state.tab === 'chat' ? 'chat' : 'pricing');
+
+    state.chat = createTreatmentChat({
+      api, root: chatHost, viewer: 'staff', requestId: request.id,
+      closed: CLOSED.has(request.status),
+      onStatus: () => { reloadDetail().catch(() => {}); }
+    });
+    // A tiny draft bridge lets the quick replies and the "طلب توضيح" action
+    // reuse the composer instead of duplicating it.
+    state.chatChannel = {
+      getDraft: () => chatHost.querySelector('textarea')?.value || '',
+      setDraft: text => { const field = chatHost.querySelector('textarea'); if (field) { field.value = text; field.focus(); } },
+      clearDraft: () => { const field = chatHost.querySelector('textarea'); if (field) field.value = ''; }
+    };
+    state.chat.start().catch(() => {});
+  }
+
+  return Object.freeze({
+    async start() {
+      await loadQueue();
+      return api;
+    },
+    refresh: () => loadQueue(),
+    destroy() {
+      teardownChat();
+      revokePreview();
+    },
+    state
+  });
+}
