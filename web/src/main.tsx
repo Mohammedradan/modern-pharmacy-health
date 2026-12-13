@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { loadWorkspace, money, type Page, type Summary, type Workspace } from './dashboard';
+import { Catalog } from './catalog/Catalog';
+import {
+  catalogRoute,
+  loadWorkspace,
+  money,
+  type Page,
+  type Summary,
+  type Workspace,
+} from './dashboard';
 import './style.css';
 
 import { Button, Icon, Notice } from './ui/controls';
@@ -55,7 +63,11 @@ function Navigation({ pages }: { pages: Page[] }) {
         <img src="/pharmacy.svg" alt="" width="42" />
         الصيدلية الحديثة
       </div>
-      <a className="current" href="#overview" aria-current="page">
+      <a
+        className={catalogRoute ? undefined : 'current'}
+        href="/app/dashboard"
+        aria-current={catalogRoute ? undefined : 'page'}
+      >
         <Icon name="dashboard" />
         لوحة الإدارة
       </a>
@@ -83,7 +95,12 @@ function Navigation({ pages }: { pages: Page[] }) {
             <section key={title}>
               <h3>{title}</h3>
               {links.map((p) => (
-                <a key={p.path} href={p.path}>
+                <a
+                  key={p.path}
+                  href={p.path}
+                  className={p.path === location.pathname ? 'current' : undefined}
+                  aria-current={p.path === location.pathname ? 'page' : undefined}
+                >
                   <Icon name={p.icon} />
                   {p.label}
                 </a>
@@ -143,6 +160,24 @@ function Dashboard({
 }) {
   const { name, data } = workspace;
   const controls = <AccountControls profile={workspace} refresh={refresh} />;
+  if (catalogRoute && workspace.activeBranchId) {
+    const menu = workspace.pages.filter((p) => p.path !== '/admin.html');
+    return (
+      <StaffLayout
+        navigation={<Navigation pages={menu} />}
+        home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
+        shortcuts={menu.filter((p) => p.path !== '/app/catalog').slice(0, 2)}
+        toolbar={
+          <>
+            <Search pages={menu} />
+            {controls}
+          </>
+        }
+      >
+        <Catalog workspace={workspace} branchId={workspace.activeBranchId} />
+      </StaffLayout>
+    );
+  }
   if (!data)
     return (
       <div className="no-branch panel">
@@ -270,8 +305,8 @@ function Dashboard({
           <p>لا توجد مؤشرات متاحة لهذا الحساب في الفرع النشط.</p>
         )}
         <section className="shortcuts" aria-label="اختصارات الأقسام">
-          {workspace.canAddProduct && can('/catalog-browser.html') && (
-            <a href="/catalog-browser.html#product-create-form">
+          {workspace.canAddProduct && can('/app/catalog') && (
+            <a href="/app/catalog#new">
               <Icon name="plus" />
               إضافة منتج
             </a>
@@ -313,7 +348,7 @@ function App() {
   if (state === 'loading')
     return (
       <div className="message">
-        <Notice kind="loading">جارٍ تحميل لوحة الإدارة…</Notice>
+        <Notice kind="loading">{catalogRoute ? 'جارٍ تحميل الدليل…' : 'جارٍ تحميل لوحة الإدارة…'}</Notice>
       </div>
     );
   if (state === 'error')

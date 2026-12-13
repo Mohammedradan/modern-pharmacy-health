@@ -464,3 +464,33 @@ test('archived products cannot regain stock through manual gains or movement rev
   .get(branchId,location.id,product.id,batchId).on_hand_base,0);
  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='manual_adjustment'").get().n,1);
 });
+
+test('catalog filters precede SKU pagination and taxonomy cursors preserve status filtering',async t=>{
+  const {handler,headers}=setup(t);
+  const get=(kind,query)=>handler({method:'GET',path:'/api/v1/catalog/'+kind,headers,query});
+  const create=(kind,body,key)=>handler({method:'POST',path:'/api/v1/catalog/'+kind,headers:{...headers,'idempotency-key':key},body});
+  const {body:{category}}=await create('categories',{code:'TEST-CAT',name:'مجموعة'},'category-filter');
+  for(const sku of ['AA','AB','AC']){
+    await create('products',{sku,name:'اسم مشترك',baseUnitId:'unit-tablet',categoryId:sku==='AA'?null:category.id},'product-'+sku);
+  }
+  const query={categoryId:category.id,search:'مشترك',active:'1',limit:'1'};
+  assert.deepEqual((await get('products',query)).body.products.map(p=>p.sku),['AB']);
+  assert.deepEqual((await get('products',{...query,afterSku:'AB'})).body.products.map(p=>p.sku),['AC']);
+  assert.deepEqual((await get('products',{...query,active:'0'})).body.products,[]);
+  assert.equal((await get('products',{active:'bad'})).status,400);
+  for(const kind of ['categories','units']){
+    const rows=(await get(kind,{})).body[kind];
+    assert.ok(rows.length);
+    assert.deepEqual((await get(kind,{afterCode:rows[0].code})).body[kind],rows.slice(1));
+  }
+});
+
+test('a stale catalog branch precondition prevents both master edits and explicit price writes',async t=>{
+  const {handler,headers,branchId,db}=setup(t);
+  for(const path of ['/api/v1/catalog/units',`/api/v1/branches/${branchId}/catalog/products/item/prices`]){
+    const result=await handler({method:'POST',headers,path,body:{expectedBranchId:'old',name:'test',code:'stale'}});
+    assert.equal(result.status,409);
+    assert.equal(result.body.error,'BRANCH_CHANGED');
+  }
+  assert.equal(db.prepare("SELECT id FROM units WHERE code='stale'").get(),undefined);
+});
