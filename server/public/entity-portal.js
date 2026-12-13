@@ -39,8 +39,10 @@ function fmtDate(value) {
 }
 
 function safeIcon(name) {
-  const KNOWN = new Set(['building','bank','store','gift','star','user','customers','branches','dashboard','globe','settings','support','pause','play']);
-  const safe = KNOWN.has(name) ? name : 'building';
+  const KNOWN = new Set(['building','bank','store','gift','star','user','customers','branches','dashboard','globe','settings','support','pause','play','prescription','courier','purchasing','inventory','catalog']);
+  const aliases = { pharmacy:'store', hospital:'building', clinic:'building', medicine:'prescription', pill:'prescription', company:'building', supplier:'purchasing', delivery:'courier' };
+  const key = aliases[String(name || '').toLowerCase()] || String(name || '').toLowerCase();
+  const safe = KNOWN.has(key) ? key : 'building';
   return icon(safe);
 }
 
@@ -168,7 +170,7 @@ function offerRow(offer) {
   if (offer.isFeatured) {
     const star = document.createElement('span');
     star.className = 'star';
-    star.textContent = '★';
+    star.append(icon('star'));
     star.title = 'عرض مميز';
     title.append(star);
   }
