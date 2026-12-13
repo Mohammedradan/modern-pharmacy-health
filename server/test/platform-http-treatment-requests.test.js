@@ -75,8 +75,9 @@ test('patient and pharmacist exchange messages, read counters update, and anothe
  staffQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});assert.equal(staffQueue.body.requests[0].unreadStaff,1);
  const staffMessages=await f.handler({method:'GET',path:'/api/v1/treatment-requests/'+id+'/messages',headers:f.staffHeaders,query:{after_id:'0'}});
  assert.equal(staffMessages.status,200);assert.equal(staffMessages.body.messages.length,2);
- const otherId='tr-other-user';f.db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(otherId,'Other Patient',now,now);
+ const otherId='tr-other-user';
  const otherCustomer=createCustomer(f.db,{actorUserId:f.userId,branchId:f.branchId,displayName:'Other Patient',phone:'777123457',idempotencyKey:'tr-customer-002',now});
+ f.db.prepare('INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES(?,?,?,?,?)').run(otherId,'Other Patient',otherCustomer.phoneNormalized,now,now);
  linkCustomerAccount(f.db,{actorUserId:f.userId,branchId:f.branchId,customerId:otherCustomer.id,userId:otherId,verificationNote:'Verified.',now});
  const otherSession=createSession(f.db,{userId:otherId,now}),otherHeaders={origin,cookie:'__Host-pharmacy_session='+otherSession.token,'x-csrf-token':otherSession.csrfToken};
  const denied=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:otherHeaders});
