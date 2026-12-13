@@ -56,7 +56,7 @@ test('patient can create name and symptom requests; private PDF upload is valida
  assert.ok(key);assert.equal(readdirSync(join(f.storageDir,'treatment-requests')).length,1);assert.equal(readdirSync(f.publicDir).length,0);
  const image=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests/'+id+'/attachments/'+key,headers:f.customerHeaders});
  assert.equal(image.status,200);assert.match(image.headers['content-type'],/application\/pdf/);
- assert.deepEqual(Buffer.from(image.body),Buffer.from('%PDF-1.7\nprivate medical attachment'));
+ assert.deepEqual(Buffer.from(image.body),Buffer.from('%PDF-1.7\nprivate medical attachment\n%%EOF'));
 });
 test('patient and pharmacist exchange messages, read counters update, and another customer is denied',async t=>{
  const f=fixture(t);
