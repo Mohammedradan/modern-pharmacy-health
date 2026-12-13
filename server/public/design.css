@@ -743,3 +743,318 @@ tbody tr:hover td { background: #f8fafc; }
     min-height: 44px !important;
   }
 }
+
+
+/* ==========================================================================
+   Enterprise workspace refinement — responsive layout and interaction layer
+   Presentation-only: preserve page IDs, API contracts, form names and RBAC.
+   ========================================================================== */
+:root {
+  --content-max: 1600px;
+  --control-height: 44px;
+  --control-radius: 10px;
+  --surface-elevated: #fff;
+  --surface-hover: #f1f5f9;
+  --ring-accessible: 0 0 0 3px rgb(37 99 235 / 18%);
+}
+
+html {
+  min-width: 320px;
+  scroll-padding-top: 76px;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-wrap: anywhere;
+}
+body.shell > main.page,
+body > main.page {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-inline: clamp(12px, 2vw, 30px);
+  padding-block: clamp(12px, 1.5vw, 22px) 32px;
+}
+.page :where(section, article, form, fieldset, .panel, .toolbar, .workspace-heading) {
+  min-width: 0;
+}
+.page :where(img, video, canvas, svg) { max-width: 100%; }
+.page :where(input, select, textarea, button) { font-family: inherit; }
+.page :where(input:not([type="checkbox"],[type="radio"]), select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--control-radius);
+}
+.page textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+.page :where(input, select, textarea):focus-visible,
+.page button:focus-visible,
+.page a:focus-visible,
+dialog :where(input, select, textarea, button):focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  box-shadow: var(--ring-accessible);
+}
+.page :where(input, select, textarea)::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+.page :where(input, select, textarea):disabled,
+.page :where(input, select, textarea)[readonly] {
+  opacity: .78;
+  cursor: not-allowed;
+}
+.page button,
+.page .btn,
+.page [role="button"] {
+  max-width: 100%;
+  line-height: 1.45;
+  white-space: normal;
+}
+.page button .icon,
+.page a .icon { flex: none; }
+.page :where(.primary, .secondary, .danger, .danger-button, .remove) {
+  min-height: var(--control-height);
+  padding-inline: 16px;
+}
+.page :where(.heading-actions, .header-actions, .quick-actions, .dialog-actions,
+             .row-actions, .table-actions, .receipt-actions) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.page :where(.workspace-heading, .dashboard-heading, .heading, .section-heading,
+             .table-heading) {
+  min-width: 0;
+  align-items: center;
+}
+.page :where(.workspace-heading, .dashboard-heading, .heading) {
+  margin-block: 0 18px;
+}
+.page :where(.workspace-heading h1, .dashboard-heading h1, .heading h1) {
+  margin-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+.page :where(.workspace-heading p, .dashboard-heading p) { margin-bottom: 0; }
+.page :where(.panel, .toolbar, .summary-card, .stat-card, .kpi-card, .metric) {
+  min-width: 0;
+}
+.page .toolbar {
+  align-items: end;
+  gap: 12px;
+  padding: clamp(10px, 1.4vw, 16px);
+}
+.page .toolbar > label {
+  align-self: center;
+  flex: 0 0 auto;
+}
+.page .toolbar .field {
+  flex: 1 1 180px;
+  min-width: min(100%, 160px);
+}
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields,
+             .two, .inventory-actions, .purchasing-grid) {
+  min-width: 0;
+}
+.page form:not(.inline-form):not(.search-form) {
+  min-width: 0;
+}
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields) > *,
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields) .field {
+  min-width: 0;
+}
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields) input,
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields) select,
+.page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields) textarea {
+  width: 100%;
+}
+.page :where(.tabs, .view-tabs) {
+  max-width: 100%;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.page :where(.tabs, .view-tabs) button {
+  flex: 0 0 auto;
+  min-height: 42px;
+}
+.page :where(.table-scroll, .table-wrap, .data-table-wrap, .table-panel,
+             .matrix-wrap, .orders-list, .orders-panel, .detail-panel) {
+  min-width: 0;
+  max-width: 100%;
+}
+.page :where(.table-scroll, .table-wrap, .data-table-wrap, .matrix-wrap) {
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.page table {
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.page :where(th, td) { overflow-wrap: normal; }
+.page :where(.row-actions, .table-actions) { min-width: max-content; }
+.page :where(.stat-strip, .stat-grid, .summary-grid, .kpis) > * { min-width: 0; }
+.page :where(.stat-card, .summary-card, .kpi-card, .metric) {
+  overflow-wrap: anywhere;
+}
+.page :where(.stat-card strong, .summary-card strong, .kpi-card strong) {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.page :where(.empty, .empty-state) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page :where(.notice, .demo-note, .hint, .muted) {
+  overflow-wrap: anywhere;
+}
+dialog {
+  max-width: calc(100vw - 24px);
+  max-height: min(92dvh, 900px);
+  overscroll-behavior: contain;
+}
+dialog form { min-width: 0; }
+dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
+.admin-topbar { isolation: isolate; }
+.sidebar { overscroll-behavior: contain; }
+.message { z-index: 120; }
+
+/* Tablet portrait: preserve the page-level tablet layouts and tighten gutters. */
+@media (max-width: 980px) {
+  body.shell > main.page,
+  body > main.page { padding-inline: 16px; }
+  .page :where(.stat-strip, .kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Stack multi-panel workflows only when the available width is genuinely narrow. */
+@media (max-width: 760px) {
+  .page :where(.orders-layout, .inventory-actions, .receiving-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phones and narrow split-screen windows. */
+@media (max-width: 680px) {
+  html { scroll-padding-top: 12px; }
+  body.shell > main.page,
+  body > main.page {
+    padding: 12px 12px 24px;
+  }
+  .page :where(.workspace-heading, .dashboard-heading, .heading,
+               .section-heading, .table-heading) {
+    align-items: stretch;
+    gap: 10px;
+  }
+  .page :where(.heading-actions, .header-actions) { width: 100%; }
+  .page :where(.heading-actions, .header-actions) > button,
+  .page :where(.heading-actions, .header-actions) > a {
+    flex: 1 1 auto;
+  }
+  .page :where(.toolbar) {
+    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+  .page .toolbar .field { min-width: 0; width: 100%; }
+  .page .toolbar > button { width: 100%; }
+  .page :where(.stat-strip, .stat-grid, .summary-grid, .kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .page :where(.stat-card, .summary-card, .kpi-card) { padding: 12px; }
+  .page :where(.view-tabs, .tabs) {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 4px;
+  }
+  .page :where(.view-tabs, .tabs) button {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .page :where(.data-table-wrap, .table-scroll, .table-wrap) {
+    max-height: 62dvh;
+    border-radius: 10px;
+  }
+  .page table { min-width: 680px; }
+  .page :where(.row-actions, .table-actions) { flex-wrap: nowrap; }
+  .page :where(.dialog-grid, .settings-grid, .two-fields, .two) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page :where(.dialog-grid .field.full, .settings-grid .field.full) {
+    grid-column: auto;
+  }
+  .page :where(.inventory-actions, .orders-layout, .dashboard-columns) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page :where(.panel) { padding: 14px; }
+  .page :where(.quick-actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  dialog.form-dialog, dialog.password-dialog, .form-dialog {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    max-height: 90dvh;
+    border-radius: 14px;
+  }
+  .form-dialog form { padding: 16px; }
+  .dialog-actions > button { flex: 1 1 130px; }
+}
+
+/* Very narrow devices and Android WebView in split-screen. */
+@media (max-width: 390px) {
+  .page :where(.stat-strip, .stat-grid, .summary-grid, .kpis,
+               .quick-actions) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page :where(.view-tabs, .tabs) button { font-size: .78rem; }
+  .page :where(.panel) { padding: 12px; }
+  .page :where(.primary, .secondary, .danger, .danger-button, .remove) {
+    padding-inline: 12px;
+  }
+}
+
+/* Compact landscape tablets: use two columns without squeezing phone layouts. */
+@media (min-width: 761px) and (max-width: 900px) and (orientation: landscape) {
+  .page :where(.stat-strip, .stat-grid, .summary-grid, .kpis) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .page :where(.dashboard-columns, .orders-layout, .inventory-actions) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page :where(.table-scroll, .table-wrap, .data-table-wrap) {
+    max-height: 52dvh;
+  }
+}
+
+/* Prevent iOS/Android focus zoom and improve touch target consistency. */
+@media (pointer: coarse) {
+  .page :where(input:not([type="checkbox"],[type="radio"]), select, textarea) {
+    min-height: 44px;
+    font-size: 16px !important;
+  }
+  .page :where(button, .btn, a[role="button"]) { min-height: 44px; }
+  .page :where(input[type="checkbox"], input[type="radio"]) {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
