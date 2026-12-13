@@ -154,7 +154,7 @@ function renderTable() {
   });
   root.replaceChildren();
   if (!filtered.length) {
-    root.append(element('p', 'empty', 'لا توجد جهات مطابق للتصفية الحالية.'));
+    root.append(element('p', 'empty with-icon', 'لا توجد جهات مطابقة للتصفية الحالية.'));
     return;
   }
   const table = element('table', 'data-table');
@@ -193,7 +193,7 @@ startWorkspace(async () => {
     await loadProfiles();
   } catch (error) {
     setMessage(error.message || 'تعذّر تحميل الجهات.', true);
-    $('#entities-table').replaceChildren(element('p', 'empty', 'تعذّر تحميل الجهات.'));
+    $('#entities-table').replaceChildren(element('p', 'empty with-icon', 'تعذّر تحميل الجهات.'));
     return;
   }
 

@@ -200,76 +200,77 @@
     </div>
     <div class="view-group" id="view-taxonomy" data-label="التصنيفات والوحدات" data-icon="dashboard">
       <section class="panel taxonomy-panel" data-requires="catalog.product.manage">
-        <h2>إدارة التصنيفات ووحدات القياس</h2>
-        <p class="muted">تغييرات التعريفات لا تعدّل كميات المخزون أو تحويلات الوحدات التاريخية. لا يمكن تعطيل تعريف ما زال مستخدماً.</p>
-        <div class="taxonomy-columns">
-          <section>
-            <h3>التصنيفات</h3>
-            <form id="category-create-form" class="catalog-form">
-              <div class="field">
-                <label for="category-code">رمز التصنيف</label>
-                <input id="category-code" maxlength="64" required>
-              </div>
-              <div class="field">
-                <label for="category-name">اسم التصنيف</label>
-                <input id="category-name" maxlength="128" required>
-              </div>
-              <div class="field">
-                <label for="category-parent">التصنيف الأب</label>
-                <select id="category-parent"></select>
-              </div>
-              <div class="field">
-                <label for="category-tracking">سياسة التتبع الافتراضية</label>
-                <select id="category-tracking">
-                  <option value="not_tracked">غير متتبع بالدفعات</option>
-                  <option value="batch_required_only">رقم دفعة إلزامي</option>
-                  <option value="batch_expiry_required" selected>دفعة وصلاحية إلزاميتان</option>
-                </select>
-              </div>
-              <button class="primary" type="submit">إضافة تصنيف</button>
-            </form>
-            <div id="category-list" class="taxonomy-list"></div>
-          </section>
-          <section>
-            <h3>وحدات القياس</h3>
-            <form id="unit-create-form" class="catalog-form">
-              <div class="field">
-                <label for="unit-code">رمز الوحدة</label>
-                <input id="unit-code" maxlength="64" required>
-              </div>
-              <div class="field">
-                <label for="unit-name">اسم الوحدة</label>
-                <input id="unit-name" maxlength="128" required>
-              </div>
-              <div class="field">
-                <label for="unit-symbol">الرمز المختصر</label>
-                <input id="unit-symbol" maxlength="24">
-              </div>
-              <div class="field">
-                <label for="unit-precision">دقة الكمية</label>
-                <select id="unit-precision">
-                  <option value="integer">أعداد صحيحة</option>
-                  <option value="decimal">كسور مسموحة</option>
-                </select>
-              </div>
-              <button class="primary" type="submit">إضافة وحدة</button>
-            </form>
-            <div id="unit-list" class="taxonomy-list"></div>
-          </section>
+        <div class="taxonomy-heading">
+          <div>
+            <h2>إدارة التصنيفات ووحدات القياس</h2>
+            <p class="muted">تغييرات التعريفات لا تعدّل كميات المخزون أو تحويلات الوحدات التاريخية. لا يمكن تعطيل تعريف ما زال مستخدماً.</p>
+          </div>
         </div>
-      </section>
-    </div>
-    <div class="view-group" id="view-settings" data-label="إعدادات المتجر" data-icon="store">
-      <section class="panel storefront-admin" data-requires="storefront.manage">
-        <div class="section-heading"><div><h2>إعدادات المتجر الإلكتروني</h2><p class="muted">تحكم بنشر المتجر وإظهار المنتجات لكل فرع.</p></div></div>
-        <div class="field">
-          <label for="store-branch">الفرع</label><select id="store-branch"></select>
+        <div class="taxonomy-columns taxonomy-grid">
+          <div class="taxonomy-forms">
+            <section class="taxonomy-form-card" aria-labelledby="taxonomy-new-category">
+              <h3 id="taxonomy-new-category">تصنيف جديد</h3>
+              <form id="category-create-form" class="catalog-form taxonomy-form">
+                <div class="field">
+                  <label for="category-code">رمز التصنيف</label>
+                  <input id="category-code" maxlength="64" required>
+                </div>
+                <div class="field">
+                  <label for="category-name">اسم التصنيف</label>
+                  <input id="category-name" maxlength="128" required>
+                </div>
+                <div class="field">
+                  <label for="category-parent">التصنيف الأب</label>
+                  <select id="category-parent"></select>
+                </div>
+                <div class="field">
+                  <label for="category-tracking">سياسة التتبع الافتراضية</label>
+                  <select id="category-tracking">
+                    <option value="not_tracked">غير متتبع بالدفعات</option>
+                    <option value="batch_required_only">رقم دفعة إلزامي</option>
+                    <option value="batch_expiry_required" selected>دفعة وصلاحية إلزاميتان</option>
+                  </select>
+                </div>
+                <button class="primary" type="submit">إضافة تصنيف</button>
+              </form>
+            </section>
+            <section class="taxonomy-form-card" aria-labelledby="taxonomy-new-unit">
+              <h3 id="taxonomy-new-unit">وحدة قياس جديدة</h3>
+              <form id="unit-create-form" class="catalog-form taxonomy-form">
+                <div class="field">
+                  <label for="unit-code">رمز الوحدة</label>
+                  <input id="unit-code" maxlength="64" required>
+                </div>
+                <div class="field">
+                  <label for="unit-name">اسم الوحدة</label>
+                  <input id="unit-name" maxlength="128" required>
+                </div>
+                <div class="field">
+                  <label for="unit-symbol">الرمز المختصر</label>
+                  <input id="unit-symbol" maxlength="24">
+                </div>
+                <div class="field">
+                  <label for="unit-precision">دقة الكمية</label>
+                  <select id="unit-precision">
+                    <option value="integer">أعداد صحيحة</option>
+                    <option value="decimal">كسور مسموحة</option>
+                  </select>
+                </div>
+                <button class="primary" type="submit">إضافة وحدة</button>
+              </form>
+            </section>
+          </div>
+          <div class="taxonomy-listings">
+            <section class="taxonomy-block" aria-labelledby="taxonomy-categories-heading">
+              <h3 id="taxonomy-categories-heading">التصنيفات الحالية</h3>
+              <div id="category-list" class="taxonomy-list"></div>
+            </section>
+            <section class="taxonomy-block" aria-labelledby="taxonomy-units-heading">
+              <h3 id="taxonomy-units-heading">وحدات القياس الحالية</h3>
+              <div id="unit-list" class="taxonomy-list"></div>
+            </section>
+          </div>
         </div>
-        <label class="check-label"><input id="store-enabled" type="checkbox"> تفعيل استقبال الطلبات عبر المتجر</label>
-        <div class="storefulfilment"><label class="check-label"><input id="store-pickup" type="checkbox"> الاستلام من الفرع</label><label class="check-label"><input id="store-delivery" type="checkbox"> التوصيل</label></div>
-        <h3>بيانات الصيدلية الظاهرة للزوار</h3><label for="store-pharmacy-name">اسم الصيدلية</label><input id="store-pharmacy-name" maxlength="120"><label for="store-pharmacy-phone">هاتف الصيدلية</label><input id="store-pharmacy-phone" maxlength="32" inputmode="tel"><label for="store-whatsapp-phone">رقم واتساب</label><input id="store-whatsapp-phone" maxlength="32" inputmode="tel"><label for="store-whatsapp-url">رابط واتساب (اختياري)</label><input id="store-whatsapp-url" type="url" maxlength="256" placeholder="https://wa.me/967..."><label class="check-label"><input id="store-demo-banner" type="checkbox"> إظهار شريط البيئة التجريبية</label>
-        <button id="save-store-settings" type="button" class="primary">حفظ إعدادات المتجر</button>
-        <div id="store-products" class="store-product-list" aria-live="polite"><p class="empty">جارٍ تحميل المنتجات…</p></div>
       </section>
     </div>
     <div id="message" class="message" role="status" aria-live="polite"></div>

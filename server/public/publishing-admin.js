@@ -309,7 +309,7 @@ function renderTable() {
   });
   root.replaceChildren();
   if (!filtered.length) {
-    root.append(element('p', 'empty', 'لا توجد عروض مطابقة للتصفية الحالية.'));
+    root.append(element('p', 'empty with-icon', 'لا توجد عروض مطابقة للتصفية الحالية.'));
     return;
   }
   const table = element('table', 'data-table');
@@ -351,7 +351,7 @@ startWorkspace(async () => {
     await loadOffers();
   } catch (error) {
     setMessage(error.message || 'تعذّر تحميل العروض.', true);
-    $('#offers-table').replaceChildren(element('p', 'empty', 'تعذّر تحميل العروض.'));
+    $('#offers-table').replaceChildren(element('p', 'empty with-icon', 'تعذّر تحميل العروض.'));
     return;
   }
 

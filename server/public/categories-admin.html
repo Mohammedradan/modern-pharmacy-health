@@ -29,6 +29,22 @@
       </div>
     </div>
 
+    <div class="toolbar">
+      <div class="field grow">
+        <label for="category-search">بحث</label>
+        <input id="category-search" type="search" placeholder="اسم الفئة أو الكود أو الأيقونة" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="category-status-filter">الحالة</label>
+        <select id="category-status-filter">
+          <option value="all">كل الحالات</option>
+          <option value="active">نشطة</option>
+          <option value="inactive">معطّلة</option>
+        </select>
+      </div>
+      <span id="category-count" class="toolbar-meta" aria-live="polite"></span>
+    </div>
+
     <section class="panel">
       <div id="categories-table" class="data-table-wrap" aria-live="polite">
         <p class="empty">جارٍ تحميل الفئات…</p>
