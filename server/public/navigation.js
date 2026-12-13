@@ -52,7 +52,10 @@ function setupTabs(groups) {
     tab.append(icon(group.dataset.icon), group.dataset.label);
     group.setAttribute('role', 'tabpanel');
     group.setAttribute('aria-labelledby', tab.id);
-    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('click', () => {
+      select(tab);
+      if (main.classList.contains('shop')) location.hash = group.id;
+    });
     strip.append(tab);
     return tab;
   });
@@ -114,7 +117,12 @@ function setupTabs(groups) {
       if (!detail.hidden) select(browse);
     }).observe(detail, { attributes: true, attributeFilter: ['hidden'] });
   }
-  window.addEventListener('hashchange', sync);
+  window.addEventListener('hashchange', () => {
+    sync();
+    if (main.classList.contains('shop')) requestAnimationFrame(() => {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    });
+  });
   document
     .querySelector('.cart-link')
     ?.addEventListener('click', () => select(tabs[0]));
@@ -134,3 +142,34 @@ if (!main.classList.contains('shop')) {
     ready.observe(main, { attributes: true, attributeFilter: ['hidden'] });
   else setupShell();
 }
+
+// Preserve the actual cells (including focus and listeners) on small screens.
+// Complex matrices keep their native scrolling and multi-level headers.
+function labelRecords(table) {
+  const head = table.tHead;
+  if (!head || head.rows.length !== 1 || table.closest('.matrix-wrap')) return;
+  const columns = [...head.rows[0].cells];
+  if (columns.some(cell => cell.colSpan !== 1)) return;
+  table.classList.add('record-table');
+  for (const body of table.tBodies) {
+    for (const row of body.rows) {
+      for (const cell of row.cells) {
+        cell.dataset.column = cell.colSpan === 1 ? columns[cell.cellIndex]?.textContent.trim() || '' : '';
+      }
+    }
+  }
+}
+main.querySelectorAll('table').forEach(labelRecords);
+new MutationObserver(records => {
+  const tables = new Set();
+  for (const {target, addedNodes} of records) {
+    const parent = target.closest('table');
+    if (parent) tables.add(parent);
+    else for (const node of addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches('table')) tables.add(node);
+      node.querySelectorAll('table').forEach(table => tables.add(table));
+    }
+  }
+  tables.forEach(labelRecords);
+}).observe(main, {childList: true, subtree: true});
