@@ -1,11 +1,44 @@
 import { api, startWorkspace } from './platform-shell.js';
+import { createTreatmentReviewBoard } from './treatment-review.js';
 
 const $=id=>document.getElementById(id);
 const labels={pending_review:'بانتظار المراجعة',in_review:'قيد المراجعة',approved:'تمت الموافقة',rejected:'مرفوضة'};
-const state={items:[],selected:null,objectUrl:null,busy:false,canReview:false};
+const state={items:[],selected:null,objectUrl:null,busy:false,canReview:false,board:null,view:'requests'};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function date(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
+
+/* ------------------------------------------------------------- view tabs */
+function selectView(view){
+  state.view=view;
+  const requestsTab=$('tab-requests'),prescriptionsTab=$('tab-prescriptions');
+  const treatmentPanel=$('treatment-panel'),prescriptionsPanel=$('prescriptions-panel');
+  const hasRequestsPermission=!treatmentPanel.hidden;
+  if(view==='requests'&&!hasRequestsPermission)view='prescriptions';
+  requestsTab.setAttribute('aria-selected',String(view==='requests'));
+  prescriptionsTab.setAttribute('aria-selected',String(view==='prescriptions'));
+  requestsTab.tabIndex=view==='requests'?0:-1;
+  prescriptionsTab.tabIndex=view==='prescriptions'?0:-1;
+  treatmentPanel.hidden=view!=='requests';
+  prescriptionsPanel.hidden=view!=='prescriptions';
+  if(view==='requests'){
+    state.board?.refresh().catch(error=>notify(error.message,true));
+  }else{
+    loadQueue().catch(error=>notify(error.message,true));
+  }
+}
+$('tab-requests').addEventListener('click',()=>selectView('requests'));
+$('tab-prescriptions').addEventListener('click',()=>selectView('prescriptions'));
+for(const tab of [$('tab-requests'),$('tab-prescriptions')]){
+  tab.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    selectView(event.key==='ArrowLeft'?'prescriptions':'requests');
+    (state.view==='requests'?$('tab-requests'):$('tab-prescriptions')).focus();
+  });
+}
+
+/* -------------------------------------------------- prescription review */
 async function loadQueue(){
  const result=await api.request('/prescriptions');
  state.items=result.prescriptions||[];
@@ -106,9 +139,26 @@ $('detail').addEventListener('submit',async event=>{
 $('refresh').addEventListener('click',()=>loadQueue().catch(error=>notify(error.message,true)));
 window.addEventListener('pagehide', () => {
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+  state.board?.destroy();
 });
 
 startWorkspace(user => {
   state.canReview = user.roles.includes('pharmacist') && user.permissions.includes('prescriptions.review');
-  return loadQueue();
+  const canTreat = user.permissions.includes('treatment_requests.read');
+  const treatmentPanel=$('treatment-panel');
+  treatmentPanel.hidden = !canTreat;
+  $('tab-requests').hidden = !canTreat;
+  if(!canTreat&&!user.permissions.includes('prescriptions.read')){
+    notify('لا تملك صلاحية مراجعة الوصفات أو طلبات العلاج.',true);
+    return Promise.resolve();
+  }
+  const jobs=[];
+  if(canTreat){
+    state.board=createTreatmentReviewBoard({api,root:$('treatment-board'),notify,
+      canReview:user.permissions.includes('treatment_requests.review')});
+    jobs.push(state.board.start());
+  }
+  if(user.permissions.includes('prescriptions.read'))jobs.push(loadQueue());
+  selectView(canTreat?'requests':'prescriptions');
+  return Promise.all(jobs);
 }, { shell: 'admin' });

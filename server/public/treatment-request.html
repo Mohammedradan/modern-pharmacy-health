@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1b32">
+  <title>طلب علاج واستشارة صيدلانية - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css">
+  <link rel="stylesheet" href="/support.css">
+  <link rel="stylesheet" href="/platform-shell.css">
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/treatment-request.css">
+  <script type="module" src="/treatment-request.js"></script>
+  <script type="module" src="/navigation.js"></script>
+</head>
+<body>
+  <main class="page support-page tr-page" hidden>
+    <header class="tr-hero">
+      <div>
+        <h1>طلب علاج واستشارة صيدلانية</h1>
+        <p class="muted">أرسل صورة وصفة، أو اكتب اسم الدواء، أو اشرح أعراضك ليتواصل معك الصيدلي مباشرة داخل الطلب.</p>
+      </div>
+      <button id="refresh-all" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>تحديث</button>
+    </header>
+
+    <p class="tr-safety">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#warning"></use></svg>
+      <span>الاستشارة الصيدلانية مخصصة للحالات البسيطة ولا تغني عن مراجعة الطبيب. في حال ضيق النفس أو ألم الصدر أو فقدان الوعي أو أعراض حادة متصاعدة، اتجه إلى الطوارئ فوراً. لا ترسل وصفات أو صوراً لأشخاص آخرين دون إذنهم.</span>
+    </p>
+
+    <section class="panel" aria-labelledby="new-request-title">
+      <div class="section-heading">
+        <h2 id="new-request-title">طلب علاج جديد</h2>
+        <span id="intake-note" class="muted"></span>
+      </div>
+
+      <div class="tr-modes" role="tablist" aria-label="طريقة إرسال طلب العلاج">
+        <button class="tr-mode" type="button" role="tab" id="mode-image" data-mode="prescription_image" aria-selected="true" aria-controls="panel-image">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#camera"></use></svg>
+          <span><strong>صورة وصفة أو علبة دواء</strong><small>التقط صورة بالكاميرا أو اخترها من المعرض</small></span>
+        </button>
+        <button class="tr-mode" type="button" role="tab" id="mode-name" data-mode="medicine_name" aria-selected="false" aria-controls="panel-name" tabindex="-1">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pill"></use></svg>
+          <span><strong>اسم الدواء</strong><small>ابحث في دليل الأصناف أو اكتب الاسم</small></span>
+        </button>
+        <button class="tr-mode" type="button" role="tab" id="mode-symptoms" data-mode="symptom_consultation" aria-selected="false" aria-controls="panel-symptoms" tabindex="-1">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg>
+          <span><strong>شرح الأعراض واستشارة</strong><small>صف الحالة ليتابعها الصيدلي</small></span>
+        </button>
+      </div>
+
+      <form id="request-form" class="tr-form" novalidate>
+        <!-- mode 1: private image -->
+        <div class="tr-panel" id="panel-image" role="tabpanel" aria-labelledby="mode-image">
+          <div class="tr-drop" id="drop-zone" role="group" aria-label="منطقة رفع الصورة">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#camera"></use></svg>
+            <strong>اسحب الصورة هنا أو اختر أحد الخيارات</strong>
+            <small>JPG أو PNG أو WebP أو PDF، بحد أقصى 5 ميغابايت. تُحفظ الصورة في ملفات محمية ولا تظهر في المتجر العام.</small>
+            <span class="tr-camera-actions">
+              <button class="primary" type="button" id="take-photo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#camera"></use></svg>التقاط صورة</button>
+              <button class="secondary" type="button" id="choose-file"><svg class="icon" aria-hidden="true"><use href="/icons.svg#paperclip"></use></svg>اختيار صورة أو ملف</button>
+            </span>
+            <input id="camera-input" type="file" accept="image/*" capture="environment" aria-label="التقاط صورة الوصفة">
+            <input id="gallery-input" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,image/*" aria-label="اختيار صورة الوصفة من المعرض">
+          </div>
+          <div class="tr-preview" id="image-preview" hidden>
+            <div class="tr-preview-frame" id="image-preview-frame"></div>
+            <div class="tr-preview-actions">
+              <button class="secondary" type="button" id="replace-image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>استبدال</button>
+              <button class="tr-danger" type="button" id="remove-image"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>حذف</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- mode 2: medicine name -->
+        <div class="tr-panel" id="panel-name" role="tabpanel" aria-labelledby="mode-name" hidden>
+          <div class="tr-field tr-suggest-wrap">
+            <label for="medicine-search">اسم الدواء أو المادة الفعالة</label>
+            <input id="medicine-search" name="medicineName" type="text" maxlength="160" autocomplete="off" list="medicine-suggestions" placeholder="مثال: باراسيتامول أو Panadol">
+            <ul id="medicine-suggestions" class="tr-suggest" role="listbox" aria-label="اقتراحات من دليل الأصناف"></ul>
+            <span class="tr-hint">تظهر الاقتراحات من أصناف المتجر المتاحة. يمكنك كتابة الاسم يدوياً إذا لم يظهر.</span>
+          </div>
+          <div class="tr-grid-2">
+            <div class="tr-field">
+              <label for="dosage-quantity">الكمية أو التركيز المطلوب</label>
+              <input id="dosage-quantity" name="dosageQuantity" type="text" maxlength="80" placeholder="مثال: شريط واحد 500 ملغ">
+            </div>
+            <div class="tr-field">
+              <label for="name-note">ملاحظة للصيدلي (اختياري)</label>
+              <input id="name-note" name="patientNote" type="text" maxlength="600" placeholder="مثال: أستخدمه لصداع متكرر">
+            </div>
+          </div>
+        </div>
+
+        <!-- mode 3: symptoms -->
+        <div class="tr-panel" id="panel-symptoms" role="tabpanel" aria-labelledby="mode-symptoms" hidden>
+          <div class="tr-field">
+            <label for="symptoms-description">وصف الأعراض <span class="tr-hint">(إلزامي، 5 أحرف على الأقل)</span></label>
+            <textarea id="symptoms-description" name="symptomsDescription" maxlength="1200" rows="4" placeholder="مثال: صداع مع سيلان بالأنف وارتفاع بسيط في الحرارة منذ يومين"></textarea>
+          </div>
+          <div class="tr-grid-2">
+            <div class="tr-field">
+              <label for="symptom-duration">منذ متى بدأت الأعراض</label>
+              <input id="symptom-duration" name="symptomDuration" type="text" maxlength="80" placeholder="مثال: منذ ثلاثة أيام">
+            </div>
+            <div class="tr-field">
+              <label for="age-group">الفئة العمرية</label>
+              <select id="age-group" name="ageGroup">
+                <option value="">غير محدد</option>
+                <option value="child">طفل (أقل من 12 سنة)</option>
+                <option value="teen">مراهق (12 إلى 17 سنة)</option>
+                <option value="adult">بالغ (18 إلى 64 سنة)</option>
+                <option value="elderly">كبير سن (65 سنة وأكثر)</option>
+              </select>
+            </div>
+            <div class="tr-field">
+              <label for="allergies">حساسية دوائية معروفة (اختياري)</label>
+              <input id="allergies" name="allergies" type="text" maxlength="300" placeholder="مثال: حساسية من البنسلين">
+            </div>
+            <div class="tr-field">
+              <label for="chronic-conditions">أمراض مزمنة (اختياري)</label>
+              <input id="chronic-conditions" name="chronicConditions" type="text" maxlength="300" placeholder="مثال: سكري أو ضغط">
+            </div>
+          </div>
+          <div class="tr-field">
+            <label for="symptoms-note">ملاحظات إضافية (اختياري)</label>
+            <textarea id="symptoms-note" name="patientNote" maxlength="600" rows="2" placeholder="أدوية، حوامل، رضاعة، أو أي تفاصيل تهم الصيدلي"></textarea>
+          </div>
+          <p class="tr-inline-note">لا تذكر بيانات شخصية لغيرك. هذه الاستشارة لا تُعد تشخيصاً طبياً ولا تُغني عن الطبيب.</p>
+        </div>
+
+        <div class="tr-actions">
+          <button class="primary" type="submit" id="submit-request">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#send"></use></svg>إرسال للصيدلي
+          </button>
+          <button class="secondary" type="reset" id="reset-request">تفريغ النموذج</button>
+        </div>
+        <p id="form-status" class="tr-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="my-requests-title">
+      <div class="section-heading">
+        <h2 id="my-requests-title">طلباتي العلاجية</h2>
+        <span id="unread-summary" class="muted"></span>
+      </div>
+      <div id="requests" class="tr-requests" aria-live="polite"></div>
+    </section>
+
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+  </main>
+  <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>
+</body>
+</html>

@@ -16,9 +16,9 @@ const staffPages = [
   { path: '/receiving.html', label: 'الاستلام', icon: 'receiving',
     available: can => can('inventory.receipt.post') && can('catalog.product.read'),
     description: 'استلام البضائع وترحيل سندات الاستلام' },
-  { path: '/prescriptions.html', label: 'الوصفات الطبية', icon: 'prescription',
-    available: can => can('prescriptions.read'),
-    description: 'متابعة الوصفات ومراجعتها مع الطلبات' },
+  { path: '/prescriptions.html', label: 'الوصفات وطلبات العلاج', icon: 'prescription',
+    available: can => can('prescriptions.read') || can('treatment_requests.read'),
+    description: 'مراجعة الوصفات وطلبات العلاج والمحادثة مع المريض' },
   { path: '/customer-account-admin.html', label: 'حسابات العملاء', icon: 'customers',
     available: can => can('customers.account.link'),
     description: 'ربط حسابات العملاء وإصدار رموز التفعيل' },
@@ -55,6 +55,7 @@ const staffPages = [
 ];
 const customerPages = [
   { path: '/storefront.html', label: 'المتجر', icon: 'store' },
+  { path: '/treatment-request.html', label: 'طلب علاج واستشارة', icon: 'chat' },
   { path: '/customer-prescriptions.html', label: 'وصفاتي الطبية', icon: 'prescription' },
   { path: '/customer-support.html', label: 'الدعم وخدمة العملاء', icon: 'support' }
 ];
@@ -84,6 +85,11 @@ export function pagesFor(user) {
     pages.push(dashboard, ...staffPages.filter(page => page.available(can)));
   }
   if (roles.has('customer') && permissions.has('customer.self.read')) pages.push(...customerPages);
+  // A staff account that also holds a verified customer link (pharmacist buying for
+  // their own household) can reach the treatment-request screen as well.
+  if (!roles.has('customer') && permissions.has('customer.self.read')) {
+    pages.push(customerPages.find(page => page.path === '/treatment-request.html'));
+  }
   return pages;
 }
 

@@ -500,6 +500,51 @@ async function loadOrders() {
   }
 }
 
+const TREATMENT_TYPE_LABELS={prescription_image:'صورة وصفة',medicine_name:'اسم دواء',symptom_consultation:'استشارة أعراض'};
+const TREATMENT_STATUS_LABELS={submitted:'تم الإرسال',under_review:'قيد مراجعة الصيدلي',needs_info:'يحتاج توضيحاً',quoted:'التسعيرة جاهزة لموافقتك',approved:'تم الاعتماد',converted_to_order:'تم التحويل لطلب',rejected:'مرفوض',cancelled:'ملغى'};
+
+function treatmentRow(request){
+  const link=document.createElement('a');
+  link.className='ticket-row';
+  link.href='/treatment-request.html';
+  const title=document.createElement('strong');
+  title.textContent=(TREATMENT_TYPE_LABELS[request.requestType]||'طلب علاج')+' · '+(TREATMENT_STATUS_LABELS[request.status]||request.status);
+  const meta=document.createElement('small');
+  meta.textContent=formatDate(request.createdAt)+(request.unreadCount>0?' · '+request.unreadCount+' رسالة جديدة':'');
+  link.append(title,meta);
+  if(request.unreadCount>0){
+    const badge=document.createElement('span');
+    badge.className='tr-badge unread';
+    badge.textContent=String(request.unreadCount);
+    link.append(badge);
+  }
+  return link;
+}
+
+async function loadTreatmentRequests(){
+  const panel=$('#treatment-requests-panel'),list=$('#treatment-requests-list');
+  panel.hidden=false;
+  try{
+    const result=await api.request('/customer/treatment-requests?limit=5');
+    const requests=result.requests||[];
+    list.replaceChildren();
+    if(!requests.length){
+      const empty=document.createElement('p');
+      empty.className='muted';
+      empty.textContent='لا توجد طلبات علاج بعد. ابدأ بطلب جديد من زر «طلب علاج واستشارة».';
+      list.append(empty);
+      return;
+    }
+    for(const request of requests)list.append(treatmentRow(request));
+  }catch(error){
+    list.replaceChildren();
+    const failed=document.createElement('p');
+    failed.className='muted';
+    failed.textContent=error.message||'تعذر تحميل طلبات العلاج.';
+    list.append(failed);
+  }
+}
+
 async function activateCustomer(user) {
   let customer;
   try {
@@ -514,7 +559,7 @@ async function activateCustomer(user) {
   $('#customer-name').textContent = customer.displayName || user.display_name;
   $('#customer-phone').textContent = customer.phone || '';
   await loadBranches();
-  await Promise.all([loadOrders(), loadAddresses()]);
+  await Promise.all([loadOrders(), loadAddresses(), loadTreatmentRequests()]);
 }
 
 $('#branch-select').addEventListener('change', async event => {
@@ -599,5 +644,5 @@ $('#submit-order').addEventListener('click', async () => {
   }
 });
 
-async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;try{const pub=await api.request('/storefront/public-settings');state.settings=pub.settings||null;}catch{state.settings=null;}applyPublicSettings();let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();loadOffersSection().catch(()=>{});}
+async function initializeStorefront(){preparePage();restoreCart();restoreAddress();document.querySelector('main').hidden=false;try{const pub=await api.request('/storefront/public-settings');state.settings=pub.settings||null;}catch{state.settings=null;}applyPublicSettings();let user=null;try{user=await sessionUser(api);}catch{showMessage('تعذر التحقق من الجلسة؛ يمكنك متابعة تصفح المتجر كزائر.',true);}if(user?.roles?.some(r=>r!=='customer')){window.location.replace('/admin.html');return;}if(user?.roles?.includes('customer')&&user?.permissions?.includes('customer.self.read')){try{await activateCustomer(user);$('#store-login').hidden=true;$('#store-register').hidden=true;}catch(error){state.user=null;showMessage(error.message||'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.',true);$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#treatment-requests-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}}else{$('#treatment-requests-panel').hidden=true;$('#customer-orders-panel').hidden=true;$('#customer-addresses-panel').hidden=true;$('#customer-identity').hidden=true;await loadBranches();}renderCart();if(state.user&&state.cart.size)await refreshQuote();loadOffersSection().catch(()=>{});}
 initializeStorefront().catch(error=>showMessage(error.message||'تعذر تحميل المتجر.',true));

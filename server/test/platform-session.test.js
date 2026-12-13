@@ -33,7 +33,7 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
     '/audit-logs.html', '/categories-admin.html', '/publishing-admin.html', '/entities-admin.html'
   ]);
   assert.deepEqual(paths(entity), ['/entity-portal.html']);
-  assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
+  assert.deepEqual(paths(customer), ['/storefront.html', '/treatment-request.html', '/customer-prescriptions.html', '/customer-support.html']);
   assert.deepEqual(paths(courier), ['/admin.html', '/courier.html']);
   assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read'] }),
     ['/admin.html', '/prescriptions.html', '/staff-support.html']);
