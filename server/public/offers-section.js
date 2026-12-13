@@ -93,7 +93,13 @@ function renderCard(offer) {
     const star = document.createElement('span');
     star.className = 'shop-offer-star';
     star.title = 'عرض مميز';
-    star.textContent = '★';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '/icons.svg#star');
+    svg.append(use);
+    star.append(svg);
     card.append(star);
   }
   return card;
