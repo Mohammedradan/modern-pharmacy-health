@@ -68,12 +68,12 @@ CREATE INDEX treatment_messages_request_id_idx ON treatment_request_messages(req
 CREATE INDEX treatment_messages_unread_patient_idx ON treatment_request_messages(request_id,read_by_patient_at,id);
 CREATE INDEX treatment_messages_unread_staff_idx ON treatment_request_messages(request_id,read_by_staff_at,id);
 
-INSERT INTO permissions(code,name,description)
-VALUES('treatment_requests.read','Read treatment requests','View treatment request queue and details'),
-      ('treatment_requests.review','Review treatment requests','Review and quote patient treatment requests')
+INSERT INTO permissions(code,description)
+VALUES('treatment_requests.read','Read treatment request queue and details'),
+      ('treatment_requests.review','Review and quote patient treatment requests')
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO role_permissions(role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code IN ('treatment_requests.read','treatment_requests.review')
-WHERE r.code IN ('pharmacist','pharmacy_owner','branch_manager')
+WHERE r.code IN ('pharmacist','owner','branch_manager')
 ON CONFLICT DO NOTHING;
