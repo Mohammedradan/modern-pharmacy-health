@@ -107,7 +107,7 @@ test('the workspace expiry hook notifies on 401 only and preserves the API error
   }
 });
 
-test('only login, enrollment and customer registration may start without a CSRF cookie', async () => {
+test('only login, enrollment and public registration may start without a CSRF cookie', async () => {
   const calls = [];
   const api = createPlatformApi({
     cookieReader: () => '',
@@ -116,10 +116,10 @@ test('only login, enrollment and customer registration may start without a CSRF 
       return jsonResponse(201, { authenticated: true });
     }
   });
-  for (const path of ['/auth/login', '/auth/enroll', '/auth/register']) {
+  for (const path of ['/auth/login', '/auth/enroll', '/auth/register', '/auth/register-entity']) {
     await api.request(path, { method: 'POST', body: {} });
   }
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   for (const call of calls) {
     assert.equal(call.options.headers['X-CSRF-Token'], undefined);
     assert.equal(call.options.credentials, 'same-origin');
@@ -128,7 +128,11 @@ test('only login, enrollment and customer registration may start without a CSRF 
     error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
   await assert.rejects(api.request('/orders', { method: 'POST', body: {} }), error =>
     error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
-  assert.equal(calls.length, 3);
+  for (const [path, method] of [['/entity/profile', 'PATCH'], ['/entity/offers', 'POST'], ['/auth/register-entity', 'PATCH']]) {
+    await assert.rejects(api.request(path, { method, body: {} }), error =>
+      error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
+  }
+  assert.equal(calls.length, 4);
 });
 
 test('platform client surfaces server conflicts without retrying', async () => {

@@ -28,7 +28,7 @@
 
     <p id="status-notice" class="notice" hidden></p>
 
-    <section class="entity-hero">
+    <section class="entity-hero" aria-labelledby="business-name">
       <div class="entity-identity">
         <span class="entity-badge" id="entity-badge" aria-hidden="true"></span>
         <div>
@@ -37,12 +37,15 @@
         </div>
       </div>
       <dl id="profile-details" class="entity-details">
-        <div><dt>الاسم التجاري</dt><dd id="detail-business">—</dd></div>
         <div><dt>رقم الترخيص / السجل</dt><dd id="detail-license">—</dd></div>
         <div><dt>العنوان</dt><dd id="detail-address">—</dd></div>
-        <div><dt>الهاتف</dt><dd id="detail-phone">—</dd></div>
+        <div><dt>الهاتف</dt><dd id="detail-phone" dir="ltr">—</dd></div>
       </dl>
+      <button id="edit-profile" class="secondary" type="button" hidden>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#edit"/></svg>تعديل البيانات
+      </button>
     </section>
+    <p id="portal-message" role="status"></p>
 
     <section id="panel-stats" class="stats-grid" data-module="stats" hidden aria-label="إحصاءات العروض">
       <div class="stat-card"><span class="stat-label">كل العروض</span><strong id="stat-total">0</strong></div>
@@ -51,11 +54,9 @@
       <div class="stat-card is-paused"><span class="stat-label">موقوفة</span><strong id="stat-paused">0</strong></div>
     </section>
 
-    <section id="panel-profile" class="panel" data-module="profile" hidden>
-      <div class="section-heading">
-        <div><h2>بيانات الجهة</h2><p class="muted">حدّث بيانات الجهة؛ تُحفظ فوراً لدى الإدارة.</p></div>
-      </div>
+    <dialog id="panel-profile" class="form-dialog" aria-labelledby="profile-title">
       <form id="profile-form" class="profile-form">
+        <h2 id="profile-title">تعديل بيانات الجهة</h2>
         <label>الاسم التجاري
           <input id="profile-business" name="businessName" maxlength="120" required>
         </label>
@@ -70,10 +71,11 @@
         </label>
         <div class="form-actions">
           <button class="primary" type="submit">حفظ التغييرات</button>
+          <button type="button" class="secondary" data-cancel>إلغاء</button>
           <p id="profile-message" class="form-feedback" role="status"></p>
         </div>
       </form>
-    </section>
+    </dialog>
 
     <section id="panel-offers" class="panel" data-module="offers" hidden>
       <div class="section-heading">
@@ -81,9 +83,25 @@
           <h2>العروض والخدمات</h2>
           <p id="offers-subtitle" class="muted">أنشئ عرضك أو خدمتك؛ ستُنشر فوراً أو تذهب لمراجعة الإدارة حسب سياسة الفئة.</p>
         </div>
+        <button class="primary" type="button" id="add-offer">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>عرض جديد
+        </button>
       </div>
+      <div class="offer-controls">
+        <label for="offer-filter">حالة العرض</label>
+        <select id="offer-filter"><option value="all">كل الحالات</option></select>
+        <span id="offer-count" class="muted"></span>
+      </div>
+      <div id="offers-list" class="offers-list" aria-live="polite"></div>
+      <div class="offer-pager" hidden>
+        <button class="secondary" id="previous-page" type="button">السابق</button>
+        <button class="secondary" id="next-page" type="button">التالي</button>
+      </div>
+    </section>
 
+    <dialog id="offer-editor" class="form-dialog wide" aria-labelledby="editor-title">
       <form id="offer-form" class="offer-form" novalidate>
+        <h2 id="editor-title">عرض جديد</h2>
         <div class="offer-form-grid">
           <label>العنوان
             <input id="offer-title" name="title" maxlength="160" required>
@@ -116,12 +134,11 @@
         </label>
         <div class="form-actions">
           <button class="primary" type="submit">إضافة العرض</button>
+          <button type="button" class="secondary" data-cancel>إلغاء</button>
           <p id="offer-message" class="form-feedback" role="status"></p>
         </div>
       </form>
-
-      <div id="offers-list" class="offers-list" aria-live="polite"></div>
-    </section>
+    </dialog>
 
     <p id="no-modules" class="muted" hidden>لا توجد وحدات مفعّلة لهذه الفئة بعد. راقب لوحة الإدارة.</p>
   </main>

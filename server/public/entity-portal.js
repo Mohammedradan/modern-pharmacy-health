@@ -15,7 +15,8 @@ const STATUS_LABELS = {
 
 const KIND_LABELS = { offer: 'عرض', service: 'خدمة', package: 'باقة' };
 
-let state = { profile: null, offers: null, editingOfferId: null };
+const PAGE_SIZE = 12;
+const state = { profile: null, offers: null, editingOfferId: null, offset: 0, filter: 'all' };
 
 function fmtMoney(minor, currencyCode) {
   if (minor === null || minor === undefined) return '—';
@@ -59,8 +60,35 @@ async function loadProfile() {
   return result.profile;
 }
 
-async function loadOffers() {
-  return api.request('/entity/offers');
+function loadOffers(filter, offset) {
+  const params = new URLSearchParams({status: filter, offset, limit: PAGE_SIZE});
+  return api.request('/entity/offers?' + params);
+}
+
+function notify(text, error = false) {
+  const message = $('#portal-message');
+  message.classList.toggle('error', error);
+  message.textContent = text;
+}
+
+function setupShortcuts() {
+  const dock = document.querySelector('.care-dock');
+  if (!dock) return;
+  dock.classList.add('entity-dock');
+  const more = dock.querySelector('button');
+  function action(label, glyph, run) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(icon(glyph), label);
+    button.addEventListener('click', run);
+    dock.insertBefore(button, more);
+  }
+  action('الرئيسية', 'dashboard', () => window.scrollTo(0, 0));
+  if (!$('#panel-offers').hidden) {
+    action('العروض', 'gift', () => $('#panel-offers').scrollIntoView());
+    action('عرض جديد', 'plus', () => $('#add-offer').click());
+  }
+  if (!$('#edit-profile').hidden) action('بياناتي', 'building', () => $('#edit-profile').click());
 }
 
 function renderProfile(profile) {
@@ -84,7 +112,6 @@ function renderProfile(profile) {
 
   $('#business-name').textContent = profile.businessName || '—';
   $('#entity-meta').textContent = `${profile.categoryName} · ${profile.status === 'approved' ? 'جهة معتمدة' : statusLabel(profile.status)}`;
-  $('#detail-business').textContent = profile.businessName || '—';
   $('#detail-license').textContent = profile.licenseNumber || '—';
   $('#detail-address').textContent = profile.addressText || '—';
   $('#detail-phone').textContent = profile.contactPhone || '—';
@@ -92,6 +119,7 @@ function renderProfile(profile) {
   $('#profile-license').value = profile.licenseNumber || '';
   $('#profile-address').value = profile.addressText || '';
   $('#profile-contact').value = profile.contactPhone || '';
+  $('#detail-phone').parentElement.hidden = !profile.contactPhone;
 
   const badge = $('#entity-badge');
   badge.replaceChildren();
@@ -103,6 +131,7 @@ function renderProfile(profile) {
     const active = enabled.has(module) && profile.status === 'approved';
     section.hidden = !active;
   }
+  $('#edit-profile').hidden = !enabled.has('profile') || profile.status !== 'approved';
   const offersPanel = $('#panel-offers');
   if (enabled.has('offers') && profile.status === 'approved') {
     offersPanel.hidden = false;
@@ -146,11 +175,11 @@ function renderOffers() {
   if (!offers.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = 'لا توجد عروض بعد. أضف عرضك الأول لعرضه للجمهور.';
+    empty.textContent = state.filter === 'all' ? 'لا توجد عروض بعد. أضف عرضك الأول.' : 'لا توجد عروض بهذه الحالة.';
     root.append(empty);
     return;
   }
-  offers.forEach((offer, index) => root.append(offerRow(offer)));
+  offers.forEach(offer => root.append(offerRow(offer)));
 }
 
 function offerRow(offer) {
@@ -204,14 +233,13 @@ function offerRow(offer) {
     del.textContent = 'حذف المسودة';
     del.addEventListener('click', async () => {
       if (!confirm('سيتم حذف هذه المسودة نهائياً. هل تريد المتابعة؟')) return;
-      const message = $('#offer-message');
-      message.textContent = '';
+      notify('');
       try {
         await api.request(`/entity/offers/${encodeURIComponent(offer.offerId)}`, { method: 'DELETE' });
-        message.textContent = 'تم حذف المسودة.';
+        notify('تم حذف المسودة.');
         await refreshOffers();
       } catch (error) {
-        message.textContent = error.message || 'تعذّر حذف المسودة.';
+        notify(error.message || 'تعذّر حذف المسودة.', true);
       }
     });
     actions.append(del);
@@ -239,16 +267,13 @@ function offerRow(offer) {
 }
 
 async function offerAction(offerId, action) {
-  const message = $('#offer-message');
-  message.textContent = '';
+  notify('');
   try {
     await api.request(`/entity/offers/${encodeURIComponent(offerId)}/status`, { method: 'PATCH', body: { action } });
-    state.offers = await loadOffers();
-    renderStats(state.offers);
-    renderOffers();
-    message.textContent = action === 'pause' ? 'تم إيقاف العرض مؤقتاً.' : 'تم استئناف العرض.';
+    notify(action === 'pause' ? 'تم إيقاف العرض مؤقتاً.' : 'تم استئناف العرض.');
+    await refreshOffers();
   } catch (error) {
-    message.textContent = error.message || 'تعذّر تحديث حالة العرض.';
+    notify(error.message || 'تعذّر تحديث حالة العرض.', true);
   }
 }
 
@@ -262,7 +287,14 @@ function beginEditOffer(offer) {
   $('#offer-end').value = offer.endsAt ? toLocal(offer.endsAt) : '';
   $('#offer-targets').value = (offer.targetCategories || []).join(', ');
   $('#offer-description').value = offer.description || '';
-  $('.offer-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showOfferEditor();
+}
+
+function showOfferEditor() {
+  $('#editor-title').textContent = state.editingOfferId ? 'تعديل العرض' : 'عرض جديد';
+  $('#offer-form .primary').textContent = state.editingOfferId ? 'حفظ التغييرات' : 'إضافة العرض';
+  $('#offer-message').textContent = '';
+  $('#offer-editor').showModal();
   $('#offer-title').focus();
 }
 
@@ -281,28 +313,85 @@ function toLocal(iso) {
   } catch { return ''; }
 }
 
-async function refreshOffers() {
-  state.offers = await loadOffers();
-  renderStats(state.offers);
-  renderOffers();
+function setSaving(form, saving) {
+  form.closest('dialog').setAttribute('aria-busy', String(saving));
+  for (const button of form.querySelectorAll('button')) button.disabled = saving;
 }
 
-startWorkspace(async (user) => {
+let latestRequest = 0;
+async function refreshOffers(filter = state.filter, offset = state.offset) {
+  const request = ++latestRequest;
+  const list = $('#offers-list');
+  list.setAttribute('aria-busy', 'true');
+  try {
+    const result = await loadOffers(filter, offset);
+    if (request !== latestRequest) return;
+    const count = filter === 'all' ? result.total : result.byStatus[filter] ?? 0;
+    if (offset && offset >= count) return refreshOffers(filter, 0);
+    Object.assign(state, {filter, offset, offers: result});
+    $('#offer-filter').value = filter;
+    $('#offer-count').textContent = count ? `${offset + 1} – ${offset + result.offers.length} من ${count}` : '';
+    $('.offer-pager').hidden = count <= PAGE_SIZE;
+    $('#previous-page').disabled = offset === 0;
+    $('#next-page').disabled = offset + PAGE_SIZE >= count || offset + PAGE_SIZE > 10000;
+    renderStats(result);
+    if (!$('#panel-offers').hidden) renderOffers();
+  } catch (error) {
+    if (request !== latestRequest) return;
+    $('#offer-filter').value = state.filter;
+    notify(error.message || 'تعذّر تحميل العروض. أعد المحاولة.', true);
+  } finally {
+    if (request === latestRequest) list.removeAttribute('aria-busy');
+  }
+}
+
+startWorkspace(async () => {
   const profile = await loadProfile();
   if (!profile) throw new Error('لا توجد بيانات جهة مرتبطة بهذا الحساب.');
   state.profile = profile;
   renderProfile(profile);
+  setupShortcuts();
+  if (profile.status !== 'approved') return;
 
-  if (profile.status !== 'approved') {
-    renderOffers();
-    return;
+  for (const [index, glyph] of ['gift', 'globe', 'audit', 'pause'].entries()) {
+    $('#panel-stats').children[index].prepend(icon(glyph));
   }
-
-  await refreshOffers();
+  for (const status of ['pending_review', 'published', 'paused', 'draft', 'rejected']) {
+    $('#offer-filter').add(new Option(statusLabel(status), status));
+  }
+  $('#offer-filter').addEventListener('change', event => refreshOffers(event.target.value, 0));
+  for (const [id, delta] of [['previous-page', -1], ['next-page', 1]]) {
+    $('#' + id).addEventListener('click', async () => {
+      await refreshOffers(state.filter, state.offset + delta * PAGE_SIZE);
+      $('#panel-offers').scrollIntoView();
+    });
+  }
+  for (const dialog of document.querySelectorAll('.entity-portal dialog')) {
+    dialog.addEventListener('cancel', event => {
+      if (dialog.getAttribute('aria-busy') === 'true') event.preventDefault();
+    });
+  }
+  for (const cancel of document.querySelectorAll('[data-cancel]')) {
+    cancel.addEventListener('click', () => cancel.closest('dialog').close());
+  }
+  $('#edit-profile').addEventListener('click', () => {
+    if ($('#edit-profile').hidden) return;
+    renderProfile(state.profile);
+    $('#profile-message').textContent = '';
+    $('#panel-profile').showModal();
+  });
+  $('#add-offer').addEventListener('click', () => {
+    if ($('#panel-offers').hidden) return;
+    clearEditForm();
+    showOfferEditor();
+  });
 
   $('#profile-form').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
+    if (form.querySelector('[type=submit]').disabled) return;
     const note = $('#profile-message');
+    note.classList.add('error');
     note.textContent = '';
     const fields = {
       businessName: $('#profile-business').value.trim(),
@@ -311,19 +400,28 @@ startWorkspace(async (user) => {
       contactPhone: $('#profile-contact').value.trim()
     };
     if (!fields.businessName) { note.textContent = 'الاسم التجاري مطلوب.'; return; }
+    setSaving(form, true);
     try {
       const result = await api.request('/entity/profile', { method: 'PATCH', body: { fields } });
       state.profile = result.profile;
       renderProfile(result.profile);
-      note.textContent = 'تم حفظ بيانات الجهة.';
+      $('#panel-profile').close();
+      const ignored = Object.entries(fields).some(([key, value]) => (result.profile[key] ?? '') !== value);
+      if (ignored) notify('حُفظت البيانات المتاحة لفئتك فقط. راجع القيم المحفوظة في ملف الجهة.', true);
+      else notify('تم حفظ بيانات الجهة.');
     } catch (error) {
       note.textContent = error.message || 'تعذّر حفظ بيانات الجهة.';
+    } finally {
+      setSaving(form, false);
     }
   });
 
   $('#offer-form').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
+    if (form.querySelector('[type=submit]').disabled) return;
     const note = $('#offer-message');
+    note.classList.add('error');
     note.textContent = '';
     const title = $('#offer-title').value.trim();
     const kind = $('#offer-kind').value;
@@ -360,13 +458,14 @@ startWorkspace(async (user) => {
       endsAt = endDate.toISOString();
     }
     if (endsAt && endsAt < startsAt) { note.textContent = 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية.'; return; }
-    const targetCategories = targetRaw ? targetRaw.split(',').map(v => v.trim()).filter(Boolean) : [];
+    const targetCategories = targetRaw ? targetRaw.split(/[,،]/).map(v => v.trim()).filter(Boolean) : [];
     if (targetCategories.length > 20) { note.textContent = 'عدد الفئات المستهدفة كبير جداً.'; return; }
 
     const body = {
       title, kind, priceMinor, discountPercent,
       startsAt, endsAt, targetCategories, description
     };
+    setSaving(form, true);
     try {
       const editing = state.editingOfferId;
       if (editing) {
@@ -374,13 +473,16 @@ startWorkspace(async (user) => {
       } else {
         await api.request('/entity/offers', { method: 'POST', body });
       }
-      note.textContent = editing ? 'تم تحديث العرض.' : 'تم إضافة العرض بنجاح.';
+      $('#offer-editor').close();
+      notify(editing ? 'تم تحديث العرض.' : 'تمت إضافة العرض بنجاح.');
       clearEditForm();
-      await refreshOffers();
+      refreshOffers('all', 0);
     } catch (error) {
       note.textContent = error.message || 'تعذّر حفظ العرض.';
+    } finally {
+      setSaving(form, false);
     }
   });
 
-  // no-modules visibility already handled by renderProfile
+  if (!$('#panel-offers').hidden || !$('#panel-stats').hidden) await refreshOffers();
 });
