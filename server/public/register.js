@@ -12,14 +12,16 @@ const stepForm = form;
 const cardsBox = $('#category-cards');
 const backButton = $('#back-to-categories');
 
-const KNOWN_ICONS = new Set(['user','building','bank','store','gift','star','settings','customers','branches','dashboard','globe']);
+const KNOWN_ICONS = new Set(['user','building','bank','store','gift','star','settings','customers','branches','dashboard','globe','prescription','purchasing','receiving','courier','catalog','inventory','support','info','pin','search']);
+const ICON_ALIASES = { pharmacy:'store', hospital:'building', clinic:'building', medicine:'prescription', pill:'prescription', company:'building', supplier:'purchasing', delivery:'courier' };
 function icon(name) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(ns, 'use');
-  const safe = KNOWN_ICONS.has(name) ? name : 'building';
+  const key = ICON_ALIASES[String(name || '').toLowerCase()] || String(name || '').toLowerCase();
+  const safe = KNOWN_ICONS.has(key) ? key : 'building';
   use.setAttribute('href', `/icons.svg#${safe}`);
   svg.append(use);
   return svg;
