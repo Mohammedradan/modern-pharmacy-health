@@ -14,6 +14,7 @@
   <script type="module" src="/platform-home.js"></script>
   <script type="module" src="/navigation.js"></script>
   <link rel="stylesheet" href="/care.css?v=20261213">
+  <link rel="stylesheet" href="/admin-mobile.css?v=20261213">
 </head>
 <body>
   <main class="page dashboard" hidden>
@@ -24,7 +25,10 @@
       </div>
       <div class="today">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
-        <time id="today"></time>
+        <time id="today">
+          <span class="today-short" aria-hidden="true"></span>
+          <span class="today-full"></span>
+        </time>
       </div>
     </div>
 

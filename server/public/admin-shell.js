@@ -90,13 +90,26 @@ function buildBranchSwitcher(api, context, onSwitched) {
   const select = element('select');
   select.id = 'active-branch-switcher';
   select.setAttribute('aria-label', 'الفرع النشط');
+  // Compact phones hide the visible label; keep it close to the control so the
+  // select still reads as the active branch.
+  select.title = 'الفرع النشط';
+  // Phones only have ~200px for the select, so the branch code suffix is
+  // dropped there (a native select cannot wrap or ellipsize its own text).
+  const compactLabel = window.matchMedia('(max-width: 768px)');
+  const optionLabel = branch => compactLabel.matches ? branch.name : `${branch.name} — ${branch.code}`;
   for (const branch of context.branches) {
     const option = document.createElement('option');
     option.value = branch.id;
-    option.textContent = `${branch.name} — ${branch.code}`;
+    option.textContent = optionLabel(branch);
     option.selected = branch.id === context.activeBranchId;
     select.append(option);
   }
+  const relabel = () => {
+    context.branches.forEach((branch, index) => {
+      if (select.options[index]) select.options[index].textContent = optionLabel(branch);
+    });
+  };
+  compactLabel.addEventListener('change', relabel);
   if (!context.branches.some(branch => branch.id === context.activeBranchId) && context.branches[0]) {
     select.value = context.branches[0].id;
   }
