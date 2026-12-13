@@ -120,8 +120,9 @@ test('prescription-only quote requires attached prescription and pharmacist veri
  assert.equal(quoted.body.request.items[0].prescriptionVerified,true);
  assert.equal(quoted.body.request.items[0].unitPriceMinor,'250');
  const approved=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',headers:f.customerHeaders,body:{deliveryMethod:'pickup'}});
- assert.equal(approved.status,201);assert.equal(approved.body.order.customerId,f.customer.id);
+ assert.equal(approved.status,201);assert.ok(approved.body.order.id);
  const row=f.db.prepare('SELECT status,order_id,prescription_verified_by FROM treatment_requests WHERE id=?').get(id);
  assert.equal(row.status,'converted_to_order');assert.equal(row.order_id,approved.body.order.id);assert.equal(row.prescription_verified_by,f.pharmacistId);
+ assert.equal(f.db.prepare('SELECT customer_id FROM orders WHERE id=?').get(row.order_id).customer_id,f.customer.id);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.converted_to_order'").get(id));
 });
