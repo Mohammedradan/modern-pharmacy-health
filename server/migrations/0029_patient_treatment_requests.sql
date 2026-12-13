@@ -35,7 +35,8 @@ CREATE TABLE treatment_request_items (
   id TEXT PRIMARY KEY,
   request_id TEXT NOT NULL REFERENCES treatment_requests(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL REFERENCES products(id),
-  product_unit_id TEXT NOT NULL REFERENCES product_units(id),
+  product_unit_id TEXT NOT NULL,
+
   quantity_numerator INTEGER NOT NULL CHECK(quantity_numerator > 0),
   quantity_denominator INTEGER NOT NULL DEFAULT 1 CHECK(quantity_denominator > 0),
   unit_price_minor INTEGER NOT NULL CHECK(unit_price_minor >= 0),
@@ -45,7 +46,8 @@ CREATE TABLE treatment_request_items (
   line_no INTEGER NOT NULL CHECK(line_no > 0),
   prescription_verified INTEGER NOT NULL DEFAULT 0 CHECK(prescription_verified IN (0,1)),
   created_at TEXT NOT NULL,
-  UNIQUE(request_id,line_no)
+  UNIQUE(request_id,line_no),
+  FOREIGN KEY(product_unit_id,product_id) REFERENCES product_units(id,product_id)
 ) STRICT;
 
 CREATE TABLE treatment_request_messages (
