@@ -3,10 +3,27 @@ import { mkdir,writeFile,readFile,unlink,realpath,chmod } from 'node:fs/promises
 import { resolve,join,relative,sep } from 'node:path';
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import * as service from './service.js';
+import { validatePrescriptionImageBytes } from '../../../prescription-image.mjs';
 
 function response(status,body,headers={}){return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8',...headers},body};}
 function inside(parent,child){const rel=relative(parent,child);return rel===''||(!rel.startsWith('..'+sep)&&rel!=='..'&&!rel.startsWith(sep));}
-function parseAttachment(data){if(data==null)return null;if(typeof data!=='string'||data.length>7*1024*1024)throw Object.assign(new Error('Invalid attachment.'),{status:413});const m=/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);if(!m||m[2].length%4)throw Object.assign(new Error('Unsupported attachment type.'),{status:415});const bytes=Buffer.from(m[2],'base64');if(!bytes.length||bytes.length>5*1024*1024||bytes.toString('base64')!==m[2])throw Object.assign(new Error('Attachment exceeds 5 MiB or is malformed.'),{status:413});const mime=m[1],ok=mime==='image/jpeg'?bytes[0]===0xff&&bytes[1]===0xd8&&bytes.at(-2)===0xff&&bytes.at(-1)===0xd9:mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/webp'?bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP':bytes.toString('ascii',0,5)==='%PDF-';if(!ok)throw Object.assign(new Error('Attachment content does not match its declared type.'),{status:415});return {bytes,mimeType:mime,sizeBytes:bytes.length};}
+function parseAttachment(data) {
+ if(data==null)return null;
+ if(typeof data!=='string'||data.length>7*1024*1024)throw Object.assign(new Error('Invalid attachment.'),{status:413});
+ const match=/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+ if(!match||match[2].length%4)throw Object.assign(new Error('Unsupported attachment type.'),{status:415});
+ const bytes=Buffer.from(match[2],'base64');
+ if(!bytes.length||bytes.length>5*1024*1024||bytes.toString('base64')!==match[2])throw Object.assign(new Error('Attachment exceeds 5 MiB or is malformed.'),{status:413});
+ const mime=match[1];
+ if(mime==='image/jpeg'||mime==='image/png')validatePrescriptionImageBytes(mime,bytes);
+ else if(mime==='image/webp'){
+  if(bytes.length<20||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP'||bytes.readUInt32LE(4)+8!==bytes.length||!['VP8 ','VP8L','VP8X'].includes(bytes.toString('ascii',12,16)))throw Object.assign(new Error('Invalid WEBP image.'),{status:415});
+ }else{
+  const tail=bytes.toString('latin1',Math.max(0,bytes.length-1024));
+  if(bytes.toString('ascii',0,5)!=='%PDF-'||!tail.includes('%%EOF'))throw Object.assign(new Error('Invalid PDF document.'),{status:415});
+ }
+ return {bytes,mimeType:mime,sizeBytes:bytes.length};
+}
 export function createTreatmentRequestsHttpHandlers(db,{allowedOrigins,secureCookies=true,storageDir=resolve('server/data/private'),publicDir=resolve('server/public'),clock=()=>new Date(),defaultCountryCode='+967',onError=()=>{}}={}){
  if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length)throw new TypeError('Database and explicit allowedOrigins are required.');
  const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session',root=resolve(storageDir),publicRoot=resolve(publicDir);
