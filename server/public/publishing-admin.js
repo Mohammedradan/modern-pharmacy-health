@@ -160,12 +160,139 @@ function renderRow(offer) {
       onSubmit: async note => { await api.request(`/admin/offers/${encodeURIComponent(offer.offerId)}`, { method: 'PATCH', body: { action: 'publish', note } }); setMessage('تم نشر العرض.'); await loadOffers(); }
     })));
   }
+  if (['draft', 'pending_review', 'paused'].includes(offer.status)) {
+    actions.append(button('تعديل', 'secondary', () => openOfferEditDialog(offer)));
+  }
   if (offer.status === 'rejected') {
     actions.append(element('span', 'muted', 'مرفوضة'));
   }
 
   row.append(main, entity, value, status, order, actions);
   return row;
+}
+
+async function openOfferEditDialog(offer) {
+  const dialog = element('dialog', 'form-dialog wide');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  form.append(element('h2', '', 'تعديل العرض: ' + offer.title));
+  const grid = element('div', 'dialog-grid');
+  const inputs = {};
+  function addInput(name, label, { type = 'text', maxlength, value, required, full, placeholder, textarea } = {}) {
+    const wrap = element('div', full ? 'field full' : 'field');
+    const lbl = element('label', '', label);
+    const input = textarea ? document.createElement('textarea') : document.createElement('input');
+    if (!textarea) input.type = type;
+    input.name = name;
+    input.id = 'offer-edit-' + name;
+    if (maxlength) input.maxLength = maxlength;
+    if (required) input.required = true;
+    if (placeholder) input.placeholder = placeholder;
+    if (textarea) input.rows = 3;
+    if (value !== undefined && value !== null) input.value = value;
+    lbl.htmlFor = input.id;
+    wrap.append(lbl, input);
+    grid.append(wrap);
+    inputs[name] = input;
+    return input;
+  }
+  addInput('title', 'العنوان', { maxlength: 160, value: offer.title, required: true });
+  addInput('description', 'الوصف', { maxlength: 1000, value: offer.description || '', full: true, textarea: true });
+  // kind
+  const kindWrap = element('div', 'field');
+  const kindLabel = element('label', '', 'النوع');
+  const kindInput = document.createElement('select');
+  kindInput.id = 'offer-edit-kind';
+  kindInput.name = 'kind';
+  for (const [value, label] of [['offer', 'عرض'], ['service', 'خدمة'], ['package', 'باقة']]) {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = label;
+    if (offer.kind === value) option.selected = true;
+    kindInput.append(option);
+  }
+  kindLabel.htmlFor = kindInput.id;
+  kindWrap.append(kindLabel, kindInput);
+  grid.append(kindWrap);
+  inputs.kind = kindInput;
+  // price / discount / dates / targets
+  addInput('priceMinor', 'السعر (بالعملة الأساسية)', { type: 'number', value: offer.priceMinor !== null && offer.priceMinor !== undefined ? (Number(offer.priceMinor) / 100).toFixed(2) : '', placeholder: 'اختياري' });
+  addInput('discountPercent', 'نسبة الخصم ٪', { type: 'number', value: offer.discountPercent ?? '', placeholder: 'اختياري', maxlength: 3 });
+  addInput('startsAt', 'تاريخ البداية', { type: 'datetime-local', value: toLocalInput(offer.startsAt), required: true });
+  addInput('endsAt', 'تاريخ النهاية (اختياري)', { type: 'datetime-local', value: toLocalInput(offer.endsAt) });
+  addInput('targetCategories', 'الفئات المستهدفة (مفصولة بفواصل)', { value: (offer.targetCategories || []).join(', '), placeholder: 'مثال: pharmacy, company' });
+  form.append(grid);
+  const feedback = element('p', 'form-feedback');
+  feedback.setAttribute('role', 'status');
+  form.append(feedback);
+  const actions = element('div', 'dialog-actions');
+  const submit = element('button', 'primary', 'حفظ التعديلات');
+  submit.type = 'submit';
+  const cancel = element('button', 'secondary', 'إلغاء');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => dialog.close());
+  actions.append(submit, cancel);
+  form.append(actions);
+  dialog.append(form);
+  document.body.append(dialog);
+
+  function toLocalInput(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const title = inputs.title.value.trim();
+    const startValue = inputs.startsAt.value;
+    if (!title) { feedback.textContent = 'أدخل عنوان العرض.'; return; }
+    if (!startValue) { feedback.textContent = 'أدخل تاريخ البداية.'; return; }
+    const priceRaw = inputs.priceMinor.value.trim();
+    const discountRaw = inputs.discountPercent.value.trim();
+    let priceMinor = null;
+    if (priceRaw !== '') {
+      const n = Number(priceRaw);
+      if (!Number.isFinite(n) || n < 0) { feedback.textContent = 'السعر غير صالح.'; return; }
+      priceMinor = Math.round(n * 100);
+    }
+    let discountPercent = null;
+    if (discountRaw !== '') {
+      const n = Number(discountRaw);
+      if (!Number.isInteger(n) || n < 1 || n > 100) { feedback.textContent = 'الخصم يجب أن يكون بين 1 و 100.'; return; }
+      discountPercent = n;
+    }
+    if (priceMinor === null && discountPercent === null) { feedback.textContent = 'أدخل سعراً أو نسبة خصم.'; return; }
+    const startsAt = new Date(startValue).toISOString();
+    let endsAt = null;
+    const endValue = inputs.endsAt.value;
+    if (endValue) {
+      const endDate = new Date(endValue);
+      if (!Number.isFinite(endDate.getTime())) { feedback.textContent = 'تاريخ النهاية غير صالح.'; return; }
+      endsAt = endDate.toISOString();
+    }
+    if (endsAt && endsAt < startsAt) { feedback.textContent = 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية.'; return; }
+    const targetCategories = inputs.targetCategories.value.split(',').map(v => v.trim()).filter(Boolean);
+    const body = {
+      action: 'edit', title, description: inputs.description.value.trim(), kind: inputs.kind.value,
+      priceMinor, discountPercent, startsAt, endsAt, targetCategories
+    };
+    submit.disabled = true;
+    feedback.textContent = '';
+    try {
+      await api.request(`/admin/offers/${encodeURIComponent(offer.offerId)}`, { method: 'PATCH', body });
+      dialog.close();
+      setMessage('تم تحديث العرض.');
+      await loadOffers();
+    } catch (error) {
+      feedback.textContent = error.message || 'تعذر حفظ التعديلات.';
+      submit.disabled = false;
+    }
+  });
+  dialog.addEventListener('close', () => dialog.remove());
+  dialog.showModal();
+  setTimeout(() => inputs.title.focus(), 0);
 }
 
 function renderTable() {

@@ -12,15 +12,17 @@ function loadPanel(selector, path) {
   return $(selector).hidden ? {} : api.request(path);
 }
 async function load(){
- const [suppliers,receipts,invoices,methods,payments,returns]=await Promise.all([
-   loadPanel('#invoice-entry', '/suppliers'),
+ const [suppliers,suppliersAll,receipts,invoices,methods,payments,returns]=await Promise.all([
+   loadPanel('#supplier-form', '/suppliers'),
+   loadPanel('#suppliers-list-panel', '/suppliers?includeInactive=true'),
    loadPanel('#invoice-entry', '/purchase-receipts'),
    loadPanel('#invoices', '/purchase-invoices'),
    loadPanel('#payment-entry', '/payment-methods'),
    loadPanel('#payments', '/supplier-payments'),
    loadPanel('#returns', '/supplier-returns')
  ]);
- state.suppliers=suppliers.suppliers||[];state.receipts=receipts.receipts||[];state.invoices=invoices.invoices||[];state.methods=methods.paymentMethods||[];state.payments=payments.payments||[];state.returns=returns.returns||[];
+ state.suppliers=(suppliers.suppliers||[]);state.suppliersAll=(suppliersAll.suppliers||suppliers.suppliers||[]);state.receipts=receipts.receipts||[];state.invoices=invoices.invoices||[];state.methods=methods.paymentMethods||[];state.payments=payments.payments||[];state.returns=returns.returns||[];
+ renderSupplierList();
  const ss=$('#supplier'),rs=$('#receipt');ss.replaceChildren();rs.replaceChildren();
  option(ss,'','اختر المورد');for(const x of state.suppliers)option(ss,x.id,x.code+' — '+x.name);
  option(rs,'','اختر سند الاستلام');for(const x of state.receipts)option(rs,x.id,x.receiptNumber+' — '+new Date(x.receivedAt).toLocaleDateString('ar'));
@@ -97,6 +99,80 @@ $('#supplier-return-form').addEventListener('submit',async e=>{e.preventDefault(
   reason:$('#return-reason').value.trim(),lines:[{receiptLineId,locationId,quantityBase:$('#return-quantity').value.trim()}]}});
  form.reset();state.returnableLines=[];await load();msg('تم ترحيل مردود المورد بقيمة '+result.supplierReturn.totalMinor+' '+result.supplierReturn.currencyCode+'. تم تحديث المخزون وذمم الموردين.');
  }catch(err){msg(err.message||'تعذر ترحيل مردود المورد.',true);}finally{b.disabled=false;}});
+
+function buttonEl(label, className, onClick){const b=el('button',label);b.type='button';b.className=className;b.addEventListener('click',onClick);return b;}
+
+function renderSupplierList(){
+ const body=$('#supplier-rows');if(!body)return;body.replaceChildren();
+ const rows=state.suppliersAll||[];
+ if(!rows.length){const tr=el('tr','');const td=el('td','لا توجد سجلات موردين لعرضها.');td.colSpan=5;tr.append(td);body.append(tr);return;}
+ for(const s of rows){
+  const tr=document.createElement('tr');
+  const identity=el('td','');const main=el('span','');main.className='cell-main';main.textContent=s.name;identity.append(main);
+  const code=el('span','');code.className='cell-sub';code.textContent=s.code;identity.append(code);
+  const contact=el('td','');const c=[s.phone,s.email].filter(Boolean).join(' · ');contact.textContent=c||'—';
+  const tax=el('td','');tax.textContent=s.taxNumber||'—';
+  const status=el('td','');const chip=el('span','');chip.className='tag '+(s.isActive?'on':'off');chip.textContent=s.isActive?'مفعّل':'معطّل';status.append(chip);
+  const actions=el('td','');const row=el('div','');row.className='row-actions';
+  row.append(buttonEl('تعديل','secondary',()=>openSupplierEditDialog(s)));
+  if(s.isActive) row.append(buttonEl('تعطيل','danger',()=>toggleSupplier(s,false)));
+  else row.append(buttonEl('تفعيل','secondary',()=>toggleSupplier(s,true)));
+  actions.append(row);
+  tr.append(identity,contact,tax,status,actions);body.append(tr);
+ }
+}
+
+function openSupplierEditDialog(supplier){
+ const dialog=document.createElement('dialog');dialog.className='form-dialog supplier-dialog wide';
+ const form=document.createElement('form');form.method='dialog';
+ form.append(el('h2','تعديل المورد: '+supplier.name));
+ const grid=document.createElement('div');grid.className='dialog-grid';
+ const fields=[
+  {name:'code',label:'رمز المورد',max:40,required:true},
+  {name:'name',label:'اسم المورد',max:160,required:true},
+  {name:'phone',label:'الهاتف',type:'tel',max:40},
+  {name:'email',label:'البريد الإلكتروني',type:'email',max:160},
+  {name:'taxNumber',label:'الرقم الضريبي',max:80},
+  {name:'address',label:'العنوان',max:300}
+ ];
+ const inputs={};
+ for(const f of fields){
+  const wrap=document.createElement('div');wrap.className='field';
+  const label=document.createElement('label');label.textContent=f.label;const input=document.createElement('input');
+  input.type=f.type||'text';input.maxLength=f.max;input.name=f.name;input.required=!!f.required;
+  input.id='supplier-edit-'+f.name;input.value=supplier[f.name]??'';
+  label.htmlFor=input.id;inputs[f.name]=input;wrap.append(label,input);grid.append(wrap);
+ }
+ form.append(grid);
+ const feedback=el('p','');feedback.className='form-feedback';feedback.setAttribute('role','status');form.append(feedback);
+ const actions=document.createElement('div');actions.className='dialog-actions';
+ const submit=el('button','حفظ التعديلات');submit.type='submit';submit.className='primary';
+ const cancel=el('button','إلغاء');cancel.type='button';cancel.className='secondary';cancel.addEventListener('click',()=>dialog.close());
+ actions.append(submit,cancel);form.append(actions);
+ dialog.append(form);document.body.append(dialog);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();submit.disabled=true;feedback.textContent='';
+  try{
+   const body={};
+   for(const f of fields){const v=inputs[f.name].value.trim();body[f.name]=v===''?null:v;}
+   await api.request('/suppliers/'+encodeURIComponent(supplier.id),{method:'PATCH',body,idempotencyKey:makeKey()});
+   dialog.close();msg('تم تحديث بيانات المورد.');await load();
+  }catch(error){feedback.textContent=error.message||'تعذر حفظ المورد.';submit.disabled=false;}
+ });
+ dialog.addEventListener('close',()=>dialog.remove());
+ dialog.showModal();
+}
+
+async function toggleSupplier(supplier,isActive){
+ const warning=isActive
+  ?`سيتم تفعيل ${supplier.name}. هل تريد المتابعة؟`
+  :`سيتم تعطيل ${supplier.name}. الفواتير والمستندات السابقة ستبقى محفوظة والمورد لن يصبح متاحاً للاستخدام الجديد. هل تريد المتابعة؟`;
+ if(!confirm(warning))return;
+ try{
+  await api.request('/suppliers/'+encodeURIComponent(supplier.id)+'/status',{method:'PATCH',body:{isActive},idempotencyKey:makeKey()});
+  msg(isActive?'تم تفعيل المورد.':'تم تعطيل المورد.');await load();
+ }catch(error){msg(error.message||'تعذر تغيير حالة المورد.',true);}
+}
 
 $('#refresh').addEventListener('click',()=>load().catch(e=>msg(e.message,true)));
 

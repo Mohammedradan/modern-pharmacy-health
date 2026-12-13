@@ -3,7 +3,7 @@ import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInv
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
-import { createSupplier,listSuppliers,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
+import { createSupplier,listSuppliers,updateSupplier,setSupplierActive,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -29,7 +29,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
  const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
   method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
  });
- return async function handleFinance({method,path,headers={},body={}}) {
+ return async function handleFinance({method,path,headers={},body={},query={}}) {
   const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
   const invoiceItem=/^\/api\/v1\/invoices\/([^/]+)$/.exec(path);
   const invoicePayments=/^\/api\/v1\/invoices\/([^/]+)\/payments$/.exec(path);
@@ -55,7 +55,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
    }
    if(path==='/api/v1/suppliers'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.supplier.read');
-    return response(200,{suppliers:listSuppliers(db,{branchId:branch.id,includeInactive:body.includeInactive===true})});
+    return response(200,{suppliers:listSuppliers(db,{branchId:branch.id,includeInactive:query.includeInactive==='true'||query.includeInactive==='1'})});
    }
    if(path==='/api/v1/suppliers'&&method==='POST') {
     const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
@@ -106,6 +106,20 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const {branch}=authorize(method,headers,'purchasing.return.read',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM supplier_invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
     return response(200,{lines:listSupplierReturnableLines(db,{branchId:branch.id,invoiceId})});
+   }
+   const supplierIdMatch=path.match(/^\/api\/v1\/suppliers\/([^/]+)$/);
+   const supplierStatusMatch=path.match(/^\/api\/v1\/suppliers\/([^/]+)\/status$/);
+   if(supplierIdMatch&&method==='PATCH') {
+    const supplierId=decodeURIComponent(supplierIdMatch[1]);
+    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    return response(200,{supplier:updateSupplier(db,{...body,actorUserId:identity.userId,branchId:branch.id,supplierId,
+      idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+   }
+   if(supplierStatusMatch&&method==='PATCH') {
+    const supplierId=decodeURIComponent(supplierStatusMatch[1]);
+    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    return response(200,{result:setSupplierActive(db,{actorUserId:identity.userId,branchId:branch.id,supplierId,
+      isActive:body.isActive===true,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    const purchaseInvoicePrefix='/api/v1/purchase-invoices/';
    const purchaseInvoiceId=path.startsWith(purchaseInvoicePrefix)?path.slice(purchaseInvoicePrefix.length):'';

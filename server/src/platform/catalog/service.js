@@ -14,6 +14,17 @@ function timestamp(value, name = 'effectiveAt') {
   return value;
 }
 
+
+export function hasInventoryHistory(db, productId) {
+  const statements = [
+    'SELECT 1 FROM goods_receipt_lines WHERE product_id=? LIMIT 1',
+    'SELECT 1 FROM batches WHERE product_id=? LIMIT 1',
+    'SELECT 1 FROM stock_movement_lines WHERE product_id=? LIMIT 1',
+    'SELECT 1 FROM order_lines WHERE product_id=? LIMIT 1'
+  ];
+  return statements.some(sql => Boolean(db.prepare(sql).get(productId)));
+}
+
 export class IdempotencyConflictError extends Error {
   constructor(message = 'The idempotency key was already used for a different request.') {
     super(message);
@@ -481,17 +492,40 @@ export function deactivateCatalogProduct(db, input) {
 
 
 export function updateCatalogProduct(db, {
-  actorUserId, branchId, productId, name, categoryId, genericName, manufacturer,
-  description, trackingPolicy, isSplittable, requiresPrescription, requestId = randomUUID(),
-  idempotencyKey = null, now = new Date().toISOString()
+  actorUserId, branchId, productId, sku, name, categoryId, genericName, manufacturer,
+  description, trackingPolicy, isSplittable, requiresPrescription, baseUnitId,
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
 }) {
   return transaction(db, () => {
     assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.product.manage', branchId });
     const current = db.prepare(`SELECT id,sku,name,search_name,generic_name,generic_search_name,
-      category_id,manufacturer,description,tracking_policy,is_splittable,requires_prescription,is_active
+      category_id,manufacturer,description,tracking_policy,is_splittable,requires_prescription,is_active,base_unit_id
       FROM products WHERE id=?`).get(productId);
     if (!current || current.is_active !== 1) throw new Error('Product is unavailable.');
+
+    const hasHistory = hasInventoryHistory(db, productId);
+    const historyGuard = () => {
+      if (hasHistory) {
+        throw new Error('لا يمكن تغيير السياسة المقفلة لصنف يمتلك حركات مخزنية مسجّلة (دفعات، استلامات أو طلبات)؛ هذا الحقل مقفل للحفاظ على صحة الرصيد.');
+      }
+    };
+
+    // Unit of measure: base unit is immutable by design (schema trigger) and the
+    // product already carries a unit-history record, so never attempt to change it.
+    if (baseUnitId !== undefined && baseUnitId !== null && baseUnitId !== current.base_unit_id) {
+      throw new Error('لا يمكن تغيير الوحدة الأساسية لصنف يمتلك تاريخ تحويل وحدات وامتدادات مخزنية؛ الأرصدة وحركات المخزون مرتبطة بها.');
+    }
+
+    const nextSku = sku === undefined ? current.sku : requireText(sku, 'SKU', 96);
+    if (nextSku !== current.sku) {
+      historyGuard();
+      const normalizedSku = normalizeLookupCode(nextSku, 'SKU');
+      const existing = db.prepare('SELECT id FROM products WHERE normalized_sku=? AND id<>?').get(normalizedSku, productId);
+      if (existing) throw new Error('SKU is already used by another product.');
+    }
+
     const next = {
+      sku: nextSku,
       name: name === undefined ? current.name : requireText(name, 'product name', 256),
       categoryId: categoryId === undefined ? current.category_id : categoryId,
       genericName: genericName === undefined ? current.generic_name :
@@ -504,23 +538,34 @@ export function updateCatalogProduct(db, {
       isSplittable: isSplittable === undefined ? current.is_splittable === 1 : isSplittable,
       requiresPrescription: requiresPrescription === undefined ? current.requires_prescription === 1 : requiresPrescription
     };
+    if (next.trackingPolicy !== current.tracking_policy) {
+      historyGuard();
+    }
     if (typeof next.isSplittable !== 'boolean') throw new TypeError('isSplittable must be boolean.');
     if (typeof next.requiresPrescription !== 'boolean') throw new TypeError('requiresPrescription must be boolean.');
+    if (next.sku === current.sku && next.name === current.name && next.categoryId === current.category_id &&
+        next.genericName === current.generic_name && next.manufacturer === current.manufacturer &&
+        next.description === current.description && next.trackingPolicy === current.tracking_policy &&
+        next.isSplittable === (current.is_splittable === 1) && next.requiresPrescription === (current.requires_prescription === 1)) {
+      // Nothing to change: return the current product without writing an audit entry.
+      return { id: productId, ...next, changed: false };
+    }
     if (next.categoryId !== null) {
       const category = db.prepare('SELECT tracking_policy,is_active FROM categories WHERE id=?').get(next.categoryId);
       if (!category || category.is_active !== 1) throw new Error('Category is unavailable.');
       assertCategoryPolicy(category.tracking_policy, next.trackingPolicy);
     }
     const before = {
-      name: current.name, categoryId: current.category_id, genericName: current.generic_name,
+      sku: current.sku, name: current.name, categoryId: current.category_id, genericName: current.generic_name,
       manufacturer: current.manufacturer, description: current.description,
       trackingPolicy: current.tracking_policy, isSplittable: current.is_splittable === 1,
       requiresPrescription: current.requires_prescription === 1
     };
-    db.prepare(`UPDATE products SET name=?,search_name=?,generic_name=?,generic_search_name=?,
+    db.prepare(`UPDATE products SET sku=?,normalized_sku=?,name=?,search_name=?,generic_name=?,generic_search_name=?,
       category_id=?,manufacturer=?,description=?,tracking_policy=?,is_splittable=?,requires_prescription=?,
       updated_by=?,updated_at=? WHERE id=?`).run(
-      next.name, normalizeSearchText(next.name, 'product name'), next.genericName,
+      next.sku, normalizeLookupCode(next.sku, 'SKU'), next.name, normalizeSearchText(next.name, 'product name'),
+      next.genericName,
       next.genericName === null ? null : normalizeSearchText(next.genericName, 'generic name'),
       next.categoryId, next.manufacturer, next.description, next.trackingPolicy,
       next.isSplittable ? 1 : 0, next.requiresPrescription ? 1 : 0, actorUserId, now, productId
@@ -529,9 +574,9 @@ export function updateCatalogProduct(db, {
       actorUserId, branchId, action:'catalog.product.updated', entityType:'product',
       entityId:productId, before, after:next, requestId, occurredAt:now
     });
-    return { id:productId, ...next };
+    return { id:productId, ...next, changed: true };
   }, { actorUserId, branchId, operation:'catalog.product.update', key:idempotencyKey,
-    request:{ productId, name, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
+    request:{ productId, sku, name, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
     resourceType:'product', now });
 }
 
@@ -590,6 +635,50 @@ export function deactivateCatalogUnit(db, {
     request:{ unitId, isActive:false }, resourceType:'unit', now });
 }
 
+
+export function reactivateCatalogCategory(db, {
+  actorUserId, branchId, categoryId, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const category = db.prepare('SELECT id,parent_id,code,name,is_active FROM categories WHERE id=?').get(categoryId);
+    if (!category) throw new Error('Category is unavailable.');
+    if (category.is_active === 1) return { id:categoryId, isActive:true, changed:false };
+    if (category.parent_id) {
+      const parent = db.prepare('SELECT is_active FROM categories WHERE id=?').get(category.parent_id);
+      if (!parent || parent.is_active !== 1) throw new Error('Cannot reactivate a category whose parent is unavailable.');
+    }
+    db.prepare('UPDATE categories SET is_active=1,updated_at=? WHERE id=?').run(now, categoryId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.category.reactivated', entityType:'category',
+      entityId:categoryId, before:{isActive:false}, after:{isActive:true,code:category.code},
+      requestId, occurredAt:now
+    });
+    return { id:categoryId, isActive:true, changed:true };
+  }, { actorUserId, branchId, operation:'catalog.category.reactivate', key:idempotencyKey,
+    request:{ categoryId, isActive:true }, resourceType:'category', now });
+}
+
+export function reactivateCatalogUnit(db, {
+  actorUserId, branchId, unitId, requestId = randomUUID(),
+  idempotencyKey = null, now = new Date().toISOString()
+}) {
+  return transaction(db, () => {
+    assertPermission(db, { userId:actorUserId, permissionCode:'catalog.product.manage', branchId });
+    const unit = db.prepare('SELECT id,code,name,is_active FROM units WHERE id=?').get(unitId);
+    if (!unit) throw new Error('Unit is unavailable.');
+    if (unit.is_active === 1) return { id:unitId, isActive:true, changed:false };
+    db.prepare('UPDATE units SET is_active=1,updated_at=? WHERE id=?').run(now, unitId);
+    appendAuditEvent(db, {
+      actorUserId, branchId, action:'catalog.unit.reactivated', entityType:'unit',
+      entityId:unitId, before:{isActive:false}, after:{isActive:true,code:unit.code},
+      requestId, occurredAt:now
+    });
+    return { id:unitId, isActive:true, changed:true };
+  }, { actorUserId, branchId, operation:'catalog.unit.reactivate', key:idempotencyKey,
+    request:{ unitId, isActive:true }, resourceType:'unit', now });
+}
 
 export function updateCatalogCategory(db, {
   actorUserId, branchId, categoryId, name, trackingPolicy,

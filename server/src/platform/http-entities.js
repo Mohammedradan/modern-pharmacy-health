@@ -9,7 +9,7 @@ import {
 } from './entities.js';
 import {
   listEntityOffers, createOffer, updateOffer, setOfferPaused, deleteOfferDraft,
-  listAdminOffers, adminDecideOffer, adminSetFeatured, adminSetDisplayOrder, publicOffers
+  listAdminOffers, adminDecideOffer, adminSetFeatured, adminSetDisplayOrder, adminUpdateOffer, publicOffers
 } from './offers.js';
 
 function response(status, body, headers = {}) {
@@ -397,6 +397,14 @@ export function createEntityHttpHandlers(db, {
         mutatingGate(method, headers, identity, origins);
         let offerId;
         try { offerId = decodeURIComponent(adminOfferRoute[1]); } catch { return response(400, { error: 'INVALID_OFFER_ID' }); }
+        if (body.action === 'edit') {
+          const patch = {};
+          for (const key of ['title', 'description', 'kind', 'priceMinor', 'discountPercent', 'currencyCode', 'targetCategories', 'startsAt', 'endsAt']) {
+            if (body[key] !== undefined) patch[key] = body[key];
+          }
+          const result = adminUpdateOffer(db, { actorUserId: identity.userId, offerId, patch, requestId: reqId(), now });
+          return response(200, { offer: result });
+        }
         if (body.action === 'featured') {
           const result = adminSetFeatured(db, { actorUserId: identity.userId, offerId, isFeatured: body.isFeatured === true, requestId: reqId(), now });
           return response(200, { offer: result });

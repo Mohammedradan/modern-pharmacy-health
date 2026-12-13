@@ -257,6 +257,10 @@ function renderRow(category) {
 }
 
 async function toggleCategory(category, next) {
+  const warning = next
+    ? `سيتم تفعيل الفئة «${category.nameAr}». هل تريد المتابعة؟`
+    : `سيتم تعطيل الفئة «${category.nameAr}» ومنع استخدامها في الجهات الجديدة. هل تريد المتابعة؟`;
+  if (!window.confirm(warning)) return;
   try {
     await api.request(`/admin/categories/${encodeURIComponent(category.code)}`, {
       method: 'PATCH',
