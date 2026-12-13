@@ -1,0 +1,60 @@
+// JSON integers serialized as strings: never round-trip through Number.
+export type MinorUnits = `${bigint}`;
+
+// GET /api/v1/sales includes the scale; creating a draft does not.
+export interface SaleAmount {
+  currencyCode: string;
+  scale: number;
+  totalMinor: MinorUnits;
+}
+
+export interface SaleSummary extends SaleAmount {
+  id: string;
+  saleNumber: string;
+  status: 'draft' | 'posted' | 'cancelled';
+  createdAt: string;
+  invoiceNumber: string | null;
+}
+
+export interface SalesResponse {
+  branchId: string;
+  branchName: string;
+  canCreate: boolean;
+  sales: SaleSummary[];
+  hasMore: boolean;
+}
+
+// POS sends positive safe integers. The server validates range and conversion.
+export interface SaleLineInput {
+  productId: string;
+  productUnitId: string;
+  quantityNumerator: number;
+  quantityDenominator?: number;
+}
+
+// POST /api/v1/sales — Idempotency-Key is a header, not a body field.
+export interface CreateSaleBody {
+  expectedBranchId?: string;
+  currencyCode?: string;
+  customerId?: string | null;
+  lines: [SaleLineInput, ...SaleLineInput[]];
+}
+
+export interface DraftSaleLine {
+  id: string;
+  productId: string;
+  baseQuantity: `${bigint}`;
+  unitPriceMinor: MinorUnits;
+  lineTotalMinor: MinorUnits;
+}
+
+export interface CreateSaleResponse {
+  sale: {
+    id: string;
+    saleNumber: string;
+    status: 'draft';
+    currencyCode: string;
+    totalMinor: MinorUnits;
+    lines: DraftSaleLine[];
+  };
+}

@@ -19,6 +19,10 @@
     "platform:benchmark-scrypt": "node benchmark-scrypt.mjs",
     "orders:expire-reservations": "node expire-order-reservations.mjs",
     "start:phone": "node start-phone.mjs",
-    "start:legacy": "node server.mjs"
+    "start:legacy": "node server.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
   }
 }
