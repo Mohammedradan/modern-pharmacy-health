@@ -9,6 +9,7 @@ import {bootstrapPlatform} from '../src/platform/bootstrap.js';
 import {createSession} from '../src/platform/authentication.js';
 import {createCustomer} from '../src/platform/orders/service.js';
 import {linkCustomerAccount} from '../src/platform/customer-accounts.js';
+import {createCatalogProduct,setBranchProductPrice} from '../src/platform/catalog/service.js';
 import {createTreatmentRequestsHttpHandlers} from '../src/platform/treatment-requests/http-treatment-requests.js';
 
 const now='2026-12-13T00:00:00.000Z',origin='https://pharmacy.example.test';
