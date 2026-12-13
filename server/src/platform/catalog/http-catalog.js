@@ -199,7 +199,7 @@ export function createCatalogHttpHandlers(db, {
           CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.can_purchase AS canPurchase,
           pu.valid_from AS validFrom,pu.valid_to AS validTo,u.precision_policy AS precisionPolicy
           FROM product_units pu JOIN units u ON u.id=pu.unit_id
-          WHERE pu.product_id=? AND pu.can_purchase=1 AND u.is_active=1
+          WHERE pu.product_id=? AND (pu.can_purchase=1 OR pu.can_sell=1) AND u.is_active=1
           ORDER BY pu.is_base DESC,u.code,pu.version_no DESC`).all(productId);
         return response(200,{productId,units});
       }
