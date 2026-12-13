@@ -8,6 +8,7 @@ import { Metric, Panel } from './ui/data';
 import { StaffLayout } from './ui/layouts';
 import { Orders, time } from './orders';
 import './ui/components.css';
+import { AccountControls } from './account';
 
 function Search({ pages }: { pages: Page[] }) {
   const [query, setQuery] = useState('');
@@ -140,7 +141,16 @@ function Dashboard({
   refresh: () => void;
   updated: boolean;
 }) {
-  const { name, role, data } = workspace;
+  const { name, data } = workspace;
+  const controls = <AccountControls profile={workspace} refresh={refresh} />;
+  if (!data)
+    return (
+      <div className="no-branch panel">
+        <Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice>
+        {controls}
+        <a href="/admin.html">اللوحة الأصلية</a>
+      </div>
+    );
   const pages = workspace.pages.filter((p) => p.path !== '/admin.html');
   const can = (path: string) => pages.some((p) => p.path === path);
 
@@ -205,22 +215,12 @@ function Dashboard({
         toolbar={
           <>
             <Search pages={pages} />
-            <a className="branch" href="/admin.html">
-              <Icon name="pin" />
-              {data.branchName}
-            </a>
+            {controls}
             {inventory && (
               <a href="#alerts" className="bell" aria-label="تنبيهات المخزون">
                 <Icon name="bell" />
               </a>
             )}
-            <a className="account" href="/admin.html" aria-label="حسابي في اللوحة الأصلية">
-              <span>{name.slice(0, 1)}</span>
-              <div>
-                {name}
-                <small>{role}</small>
-              </div>
-            </a>
           </>
         }
       >
@@ -269,7 +269,13 @@ function Dashboard({
         {!metrics.length && !tasks.length && !inventory && (
           <p>لا توجد مؤشرات متاحة لهذا الحساب في الفرع النشط.</p>
         )}
-        <section className="shortcuts">
+        <section className="shortcuts" aria-label="اختصارات الأقسام">
+          {workspace.canAddProduct && can('/catalog-browser.html') && (
+            <a href="/catalog-browser.html#product-create-form">
+              <Icon name="plus" />
+              إضافة منتج
+            </a>
+          )}
           {pages.map((p) => (
             <a key={p.path} href={p.path}>
               <Icon name={p.icon} />
@@ -278,7 +284,7 @@ function Dashboard({
           ))}
         </section>
         <footer>
-          نسخة تجريبية للقراءة فقط · <a href="/admin.html">العودة إلى اللوحة الأصلية</a>
+          لوحة الإدارة الجديدة · <a href="/admin.html">العودة إلى اللوحة الأصلية</a>
         </footer>
       </StaffLayout>
     </div>
