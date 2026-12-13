@@ -687,3 +687,39 @@ tbody tr:hover td { background: #f8fafc; }
 @media (prefers-reduced-motion: reduce) {
   .topbar, .admin-topbar, button, .panel { transition-duration: 0.01ms; }
 }
+
+
+/* Form geometry and receiving workflow hierarchy. */
+:where(.dialog-grid, .catalog-form, .action-form, .purchasing-page form,
+       .taxonomy-edit-form, .two-fields) { align-items: end; }
+:where(.dialog-grid, .catalog-form, .action-form, .purchasing-page form) label {
+  line-height: 1.5;
+}
+.receiving-page:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.receiving-page .workspace-heading { order: 0; }
+.receiving-page .receiving-grid { order: 1; align-items: stretch; }
+.receiving-page #receipt-status { order: 2; margin: 0 0 12px; }
+.receiving-page .receipt-actions { order: 3; margin-top: 4px; }
+.receiving-page #message { order: 4; }
+.receiving-grid .panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.receiving-grid .panel h2::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 3px;
+  background: var(--teal);
+  box-shadow: 0 0 0 4px var(--teal-soft);
+}
+.receiving-grid .two-fields { align-items: end; }
+.receiving-grid .two-fields > div { display: grid; align-content: end; min-width: 0; }
+.receiving-grid .two-fields label { min-height: 1.5em; }
