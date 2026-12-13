@@ -1,7 +1,6 @@
-/* App shell: fixed collapsible sidebar (drawer on mobile) + sticky topbar +
-   floating bottom quick-tabs (mobile), matching the reference pharmacy UI:
-   deep green navigation with mint accent for the active item. Presentation
-   only — logic lives in platform-shell.js / admin-shell.js. */
+/* App shell: fixed collapsible sidebar (drawer on mobile) + sticky topbar.
+   Navy institutional navigation with a single champagne accent for the active
+   item. Presentation only — logic lives in platform-shell.js / admin-shell.js. */
 
 .shell {
   --rail: 262px;
@@ -56,18 +55,18 @@ body > .sidebar {
   min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid transparent;
-  border-radius: 13px;
-  background: var(--brand);
-  color: #fff;
+  border: 1px solid var(--brand-line);
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   font-weight: 700;
   white-space: nowrap;
 }
-.open-nav:hover { background: var(--brand-hover); }
+.open-nav:hover { background: var(--brand-line); }
 .mobile-bar .app-brand { min-width: 0; }
 .sidebar-top .app-brand { color: #fff; padding: 2px; }
 .sidebar-top .app-brand img { width: 2.2em; height: 2.2em; }
-.sidebar-top .app-brand small { color: #9fc4bb; font-size: .5em; }
+.sidebar-top .app-brand small { color: #9ab0cc; font-size: .5em; }
 .sidebar-links {
   display: grid;
   gap: 3px;
@@ -131,91 +130,6 @@ body > .sidebar {
 .collapse-nav .icon { width: 18px; height: 18px; }
 
 .mobile-bar, .close-nav { display: none; }
-
-/* ---------- Floating bottom quick-tabs (mobile) ----------
-   A white pill group of up to four page tabs + a dark green "المزيد" pill that
-   opens the nav drawer. Built from the RBAC page list in the shell scripts. */
-.bottom-tabs {
-  display: none;
-  position: fixed;
-  z-index: 70;
-  inset-block-end: 14px;
-  inset-inline: 12px;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-}
-.bottom-tabs .tab-group,
-.bottom-tabs .bottom-more { pointer-events: auto; }
-.bottom-tabs .tab-group {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: stretch;
-  justify-content: space-around;
-  gap: 4px;
-  padding: 6px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  box-shadow: var(--shadow-lg);
-}
-.bottom-tab {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 52px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 6px 2px;
-  border-radius: 18px;
-  color: var(--muted);
-  font-size: .62rem;
-  font-weight: 700;
-  letter-spacing: -.01em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.bottom-tab .icon { width: 21px; height: 21px; }
-.bottom-tab span {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bottom-tab:hover { background: var(--brand-soft); color: var(--brand-hover); }
-.bottom-tab[aria-current="page"] {
-  background: var(--brand);
-  color: #fff;
-}
-.bottom-tab[aria-current="page"]:hover { background: var(--brand-hover); color: #fff; }
-.bottom-more {
-  flex: none;
-  min-height: 52px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 17px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--brand);
-  color: #fff;
-  font-weight: 750;
-  font-size: .82rem;
-  box-shadow: var(--shadow-lg);
-  cursor: pointer;
-}
-.bottom-more:hover { background: var(--brand-hover); }
-.bottom-more .icon { width: 19px; height: 19px; }
-
-@media (max-width: 1024px) {
-  .bottom-tabs { display: flex; }
-  body.shell { padding-bottom: 92px; }
-}
-
 .topbar {
   display: flex; align-items: center; justify-content: flex-start;
   gap: 14px; flex-wrap: wrap;
