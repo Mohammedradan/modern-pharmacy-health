@@ -220,9 +220,15 @@ function renderQuickActions(pages) {
 
 startWorkspace(async (user, pages) => {
   $('#greeting').textContent = user.display_name;
-  $('#today').textContent = new Intl.DateTimeFormat('ar-YE', {
+  // Full date for desktop, and a one-line short date that the mobile density
+  // layer shows in the compact title row (both come from the same clock).
+  const now = new Date();
+  $('#today .today-full').textContent = new Intl.DateTimeFormat('ar-YE', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-  }).format(new Date());
+  }).format(now);
+  $('#today .today-short').textContent = new Intl.DateTimeFormat('ar-YE', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  }).format(now);
 
   const shortcuts = $('#shortcuts');
   for (const page of pages) {

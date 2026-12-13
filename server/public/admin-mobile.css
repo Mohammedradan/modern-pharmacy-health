@@ -1,0 +1,359 @@
+/* Mobile density layer for the executive admin shell and dashboard.
+ *
+ * Loaded after every other admin stylesheet so a single scoped block can tune
+ * the phone / Android WebView layout (<= 768px) without touching the desktop
+ * (>= 1024px) composition or the page-level component contracts.
+ *
+ * Goals: the whole chrome above the KPI grid (mobile bar + topbar + page title
+ * row) stays under ~30% of a 375x812 viewport, and six KPI tiles fit above the
+ * fold. Presentation only — no markup contract or API changes. */
+
+@media (max-width: 768px) {
+  /* ---------------------------------------------------------------- *
+   * 1 · Compact mobile bar (menu / brand / search / alerts)
+   * ---------------------------------------------------------------- */
+  .shell .mobile-bar {
+    height: 52px;
+    min-height: 52px;
+    padding: 0 12px;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  /* Compact 34px targets override the global 44px touch floor from design.css. */
+  .mobile-bar .open-nav {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px;
+    min-height: 34px !important;
+    padding: 0 !important;
+    gap: 0;
+    border-radius: 10px;
+    font-size: 0;
+  }
+  .mobile-bar .open-nav .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .mobile-bar .workspace-search summary,
+  .mobile-bar .alert-link {
+    width: 34px;
+    height: 34px !important;
+    min-height: 34px !important;
+    border-radius: 10px;
+  }
+  .mobile-bar .workspace-search summary .icon,
+  .mobile-bar .alert-link .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .mobile-bar .workspace-search { margin-inline-start: auto; }
+  .mobile-bar .app-brand {
+    gap: 7px;
+    font-size: .84rem;
+    max-height: 32px;
+    line-height: 1.25;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .mobile-bar .app-brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .mobile-bar .app-brand > span {
+    display: grid;
+    min-width: 0;
+  }
+  .mobile-bar .app-brand small {
+    font-size: .46em;
+    letter-spacing: .1em;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------------------------------------------------------------- *
+   * 2 · Two compact topbar rows: [branch · avatar] / [action · action]
+   *     The standalone user row is removed entirely; the avatar moves
+   *     into the first row and the account name stays in the drawer.
+   * ---------------------------------------------------------------- */
+  .admin-shell .admin-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    height: auto;
+    padding: 6px 10px;
+    margin: 0 8px 8px;
+    border-radius: 12px;
+  }
+  .admin-shell .admin-topbar > * { min-width: 0; }
+  .admin-shell .admin-topbar .breadcrumb { display: none; }
+
+  /* Row 1: avatar · alerts · search · branch (flexible) — the avatar sits at
+     the inline start next to the icon buttons, the branch keeps the rest.
+     Row 2: the quick actions, always on their own line. */
+  .admin-shell .admin-topbar .branch-switcher-holder {
+    order: 4;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .admin-shell .admin-topbar .branch-switcher {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+  .admin-shell .admin-topbar .branch-switcher-label {
+    display: none;
+  }
+  .admin-shell .admin-topbar .branch-switcher select {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 4px;
+    padding-inline-end: 24px;
+    border: 0;
+    border-inline-start: 0;
+    border-radius: 8px;
+    font-size: 13px !important;
+    background-position: left 6px center;
+    background-size: 10px;
+  }
+
+  /* Avatar-only account trigger (28px) on the branch row. */
+  .admin-shell .admin-topbar .account-menu {
+    order: 1;
+    flex: 0 0 auto;
+    margin-inline-start: 0;
+  }
+  .admin-shell .admin-topbar .account-summary {
+    width: 30px;
+    min-width: 30px;
+    max-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .admin-shell .admin-topbar .account-summary > .icon,
+  .admin-shell .admin-topbar .account-who { display: none; }
+  .admin-shell .admin-topbar .account-summary .avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .admin-shell .admin-topbar .account-summary .avatar .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .admin-shell .admin-topbar .account-panel { min-width: 220px; }
+
+  /* One tight row of quick actions (34px high, 15px glyph, 12.5px label). */
+  .admin-shell .admin-topbar .topbar-actions {
+    order: 5;
+    flex: 1 1 100%;
+    width: 100%;
+    gap: 8px;
+    flex-wrap: nowrap;
+    overflow: visible;
+  }
+  .admin-shell .admin-topbar .topbar-actions .topbar-action {
+    flex: 1 1 auto;
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 6px 10px;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+  .admin-shell .admin-topbar .topbar-action .icon {
+    width: 15px;
+    height: 15px;
+  }
+  /* Android WebView keeps search + alerts in the topbar; they ride the branch
+     row as 34px icon buttons instead of opening a third row. */
+  .admin-shell .admin-topbar .workspace-search { order: 3; flex: 0 0 auto; }
+  .admin-shell .admin-topbar .alert-link { order: 2; flex: 0 0 auto; }
+  .admin-shell .admin-topbar .workspace-search,
+  .admin-shell .admin-topbar .alert-link { width: 34px; max-width: 34px; }
+  .admin-shell .admin-topbar .workspace-search summary,
+  .admin-shell .admin-topbar .alert-link {
+    width: 34px;
+    height: 34px !important;
+    min-height: 34px !important;
+    border-radius: 10px;
+  }
+  .admin-shell .admin-topbar .workspace-search summary .icon,
+  .admin-shell .admin-topbar .alert-link .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* ---------------------------------------------------------------- *
+   * 3 · The oversized welcome card collapses into a 32px title row
+   *     (page title right, short date left, no repeated owner/branch).
+   * ---------------------------------------------------------------- */
+  .admin-shell .page.dashboard .dashboard-heading {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+    height: 32px;
+    margin: 0 0 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .admin-shell .page.dashboard .dashboard-heading::after { content: none; }
+  .admin-shell .page.dashboard .dashboard-heading > div { min-width: 0; }
+  .admin-shell .page.dashboard .dashboard-heading h1 {
+    margin: 0;
+    font-size: .95rem;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .admin-shell .page.dashboard .dashboard-heading p { display: none; }
+  .admin-shell .page.dashboard .dashboard-heading .today {
+    flex: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .admin-shell .page.dashboard .dashboard-heading .today .icon { display: none; }
+  .admin-shell .page.dashboard .today .today-short { display: inline; }
+  .admin-shell .page.dashboard .today .today-full { display: none; }
+
+  /* ---------------------------------------------------------------- *
+   * 4 · Dense KPI tiles: number-first, 28px glyph, straight accent rail
+   * ---------------------------------------------------------------- */
+  .admin-shell .page.dashboard .kpis {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .admin-shell .page.dashboard .kpi-card {
+    position: relative;
+    min-height: 0;
+    padding: 10px 12px;
+    gap: 2px 8px;
+    border-radius: 13px;
+    border-inline-start-width: 0;
+    border-inline-start: 0;
+  }
+  /* The coloured edge is painted as a straight rail so it never distorts the
+     rounded corners of the card. */
+  .admin-shell .page.dashboard .kpi-card::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 3px;
+    border-start-start-radius: 13px;
+    border-end-start-radius: 13px;
+    background: var(--kpi-accent);
+    pointer-events: none;
+  }
+  .admin-shell .page.dashboard .kpi-card > .icon {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+    border-radius: 9px;
+    box-shadow: none;
+  }
+  .admin-shell .page.dashboard .kpi-label {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #4a5f73;
+  }
+  .admin-shell .page.dashboard .kpi-value {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0b2a3d;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.01em;
+  }
+  .admin-shell .page.dashboard .kpi-card::after {
+    width: 64px;
+    height: 64px;
+    inset-inline-end: -30px;
+    inset-block-end: -36px;
+    opacity: .6;
+  }
+
+  /* ---------------------------------------------------------------- *
+   * 5 · Bottom dock: 56px total incl. the safe-area inset
+   * ---------------------------------------------------------------- */
+  .care-dock {
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .care-dock a,
+  .care-dock button {
+    gap: 2px;
+    min-height: 44px !important;
+    padding: 2px 4px;
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  .care-dock .icon {
+    width: 19px;
+    height: 19px;
+  }
+  body.shell { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .shell .message { bottom: 68px; }
+}
+
+/* Very narrow phones (<= 360px): keep the now-compact 28px glyph visible
+   instead of dropping it, and keep the number/label beside it. */
+@media (max-width: 360px) {
+  .admin-shell .page.dashboard .kpi-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .admin-shell .page.dashboard .kpi-card > .icon {
+    display: block;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+  }
+  .admin-shell .page.dashboard .kpi-value { font-size: 20px; }
+  .admin-shell .page.dashboard .kpi-label { font-size: 11.5px; }
+  .admin-shell .admin-topbar .topbar-actions .topbar-action { font-size: 12px; }
+  .admin-shell .admin-topbar .topbar-action .icon { width: 14px; height: 14px; }
+}
+
+/* Keep the short date hidden on every wider viewport (desktop unchanged). */
+@media (min-width: 769px) {
+  .today .today-short { display: none; }
+}
