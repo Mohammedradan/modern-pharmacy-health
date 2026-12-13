@@ -60,9 +60,7 @@ export function createTreatmentRequestsHttpHandlers(db,{allowedOrigins,secureCoo
    const id=decodeURIComponent(messages[2]);
    let identity,branch,side;
    if(messages[1]){
-    const auth=authorize(method,headers,'customer.self.read',({db:d,userId})=>Boolean(
-     d.prepare('SELECT 1 FROM treatment_requests r JOIN customer_user_links l ON l.customer_id=r.customer_id AND l.user_id=? AND l.revoked_at IS NULL WHERE r.id=?').get(userId,id)
-    ));
+    const auth=authorizeCustomerRequest(method,headers,id);
     identity=auth.identity;side='patient';
    }else{
     const auth=authorize(method,headers,'treatment_requests.review',({db:d,branchId})=>Boolean(
