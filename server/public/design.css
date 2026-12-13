@@ -14,6 +14,9 @@
   --brand: var(--color-primary);
   --brand-dark: var(--color-primary-hover);
   --brand-soft: #eaf1f8;
+  --accent: #b48a3e;
+  --accent-soft: #fbf8f1;
+  --accent-border: #eadcc0;
   --surface: var(--color-surface);
   --line: var(--color-border);
   --page: var(--color-bg);
@@ -391,3 +394,7 @@ main[aria-busy='true'] .topbar::after {
 :where(button,input,select,textarea){transition:border-color 150ms cubic-bezier(.2,0,0,1),background-color 150ms cubic-bezier(.2,0,0,1),color 150ms cubic-bezier(.2,0,0,1),box-shadow 150ms cubic-bezier(.2,0,0,1)}
 thead th{background:#f8fafc;color:#475569}
 tbody tr:hover{background:#f8fafc}
+
+/* Champagne is reserved for premium emphasis, never for status overload. */
+.accent,.featured-star{color:var(--accent)}
+.accent-surface{background:var(--accent-soft);border:1px solid var(--accent-border)}
