@@ -40,6 +40,14 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
     origin:headers.origin,cookie:'__Host-pharmacy_session='+restrictedSession.token,
     'x-csrf-token':restrictedSession.csrfToken,'idempotency-key':'m6-http-restricted-01'},body:{currencyCode:'YER',lines:[]}});
   assert.equal(restricted.status,403);
+  for (const path of ['/api/v1/sales', '/api/v1/sales/checkout-options']) {
+    assert.equal((await handler({method:'GET',path})).status,401);
+    const denied=await handler({method:'GET',path,headers:{cookie:'__Host-pharmacy_session='+restrictedSession.token}});
+    assert.equal(denied.status,403);
+  }
+  const changed=await handler({method:'POST',path:'/api/v1/sales',headers,body:{expectedBranchId:'other',lines:[]}});
+  assert.equal(changed.status,409);
+  assert.equal(changed.body.error,'BRANCH_CHANGED');
   const p=createCatalogProduct(db,{actorUserId:boot.userId,branchId:boot.branchId,sku:'M6-HTTP-001',name:'دواء HTTP',
     baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
   setBranchProductPrice(db,{actorUserId:boot.userId,branchId:boot.branchId,productId:p.id,productUnitId:p.baseProductUnitId,
@@ -59,6 +67,20 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   const read=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
   assert.equal(read.status,200);
   assert.equal(read.body.sale.total_minor,'250');
+  assert.ok(read.body.sale.lines[0].unit_name);
+  assert.equal(read.body.sale.invoiceId,null);
+  const list = query => handler({method:'GET',path:'/api/v1/sales',headers,query});
+  const journal = await list({search:draft.body.sale.saleNumber.toLowerCase()});
+  assert.equal(journal.status,200);
+  assert.equal(journal.body.branchId,boot.branchId);
+  assert.equal(journal.body.canCreate,true);
+  assert.deepEqual(journal.body.sales.map(row => row.id),[draft.body.sale.id]);
+  assert.equal(journal.body.sales[0].totalMinor,'250');
+  assert.equal(journal.body.sales[0].status,'draft');
+  assert.equal(journal.body.hasMore,false);
+  assert.deepEqual((await list({offset:'20'})).body.sales,[]);
+  assert.equal((await list({offset:'-1'})).status,400);
+  assert.equal((await list({search:'1'.repeat(81)})).status,400);
   assert.equal(read.body.sale.currency_minor_scale,2);
   assert.equal(read.body.sale.lines[0].unit_price_minor,'125');
   const posted=await handler({method:'POST',path:'/api/v1/sales/'+draft.body.sale.id+'/post',

@@ -9,6 +9,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct,setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt } from '../src/platform/inventory/service.js';
+import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { createFinanceHttpHandlers } from '../src/platform/finance/http-finance.js';
 
@@ -58,12 +59,27 @@ test('finance HTTP API issues invoices, records cash and restricts shift visibil
  const cashierRead=await handler({method:'GET',path:'/api/v1/cash-shifts/'+shift.body.shift.id,
   headers:{cookie:'__Host-pharmacy_session='+cashierSession.token}});
  assert.equal(cashierRead.status,403);
+ const salesApi=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+ const options = session => salesApi({method:'GET',path:'/api/v1/sales/checkout-options',
+   headers:{cookie:'__Host-pharmacy_session='+session.token}});
+ const ownOptions=await options(ownerSession);
+ assert.equal(ownOptions.status,200);
+ assert.deepEqual(ownOptions.body.shifts.map(row=>row.id),[shift.body.shift.id]);
+ const otherOptions=await options(cashierSession);
+ assert.equal(otherOptions.status,200);
+ assert.deepEqual(otherOptions.body.shifts,[]);
+ assert.deepEqual(otherOptions.body.methods.map(row=>row.id),[method.body.paymentMethod.id]);
  const invoice=await handler({method:'POST',path:'/api/v1/sales/'+sale.id+'/invoice',
   headers:{...headers,'idempotency-key':'m7-http-invoice'},body:{payments:[{
    paymentMethodId:method.body.paymentMethod.id,amountMinor:sale.totalMinor,cashShiftId:shift.body.shift.id
   }]}});
  assert.equal(invoice.status,201);
  assert.equal(invoice.body.invoice.settlementStatus,'paid');
+ const saleRead=await salesApi({method:'GET',path:'/api/v1/sales/'+sale.id,headers});
+ assert.equal(saleRead.body.sale.invoiceId,invoice.body.invoice.id);
+ const journal=await salesApi({method:'GET',path:'/api/v1/sales',headers,query:{search:invoice.body.invoice.invoiceNumber}});
+ assert.equal(journal.body.sales[0].id,sale.id);
+ assert.equal(journal.body.sales[0].invoiceNumber,invoice.body.invoice.invoiceNumber);
  const invoiceRead=await handler({method:'GET',path:'/api/v1/invoices/'+invoice.body.invoice.id,headers:{cookie:headers.cookie}});
  assert.equal(invoiceRead.status,200);
  assert.equal(invoiceRead.body.invoice.total_minor,'400');
@@ -77,4 +93,5 @@ test('finance HTTP API issues invoices, records cash and restricts shift visibil
  const closed=await handler({method:'POST',path:'/api/v1/cash-shifts/'+shift.body.shift.id+'/close',
   headers:{...headers,'idempotency-key':'m7-http-shift-close'},body:{countedCashMinor:'900'}});
  assert.equal(closed.status,200);
+ assert.deepEqual((await options(ownerSession)).body.shifts,[]);
 });

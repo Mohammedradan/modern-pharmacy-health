@@ -266,6 +266,7 @@ export function getSale(db,{branchId,saleId}) {
     CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
     CAST(entered_quantity_numerator AS TEXT) AS entered_quantity_numerator,
     CAST(entered_quantity_denominator AS TEXT) AS entered_quantity_denominator,CAST(base_quantity AS TEXT) AS base_quantity,
+    (SELECT u.name FROM product_units pu JOIN units u ON u.id=pu.unit_id WHERE pu.id=sale_lines.product_unit_id) AS unit_name,
     sku_snapshot,product_name_snapshot,CAST(unit_price_minor AS TEXT) AS unit_price_minor,
     CAST(line_subtotal_minor AS TEXT) AS line_subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
     CAST(tax_minor AS TEXT) AS tax_minor,CAST(line_total_minor AS TEXT) AS line_total_minor,

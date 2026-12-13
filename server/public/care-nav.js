@@ -8,7 +8,7 @@ export function dockItems(pages, customer) {
     ['treatment-request', 'طلب علاج', 'camera'],
     ['storefront', 'السلة', 'cart', '#shop-cart']
   ] : [
-    ['admin', 'الرئيسية'], ['operations', 'الطلبات'], ['prescriptions', 'الوصفات'],
+    ['admin', 'الرئيسية'], ['pos', 'المبيعات'], ['operations', 'الطلبات'], ['prescriptions', 'الوصفات'],
     ['inventory', 'المخزون'], ['courier', 'التوصيل'], ['reports', 'التقارير']
   ];
   for (const [slug, label, glyph, hash = ''] of shortcuts) {

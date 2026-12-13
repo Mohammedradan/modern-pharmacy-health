@@ -20,3 +20,10 @@ test('customer shortcuts require self access and keep cart and history distinct'
     '/treatment-request.html', '/storefront.html#shop-cart'
   ]);
 });
+
+test('branch sales workspace is shown for sale readers, not for order access alone', () => {
+  assert.deepEqual(links('cashier', ['sales.sale.read', 'orders.read']),
+    ['/admin.html', '/pos.html', '/operations.html']);
+  assert.deepEqual(links('accountant', ['sales.sale.read']), ['/admin.html', '/pos.html']);
+  assert.deepEqual(links('pharmacist', ['orders.read']), ['/admin.html', '/operations.html']);
+});

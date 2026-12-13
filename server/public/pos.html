@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>المبيعات والكاشير - الصيدلية الحديثة</title>
+  <link rel="icon" href="/pharmacy.svg">
+  <link rel="stylesheet" href="/storefront.css?v=20261213">
+  <link rel="stylesheet" href="/platform-shell.css?v=20261213">
+  <link rel="stylesheet" href="/admin-shell.css?v=20261213">
+  <link rel="stylesheet" href="/design.css?v=20261213">
+  <link rel="stylesheet" href="/care.css?v=20261213">
+  <link rel="stylesheet" href="/pos.css?v=20261213">
+  <script type="module" src="/pos.js"></script>
+</head>
+<body>
+  <main class="page pos" hidden>
+    <header class="pos-heading">
+      <div><h1>المبيعات والكاشير</h1><p class="muted" id="branch"></p></div>
+      <nav aria-label="أقسام المبيعات">
+        <button id="sell" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#cart"/></svg>نقطة البيع</button>
+        <button id="history"><svg class="icon" aria-hidden="true"><use href="/icons.svg#orders"/></svg>السجل والفواتير</button>
+      </nav>
+    </header>
+    <p id="feedback" role="status"></p>
+    <div class="counter" hidden>
+      <section class="panel lookup">
+        <h2>دليل الأصناف</h2>
+        <form id="lookup">
+          <input type="search" id="query" aria-label="بحث الأصناف" placeholder="الاسم، رمز الصنف أو الباركود" maxlength="100" autocomplete="off">
+          <button class="primary" aria-label="بحث"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg></button>
+        </form>
+        <p class="muted">اختر الصنف لعرض الوحدات وأسعار الفرع بالريال اليمني. للأصناف المقيّدة استخدم مسار الوصفات.</p>
+        <div id="products" aria-live="polite"></div>
+        <button class="secondary" id="more" hidden>عرض المزيد</button>
+      </section>
+      <section class="panel basket">
+        <header><h2>سلة البيع</h2><span id="count"></span></header>
+        <div id="lines"></div>
+        <div class="total"><span>المجموع التقديري</span><strong id="estimate"></strong></div>
+        <button class="primary" id="draft" disabled>حفظ ومراجعة المسودة</button>
+        <p class="muted">يؤكد الخادم السعر عند الحفظ. لا يُخصم المخزون حتى الترحيل.</p>
+        <button class="secondary mobile-only" id="back">العودة للأصناف</button>
+      </section>
+      <button class="primary mobile-only" id="cart-link"></button>
+    </div>
+    <section class="panel journal" hidden>
+      <header><h2>سجل مبيعات الفرع</h2><form id="find"><input id="number" type="search" maxlength="80" placeholder="رقم البيع أو الفاتورة" aria-label="رقم البيع أو الفاتورة"><button class="secondary">بحث</button></form></header>
+      <div id="records" aria-live="polite"></div>
+      <footer><button id="prev" class="secondary">السابق</button><button id="next" class="secondary">التالي</button></footer>
+    </section>
+    <dialog class="form-dialog" id="units" aria-labelledby="product-name">
+      <header><h2 id="product-name"></h2><button class="secondary" data-close>إغلاق</button></header>
+      <div id="prices"></div>
+    </dialog>
+    <dialog class="form-dialog" id="document" aria-labelledby="doc-title">
+      <header><div><h2 id="doc-title"></h2><small id="meta"></small></div><button class="secondary" data-close>إغلاق</button></header>
+      <div id="snapshot"></div>
+      <div class="total"><span>الإجمالي</span><strong id="amount"></strong></div>
+      <p id="doc-note" role="status"></p>
+      <div id="actions"></div>
+    </dialog>
+  </main>
+</body>
+</html>

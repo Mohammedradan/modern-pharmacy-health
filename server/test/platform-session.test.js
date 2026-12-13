@@ -8,7 +8,7 @@ import {
 const owner = {
   roles: ['owner'],
   permissions: [
-    'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
+    'sales.sale.read', 'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
     'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
     'support.manage', 'fulfillment.deliver.assigned',
     'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read',
@@ -26,7 +26,7 @@ const paths = user => pagesFor(user).map(page => page.path);
 
 test('the dashboard and the shared menu use the same authorized workspaces', () => {
   assert.deepEqual(paths(owner), [
-    '/admin.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
+    '/admin.html', '/pos.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
     '/staff-support.html', '/courier.html',
     '/reports.html', '/staff-admin.html', '/branches-admin.html', '/settings-admin.html',

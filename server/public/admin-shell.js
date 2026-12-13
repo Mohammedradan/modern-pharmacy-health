@@ -16,7 +16,7 @@ const NAV_GROUPS = [
     id: 'operations',
     label: 'التشغيل اليومي',
     icon: 'orders',
-    paths: ['/operations.html', '/prescriptions.html', '/courier.html', '/staff-support.html']
+    paths: ['/pos.html', '/operations.html', '/prescriptions.html', '/courier.html', '/staff-support.html']
   },
   {
     id: 'supply',
