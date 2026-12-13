@@ -679,7 +679,6 @@ tbody tr:hover td { background: #f8fafc; }
 @media (max-width: 1024px) {
   .topbar:not(.admin-topbar) { gap: 8px; }
   .topbar:not(.admin-topbar) .profile { display: none; }
-  .receiving-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .topbar, .admin-topbar, button, .panel { transition-duration: 0.01ms; }
