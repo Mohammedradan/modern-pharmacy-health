@@ -32,7 +32,10 @@ export function createPlatformApiHandler({ authHandler, catalogHandler, inventor
         request.path.endsWith('/convert-to-sale')) {
       return typeof salesHandler === 'function' ? salesHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
-    if (request.path.startsWith('/api/v1/treatment-requests') || request.path.startsWith('/api/v1/customer/treatment-requests')) {\n      return typeof treatmentRequestsHandler === 'function' ? treatmentRequestsHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };\n    }\n    if (request.path.startsWith('/api/v1/prescriptions') || request.path.startsWith('/api/v1/customer/prescriptions')) {
+    if (request.path.startsWith('/api/v1/treatment-requests') || request.path.startsWith('/api/v1/customer/treatment-requests')) {
+      return typeof treatmentRequestsHandler === 'function' ? treatmentRequestsHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
+    }
+    if (request.path.startsWith('/api/v1/prescriptions') || request.path.startsWith('/api/v1/customer/prescriptions')) {
       return typeof prescriptionsHandler === 'function' ? prescriptionsHandler(request) : { status:404, headers:{'cache-control':'no-store'}, body:{error:'NOT_FOUND'} };
     }
     if (request.path.startsWith('/api/v1/support/') || request.path.startsWith('/api/v1/customer/support/')) {
