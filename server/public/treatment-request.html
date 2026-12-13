@@ -25,8 +25,8 @@
 <label>ملاحظة للصيدلي (اختياري)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
 </div>
 <div class="mode-panel" data-panel="medicine_name" hidden>
-<label>اسم الدواء<input name="medicineName" maxlength="200" placeholder="اكتب اسم الدواء أو المادة الفعالة"></label>
-<div class="form-pair"><label>التركيز<input name="concentration" maxlength="120" placeholder="مثال: 500 mg"></label><label>الكمية المطلوبة<input name="requestedQuantity" maxlength="80" placeholder="مثال: عبوة واحدة"></label></div>
+<label>اسم الدواء<input name="medicineName" list="medicine-suggestions" maxlength="200" placeholder="اكتب اسم الدواء أو المادة الفعالة"></label>
+<datalist id="medicine-suggestions"></datalist><div class="form-pair"><label>التركيز<input name="concentration" maxlength="120" placeholder="مثال: 500 mg"></label><label>الكمية المطلوبة<input name="requestedQuantity" maxlength="80" placeholder="مثال: عبوة واحدة"></label></div>
 <label>ملاحظة للصيدلي (اختياري)<textarea name="note" rows="2" maxlength="1000"></textarea></label>
 </div>
 <div class="mode-panel" data-panel="symptom_consultation" hidden>
