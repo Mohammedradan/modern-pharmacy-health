@@ -137,7 +137,10 @@ function openCategoryDialog(category) {
     inputs[field.name] = input;
     if (category) {
       if (field.checkbox) input.checked = !!category[field.name];
-      else input.value = field.iconSelect ? normalizeCategoryIcon(category[field.name]) : (category[field.name] ?? '');
+      else {
+        input.value = field.iconSelect ? normalizeCategoryIcon(category[field.name]) : (category[field.name] ?? '');
+        if (field.iconSelect) input.dataset.displayValue = input.value;
+      }
     } else {
       if (field.checkbox) input.checked = field.name === 'isActive';
     }
@@ -214,7 +217,7 @@ function openCategoryDialog(category) {
         } else {
           if (values.nameAr) patch.nameAr = values.nameAr;
           if (values.description) patch.description = values.description;
-          if (values.icon) patch.icon = values.icon;
+          if (values.icon && inputs.icon?.value !== inputs.icon?.dataset.displayValue) patch.icon = values.icon;
           if (values.themeAccent) patch.themeAccent = values.themeAccent;
           if (values.defaultLandingRoute !== undefined && values.defaultLandingRoute !== '') patch.defaultLandingRoute = values.defaultLandingRoute;
           patch.allowSelfRegistration = Boolean(values.allowSelfRegistration);
