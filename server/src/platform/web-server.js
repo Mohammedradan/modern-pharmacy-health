@@ -11,7 +11,7 @@ const MIME=Object.freeze({
 });
 
 export function createPlatformWebServer({
- publicDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
+ publicDir,dashboardDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
 }={}){
  if(typeof publicDir!=='string'||!publicDir)throw new TypeError('A public directory is required.');
  const root=realpathSync(resolve(publicDir)),proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
@@ -35,19 +35,24 @@ export function createPlatformWebServer({
    let filename;
    try{filename=decodeURIComponent(url.pathname==='/' ? '/' : url.pathname);}
    catch{res.writeHead(400);res.end();return;}
-   if(filename==='/')filename='index.html';
+   let staticRoot=root;
+   // Only the optional Vite entry point and its flat, fingerprinted bundles.
+   if(dashboardDir && (filename==='/app/dashboard'||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
+    staticRoot=resolve(dashboardDir);
+    filename=filename==='/app/dashboard'?'index.html':filename.slice(5);
+   }else if(filename==='/')filename='index.html';
    else filename=filename.slice(1);
    if(!filename||filename.includes('/')||filename.includes('\\')||filename==='.'||filename==='..'){
     res.writeHead(404);res.end();return;
    }
    const type=MIME[extname(filename).toLowerCase()];
    if(!type){res.writeHead(404);res.end();return;}
-   const file=resolve(root,filename);
-   if(!file.startsWith(root+sep)){res.writeHead(404);res.end();return;}
+   const file=resolve(staticRoot,filename);
+   if(!file.startsWith(staticRoot+sep)){res.writeHead(404);res.end();return;}
    let bytes;
    try{
     const info=lstatSync(file),actual=realpathSync(file);
-    if(info.isSymbolicLink()||!actual.startsWith(root+sep))throw new Error('Static path escaped public root.');
+    if(info.isSymbolicLink()||!actual.startsWith(staticRoot+sep))throw new Error('Static path escaped public root.');
     bytes=readFileSync(actual);
    }catch{res.writeHead(404);res.end();return;}
    res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length});
