@@ -1,17 +1,21 @@
 /* Entity approval queue */
-.entities-summary { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin-bottom:14px }
-.summary-card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:13px 16px; display:grid; gap:2px; box-shadow:var(--shadow) }
-.summary-label { font-size:.74rem; color:var(--muted); font-weight:600 }
-.summary-value { font-size:1.5rem; font-weight:750; color:var(--brand-dark); font-variant-numeric:tabular-nums }
-.summary-card[data-key="pending"] .summary-value { color:#b37417 }
-.badge { display:inline-flex; align-items:center; gap:5px; font-size:.72rem; font-weight:700; padding:3px 11px; border-radius:20px }
-.badge.status-pending { background:#fdf1e3; color:#6d4b15 }
-.badge.status-approved { background:#e9f6ef; color:var(--brand-dark) }
-.badge.status-suspended { background:#fdeedd; color:#7a341d }
-.badge.status-rejected { background:#fdecec; color:#7d2222 }
-.table-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end }
-.table-actions button { padding:7px 12px; font-size:.76rem; min-height:36px }
-.data-table td small.muted { display:block; margin-top:2px; font-size:.74rem }
-.numeric { text-align:center }
-.badge.status-pending_review { background:#fdf1e3; color:#6d4b15 }
-.featured-star { display:inline-block; margin-inline-start:8px; font-size:.74rem; color:#b37417; font-weight:800 }
+.entities-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.summary-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 17px; display: grid; gap: 3px; box-shadow: var(--shadow-sm); }
+.summary-label { font-size: .77rem; color: var(--muted); font-weight: 650; }
+.summary-value { font-size: 1.55rem; font-weight: 750; color: var(--brand-hover); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.summary-card[data-key='pending'] .summary-value { color: var(--warning); }
+.summary-card[data-key='approved'] .summary-value { color: var(--success); }
+.summary-card[data-key='suspended'] .summary-value, .summary-card[data-key='rejected'] .summary-value { color: var(--danger); }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: .73rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; }
+.badge.status-pending { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
+.badge.status-approved { background: var(--success-soft); color: var(--success); border-color: var(--success-line); }
+.badge.status-suspended { background: var(--danger-soft); color: var(--warning); border-color: var(--warning-line); }
+.badge.status-rejected { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
+.badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
+.table-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: 36px; }
+.data-table td small.muted { display: block; margin-top: 2px; font-size: .74rem; }
+.numeric { text-align: center; }
+.featured-star { display: inline-block; margin-inline-start: 8px; font-size: .74rem; color: var(--warning); font-weight: 800; }
+.cell-main { font-weight: 700; }
+.cell-sub { display: block; color: var(--muted); font-size: .75rem; margin-top: 2px; }

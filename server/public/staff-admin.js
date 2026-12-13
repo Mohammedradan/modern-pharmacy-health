@@ -143,7 +143,7 @@ function renderStaff() {
   const root = $('#staff-table');
   root.replaceChildren();
   if (!state.staff.length) {
-    root.append(element('p', 'empty', 'لا يوجد موظفون مطابقون للفلاتر الحالية.'));
+    root.append(element('p', 'empty with-icon', 'لا يوجد موظفون مطابقون للفلاتر الحالية.'));
     return;
   }
   const table = element('table', 'data-table');

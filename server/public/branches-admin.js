@@ -120,11 +120,25 @@ function buildDialog() {
   };
 }
 
+function visibleBranches() {
+  const query = ($('#branch-search')?.value || '').trim().toLocaleLowerCase();
+  if (!query) return state.branches;
+  return state.branches.filter(branch => [branch.name, branch.code, branch.phone, branch.addressText, branch.hoursText]
+    .some(value => String(value || '').toLocaleLowerCase().includes(query)));
+}
+
 function render() {
   const root = $('#branches-table');
+  const visible = visibleBranches();
+  const count = $('#branch-count');
+  if (count) count.textContent = visible.length === state.branches.length
+    ? `${state.branches.length} فرع`
+    : `${visible.length} من ${state.branches.length} فرع`;
   root.replaceChildren();
-  if (!state.branches.length) {
-    root.append(element('p', 'empty', 'لا توجد فروع.'));
+  if (!visible.length) {
+    const empty = element('p', 'empty with-icon', state.branches.length ? 'لا توجد فروع مطابقة للبحث.' : 'لا توجد فروع.');
+    empty.prepend(icon('branches'));
+    root.append(empty);
     return;
   }
   const table = element('table', 'data-table');
@@ -138,7 +152,7 @@ function render() {
   }
   head.append(headRow);
   const body = document.createElement('tbody');
-  for (const branch of state.branches) {
+  for (const branch of visible) {
     const row = document.createElement('tr');
 
     const identity = document.createElement('td');
@@ -237,6 +251,7 @@ let dialog;
 startWorkspace(async () => {
   dialog = buildDialog();
   $('#create-branch').addEventListener('click', () => openDialog(null));
+  $('#branch-search')?.addEventListener('input', () => render());
   $('#refresh-branches').addEventListener('click', () =>
     loadBranches().then(() => setMessage('تم تحديث قائمة الفروع.'))
       .catch(error => setMessage(error.message, true)));

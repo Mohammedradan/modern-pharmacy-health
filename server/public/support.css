@@ -1,5 +1,40 @@
-.support-page{max-width:1180px}.support-heading,.section-heading,.ticket-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}.support-heading{margin:1.5rem 0}.support-heading h1{margin:.2rem 0}.support-layout{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.4fr);gap:1rem}.ticket-list{display:grid;gap:.75rem}.ticket-row{display:grid;gap:.45rem;width:100%;padding:1rem;text-align:right;border:1px solid #dce5e4;border-radius:12px;background:#fff;color:inherit;cursor:pointer}.ticket-row.selected{border-color:#087b78;background:#eff8f7}.ticket-row small{display:block}.ticket-card{padding:1rem 0;border-bottom:1px solid #e3e9e8}.ticket-card:last-child{border-bottom:0}.ticket-thread{display:grid;gap:.6rem;margin:1rem 0}.ticket-message{padding:.85rem 1rem;border:1px solid #e2e9e8;border-radius:10px;background:#f8fbfa}.ticket-message p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.45rem 0}.ticket-message small{display:block}.reply-form,.status-form,.support-form{display:grid;gap:.7rem;margin-top:1rem}.reply-form label,.status-form label,.support-form label{display:grid;gap:.4rem}.reply-form textarea,.status-form select,.support-form input,.support-form select,.support-form textarea{width:100%;padding:.7rem;border:1px solid #cbd7d5;border-radius:8px;font:inherit}.status-form{grid-template-columns:1fr auto;align-items:end}.status-form label{max-width:260px}.status-chip{display:inline-flex;align-items:center;padding:.25rem .6rem;border-radius:999px;background:#edf3f2;color:#385451;font-size:.85rem}.feedback{min-height:1.3em;color:#17635d}.empty-state{padding:1.5rem;text-align:center;color:#667}.support-page .panel{margin-bottom:1rem}@media(max-width:760px){.support-layout{grid-template-columns:1fr}.support-heading{align-items:flex-start}.status-form{grid-template-columns:1fr}.status-form label{max-width:none}}
-
-.prescription-preview{display:block;max-width:100%;max-height:70vh;margin:1rem auto;object-fit:contain;background:#f7faf9;border:1px solid #dce5e4;border-radius:10px}.decision-actions{display:flex;gap:.6rem;flex-wrap:wrap}.decision-actions .danger{background:#a33232;color:#fff;border:0;border-radius:8px;padding:.7rem 1rem;font:inherit;cursor:pointer}.support-page input[type=file]{max-width:100%;padding:.5rem;border:1px solid #cbd7d5;border-radius:8px}
-
-.order-review-context{margin:1rem 0;padding:1rem;border:1px solid #dce5e4;border-radius:10px;background:#f7faf9}.order-review-context h4{margin:0 0 .6rem}.order-review-lines{margin:.5rem 0;padding-inline-start:1.4rem}.order-review-lines li{padding:.25rem 0}
+/* Staff support + prescription review workspace */
+.support-page { max-width: 1180px; }
+.support-heading, .section-heading, .ticket-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.support-heading { margin: 0 0 16px; }
+.support-heading h1 { margin: 0; }
+.support-layout { display: grid; grid-template-columns: minmax(290px, .85fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+.ticket-list { display: grid; gap: 10px; }
+.ticket-row { display: grid; gap: 7px; width: 100%; padding: 14px 15px; text-align: start; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: inherit; cursor: pointer; text-decoration: none; transition: border-color 140ms cubic-bezier(0.2, 0, 0, 1), background-color 140ms cubic-bezier(0.2, 0, 0, 1); }
+.ticket-row:hover { border-color: var(--brand-line); background: var(--surface-muted); }
+.ticket-row.selected { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand); }
+.ticket-row small { display: block; color: var(--muted); font-size: .78rem; }
+.ticket-card { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.ticket-card:last-child { border-bottom: 0; }
+.ticket-thread { display: grid; gap: 10px; margin: 14px 0; }
+.ticket-message { padding: 12px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
+.ticket-message p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.ticket-message small { display: block; color: var(--muted); font-size: .78rem; }
+.reply-form, .status-form, .support-form { display: grid; gap: 12px; margin-top: 16px; }
+.reply-form label, .status-form label, .support-form label { display: grid; gap: 6px; }
+.reply-form textarea, .status-form select, .support-form input, .support-form select, .support-form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.status-form { grid-template-columns: 1fr auto; align-items: end; }
+.status-form label { max-width: 260px; }
+.feedback { min-height: 1.3em; color: var(--success); font-size: .84rem; }
+.empty-state { padding: 30px 14px; text-align: center; color: var(--muted); background: var(--surface-muted); border: 1px dashed var(--line-strong); border-radius: 12px; }
+.support-page .panel { margin-bottom: 1rem; }
+.prescription-preview { display: block; max-width: 100%; max-height: 70vh; margin: 1rem auto; object-fit: contain; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 12px; }
+.decision-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+.decision-actions .danger { background: var(--danger); color: #fff; border: 1px solid var(--danger); border-radius: 9px; padding: .7rem 1rem; font: inherit; cursor: pointer; }
+.decision-actions .danger:hover { background: #9d2a2a; }
+.support-page input[type='file'] { max-width: 100%; padding: .5rem; border: 1px solid var(--line-strong); border-radius: 10px; }
+.order-review-context { margin: 1rem 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
+.order-review-context h4 { margin: 0 0 .6rem; font-size: .92rem; }
+.order-review-lines { margin: .5rem 0; padding-inline-start: 1.4rem; }
+.order-review-lines li { padding: .25rem 0; }
+@media (max-width: 760px) {
+  .support-layout { grid-template-columns: 1fr; }
+  .support-heading { align-items: flex-start; margin-top: 0; }
+  .status-form { grid-template-columns: 1fr; }
+  .status-form label { max-width: none; }
+}

@@ -30,7 +30,7 @@ function filtered(rows){const q=$('#search').value.trim().toLocaleLowerCase();if
 function render(){
  const balances=state.balances,batches=state.batches;
  const expired=batches.filter(r=>r.is_expired).length;
- $('#summary').innerHTML=`<div class="summary-card"><small>سجلات أرصدة المخزون</small><strong>${fmt(balances.length)}</strong></div><div class="summary-card"><small>عدد الدفعات</small><strong>${fmt(batches.length)}</strong></div><div class="summary-card"><small>دفعات منتهية</small><strong>${fmt(expired)}</strong></div>`;
+ $('#summary').innerHTML=`<div class="summary-card"><small>سجلات أرصدة المخزون</small><strong>${fmt(balances.length)}</strong></div><div class="summary-card"><small>عدد الدفعات</small><strong>${fmt(batches.length)}</strong></div><div class="summary-card${expired?' critical':''}"><small>دفعات منتهية</small><strong>${fmt(expired)}</strong></div>`;
  document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===state.tab)));
  const isBalance=state.tab==='balances',rows=filtered(isBalance?balances:batches);
  $('#table-title').textContent=isBalance?'الأرصدة حسب الموقع والدفعة':'سجل الدفعات';

@@ -54,7 +54,7 @@ function render(append = false) {
   const root = $('#audit-table');
   if (!append) root.replaceChildren();
   if (!state.events.length && !append) {
-    root.append(element('p', 'empty', 'لا توجد سجلات مطابقة للتصفية الحالية.'));
+    root.append(element('p', 'empty with-icon', 'لا توجد سجلات مطابقة للتصفية الحالية.'));
   }
   let table = root.querySelector('table');
   if (!table) {

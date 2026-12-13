@@ -304,11 +304,31 @@ async function toggleCategory(category, next) {
   }
 }
 
+function visibleCategories() {
+  const query = ($('#category-search')?.value || '').trim().toLocaleLowerCase();
+  const status = $('#category-status-filter')?.value || 'all';
+  return state.categories.filter(category => {
+    if (status === 'active' && !category.isActive) return false;
+    if (status === 'inactive' && category.isActive) return false;
+    if (!query) return true;
+    return [category.nameAr, category.code, category.icon, category.description]
+      .some(value => String(value || '').toLocaleLowerCase().includes(query));
+  });
+}
+
 function renderTable() {
   const root = $('#categories-table');
+  const visible = visibleCategories();
+  const count = $('#category-count');
+  if (count) {
+    const total = state.categories.length;
+    count.textContent = visible.length === total ? `${total} فئة` : `${visible.length} من ${total} فئة`;
+  }
   root.replaceChildren();
-  if (!state.categories.length) {
-    root.append(element('p', 'empty', 'لا توجد فئات بعد.'));
+  if (!visible.length) {
+    const empty = element('p', 'empty with-icon', state.categories.length ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد فئات بعد.');
+    empty.prepend(icon('building'));
+    root.append(empty);
     return;
   }
   const table = element('table', 'data-table');
@@ -323,7 +343,7 @@ function renderTable() {
   thead.append(headRow);
   table.append(thead);
   const tbody = document.createElement('tbody');
-  for (const category of state.categories) tbody.append(renderRow(category));
+  for (const category of visible) tbody.append(renderRow(category));
   table.append(tbody);
   root.append(table);
 }
@@ -339,8 +359,13 @@ startWorkspace(async () => {
     await loadCategories();
   } catch (error) {
     setMessage(error.message || 'تعذّر تحميل الفئات.', true);
-    $('#categories-table').replaceChildren(element('p', 'empty', 'تعذّر تحميل الفئات.'));
+    const empty = element('p', 'empty with-icon', 'تعذّر تحميل الفئات.');
+    empty.prepend(icon('building'));
+    $('#categories-table').replaceChildren(empty);
     return;
   }
   $('#add-category').addEventListener('click', () => openCategoryDialog(null));
+  const refreshVisible = () => renderTable();
+  $('#category-search')?.addEventListener('input', refreshVisible);
+  $('#category-status-filter')?.addEventListener('change', refreshVisible);
 }, { shell: 'admin' });

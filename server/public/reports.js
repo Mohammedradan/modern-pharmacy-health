@@ -236,6 +236,15 @@ startWorkspace(async () => {
     $('#report-branch').textContent = '—';
   }
 
+  // Keep the URL hash in sync with the active tab so exports and prints
+  // target the panel the user is looking at.
+  for (const button of document.querySelectorAll('.view-tabs button')) {
+    button.addEventListener('click', () => {
+      const panel = button.getAttribute('aria-controls');
+      if (panel && location.hash !== `#${panel}`) location.hash = panel;
+    });
+  }
+
   $('#apply-report').addEventListener('click', async () => {
     const button = $('#apply-report');
     button.disabled = true;

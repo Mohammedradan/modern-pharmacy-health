@@ -31,11 +31,11 @@ function renderTaxonomy(){
     <button class="danger" type="button" data-action="deactivate-category" data-id="${esc(x.id)}">تعطيل</button>
    </form>`:`<div class="taxonomy-edit-form"><button class="secondary" type="button" data-action="reactivate-category" data-id="${esc(x.id)}">تفعيل التصنيف</button></div>`}
   </article>`;
- }).join(''):'<p class="muted">لا توجد تصنيفات.</p>';
+ }).join(''):'<p class="empty with-icon">لا توجد تصنيفات</p>';
  $('#unit-list').innerHTML=state.unitRows.length?[...state.unitRows].sort((a,b)=>(isActiveRow(a)?0:1)-(isActiveRow(b)?0:1)).map(x=>{
   const active=isActiveRow(x);
   return `<article class="taxonomy-item${rowClass(x)}" data-unit-id="${esc(x.id)}">
-   <div><strong>${esc(x.name)}${active?'':' <i class="pill off">معطّل</i>'}</strong><small>${esc(x.code)} · ${esc(x.precisionPolicy==='decimal'?'كسري':'صحيح')}${x.symbol?' · '+esc(x.symbol):''}</small></div>
+   <div><strong>${esc(x.name)}${active?'':' <i class="pill off">معطّل</i>'}</strong><small>${esc(x.code)} · ${x.precisionPolicy==='decimal'?'<i class="pill precision">كسري</i>':'<i class="pill precision">صحيح</i>'}${x.symbol?' · '+esc(x.symbol):''}</small></div>
    ${active?`<form class="taxonomy-edit-form" data-kind="unit" data-id="${esc(x.id)}">
     <input name="name" aria-label="اسم الوحدة" maxlength="128" value="${esc(x.name)}" required>
     <input name="symbol" aria-label="رمز الوحدة" maxlength="24" value="${esc(x.symbol||'')}">
@@ -43,7 +43,7 @@ function renderTaxonomy(){
     <button class="danger" type="button" data-action="deactivate-unit" data-id="${esc(x.id)}">تعطيل</button>
    </form>`:`<div class="taxonomy-edit-form"><button class="secondary" type="button" data-action="reactivate-unit" data-id="${esc(x.id)}">تفعيل الوحدة</button></div>`}
   </article>`;
- }).join(''):'<p class="muted">لا توجد وحدات.</p>';
+ }).join(''):'<p class="empty with-icon">لا توجد وحدات</p>';
 }
 async function refreshTaxonomy(){
  const [categories,units]=await Promise.all([api.request('/catalog/categories?includeInactive=true'),api.request('/catalog/units?includeInactive=true')]);
@@ -129,7 +129,7 @@ function render(){
    ${canEdit?`<button class="secondary edit-button" type="button" data-edit-product-id="${esc(p.id)}">تعديل</button>`:''}
    ${canArchive?`<button class="${p.isActive?'danger':'secondary'} status-button" type="button" data-status-product-id="${esc(p.id)}" data-status-active="${p.isActive?'1':'0'}">${p.isActive?'أرشفة الصنف':'تفعيل الصنف'}</button>`:''}
    <button class="secondary detail-button" type="button" data-product-id="${esc(p.id)}">عرض الباركود والأسعار والتفاصيل</button></article>`;
- }).join(''):'<div class="empty">لا توجد أصناف مطابقة.</div>';
+ }).join(''):'<div class="empty with-icon">لا توجد أصناف مطابقة</div>';
  $('#more').hidden=!state.hasMore;
 }
 async function load(reset=true){
