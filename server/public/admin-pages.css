@@ -97,7 +97,7 @@
   border-radius: 16px;
   padding: 0;
   width: min(560px, calc(100vw - 32px));
-  box-shadow: 0 24px 60px #102b3940;
+  box-shadow: 0 12px 36px rgb(11 27 50 / 14%);
 }
 .form-dialog.wide { width: min(880px, calc(100vw - 32px)); }
 .form-dialog::backdrop { background: #0f293a66; }
