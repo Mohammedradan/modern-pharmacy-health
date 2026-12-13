@@ -12,7 +12,7 @@ const owner = {
     'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
     'support.manage', 'fulfillment.deliver.assigned',
     'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read',
-    'categories.manage', 'entities.manage', 'offers.publish'
+    'categories.manage', 'entities.manage', 'offers.publish', 'treatment_requests.read'
   ]
 };
 const entity = {
@@ -28,15 +28,15 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
   assert.deepEqual(paths(owner), [
     '/admin.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
-    '/staff-support.html', '/courier.html',
+    '/treatment-review.html', '/staff-support.html', '/courier.html',
     '/reports.html', '/staff-admin.html', '/branches-admin.html', '/settings-admin.html',
     '/audit-logs.html', '/categories-admin.html', '/publishing-admin.html', '/entities-admin.html'
   ]);
   assert.deepEqual(paths(entity), ['/entity-portal.html']);
-  assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/customer-support.html']);
+  assert.deepEqual(paths(customer), ['/storefront.html', '/customer-prescriptions.html', '/treatment-request.html', '/customer-support.html']);
   assert.deepEqual(paths(courier), ['/admin.html', '/courier.html']);
-  assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read'] }),
-    ['/admin.html', '/prescriptions.html', '/staff-support.html']);
+  assert.deepEqual(paths({ roles: ['pharmacist'], permissions: ['prescriptions.read','treatment_requests.read'] }),
+    ['/admin.html', '/prescriptions.html', '/treatment-review.html', '/staff-support.html']);
   assert.deepEqual(paths({ roles: ['inventory_officer'], permissions: ['purchasing.return.read'] }),
     ['/admin.html', '/purchasing.html']);
   assert.deepEqual(paths({ roles: ['customer'], permissions: ['orders.read'] }), []);
