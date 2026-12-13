@@ -90,7 +90,7 @@
   text-decoration: none;
   color: var(--brand-dark);
   background: var(--surface);
-  border: 1px solid #c9e1db;
+  border: 1px solid #d6e0ea;
   border-radius: var(--radius-control);
   font-size: 0.83rem;
   font-weight: 650;
@@ -123,7 +123,7 @@
   padding-block: 4px;
   font-weight: 650;
   color: var(--brand-dark);
-  border-color: #c9e1db;
+  border-color: #d6e0ea;
 }
 .branch-switcher select:focus {
   border-color: var(--brand);
@@ -264,3 +264,9 @@
     max-width: none;
   }
 }
+
+/* Quiet institutional finish */
+:where(.toolbar,.stat-card,.form-dialog,.kpi-card){box-shadow:0 1px 3px rgb(15 35 58 / 5%)}
+:where(.data-table th,thead th){background:#f8fafc;color:#475569}
+:where(.data-table tbody tr:hover,tbody tr:hover){background:#f8fafc}
+:where(.price,.amount,.balance,.total,time,[data-numeric]){font-variant-numeric:tabular-nums}
