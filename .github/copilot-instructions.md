@@ -1,0 +1,1 @@
+Before editing, read the [repository instructions](../AGENTS.md) and the [Arabic modernization plan and handoff](../docs/planning/modernization.md). Work only on the requested scope. The roadmap is not authorization to migrate. Record migration progress and verification in the plan, not here.
