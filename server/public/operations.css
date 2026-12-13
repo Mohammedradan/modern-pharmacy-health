@@ -37,12 +37,12 @@
 .detail-cell strong { font-size: .9rem; font-weight: 700; }
 .line-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: .84rem; }
 .line-table th, .line-table td { padding: 9px 7px; text-align: start; border-bottom: 1px solid var(--line); }
-.line-table th { background: var(--surface-muted); color: #43536b; font-weight: 700; font-size: .8rem; }
+.line-table th { background: var(--surface-muted); color: var(--muted); font-weight: 700; font-size: .8rem; }
 .line-table td { font-variant-numeric: tabular-nums; }
 .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .action-row button { width: auto; }
 .empty-state { color: var(--muted); padding: 34px 12px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--surface-muted); }
-.notice { background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 10px; padding: 11px 13px; color: #7a4a11; font-size: .84rem; }
+.notice { background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 10px; padding: 11px 13px; color: var(--warning); font-size: .84rem; }
 .muted { color: var(--muted); }
 .courier-assignment { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .courier-assignment label { margin: 0; font-size: .82rem; font-weight: 650; color: var(--muted); }

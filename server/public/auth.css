@@ -185,7 +185,7 @@
   line-height: 1.55;
   box-shadow: 0 8px 30px rgb(0 40 40 / 30%);
 }
-.auth-art span { color: #a8efd5; }
+.auth-art span { color: var(--rail-accent); }
 
 /* ---- Enrollment (centered, no art panel) ---- */
 .enrollment main { max-width: 560px; }
