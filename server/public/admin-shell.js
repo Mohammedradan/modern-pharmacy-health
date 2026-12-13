@@ -282,6 +282,51 @@ function buildTopbar({ user, pages, current, api, icon, openPasswordDialog, redi
  * Mounts the executive shell around an already-authorized workspace page.
  * Called by startWorkspace({ shell:'admin'}) after the session check.
  */
+// Floating bottom quick-tabs for mobile (reference pharmacy UI): up to four
+// page tabs from the RBAC list plus a "الجديد" pill that opens the nav drawer.
+// Priority mirrors the reference layout (الرئيسية / الكاشير / المخزون / التقارير)
+// then falls back to the user's own page order. Presentation only.
+const TAB_PRIORITY = ['/admin.html', '/operations.html', '/inventory.html', '/reports.html'];
+
+// Short reference-style labels so the pills never overflow on 360px screens.
+const TAB_SHORT_LABELS = {
+  '/admin.html': 'الرئيسية',
+  '/operations.html': 'العمليات',
+  '/inventory.html': 'المخزون',
+  '/reports.html': 'التقارير'
+};
+
+export function buildBottomTabs({ pages, current, icon, onMore }) {
+  const strip = element('nav', 'bottom-tabs');
+  strip.setAttribute('aria-label', 'تنقل سريع');
+  const group = element('div', 'tab-group');
+  const chosen = [];
+  for (const path of TAB_PRIORITY) {
+    const page = pages.find(entry => entry.path === path);
+    if (page && chosen.length < 4 && !chosen.includes(page)) chosen.push(page);
+  }
+  for (const page of pages) {
+    if (chosen.length >= 4) break;
+    if (!chosen.includes(page)) chosen.push(page);
+  }
+  for (const page of chosen) {
+    const link = element('a', 'bottom-tab');
+    link.href = page.path;
+    const label = TAB_SHORT_LABELS[page.path] || page.label;
+    link.append(icon(page.icon), element('span', '', label));
+    if (current && page.path === current.path) link.setAttribute('aria-current', 'page');
+    group.append(link);
+  }
+  strip.append(group);
+  const more = element('button', 'bottom-more');
+  more.type = 'button';
+  more.setAttribute('aria-haspopup', 'dialog');
+  more.append(icon('menu'), element('span', '', 'الجديد'));
+  more.addEventListener('click', onMore);
+  strip.append(more);
+  return strip;
+}
+
 export function mountAdminNavigation({ user, pages, current, api, icon, openPasswordDialog, redirectAfterLogout }) {
   const deps = { user, pages, current, api, icon, openPasswordDialog, redirectAfterLogout };
   const { sidebar, close } = buildSidebar(deps);
@@ -320,6 +365,9 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   });
   drawer.append(sidebar);
 
+  // Floating bottom quick-tabs (mobile) reuse the drawer as the full menu.
+  const bottomTabs = buildBottomTabs({ pages, current, icon, onMore: () => open.click() });
+
   const compact = window.matchMedia('(max-width: 1024px)');
   function layout() {
     if (drawer.open) drawer.close();
@@ -328,7 +376,7 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   }
   compact.addEventListener('change', layout);
 
-  document.body.prepend(mobileBar, drawer);
+  document.body.prepend(mobileBar, drawer, bottomTabs);
   if (main) document.body.insertBefore(topbar, main);
   else document.body.append(topbar);
   layout();
