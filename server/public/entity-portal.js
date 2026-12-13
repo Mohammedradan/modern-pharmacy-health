@@ -197,12 +197,34 @@ function offerRow(offer) {
     edit.addEventListener('click', () => beginEditOffer(offer));
     actions.append(edit);
   }
+  if (offer.status === 'draft') {
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mini-btn danger';
+    del.textContent = 'حذف المسودة';
+    del.addEventListener('click', async () => {
+      if (!confirm('سيتم حذف هذه المسودة نهائياً. هل تريد المتابعة؟')) return;
+      const message = $('#offer-message');
+      message.textContent = '';
+      try {
+        await api.request(`/entity/offers/${encodeURIComponent(offer.offerId)}`, { method: 'DELETE' });
+        message.textContent = 'تم حذف المسودة.';
+        await refreshOffers();
+      } catch (error) {
+        message.textContent = error.message || 'تعذّر حذف المسودة.';
+      }
+    });
+    actions.append(del);
+  }
   if (offer.status === 'published' || offer.status === 'pending_review') {
     const pause = document.createElement('button');
     pause.type = 'button';
     pause.className = 'mini-btn';
     pause.textContent = 'إيقاف مؤقت';
-    pause.addEventListener('click', () => offerAction(offer.offerId, 'pause'));
+    pause.addEventListener('click', () => {
+      if (!confirm('سيتم إيقاف هذا العرض مؤقتاً وعدم إظهاره للجمهور. هل تريد المتابعة؟')) return;
+      offerAction(offer.offerId, 'pause');
+    });
     actions.append(pause);
   } else if (offer.status === 'paused') {
     const resume = document.createElement('button');

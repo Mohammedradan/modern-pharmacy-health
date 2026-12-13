@@ -1,45 +1,55 @@
 import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
-const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null};
+const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null,permissions:[]};
 function idempotencyKey(){return globalThis.crypto?.randomUUID?.()||('catalog-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));}
 function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=idempotencyKey();return form.dataset.idempotencyKey;}
 function resetCommandKey(form){delete form.dataset.idempotencyKey;}
 function option(value,label){return '<option value="'+esc(value)+'">'+esc(label)+'</option>';}
 function fillSelect(node,items,placeholder){node.innerHTML=option('',placeholder)+items.join('');node.value='';}
 function fillCatalogOptions(){
- const categories=state.categoryRows.map(x=>option(x.id,x.name));
+ const categories=state.categoryRows.filter(isActiveRow).map(x=>option(x.id,x.name));
  fillSelect($('#create-category'),categories,'بدون تصنيف');
  fillSelect($('#edit-category'),categories,'بدون تصنيف');
- fillSelect($('#create-unit'),state.unitRows.map(x=>option(x.id,x.name+(x.symbol?' ('+x.symbol+')':''))),'اختر الوحدة الأساسية');
+ fillSelect($('#create-unit'),state.unitRows.filter(isActiveRow).map(x=>option(x.id,x.name+(x.symbol?' ('+x.symbol+')':''))),'اختر الوحدة الأساسية');
 }
+function isActiveRow(x){return x.isActive===undefined||x.isActive===1||x.isActive===true;}
 function renderTaxonomy(){
- fillSelect($('#category-parent'),state.categoryRows.map(x=>option(x.id,x.name)),'بدون تصنيف أب');
- $('#category-list').innerHTML=state.categoryRows.length?state.categoryRows.map(x=>`<article class="taxonomy-item" data-category-id="${esc(x.id)}">
-  <div><strong>${esc(x.name)}</strong><small>${esc(x.code)} · ${esc(tracking[x.trackingPolicy]||x.trackingPolicy)}</small></div>
-  <form class="taxonomy-edit-form" data-kind="category" data-id="${esc(x.id)}">
-   <input name="name" aria-label="اسم التصنيف" maxlength="128" value="${esc(x.name)}" required>
-   <select name="trackingPolicy" aria-label="سياسة تتبع التصنيف">
-    <option value="not_tracked" ${x.trackingPolicy==='not_tracked'?'selected':''}>غير متتبع</option>
-    <option value="batch_required_only" ${x.trackingPolicy==='batch_required_only'?'selected':''}>دفعة إلزامية</option>
-    <option value="batch_expiry_required" ${x.trackingPolicy==='batch_expiry_required'?'selected':''}>دفعة وصلاحية</option>
-   </select><button class="secondary" type="submit">حفظ</button>
-   <button class="danger" type="button" data-action="deactivate-category" data-id="${esc(x.id)}">تعطيل</button>
-  </form></article>`).join(''):'<p class="muted">لا توجد تصنيفات نشطة.</p>';
- $('#unit-list').innerHTML=state.unitRows.length?state.unitRows.map(x=>`<article class="taxonomy-item" data-unit-id="${esc(x.id)}">
-  <div><strong>${esc(x.name)}</strong><small>${esc(x.code)} · ${esc(x.precisionPolicy==='decimal'?'كسري':'صحيح')}${x.symbol?' · '+esc(x.symbol):''}</small></div>
-  <form class="taxonomy-edit-form" data-kind="unit" data-id="${esc(x.id)}">
-   <input name="name" aria-label="اسم الوحدة" maxlength="128" value="${esc(x.name)}" required>
-   <input name="symbol" aria-label="رمز الوحدة" maxlength="24" value="${esc(x.symbol||'')}">
-   <button class="secondary" type="submit">حفظ</button>
-   <button class="danger" type="button" data-action="deactivate-unit" data-id="${esc(x.id)}">تعطيل</button>
-  </form></article>`).join(''):'<p class="muted">لا توجد وحدات نشطة.</p>';
+ fillSelect($('#category-parent'),state.categoryRows.filter(isActiveRow).map(x=>option(x.id,x.name)),'بدون تصنيف أب');
+ const rowClass=x=>isActiveRow(x)?'':' is-inactive';
+ $('#category-list').innerHTML=state.categoryRows.length?[...state.categoryRows].sort((a,b)=>(isActiveRow(a)?0:1)-(isActiveRow(b)?0:1)).map(x=>{
+  const active=isActiveRow(x);
+  return `<article class="taxonomy-item${rowClass(x)}" data-category-id="${esc(x.id)}">
+   <div><strong>${esc(x.name)}${active?'':' <i class="pill off">معطّل</i>'}</strong><small>${esc(x.code)} · ${esc(tracking[x.trackingPolicy]||x.trackingPolicy)}</small></div>
+   ${active?`<form class="taxonomy-edit-form" data-kind="category" data-id="${esc(x.id)}">
+    <input name="name" aria-label="اسم التصنيف" maxlength="128" value="${esc(x.name)}" required>
+    <select name="trackingPolicy" aria-label="سياسة تتبع التصنيف">
+     <option value="not_tracked" ${x.trackingPolicy==='not_tracked'?'selected':''}>غير متتبع</option>
+     <option value="batch_required_only" ${x.trackingPolicy==='batch_required_only'?'selected':''}>دفعة إلزامية</option>
+     <option value="batch_expiry_required" ${x.trackingPolicy==='batch_expiry_required'?'selected':''}>دفعة وصلاحية</option>
+    </select><button class="secondary" type="submit">حفظ</button>
+    <button class="danger" type="button" data-action="deactivate-category" data-id="${esc(x.id)}">تعطيل</button>
+   </form>`:`<div class="taxonomy-edit-form"><button class="secondary" type="button" data-action="reactivate-category" data-id="${esc(x.id)}">تفعيل التصنيف</button></div>`}
+  </article>`;
+ }).join(''):'<p class="muted">لا توجد تصنيفات.</p>';
+ $('#unit-list').innerHTML=state.unitRows.length?[...state.unitRows].sort((a,b)=>(isActiveRow(a)?0:1)-(isActiveRow(b)?0:1)).map(x=>{
+  const active=isActiveRow(x);
+  return `<article class="taxonomy-item${rowClass(x)}" data-unit-id="${esc(x.id)}">
+   <div><strong>${esc(x.name)}${active?'':' <i class="pill off">معطّل</i>'}</strong><small>${esc(x.code)} · ${esc(x.precisionPolicy==='decimal'?'كسري':'صحيح')}${x.symbol?' · '+esc(x.symbol):''}</small></div>
+   ${active?`<form class="taxonomy-edit-form" data-kind="unit" data-id="${esc(x.id)}">
+    <input name="name" aria-label="اسم الوحدة" maxlength="128" value="${esc(x.name)}" required>
+    <input name="symbol" aria-label="رمز الوحدة" maxlength="24" value="${esc(x.symbol||'')}">
+    <button class="secondary" type="submit">حفظ</button>
+    <button class="danger" type="button" data-action="deactivate-unit" data-id="${esc(x.id)}">تعطيل</button>
+   </form>`:`<div class="taxonomy-edit-form"><button class="secondary" type="button" data-action="reactivate-unit" data-id="${esc(x.id)}">تفعيل الوحدة</button></div>`}
+  </article>`;
+ }).join(''):'<p class="muted">لا توجد وحدات.</p>';
 }
 async function refreshTaxonomy(){
- const [categories,units]=await Promise.all([api.request('/catalog/categories'),api.request('/catalog/units')]);
+ const [categories,units]=await Promise.all([api.request('/catalog/categories?includeInactive=true'),api.request('/catalog/units?includeInactive=true')]);
  state.categoryRows=categories.categories||[];state.unitRows=units.units||[];
- state.categories=new Map(state.categoryRows.map(x=>[x.id,x.name]));
- state.units=new Map(state.unitRows.map(x=>[x.id,x.name+(x.symbol?' ('+x.symbol+')':'')]));
+ state.categories=new Map(state.categoryRows.filter(isActiveRow).map(x=>[x.id,x.name]));
+ state.units=new Map(state.unitRows.filter(isActiveRow).map(x=>[x.id,x.name+(x.symbol?' ('+x.symbol+')':'')]));
  fillCatalogOptions();renderTaxonomy();
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -56,25 +66,46 @@ async function showProductDetail(productId){
  panel.hidden=false;$('#detail-name').textContent='جارٍ تحميل التفاصيل…';$('#detail-summary').textContent='';$('#detail-barcodes').textContent='';$('#detail-prices').innerHTML='<tr><td colspan="4">جارٍ التحميل…</td></tr>';
  try{
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
-  const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')]));
+  const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')])),unitNamesById=new Map((data.units||[]).map(u=>[u.unitId,u.name+(u.symbol?' ('+u.symbol+')':'')]));
   state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
   const statusButton=$('#product-status-button');
   statusButton.hidden=!p.canManageLifecycle;
   statusButton.textContent=p.isActive?'أرشفة الصنف':'إعادة تفعيل الصنف';
   statusButton.className=p.isActive?'danger':'secondary';
+  const editButton=$('#product-edit-focus');
+  const canEdit=Boolean(state.permissions.includes('catalog.product.manage')&&p.isActive);
+  editButton.hidden=!canEdit;
   $('.detail-admin').hidden=!p.isActive;
-  $('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
+  const editBlock=$('#detail-edit-admin');
+  if(editBlock)editBlock.hidden=!canEdit;
+  $('#edit-sku').value=p.sku;$('#edit-name').value=p.name;$('#edit-generic').value=p.genericName||'';
   $('#edit-category').value=p.categoryId||'';$('#edit-tracking').value=p.trackingPolicy;
+  const baseUnit=(data.units||[]).find(u=>u.unitId===p.baseUnitId||u.unitId===p.base_unit_id);
+  $('#edit-baseunit').value=baseUnit?(baseUnit.name+(baseUnit.symbol?' ('+baseUnit.symbol+')':'')):(state.units.get(p.baseUnitId)||'');
+  // The edit dropdown may keep the current archived category visible so it is not silently cleared.
+  const editOptions=state.categoryRows.filter(x=>isActiveRow(x)||x.id===p.categoryId).map(x=>option(x.id,isActiveRow(x)?x.name:x.name+' (معطّل)'));
+  fillSelect($('#edit-category'),editOptions,'بدون تصنيف');
+  $('#edit-category').value=p.categoryId||'';
+  const locked=Boolean(p.hasInventoryHistory);
+  $('#edit-sku').disabled=locked;
+  $('#edit-tracking').disabled=locked;
+  const lockNote=$('#edit-lock-note');
+  if(locked){
+   lockNote.hidden=false;
+   lockNote.textContent='هذا الصنف يمتلك حركات مخزنية مسجّلة؛ رمز الصنف وسياسة تتبّع المخزون مقفّلان للحفاظ على صحة الأرصدة والحركات.';
+  }else{
+   lockNote.hidden=true;lockNote.textContent='';
+  }
   $('#edit-splittable').checked=Boolean(p.isSplittable);$('#edit-prescription').checked=Boolean(p.requiresPrescription);
   const currentUnits=(data.units||[]).filter(u=>!u.validTo);
-  fillSelect($('#conversion-unit'),state.unitRows.filter(u=>u.id!==p.baseUnitId).map(u=>option(u.id,u.name+(u.symbol?' ('+u.symbol+')':''))),'اختر وحدة بديلة');
-  $('#detail-unit-versions').innerHTML=(data.units||[]).length?(data.units||[]).map(u=>'<div class="unit-version-item"><strong>'+esc(unitNames.get(u.unitId)||u.code)+'</strong><span>التحويل: '+esc(u.toBaseNumerator)+' / '+esc(u.toBaseDenominator)+'</span><span>الإصدار '+esc(u.versionNo)+'</span><span>'+(u.validTo?'منتهي':'ساري')+'</span><span>'+(u.canPurchase?'شراء':'')+(u.canPurchase&&u.canSell?' · ':'')+(u.canSell?'بيع':'')+'</span><small>'+esc(u.validFrom)+(u.validTo?' — '+esc(u.validTo):'')+'</small></div>').join(''):'<p class="muted">لا توجد تحويلات وحدات.</p>';
+  fillSelect($('#conversion-unit'),state.unitRows.filter(u=>isActiveRow(u)&&u.id!==p.baseUnitId).map(u=>option(u.id,u.name+(u.symbol?' ('+u.symbol+')':''))),'اختر وحدة بديلة');
+  $('#detail-unit-versions').innerHTML=(data.units||[]).length?(data.units||[]).map(u=>'<div class="unit-version-item"><strong>'+esc(unitNamesById.get(u.unitId)||u.code)+'</strong><span>التحويل: '+esc(u.toBaseNumerator)+' / '+esc(u.toBaseDenominator)+'</span><span>الإصدار '+esc(u.versionNo)+'</span><span>'+(u.validTo?'منتهي':'ساري')+'</span><span>'+(u.canPurchase?'شراء':'')+(u.canPurchase&&u.canSell?' · ':'')+(u.canSell?'بيع':'')+'</span><small>'+esc(u.validFrom)+(u.validTo?' — '+esc(u.validTo):'')+'</small></div>').join(''):'<p class="muted">لا توجد تحويلات وحدات.</p>';
     fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='رمز الصنف: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
-   '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNames.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
+   '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNamesById.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
    '<div><span>سياسة التتبع</span><strong>'+esc(tracking[p.trackingPolicy]||p.trackingPolicy)+'</strong></div>'+
    '<div><span>الوصفة الطبية</span><strong>'+(p.requiresPrescription?'مطلوبة قبل قبول الطلب':'غير مطلوبة')+'</strong></div>'+
    '<div><span>الحالة</span><strong>'+ (p.isActive?'نشط':'موقوف')+'</strong></div>';
@@ -89,10 +120,14 @@ function render(){
  $('#count').textContent=state.products.length+' صنف';
  $('#products').innerHTML=state.products.length?state.products.map(p=>{
   const category=state.categories.get(p.categoryId)||'—',unit=state.units.get(p.baseUnitId)||p.baseUnitId;
+  const canEdit=p.isActive&&state.permissions.includes('catalog.product.manage');
+  const canArchive=state.permissions.includes('catalog.product.archive');
   return `<article class="product-card"><h2>${esc(p.name)}</h2><div class="sku">رمز الصنف: ${esc(p.sku)}</div>
    <div class="product-meta"><span>الاسم العلمي</span><span>${esc(p.genericName||'—')}</span><span>التصنيف</span><span>${esc(category)}</span>
    <span>الوحدة الأساسية</span><span>${esc(unit)}</span><span>تتبع المخزون</span><span>${esc(tracking[p.trackingPolicy]||p.trackingPolicy)}</span><span>الوصفة الطبية</span><span>${p.requiresPrescription?'مطلوبة':'غير مطلوبة'}</span>
    <span>الحالة</span><span><i class="pill ${p.isActive?'':'off'}">${p.isActive?'نشط':'موقوف'}</i></span></div>
+   ${canEdit?`<button class="secondary edit-button" type="button" data-edit-product-id="${esc(p.id)}">تعديل</button>`:''}
+   ${canArchive?`<button class="${p.isActive?'danger':'secondary'} status-button" type="button" data-status-product-id="${esc(p.id)}" data-status-active="${p.isActive?'1':'0'}">${p.isActive?'أرشفة الصنف':'تفعيل الصنف'}</button>`:''}
    <button class="secondary detail-button" type="button" data-product-id="${esc(p.id)}">عرض الباركود والأسعار والتفاصيل</button></article>`;
  }).join(''):'<div class="empty">لا توجد أصناف مطابقة.</div>';
  $('#more').hidden=!state.hasMore;
@@ -111,6 +146,7 @@ async function load(reset=true){
  finally{state.loading=false;}
 }
 async function initialize(user){
+ state.permissions=user?.permissions||[];
  await refreshTaxonomy();await load(true);
  if(user?.permissions?.includes('storefront.manage')) await loadStorefrontBranches();
 }
@@ -166,11 +202,19 @@ async function deactivateTaxonomy(button){
   await refreshTaxonomy();await load(true);msg('تم تعطيل التعريف.');}
  catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{button.disabled=false;}
 }
+async function reactivateTaxonomy(button){
+ const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
+ if(!confirm('سيعاد تفعيل هذا التعريف ويصبح قابلاً للاستخدام في عمليات جديدة. هل تريد المتابعة؟'))return;
+ button.disabled=true;try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
+  {method:'PATCH',body:{isActive:true},idempotencyKey:idempotencyKey()});
+  await refreshTaxonomy();await load(true);msg('تم تفعيل التعريف.');}
+ catch(err){msg(err.message||'تعذر التفعيل. قد يكون التعريف غير متاح.',true);}finally{button.disabled=false;}
+}
 for(const id of ['#category-list','#unit-list']){
  const container=$(id);
  container.addEventListener('submit',e=>{const f=e.target.closest('.taxonomy-edit-form');if(!f)return;e.preventDefault();saveTaxonomyEdit(f);});
  container.addEventListener('input',e=>{const f=e.target.closest('.taxonomy-edit-form');if(f)resetCommandKey(f);});
- container.addEventListener('click',e=>{const b=e.target.closest('[data-action^="deactivate-"]');if(b)deactivateTaxonomy(b);});
+ container.addEventListener('click',e=>{const b=e.target.closest('[data-action^="deactivate-"]');if(b)deactivateTaxonomy(b);const r=e.target.closest('[data-action^="reactivate-"]');if(r)reactivateTaxonomy(r);});
 }
 
 for(const form of document.querySelectorAll('.catalog-form'))form.addEventListener('input',()=>resetCommandKey(form));
@@ -186,11 +230,19 @@ $('#product-create-form').addEventListener('submit',async e=>{
 });
 $('#product-edit-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
+ const skuInput=$('#edit-sku');
  const body={name:$('#edit-name').value.trim(),genericName:$('#edit-generic').value.trim()||null,
-  categoryId:$('#edit-category').value||null,trackingPolicy:$('#edit-tracking').value,isSplittable:$('#edit-splittable').checked,requiresPrescription:$('#edit-prescription').checked};
+  categoryId:$('#edit-category').value||null,isSplittable:$('#edit-splittable').checked,requiresPrescription:$('#edit-prescription').checked};
+ if(!skuInput.disabled) body.sku=skuInput.value.trim();
+ if(!$('#edit-tracking').disabled) body.trackingPolicy=$('#edit-tracking').value;
  try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id),{method:'PATCH',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);msg('تم تحديث بيانات الصنف.');await load(true);await showProductDetail(state.detail.id);
+  resetCommandKey(form);msg('تم تحديث بيانات الصنف بنجاح.');await load(true);await showProductDetail(state.detail.id);
  }catch(err){msg(err.message||'تعذر تحديث الصنف.',true);}finally{button.disabled=false;}
+});
+$('#product-edit-focus').addEventListener('click',()=>{
+ const panel=$('#product-detail');panel.hidden=false;
+ const form=$('#product-edit-form');
+ if(form){form.scrollIntoView({behavior:'smooth',block:'center'});$('#edit-name').focus();}
 });
 $('#product-unit-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;
@@ -221,10 +273,30 @@ $('#branch-price-form').addEventListener('submit',async e=>{
  }catch(err){msg(err.message||'تعذر تحديث السعر.',true);}finally{button.disabled=false;}
 });
 
-$('#products').addEventListener('click',e=>{
+$('#products').addEventListener('click',async e=>{
+ const status=e.target.closest('[data-status-product-id]');
+ if(status){await toggleProductArchive(status);return;}
+ const edit=e.target.closest('[data-edit-product-id]');
+ if(edit){await showProductDetail(edit.dataset.editProductId);$('#product-edit-focus')?.click();return;}
  const button=e.target.closest('[data-product-id]');
  if(button)showProductDetail(button.dataset.productId);
 });
+
+async function toggleProductArchive(button){
+ const productId=button.dataset.statusProductId,active=button.dataset.statusActive==='1';
+ const warning=active
+  ?'سيتم أرشفة هذا الصنف. يجب أن يخلو من رصد المخزون الحالي والمخزون المحجوز والطلبات المفتوحة والاستلامات المسودة. هل تريد المتابعة؟'
+  :'سيتم تفعيل هذا الصنف مجدداً. هل تريد المتابعة؟';
+ if(!confirm(warning))return;
+ button.disabled=true;
+ try{
+  await api.request('/catalog/products/'+encodeURIComponent(productId)+'/status',{method:'PATCH',body:{isActive:!active},idempotencyKey:idempotencyKey()});
+  msg(active?'تم أرشفة الصنف.':'تم تفعيل الصنف.');
+  await load(true);
+  if(state.detail?.id===productId)showProductDetail(productId);
+ }catch(err){msg(err.message||'تعذر تغيير حالة الصنف.',true);}
+ finally{button.disabled=false;}
+}
 $('#product-status-button').addEventListener('click',async()=>{
  if(!state.detail?.canManageLifecycle)return;
  const productId=state.detail.id,isActive=!state.detail.isActive;

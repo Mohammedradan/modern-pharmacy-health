@@ -3,3 +3,10 @@
 .table-actions button { padding:7px 12px; font-size:.76rem; min-height:36px }
 .numeric { text-align:center }
 .badge.status-pending_review { background:#fdf1e3; color:#6d4b15 }
+
+/* --- Offer edit dialog (isolated) --- */
+.form-dialog .dialog-grid .field { display: grid; gap: 6px; min-width: 0; }
+.form-dialog .dialog-grid .field.full { grid-column: 1 / -1; }
+.form-dialog .dialog-grid .field label { font-size: 0.85rem; }
+.form-dialog .dialog-grid .field textarea { min-height: 72px; resize: vertical; line-height: 1.6; }
+.form-dialog .form-feedback.ok { color: var(--success); }

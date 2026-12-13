@@ -51,6 +51,16 @@
           <button class="primary" type="submit">حفظ المورد</button>
         </form>
       </section>
+      <section class="panel" id="suppliers-list-panel" data-requires="purchasing.supplier.read">
+        <h2>الموردون</h2>
+        <p class="muted">قائمتهم لكبار الموردين والبيانات التواصلية والحالة. يمكنك تعديل البيانات أو تعطيل مورد مؤقتاً.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>المورد</th><th>الهاتف والبريد</th><th>الضريبي</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+            <tbody id="supplier-rows"><tr><td colspan="5">تحميل البيانات...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </div>
     <div class="view-group" id="view-invoices" data-label="الفواتير" data-icon="orders">
       <section class="panel" id="invoice-entry" data-requires="purchasing.invoice.post purchasing.supplier.read inventory.read">

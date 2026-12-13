@@ -364,6 +364,45 @@ export function adminDecideOffer(db, {
   });
 }
 
+export function adminUpdateOffer(db, {
+  actorUserId, offerId, patch, requestId = randomUUID(), now = new Date().toISOString()
+}) {
+  if (!offerId || !patch || typeof patch !== 'object') throw new EntityPlatformError('INVALID_OFFER', 'offerId and patch are required.');
+  const nowIso_ = nowIso(now);
+  return transaction(db, () => {
+    assertPermission(db, { userId: actorUserId, permissionCode: 'offers.publish' });
+    const row = db.prepare('SELECT * FROM entity_offers WHERE id = ?').get(offerId);
+    if (!row) throw new EntityPlatformError('OFFER_NOT_FOUND', 'the offer does not exist.');
+    if (!['draft', 'pending_review', 'paused'].includes(row.status)) {
+      throw new EntityPlatformError('OFFER_STATUS_INVALID', 'only draft, pending-review or paused offers can be edited by the administrator.');
+    }
+
+    const title = patch.title === undefined ? row.title : String(patch.title ?? '').trim();
+    if (title.length < 2 || title.length > 160) throw new EntityPlatformError('INVALID_OFFER', 'title must be between 2 and 160 characters.');
+    const description = patch.description === undefined ? row.description : String(patch.description ?? '').trim().slice(0, 1000);
+    const kind = patch.kind === undefined ? row.kind : cleanKind(patch.kind);
+    const currencyCode = patch.currencyCode === undefined ? row.currency_code : String(patch.currencyCode ?? '').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currencyCode)) throw new EntityPlatformError('INVALID_OFFER', 'currencyCode must be a 3-letter code.');
+    const priceMinor = patch.priceMinor === undefined ? row.price_minor : cleanMoney(patch.priceMinor, 'priceMinor');
+    const discountPercent = patch.discountPercent === undefined ? row.discount_percent : cleanDiscount(patch.discountPercent);
+    if (priceMinor === null && discountPercent === null) throw new EntityPlatformError('INVALID_OFFER', 'an offer needs a price or a discount.');
+    const startsAt = patch.startsAt === undefined ? row.starts_at : cleanDate(patch.startsAt, 'startsAt', true);
+    const endsAt = patch.endsAt === undefined ? row.ends_at : cleanDate(patch.endsAt, 'endsAt', false);
+    ensureDates(startsAt, endsAt);
+    const targetCategories = patch.targetCategories === undefined ? safeParseArray(row.target_categories) : cleanTargets(patch.targetCategories, db);
+
+    const before = { title: row.title, description: row.description, kind: row.kind, priceMinor: row.price_minor === null || row.price_minor === undefined ? null : Number(row.price_minor), discountPercent: row.discount_percent === null || row.discount_percent === undefined ? null : Number(row.discount_percent), startsAt: row.starts_at, endsAt: row.ends_at, targetCategories: safeParseArray(row.target_categories) };
+    db.prepare(`UPDATE entity_offers SET title=?, description=?, kind=?, price_minor=?, currency_code=?, discount_percent=?, starts_at=?, ends_at=?, target_categories=?, updated_at=? WHERE id=?`)
+      .run(title, description, kind, priceMinor, currencyCode, discountPercent, startsAt, endsAt, JSON.stringify(targetCategories), nowIso_, offerId);
+    appendAuditEvent(db, {
+      actorUserId, action: 'entity.offer.updated', entityType: 'entity_offer', entityId: offerId,
+      before, after: { title, description, kind, priceMinor, discountPercent, startsAt, endsAt, targetCategories },
+      requestId, occurredAt: nowIso_
+    });
+    return offerJson(db.prepare('SELECT * FROM entity_offers WHERE id = ?').get(offerId));
+  });
+}
+
 export function adminSetFeatured(db, { actorUserId, offerId, isFeatured, requestId = randomUUID(), now = new Date().toISOString() }) {
   const nowIso_ = nowIso(now);
   if (typeof isFeatured !== 'boolean') throw new EntityPlatformError('INVALID_OFFER', 'isFeatured must be a boolean.');

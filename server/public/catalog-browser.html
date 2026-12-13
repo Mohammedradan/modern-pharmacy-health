@@ -45,6 +45,7 @@
             <p id="detail-sku" class="muted"></p>
           </div>
           <div class="detail-actions">
+            <button id="product-edit-focus" class="secondary" type="button" hidden>تعديل البيانات</button>
             <button id="product-status-button" class="secondary" type="button" hidden>أرشفة الصنف</button>
             <button id="detail-close" class="secondary" type="button">إغلاق التفاصيل</button>
           </div>
@@ -68,9 +69,14 @@
           </div>
         </section>
         <section class="detail-admin">
-          <div data-requires="catalog.product.manage">
+          <div data-requires="catalog.product.manage" id="detail-edit-admin">
             <h3>تعديل بيانات الصنف</h3>
+            <p id="edit-lock-note" class="muted lock-note" hidden role="note"></p>
             <form id="product-edit-form" class="catalog-form">
+              <div class="field">
+                <label for="edit-sku">رمز الصنف</label>
+                <input id="edit-sku" maxlength="96" required>
+              </div>
               <div class="field">
                 <label for="edit-name">اسم الصنف</label>
                 <input id="edit-name" maxlength="256" required>
@@ -90,6 +96,10 @@
                   <option value="batch_required_only">رقم دفعة إلزامي</option>
                   <option value="not_tracked">غير متتبع بالدفعات</option>
                 </select>
+              </div>
+              <div class="field">
+                <label for="edit-baseunit">الوحدة الأساسية</label>
+                <input id="edit-baseunit" readonly>
               </div>
               <label class="check-label"><input id="edit-splittable" type="checkbox"> يسمح بالتجزئة</label>
               <label class="check-label"><input id="edit-prescription" type="checkbox"> يتطلب وصفة طبية معتمدة</label>

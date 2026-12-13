@@ -242,6 +242,10 @@ function openPasswordDialogFor(member) {
 }
 
 async function toggleMembership(member) {
+  const warning = member.memberActive
+    ? `سيتم إيقاف عضوية ${member.displayName} في الفرع؛ لن يتمكن من الوصول إلى بيانات الفرع. هل تريد المتابعة؟`
+    : `سيتم تفعيل عضوية ${member.displayName} في الفرع. هل تريد المتابعة؟`;
+  if (!window.confirm(warning)) return;
   try {
     await api.request(`/branches/${encodeURIComponent(state.branchId)}/users/${encodeURIComponent(member.userId)}/status`, {
       method: 'PATCH', body: { isActive: !member.memberActive }
@@ -254,6 +258,10 @@ async function toggleMembership(member) {
 }
 
 async function toggleAccount(member) {
+  const warning = member.accountActive
+    ? `سيتم تعطيل الحساب الخاص بـ ${member.displayName} وإنهاء جلساته فوراً. هل تريد المتابعة؟`
+    : `سيتم تفعيل حساب ${member.displayName}. هل تريد المتابعة؟`;
+  if (!window.confirm(warning)) return;
   try {
     await api.request(`/users/${encodeURIComponent(member.userId)}/status`, {
       method: 'PATCH', body: { isActive: !member.accountActive }

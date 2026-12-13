@@ -47,3 +47,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Supplier table & edit dialog (isolated, design-system-consistent) --- */
+.purchasing-page .table-wrap { overflow-x: auto; }
+.purchasing-page .tag { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: .74rem; font-weight: 650; background: var(--brand-soft, #eaf4f2); color: var(--brand-dark, #1d5b54); }
+.purchasing-page .tag.off { background: #fff1f2; color: var(--danger, #9b3028); }
+.purchasing-page .tag.on { background: #e6f7f1; color: var(--success, #28755e); }
+.purchasing-page .row-actions { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.purchasing-page .row-actions button { width: auto; min-height: 36px; padding: 6px 12px; font-size: .82rem; }
+.purchasing-page .cell-main { display: block; font-weight: 650; }
+.purchasing-page .cell-sub { display: block; color: var(--muted, #607574); font-size: .78rem; }
+.form-dialog.supplier-dialog { border: 1px solid var(--line, #e3ecec); border-radius: 16px; padding: 0; width: min(640px, calc(100vw - 32px)); box-shadow: 0 24px 60px #102b3940; }
+.form-dialog.supplier-dialog.wide { width: min(720px, calc(100vw - 32px)); }
+.form-dialog.supplier-dialog::backdrop { background: #0f293a66; }
+.form-dialog.supplier-dialog form { padding: 20px; display: grid; gap: 14px; margin: 0; }
+.form-dialog.supplier-dialog h2 { margin: 0; font-size: 1.15rem; }
+.form-dialog.supplier-dialog .dialog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-dialog.supplier-dialog .dialog-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-dialog.supplier-dialog .form-feedback { margin: 0; min-height: 1.2em; font-size: .83rem; color: var(--danger, #9b3028); }
+.form-dialog.supplier-dialog .field { display: grid; gap: 5px; min-width: 0; }
+.form-dialog.supplier-dialog .field label { font-weight: 600; }
+.form-dialog.supplier-dialog .field input { width: 100%; min-width: 0; border: 1px solid #cbdad8; border-radius: 10px; padding: 10px; background: #fff; color: #173d3a; font: inherit; }
+@media (max-width: 620px) { .form-dialog.supplier-dialog .dialog-grid { grid-template-columns: minmax(0, 1fr); } }

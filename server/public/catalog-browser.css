@@ -49,3 +49,13 @@
 @media(max-width:600px){.unit-version-list{grid-template-columns:1fr}}
 
 .detail-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.detail-actions button:disabled{opacity:.6;cursor:wait}
+
+/* --- Edit / lock affordances (isolated) --- */
+.product-card .edit-button{width:100%;margin-top:2px}
+#product-edit-focus{margin-inline-start:8px}
+.lock-note{display:block;margin:8px 0 0;padding:10px 12px;background:#fff8e6;border:1px solid #f0dfa8;border-radius:10px;color:#6f5513;font-size:.85rem;line-height:1.55}
+.catalog-form input:disabled,.catalog-form select:disabled{background:#f1f4f3;color:#5f7370;cursor:not-allowed}
+.taxonomy-item.is-inactive{opacity:.78;border-style:dashed}
+.taxonomy-item.is-inactive strong{color:#5f7370}
+.product-card .status-button{width:100%;margin-top:2px}
+.product-card .status-button:disabled{opacity:.6;cursor:wait}

@@ -39,6 +39,66 @@ export function createSupplier(db,{actorUserId,branchId,code,name,phone=null,ema
   return {id,branchId,code:supplierCode,name:supplierName,...contact,isActive:true};
  });
 }
+function serializeSupplier(row){
+ return {id:row.id,branchId:row.branch_id,code:row.supplier_code,name:row.name,
+  phone:row.phone,email:row.email,taxNumber:row.tax_number,address:row.address,
+  isActive:row.is_active===1,createdAt:row.created_at,updatedAt:row.updated_at};
+}
+
+export function updateSupplier(db,{actorUserId,branchId,supplierId,code,name,phone,email,taxNumber,address,idempotencyKey,now=new Date().toISOString()}){
+ const at=iso(now);
+ const optional=(v,n,m)=>v===undefined?undefined:(v===null||v===''?null:text(v,n,m));
+ const input={
+  code:code===undefined?undefined:text(code,'supplier code',40).toUpperCase(),
+  name:name===undefined?undefined:text(name,'supplier name',160),
+  phone:optional(phone,'phone',40),
+  email:optional(email,'email',160),
+  taxNumber:optional(taxNumber,'taxNumber',80),
+  address:optional(address,'address',300)
+ };
+ return command(db,{actorUserId,branchId,operation:'purchasing.supplier.update',key:idempotencyKey,request:{supplierId,...input},now:at},()=>{
+  assertPermission(db,{userId:actorUserId,permissionCode:'purchasing.supplier.manage',branchId});
+  const current=db.prepare('SELECT * FROM suppliers WHERE id=? AND branch_id=?').get(supplierId,branchId);
+  if(!current)throw new PurchasingConflictError('Supplier is unavailable.');
+  if(input.code!==undefined&&input.code!==current.supplier_code&&
+    db.prepare('SELECT 1 FROM suppliers WHERE branch_id=? AND supplier_code=? AND id<>?').get(branchId,input.code,supplierId))
+   throw new PurchasingConflictError('Supplier code is already in use.');
+  const next={
+   code:input.code===undefined?current.supplier_code:input.code,
+   name:input.name===undefined?current.name:input.name,
+   phone:input.phone===undefined?current.phone:input.phone,
+   email:input.email===undefined?current.email:input.email,
+   taxNumber:input.taxNumber===undefined?current.tax_number:input.taxNumber,
+   address:input.address===undefined?current.address:input.address
+  };
+  const before=serializeSupplier(current);
+  db.prepare('UPDATE suppliers SET supplier_code=?,name=?,phone=?,email=?,tax_number=?,address=?,updated_at=? WHERE id=?')
+   .run(next.code,next.name,next.phone,next.email,next.taxNumber,next.address,at,supplierId);
+  appendAuditEvent(db,{actorUserId,branchId,action:'purchasing.supplier.updated',entityType:'supplier',entityId:supplierId,
+   before:{code:before.code,name:before.name,phone:before.phone,email:before.email,taxNumber:before.taxNumber,address:before.address},
+   after:{code:next.code,name:next.name,phone:next.phone,email:next.email,taxNumber:next.taxNumber,address:next.address},
+   requestId:randomUUID(),occurredAt:at});
+  return serializeSupplier(db.prepare('SELECT * FROM suppliers WHERE id=?').get(supplierId));
+ });
+}
+
+export function setSupplierActive(db,{actorUserId,branchId,supplierId,isActive,idempotencyKey,now=new Date().toISOString()}){
+ if(typeof isActive!=='boolean')throw new TypeError('isActive must be a boolean.');
+ const at=iso(now);
+ return command(db,{actorUserId,branchId,operation:'purchasing.supplier.status',key:idempotencyKey,request:{supplierId,isActive},now:at},()=>{
+  assertPermission(db,{userId:actorUserId,permissionCode:'purchasing.supplier.manage',branchId});
+  const current=db.prepare('SELECT * FROM suppliers WHERE id=? AND branch_id=?').get(supplierId,branchId);
+  if(!current)throw new PurchasingConflictError('Supplier is unavailable.');
+  const wasActive=current.is_active===1;
+  if(wasActive===isActive)return {id:supplierId,isActive,changed:false};
+  db.prepare('UPDATE suppliers SET is_active=?,updated_at=? WHERE id=?').run(isActive?1:0,at,supplierId);
+  appendAuditEvent(db,{actorUserId,branchId,action:isActive?'purchasing.supplier.reactivated':'purchasing.supplier.deactivated',entityType:'supplier',entityId:supplierId,
+   before:{isActive:wasActive,code:current.supplier_code},after:{isActive,code:current.supplier_code},
+   requestId:randomUUID(),occurredAt:at});
+  return {id:supplierId,isActive,changed:true};
+ });
+}
+
 export function listSuppliers(db,{branchId,includeInactive=false}={}){
  return db.prepare('SELECT id,supplier_code AS code,name,phone,email,tax_number AS taxNumber,address,is_active AS isActive,created_at AS createdAt FROM suppliers WHERE branch_id=? AND (?=1 OR is_active=1) ORDER BY supplier_code,id')
   .all(branchId,includeInactive?1:0).map(x=>({...x,isActive:x.isActive===1}));

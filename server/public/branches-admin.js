@@ -204,6 +204,7 @@ function openDialog(branch) {
 }
 
 async function setDefault(branch) {
+  if (!window.confirm(`سيُعيَّن ${branch.name} كفرع افتراضي للنظام. هل تريد المتابعة؟`)) return;
   try {
     await api.request(`/admin/branches/${encodeURIComponent(branch.id)}`, {
       method: 'PATCH', body: { isDefault: true }
@@ -216,6 +217,10 @@ async function setDefault(branch) {
 }
 
 async function toggleActive(branch, isActive) {
+  const warning = isActive
+    ? `سيتم تفعيل ${branch.name}. هل تريد المتابعة؟`
+    : `سيتم تعطيل ${branch.name}. سيفقد الأعضاء الوصول إلى هذا الفرع. هل تريد المتابعة؟`;
+  if (!window.confirm(warning)) return;
   try {
     await api.request(`/admin/branches/${encodeURIComponent(branch.id)}`, {
       method: 'PATCH', body: { isActive }

@@ -6,7 +6,8 @@ import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
   setBranchProductPrice, listCatalogProducts, setCatalogProductStatus,
-  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit, lookupCatalogBarcode
+  updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit,
+  reactivateCatalogCategory, reactivateCatalogUnit, hasInventoryHistory, lookupCatalogBarcode
 } from './service.js';
 
 function response(status, body) {
@@ -36,8 +37,8 @@ function mapError(error, onError) {
   if (/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|overlapping/.test(String(error?.message || ''))) {
     return response(409, { error:'CATALOG_CONFLICT', message:'يتعارض التغيير مع بيانات موجودة أو فترة سارية.' });
   }
-  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened|on-hand or reserved stock|active stock reservation|open order|draft goods receipt/i.test(String(error?.message || ''))) {
-    return response(409, { error:'CATALOG_CHANGE_REJECTED', message:'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
+  if (/unavailable|cannot weaken|must start after|must remain exactly|not available|still assigned|still used|cannot be strengthened|on-hand or reserved stock|active stock reservation|open order|draft goods receipt|لا يمكن/i.test(String(error?.message || ''))) {
+    return response(409, { error:'CATALOG_CHANGE_REJECTED', message: error.message || 'تعذر تنفيذ التغيير بسبب حالة المنتج أو الوحدة.' });
   }
   return response(500, { error:'INTERNAL_ERROR' });
 }
@@ -97,16 +98,18 @@ export function createCatalogHttpHandlers(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
-        return response(200, { units:db.prepare(`SELECT id,code,name,symbol,precision_policy AS precisionPolicy
-          FROM units WHERE is_active=1 ORDER BY normalized_code,id LIMIT 100`).all() });
+        const includeInactive = query.includeInactive === '1' || query.includeInactive === 'true';
+        return response(200, { units:db.prepare(`SELECT id,code,name,symbol,precision_policy AS precisionPolicy,is_active AS isActive
+          FROM units ${includeInactive ? '' : 'WHERE is_active=1'} ORDER BY normalized_code,id LIMIT 100`).all() });
       }
       if (method === 'GET' && categoryCollection) {
         authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.read', now:clock().toISOString()
         });
-        return response(200, { categories:db.prepare(`SELECT id,parent_id AS parentId,code,name,tracking_policy AS trackingPolicy
-          FROM categories WHERE is_active=1 ORDER BY normalized_code,id LIMIT 100`).all() });
+        const includeInactive = query.includeInactive === '1' || query.includeInactive === 'true';
+        return response(200, { categories:db.prepare(`SELECT id,parent_id AS parentId,code,name,tracking_policy AS trackingPolicy,is_active AS isActive
+          FROM categories ${includeInactive ? '' : 'WHERE is_active=1'} ORDER BY normalized_code,id LIMIT 100`).all() });
       }
       if (method === 'POST' && unitCollection) {
         const { identity, branch } = authorizePlatformRequest(db, {
@@ -152,6 +155,8 @@ export function createCatalogHttpHandlers(db, {
         product.requiresPrescription=product.requiresPrescription===1;
         product.isActive=product.isActive===1;
         product.canManageLifecycle=hasPermission(db,{userId:identity.userId,permissionCode:'catalog.product.archive'});
+        product.hasInventoryHistory=hasInventoryHistory(db,productId);
+        product.baseUnitLocked=true;
         const units=db.prepare(`SELECT pu.id,pu.unit_id AS unitId,u.code,u.name,u.symbol,
           pu.version_no AS versionNo,CAST(pu.to_base_numerator AS TEXT) AS toBaseNumerator,
           CAST(pu.to_base_denominator AS TEXT) AS toBaseDenominator,pu.is_base AS isBase,
@@ -280,28 +285,32 @@ export function createCatalogHttpHandlers(db, {
         }) });
       }
       if (categoryStatusMatch && method === 'PATCH') {
-        if (body.isActive !== false) return response(400, { error:'INVALID_CATEGORY_STATUS' });
+        if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_CATEGORY_STATUS' });
         const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.manage', now:clock().toISOString()
         });
-        return response(200, { result:deactivateCatalogCategory(db, {
-          actorUserId:identity.userId, branchId:branch.id,
-          categoryId:decodeURIComponent(categoryStatusMatch[1]),
-          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
-        }) });
+        const categoryId = decodeURIComponent(categoryStatusMatch[1]);
+        const result = body.isActive
+          ? reactivateCatalogCategory(db, { actorUserId:identity.userId, branchId:branch.id, categoryId,
+            requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString() })
+          : deactivateCatalogCategory(db, { actorUserId:identity.userId, branchId:branch.id, categoryId,
+            requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString() });
+        return response(200, { result });
       }
       if (unitStatusMatch && method === 'PATCH') {
-        if (body.isActive !== false) return response(400, { error:'INVALID_UNIT_STATUS' });
+        if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_UNIT_STATUS' });
         const { identity, branch } = authorizePlatformRequest(db, {
           method, headers, allowedOrigins, cookieName,
           permissionCode:'catalog.product.manage', now:clock().toISOString()
         });
-        return response(200, { result:deactivateCatalogUnit(db, {
-          actorUserId:identity.userId, branchId:branch.id,
-          unitId:decodeURIComponent(unitStatusMatch[1]),
-          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
-        }) });
+        const unitId = decodeURIComponent(unitStatusMatch[1]);
+        const result = body.isActive
+          ? reactivateCatalogUnit(db, { actorUserId:identity.userId, branchId:branch.id, unitId,
+            requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString() })
+          : deactivateCatalogUnit(db, { actorUserId:identity.userId, branchId:branch.id, unitId,
+            requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString() });
+        return response(200, { result });
       }
       if (statusMatch && method === 'PATCH') {
         if (typeof body.isActive !== 'boolean') return response(400, { error:'INVALID_PRODUCT_STATUS' });
