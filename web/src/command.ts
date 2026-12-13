@@ -1,0 +1,34 @@
+import { api } from './dashboard';
+
+export type Change = {
+  path: string;
+  method: 'POST' | 'PATCH';
+  body: Record<string, unknown>;
+  timed?: boolean;
+};
+// Retain both timestamp and key for explicit retries of the same operation.
+export function writer(branchId: string) {
+  let last: string | undefined;
+  let options: { method: string; body: Record<string, unknown>; idempotencyKey: string };
+  return async (change: Change) => {
+    const signature = JSON.stringify(change);
+    if (last !== signature) {
+      const idempotencyKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+        v.toString(16).padStart(2, '0'),
+      ).join('');
+      options = {
+        method: change.method,
+        idempotencyKey,
+        body: {
+          ...change.body,
+          expectedBranchId: branchId,
+          ...(change.timed ? { effectiveAt: new Date().toISOString() } : {}),
+        },
+      };
+      last = signature;
+    }
+    const response = await api.request(change.path, options);
+    last = undefined;
+    return response;
+  };
+}

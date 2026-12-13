@@ -6,7 +6,7 @@ import { readStoreSettings } from './settings.js';
 // count distinct batches with stock; low stock counts products once, net of
 // live reservations and excluding units that cannot be sold today. The alert
 // thresholds come from the admin settings document so the console controls them.
-function stockAlerts(db, branchId, now, settings) {
+export function stockAlerts(db, branchId, now, settings, {all = false} = {}) {
   const lowStockBase = settings.lowStockThreshold, expiryDays = settings.expiryAlertDays;
   const today = now.slice(0, 10);
   const until = new Date(Date.parse(now) + expiryDays * 86400000).toISOString().slice(0, 10);
@@ -27,22 +27,22 @@ function stockAlerts(db, branchId, now, settings) {
       WHERE ib.branch_id=? AND sl.location_type='saleable' AND sl.is_active=1
         AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
     ), alerts AS (
-      SELECT 'lowStock' AS kind, name, sku, unit, CAST(sum(available) AS TEXT) AS quantity, NULL AS expiryDate
+      SELECT 'lowStock' AS kind, name, sku, unit, CAST(sum(available) AS TEXT) AS quantity, NULL AS expiryDate, NULL AS batchId
       FROM balances GROUP BY id HAVING sum(available)<=?
       UNION ALL
-      SELECT 'nearExpiry', name, sku, unit, CAST(sum(onHand) AS TEXT), expiryDate
+      SELECT 'nearExpiry', name, sku, unit, CAST(sum(onHand) AS TEXT), expiryDate, batchId
       FROM balances WHERE expiryDate<=? GROUP BY batchId HAVING sum(onHand)>0
     ), ranked AS (
       SELECT *, count(*) OVER (PARTITION BY kind) AS total,
         row_number() OVER (PARTITION BY kind ORDER BY expiryDate, CAST(quantity AS INTEGER), sku) AS rank
       FROM alerts
-    ) SELECT * FROM ranked WHERE rank<=3 ORDER BY rank, kind`)
-    .all(branchId, now, branchId, today, lowStockBase, until);
+    ) SELECT * FROM ranked WHERE (? OR rank<=3) ORDER BY rank, kind`)
+    .all(branchId, now, branchId, today, lowStockBase, until, Number(all));
   return {
     lowStockBase, expiryDays,
     lowStock: rows.find(row => row.kind === 'lowStock')?.total ?? 0,
     nearExpiry: rows.find(row => row.kind === 'nearExpiry')?.total ?? 0,
-    alerts: rows.map(({ total, rank, ...alert }) => alert)
+    alerts: rows.map(({ total, rank, batchId, ...alert }) => all ? {...alert, batchId} : alert)
   };
 }
 

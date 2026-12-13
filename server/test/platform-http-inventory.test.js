@@ -1,3 +1,4 @@
+import { readDashboard } from '../src/platform/dashboard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -76,7 +77,7 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   const line=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/lines`,
     headers:{...headers,'idempotency-key':'http-receipt-line-1'},
     body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:10,
-      batchNumber:'HTTP-LOT-1',expiryDate:'2027-01-01',locationId:location.body.location.id,unitCostScaled:'1500000'}});
+      batchNumber:'HTTP-LOT-1',expiryDate:'2026-06-05',locationId:location.body.location.id,unitCostScaled:'1500000'}});
   assert.equal(line.status,201);
   const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
     headers:{...headers,'idempotency-key':'http-receipt-post-1'},body:{}});
@@ -92,6 +93,15 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   assert.equal(batches.status,200);
   assert.equal(batches.body.batches[0].batch_number,'HTTP-LOT-1');
   assert.equal(batches.body.batches[0].on_hand_base,'10');
+  const overview=await handler({method:'GET',path:'/api/v1/inventory/overview',headers});
+  assert.equal(overview.status,200);
+  assert.equal(overview.body.branchId,branchId);
+  assert.equal(overview.body.alerts.lowStock,1);
+  assert.equal(overview.body.alerts.nearExpiry,1);
+  assert.equal(overview.body.alerts.alerts.find(a=>a.kind==='nearExpiry').batchId,batches.body.batches[0].id);
+  const alerts=overview.body.alerts.alerts.map(({batchId,...item})=>item);
+  assert.deepEqual({...overview.body.alerts,alerts},readDashboard(db,{userId,now}).inventory);
+  assert.equal('original_unit_cost_scaled' in overview.body.batches[0],false);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM inventory_balances').get().n,1);
 });
@@ -115,8 +125,14 @@ test('inventory HTTP transfer and adjustment commands enforce idempotency and pr
     headers:{...headers,'idempotency-key':'m919-receipt-post'},body:{}});
   assert.equal(posted.status,200);
   const batch=db.prepare('SELECT id FROM batches WHERE branch_id=? AND product_id=?').get(branchId,product.id);
-  const transferBody={batchId:batch.id,productId:product.id,fromLocationId:source.id,toLocationId:target.id,
+  const transferBody={expectedBranchId:branchId,batchId:batch.id,productId:product.id,fromLocationId:source.id,toLocationId:target.id,
     quantityBase:'8',reason:'نقل إلى رف البيع'};
+  for(const endpoint of ['transfers','adjustments',`batches/${batch.id}/status`]) {
+    const stale=await handler({method:'POST',path:`/api/v1/inventory/${endpoint}`,headers,
+      body:{...transferBody,expectedBranchId:'other'}});
+    assert.equal(stale.status,409);
+    assert.equal(stale.body.error,'BRANCH_CHANGED');
+  }
   const transfer=await handler({method:'POST',path:'/api/v1/inventory/transfers',
     headers:{...headers,'idempotency-key':'m919-transfer-01'},body:transferBody});
   assert.equal(transfer.status,201,errors.map(e=>e.message).join('; '));
@@ -142,6 +158,18 @@ test('inventory HTTP transfer and adjustment commands enforce idempotency and pr
   const targetBalance=balances.body.balances.find(x=>x.location_id===target.id);
   assert.equal(sourceBalance.on_hand_base,'12');
   assert.equal(targetBalance.on_hand_base,'6');
+  const log=query=>handler({method:'GET',path:'/api/v1/inventory/movements',headers,query});
+  const overview=await handler({method:'GET',path:'/api/v1/inventory/overview',headers});
+  assert.equal(overview.body.batches[0].available_base,'18');
+  assert.equal(overview.body.alerts.lowStock,0);
+  const filtered=await log({search:'m9-19-lot',type:'transfer',location:target.id});
+  assert.equal(filtered.body.rows.length,1);
+  assert.equal(filtered.body.rows[0].quantity,'8');
+  assert.equal(filtered.body.rows[0].movementId,transfer.body.movement.id);
+  assert.equal(filtered.body.rows[0].unit,overview.body.batches[0].unit);
+  assert.equal((await log({search:'M9-19-HTTP',offset:'1'})).body.rows.length,2);
+  assert.equal((await log({search:'غير موجود'})).body.rows.length,0);
+  assert.equal((await log({offset:-1})).status,400);
   assert.equal(balances.body.balances.reduce((sum,x)=>sum+BigInt(x.on_hand_base),0n),18n);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE branch_id=? AND status='posted'").get(branchId).n,3);
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
@@ -175,6 +203,11 @@ test('inventory HTTP reservation endpoints use FEFO and do not change on-hand qu
     body:{sourceType:'order',sourceId:'ORDER-HTTP-1',lines:[{productId:product.id,quantityBase:'8'}],
       expiresAt:'2026-06-01T01:00:00.000Z'}});
   assert.equal(reservation.status,201);
+  const snapshot=await handler({method:'GET',path:'/api/v1/inventory/overview',headers});
+  for(const row of [snapshot.body.balances[0],snapshot.body.batches[0]]) {
+    assert.equal(row.reserved_base,'8');
+    assert.equal(row.available_base,'12');
+  }
   const beforeRelease=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
   assert.equal(beforeRelease.body.balances[0].on_hand_base,'20');
   assert.equal(beforeRelease.body.balances[0].reserved_base,'8');
@@ -238,6 +271,14 @@ test('cashier can read inventory but cannot create locations or post receipts',a
     'x-csrf-token':session.csrfToken,'idempotency-key':'cashier-inventory-01'};
   const read=await handler({method:'GET',path:'/api/v1/inventory/balances',headers:{cookie:headers.cookie}});
   assert.equal(read.status,200);
+  for(const endpoint of ['overview','movements']) {
+    const path='/api/v1/inventory/'+endpoint;
+    assert.equal((await handler({method:'GET',path,headers})).status,200);
+    assert.equal((await handler({method:'GET',path})).status,401);
+  }
+  for(const endpoint of ['transfers','adjustments','batches/example/status']) {
+    assert.equal((await handler({method:'POST',path:'/api/v1/inventory/'+endpoint,headers})).status,403);
+  }
   const location=await handler({method:'POST',path:'/api/v1/inventory/locations',headers,
     body:{code:'CASHIER',name:'ممنوع'}});
   assert.equal(location.status,403);
@@ -261,4 +302,8 @@ test('inventory reads are denied when the authenticated user is not a member of 
   const result=await handler({method:'GET',path:'/api/v1/inventory/balances',
     headers:{cookie:`__Host-pharmacy_session=${session.token}`}});
   assert.equal(result.status,403);
+  for(const endpoint of ['overview','movements']) {
+    assert.equal((await handler({method:'GET',path:'/api/v1/inventory/'+endpoint,
+      headers:{cookie:`__Host-pharmacy_session=${session.token}`}})).status,403);
+  }
 });
