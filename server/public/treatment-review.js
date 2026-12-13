@@ -1,4 +1,4 @@
-import {api} from './platform-shell.js';
+import {api,startWorkspace} from './platform-shell.js';
 const $=id=>document.getElementById(id),state={items:[],selected:null,products:[],quote:[],afterId:0,rotation:0,zoom:1,poll:null};
 const labels={submitted:'جديد',under_review:'قيد المراجعة',needs_info:'يحتاج توضيح',quoted:'بانتظار موافقة المريض',converted_to_order:'مكتمل',rejected:'مرفوض',cancelled:'ملغى'};
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
@@ -20,4 +20,4 @@ $('staff-chat').addEventListener('submit',async e=>{e.preventDefault();const f=e
 document.querySelectorAll('.review-tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.review-tabs button').forEach(x=>x.classList.toggle('active',x===b));$('quote-tab').hidden=b.dataset.tab!=='quote';$('chat-tab').hidden=b.dataset.tab!=='chat';}));
 $('search').addEventListener('input',renderQueue);$('status').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('type').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('unread').addEventListener('change',()=>loadQueue().catch(e=>notify(e.message,true)));$('refresh').addEventListener('click',()=>loadQueue().catch(e=>notify(e.message,true)));
 function stopPolling(){if(state.poll)clearInterval(state.poll);state.poll=null;}function startPolling(){stopPolling();if(document.hidden||!state.selected)return;state.poll=setInterval(()=>{if(!document.hidden&&state.selected)loadMessages().catch(()=>{});},10000);}document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPolling();else if(state.selected){loadMessages().catch(()=>{});startPolling();}});
-loadQueue().catch(e=>notify(e.message||'تعذر تحميل قائمة المراجعة.',true));
+startWorkspace(()=>loadQueue(),{shell:'admin'});
