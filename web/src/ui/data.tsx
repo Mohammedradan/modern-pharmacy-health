@@ -1,0 +1,126 @@
+import { type ReactNode } from 'react';
+import { Button, Icon, Notice } from './controls';
+
+export function Metric({
+  title,
+  value,
+  icon,
+  path,
+  tone,
+}: {
+  title: string;
+  value: ReactNode;
+  icon: string;
+  path: string;
+  tone: string;
+}) {
+  return (
+    <a href={path}>
+      <span className={tone}>
+        <Icon name={icon} />
+      </span>
+      <div>
+        {title}
+        <strong>{value}</strong>
+      </div>
+    </a>
+  );
+}
+export function Panel({
+  id,
+  title,
+  icon,
+  link,
+  children,
+}: {
+  id?: string;
+  title: string;
+  icon: string;
+  link?: { href: string; label: string };
+  children: ReactNode;
+}) {
+  return (
+    <section className="panel" id={id}>
+      <div className="heading">
+        <h2>
+          <Icon name={icon} />
+          {title}
+        </h2>
+        {link && (
+          <a href={link.href}>
+            {link.label}
+            <Icon name="arrow" />
+          </a>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export type Column<T> = { label: string; cell: (row: T) => ReactNode };
+export function DataTable<T>({
+  label,
+  rows,
+  columns,
+  rowKey,
+  empty,
+}: {
+  label: string;
+  rows: readonly T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string;
+  empty: string;
+}) {
+  if (!rows.length) return <Notice kind="empty">{empty}</Notice>;
+  return (
+    <table className="ui-table" aria-label={label}>
+      <thead>
+        <tr>
+          {columns.map((c) => (
+            <th scope="col" key={c.label}>
+              {c.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={rowKey(row)}>
+            {columns.map((c) => (
+              <td key={c.label}>
+                <span className="cell-label">{c.label}</span>
+                {c.cell(row)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function Pagination({
+  page,
+  pages,
+  onChange,
+}: {
+  page: number;
+  pages: number;
+  onChange: (page: number) => void;
+}) {
+  if (pages <= 1) return null;
+  return (
+    <div className="ui-pages" role="group" aria-label="صفحات النتائج">
+      <Button className="quiet" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        السابق
+      </Button>
+      <span aria-live="polite">
+        صفحة {page} من {pages}
+      </span>
+      <Button className="quiet" disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        التالي
+      </Button>
+    </div>
+  );
+}

@@ -14,6 +14,9 @@
   --line: #e3ebf1;
   --rail: 244px;
   --gap: 18px;
+  --radius:12px;
+  --touch:44px;
+  --surface:#fff;
   font:
     14px/1.7 Alexandria,
     Arial,
@@ -52,7 +55,7 @@ input {
 }
 button {
   cursor: pointer;
-  min-height: 44px;
+  min-height: var(--touch);
   padding: 0 12px;
 }
 :focus-visible {
@@ -66,7 +69,7 @@ small {
   font-weight: 400;
 }
 aside,
-dialog {
+.drawer {
   position: fixed;
   inset: 0 0 0 auto;
   width: var(--rail);
@@ -138,7 +141,7 @@ main {
   margin-right: var(--rail);
 }
 header {
-  background: white;
+  background: var(--surface);
   padding: 15px 3%;
   min-height: 80px;
   border-bottom: 1px solid var(--line);
@@ -175,8 +178,8 @@ header {
   max-height: 50vh;
   overflow: auto;
   padding: 10px;
-  border-radius: 12px;
-  background: white;
+  border-radius: var(--radius);
+  background: var(--surface);
   box-shadow: 0 10px 32px #112b4626;
 }
 .matches a {
@@ -256,11 +259,10 @@ main {
   font-size: 13px;
   max-width: 58%;
 }
-.hero button,
-.message button {
+.ui-button {
   background: var(--teal);
   color: white;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 0 18px;
   font-size: 13px;
   font-weight: 600;
@@ -273,8 +275,7 @@ main {
   display: inline;
   color: #38576a;
 }
-.hero button:hover,
-.message button:hover {
+.ui-button:hover {
   background: #05665e;
 }
 .metrics,
@@ -289,7 +290,7 @@ main {
 .shortcuts a {
   border-radius: 17px;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   box-shadow: 0 3px 9px #0b375006;
 }
 .metrics a {
@@ -451,7 +452,7 @@ td:first-child {
   flex: 1;
   color: #ab3750;
   background: #fff2f4;
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 9px;
   text-align: center;
   font-size: 11px;
@@ -532,7 +533,7 @@ footer {
     display: grid;
     place-items: center;
   }
-  dialog {
+  .drawer {
     width: min(310px, 90vw);
     padding: 0;
     border: 0;
@@ -540,15 +541,15 @@ footer {
     margin: 0;
     max-width: none;
   }
-  dialog::backdrop {
+  .drawer::backdrop {
     background: #07182e88;
   }
-  dialog button {
+  .drawer button {
     position: absolute;
     top: 0;
     left: 0;
   }
-  dialog .brand {
+  .drawer .brand {
     margin-top: 16px;
   }
   header {
@@ -659,7 +660,7 @@ footer {
     height: 20px;
   }
   .tasks a {
-    min-height: 44px;
+    min-height: var(--touch);
     flex-wrap: wrap;
     gap: 5px;
     font-size: 11px;
@@ -683,7 +684,7 @@ footer {
     position: fixed;
     bottom: 0;
     inset-inline: 0;
-    background: white;
+    background: var(--surface);
     box-shadow: 0 -5px 20px #0a335312;
     padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
   }
@@ -703,37 +704,5 @@ footer {
   .shortcuts a {
     padding: 10px;
     font-size: 11px;
-  }
-  thead {
-    display: none;
-  }
-  table,
-  tbody {
-    display: block;
-  }
-  tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding: 10px 16px;
-    border-top: 1px solid var(--line);
-  }
-  td,
-  tr > :first-child {
-    padding: 2px 0;
-    border: none;
-  }
-  td:nth-child(3) {
-    grid-area: 1/2;
-    text-align: left;
-  }
-  td:nth-child(4) {
-    grid-area: 2/2;
-    text-align: left;
-    font-weight: 600;
-  }
-  td:last-child {
-    font-size: 10px;
-    color: var(--muted);
   }
 }
