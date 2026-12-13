@@ -89,7 +89,7 @@ async function loadStorefrontControls() {
 
 async function loadRegistrationMode() {
   try {
-    const data = await api.request('/storefront/registration-settings');
+    const data = await api.request('/identity/customer-registration-settings');
     state.registrationMode = data.mode;
     $('#setting-registration-mode').value = data.mode;
   } catch {
@@ -179,7 +179,7 @@ startWorkspace(async () => {
     submit.disabled = true;
     try {
       const mode = $('#setting-registration-mode').value;
-      await api.request('/storefront/registration-settings', { method: 'PATCH', body: { mode } });
+      await api.request('/identity/customer-registration-settings', { method: 'PATCH', body: { mode } });
       state.registrationMode = mode;
       setMessage('تم حفظ وضع تسجيل العملاء.');
     } catch (error) {
