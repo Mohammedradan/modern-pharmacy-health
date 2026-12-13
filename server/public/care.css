@@ -266,3 +266,380 @@
   body:not(.shell) .shop #treatment-request-link { display:none }
   .page .summary-grid > :last-child:nth-child(odd) { grid-column:1/-1 }
 }
+
+
+/* Premium admin console refinement — dashboard-scoped data presentation. */
+.admin-shell .sidebar {
+  background: linear-gradient(180deg, #0b2035 0%, #10364d 58%, #0d4654 100%);
+  border-inline-end-color: rgb(255 255 255 / 9%);
+}
+.admin-shell .sidebar-links a {
+  min-height: 44px;
+  border-radius: 11px;
+}
+.admin-shell .sidebar-links a[aria-current] {
+  background: linear-gradient(100deg, rgb(19 75 91 / 92%), rgb(18 55 79 / 96%));
+  box-shadow: inset -3px 0 0 #25b8ad, 0 5px 16px rgb(3 23 38 / 14%);
+}
+.admin-shell .sidebar-links a[aria-current] .icon { color: #63ded2; }
+.admin-shell .admin-topbar {
+  background: rgb(255 255 255 / 96%);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(15 41 58 / 6%);
+}
+.admin-shell .topbar-actions .topbar-action:first-of-type {
+  background: linear-gradient(135deg, #087f83, #0b9c98);
+  border-color: #0b8f8c;
+}
+.admin-shell .topbar-actions .topbar-action:first-of-type:hover {
+  background: #086f73;
+  border-color: #086f73;
+}
+
+.admin-shell .page.dashboard {
+  max-width: 1580px;
+}
+.admin-shell .page.dashboard .dashboard-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  align-items: center;
+  min-height: 112px;
+  padding: clamp(18px, 2.1vw, 30px);
+  border: 1px solid #d4e8e9;
+  border-radius: 21px;
+  background: linear-gradient(112deg, #f8fcfd 0%, #e8f5f5 54%, #f2f8fc 100%);
+  box-shadow: 0 10px 28px rgb(14 55 76 / 6%);
+}
+.admin-shell .page.dashboard .dashboard-heading::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 270px;
+  height: 270px;
+  inset-inline-end: -86px;
+  inset-block-start: -126px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(17 157 154 / 16%), rgb(17 157 154 / 0%) 70%);
+  pointer-events: none;
+}
+.admin-shell .page.dashboard .dashboard-heading h1 {
+  color: #102d45;
+  font-size: clamp(1.35rem, 2vw, 1.8rem);
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+.admin-shell .page.dashboard .dashboard-heading p {
+  margin-top: 7px;
+  color: #647889;
+  line-height: 1.8;
+}
+.admin-shell .page.dashboard .dashboard-heading #branch-context {
+  color: #087f83;
+}
+.admin-shell .page.dashboard .today {
+  background: rgb(255 255 255 / 78%);
+  border-color: #d6e7e9;
+  box-shadow: 0 4px 12px rgb(16 54 75 / 5%);
+  min-height: 42px;
+}
+.admin-shell .page.dashboard .kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 19px;
+}
+.admin-shell .page.dashboard .kpi-card {
+  position: relative;
+  overflow: hidden;
+  min-height: 108px;
+  padding: 16px;
+  border: 1px solid #e0e9ef;
+  border-inline-start: 3px solid var(--kpi-accent);
+  border-radius: 18px;
+  background: linear-gradient(125deg, #fff 0%, #fff 62%, var(--kpi-icon-bg) 145%);
+  box-shadow: 0 7px 20px rgb(18 48 69 / 5%);
+}
+.admin-shell .page.dashboard .kpi-card::after {
+  content: "";
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  inset-inline-end: -42px;
+  inset-block-end: -52px;
+  border-radius: 50%;
+  background: var(--kpi-icon-bg);
+  opacity: .78;
+  pointer-events: none;
+}
+.admin-shell .page.dashboard .kpi-card > .icon {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  border-radius: 15px;
+  box-shadow: 0 3px 10px rgb(14 45 65 / 6%);
+}
+.admin-shell .page.dashboard .kpi-label {
+  font-size: .8rem;
+  font-weight: 650;
+  color: #65798b;
+}
+.admin-shell .page.dashboard .kpi-value {
+  position: relative;
+  z-index: 1;
+  color: #17364c;
+  font-size: clamp(1.35rem, 1.8vw, 1.8rem);
+  letter-spacing: -.02em;
+}
+.admin-shell .page.dashboard .kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: #b9d9dc;
+  box-shadow: 0 13px 28px rgb(15 58 79 / 10%);
+}
+.admin-shell .page.dashboard .dashboard-columns {
+  grid-template-columns: minmax(0, 1.55fr) minmax(290px, .95fr);
+  gap: 18px;
+}
+.admin-shell .page.dashboard .dashboard-columns .panel {
+  padding: clamp(15px, 1.5vw, 22px);
+  border: 1px solid #e1e9ef;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(16 44 64 / 5%);
+}
+.admin-shell .page.dashboard .section-heading h2 {
+  color: #17364c;
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+.admin-shell .page.dashboard .section-heading .muted {
+  color: #75899a;
+  font-size: .8rem;
+}
+.admin-shell .page.dashboard .stock-alerts li {
+  border-radius: 12px;
+  padding: 11px 13px;
+  line-height: 1.65;
+}
+.admin-shell .page.dashboard .day-summary { gap: 10px; }
+.admin-shell .page.dashboard .summary-chip {
+  border-radius: 13px;
+  background: #fbfdfe;
+}
+.admin-shell .page.dashboard .summary-chip strong { color: #087f83; }
+.admin-shell .page.dashboard .shortcut-heading { margin-top: 26px; }
+.admin-shell .page.dashboard .shortcuts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.admin-shell .page.dashboard .shortcut {
+  min-height: 90px;
+  padding: 15px;
+  border-color: #e1e9ef;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fff, #fbfdfe);
+  box-shadow: 0 5px 16px rgb(16 44 64 / 4%);
+}
+.admin-shell .page.dashboard .shortcut:hover,
+.admin-shell .page.dashboard .shortcut:focus-visible {
+  border-color: #b8dadd;
+  box-shadow: 0 10px 23px rgb(16 65 82 / 8%);
+}
+.admin-shell .page.dashboard .shortcut > .icon:first-child {
+  border-radius: 14px;
+}
+.admin-shell .page.dashboard .quick-actions { gap: 10px; }
+.admin-shell .page.dashboard .quick-actions a {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #f8fcfd;
+  border-color: #d8e7eb;
+}
+.admin-shell .page.dashboard .quick-actions a:hover {
+  color: #086f73;
+  background: #eaf7f6;
+}
+.admin-shell .page.dashboard .demo-note {
+  color: #7a8c9a;
+  font-size: .78rem;
+}
+
+@media (min-width: 1440px) {
+  .admin-shell .page.dashboard .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .admin-shell .page.dashboard .dashboard-columns { grid-template-columns: minmax(0, 1.65fr) minmax(320px, .9fr); }
+}
+@media (min-width: 641px) and (max-width: 1279px) {
+  .admin-shell .page.dashboard .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-shell .page.dashboard .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1024px) {
+  .admin-shell .admin-topbar {
+    border-radius: 14px;
+    margin: 0 10px 12px;
+    box-shadow: 0 5px 16px rgb(16 44 64 / 5%);
+  }
+  .admin-shell .page.dashboard { padding-inline: 12px; }
+  .admin-shell .page.dashboard .dashboard-columns { grid-template-columns: minmax(0, 1fr); }
+  .admin-shell .page.dashboard .executive-alerts { order: -1; }
+  .admin-shell .page.dashboard .dashboard-heading {
+    min-height: 0;
+    border-radius: 17px;
+    padding: 16px;
+  }
+  .admin-shell .page.dashboard .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-shell .page.dashboard .kpi-card { min-height: 96px; }
+  .admin-shell .page.dashboard .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+}
+@media (max-width: 640px) {
+  html.in-app .mobile-bar { display: none !important; }
+  .admin-shell .admin-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 10px;
+    margin: 0 8px 10px;
+  }
+  .admin-shell .admin-topbar .workspace-search {
+    order: 5;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+  }
+  .admin-shell .admin-topbar .workspace-search > summary {
+    width: 100%;
+    min-height: 42px;
+    justify-content: flex-start;
+  }
+  .admin-shell .admin-topbar .topbar-actions {
+    order: 6;
+    flex: 1 1 100%;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .admin-shell .admin-topbar .topbar-actions .topbar-action {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+  .admin-shell .admin-topbar .branch-switcher-holder { order: 4; flex: 1 1 100%; width: 100%; }
+  .admin-shell .admin-topbar .branch-switcher {
+    display: flex;
+    min-height: 42px;
+    padding: 3px 8px;
+  }
+  .admin-shell .admin-topbar .branch-switcher select {
+    height: 40px;
+    min-height: 40px;
+    border: 0;
+  }
+  .admin-shell .admin-topbar .branch-switcher-label { display: none; }
+  .admin-shell .page.dashboard .dashboard-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    padding: 15px;
+  }
+  .admin-shell .page.dashboard .today {
+    align-self: flex-start;
+    border-radius: 10px;
+    padding: 6px 10px;
+  }
+  .admin-shell .page.dashboard .kpis { gap: 8px; }
+  .admin-shell .page.dashboard .kpi-card {
+    min-height: 91px;
+    padding: 11px 10px;
+    gap: 3px 8px;
+  }
+  .admin-shell .page.dashboard .kpi-card > .icon {
+    width: 35px;
+    height: 35px;
+    padding: 8px;
+    border-radius: 11px;
+  }
+  .admin-shell .page.dashboard .kpi-label { font-size: .7rem; }
+  .admin-shell .page.dashboard .kpi-value { font-size: 1.2rem; }
+  .admin-shell .page.dashboard .dashboard-columns .panel { padding: 14px; }
+  .admin-shell .page.dashboard .shortcuts { gap: 8px; }
+  .admin-shell .page.dashboard .shortcut {
+    min-height: 82px;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    align-content: center;
+    justify-items: start;
+    gap: 7px;
+    padding: 12px;
+  }
+  .admin-shell .page.dashboard .shortcut > .icon:first-child {
+    grid-column: 1;
+    grid-row: 1;
+    width: 34px;
+    height: 34px;
+    padding: 8px;
+  }
+  .admin-shell .page.dashboard .shortcut strong {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    font-size: .82rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell .page.dashboard .shortcut span,
+  .admin-shell .page.dashboard .shortcut > .icon:nth-child(2) { display: none; }
+  .admin-shell .page.dashboard .quick-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-shell .page.dashboard .quick-actions a {
+    min-width: 0;
+    padding: 9px 7px;
+    font-size: .76rem;
+    text-align: center;
+    white-space: normal;
+  }
+  .admin-shell .page.dashboard .orders-mini-table { display: block; width: 100%; }
+  .admin-shell .page.dashboard .orders-mini-table thead { display: none; }
+  .admin-shell .page.dashboard .orders-mini-table tbody { display: grid; gap: 8px; }
+  .admin-shell .page.dashboard .orders-mini-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 10px;
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fbfdfe;
+  }
+  .admin-shell .page.dashboard .orders-mini-table td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: end; }
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(2) { grid-column: 1; grid-row: 2; color: var(--muted); font-size: .78rem; }
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(5) { grid-column: 2; grid-row: 2; text-align: end; font-size: .82rem; }
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(4),
+  .admin-shell .page.dashboard .orders-mini-table td:nth-child(6) { display: none; }
+}
+@media (max-width: 360px) {
+  .admin-shell .page.dashboard .kpi-card { grid-template-columns: 1fr; }
+  .admin-shell .page.dashboard .kpi-card > .icon { display: none; }
+  .admin-shell .page.dashboard .shortcuts { grid-template-columns: 1fr; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 1024px) {
+  .admin-shell .page.dashboard .dashboard-heading { padding-block: 11px; }
+  .admin-shell .page.dashboard .admin-topbar { gap: 5px; }
+  .admin-shell .page.dashboard .kpis { margin-bottom: 10px; }
+}
+
+/* The Android APK provides its own native header at every compact viewport. */
+@media (max-width: 1024px) { html.in-app .mobile-bar { display: none !important; } }

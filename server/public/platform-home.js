@@ -31,6 +31,8 @@ function kpiDefinitions() {
       glyph: 'warning', category: 'inventory', tone: value => value > 0 ? 'warning' : null },
     { group: null, key: 'pendingPrescriptions', title: 'وصفات بانتظار المراجعة', href: '/prescriptions.html',
       glyph: 'prescription', category: 'service', tone: value => value > 0 ? 'warning' : null },
+    { group: null, key: 'activeCustomers', title: 'عملاء نشطون', href: '/customer-account-admin.html',
+      glyph: 'customers', category: 'service', tone: () => null },
     { group: null, key: 'openTickets', title: 'تذاكر دعم مفتوحة', href: '/staff-support.html',
       glyph: 'support', category: 'service', tone: value => value > 0 ? 'warning' : null }
   ];

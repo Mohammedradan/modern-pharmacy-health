@@ -336,8 +336,12 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
     if (drawer.open) drawer.close();
     if (compact.matches) {
       drawer.append(sidebar);
-      mobileBar.append(search);
-      if (alerts) mobileBar.append(alerts);
+      // Android APKs already render a native toolbar; keep the web search in
+      // the admin topbar to avoid stacking a second web toolbar above the dock.
+      if (!document.documentElement.classList.contains('in-app')) {
+        mobileBar.append(search);
+        if (alerts) mobileBar.append(alerts);
+      }
     } else {
       document.body.prepend(sidebar);
       topbar.querySelector('.breadcrumb').after(search);
