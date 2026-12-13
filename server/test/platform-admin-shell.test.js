@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const publicDir = new URL('../public/', import.meta.url);
 const read = name => readFileSync(new URL(name, publicDir), 'utf8');
@@ -24,6 +24,47 @@ test('every admin page loads the executive shell stylesheet', () => {
     assert.match(html, /admin-shell\.css/, `${page} must load admin-shell.css`);
     assert.match(html, /platform-shell\.css/, `${page} must keep platform-shell.css`);
   }
+});
+
+test('all public HTML stylesheets carry the current WebView cache version', () => {
+  const publicDir = new URL('../public/', import.meta.url);
+  const pages = readdirSync(publicDir).filter(name => name.endsWith('.html'));
+  for (const page of pages) {
+    const html = readFileSync(new URL(page, publicDir), 'utf8');
+    const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^\"]*)?)"/g)];
+    assert.ok(links.length, `${page} should load at least one stylesheet`);
+    for (const [, href] of links) {
+      assert.match(href, /\?v=20261213$/, `${page} stylesheet ${href} must be cache-busted`);
+    }
+  }
+});
+
+test('mobile RTL drawer anchors to the right and closes on backdrop or link selection', () => {
+  const styles = read('platform-shell.css');
+  assert.match(styles, /\.nav-drawer\s*\{[^}]*right:\s*0;[^}]*left:\s*auto;[^}]*transform:\s*translateX\(100%\);/s);
+  assert.match(styles, /\.nav-drawer::backdrop\s*\{[^}]*background:/s);
+  assert.match(styles, /\.nav-drawer \.sidebar-links a \{ min-height: 44px; \}/);
+  for (const script of ['platform-shell.js', 'admin-shell.js']) {
+    const source = read(script);
+    assert.match(source, /event\.target\.closest\('\.sidebar-links a'\) && drawer\.open\) drawer\.close\(\)/,
+      `${script} must close the drawer after selecting a link`);
+    assert.match(source, /event\.target === drawer\) drawer\.close\(\)/,
+      `${script} must close the drawer after backdrop selection`);
+  }
+});
+
+test('dashboard KPI categories and alert states keep semantic colors', () => {
+  const home = read('platform-home.js');
+  const styles = read('platform-home.css');
+  assert.match(home, /category: 'orders'/);
+  assert.match(home, /category: 'sales'/);
+  assert.match(home, /category: 'inventory'/);
+  assert.match(home, /category: 'service'/);
+  for (const state of ['orders', 'sales', 'inventory', 'service', 'fresh', 'warning', 'critical']) {
+    assert.match(styles, new RegExp(`\\.kpi-card\\.kpi-${state}\\s*\\{`));
+  }
+  assert.match(styles, /font-size: 30px;/);
+  assert.match(styles, /font-size: 26px;/);
 });
 
 test('every admin page script starts the admin shell workspace', () => {
@@ -112,7 +153,7 @@ test('executive dashboard keeps the regression-guard hooks intact', () => {
   const html = read('admin.html');
   assert.match(html, /platform-home\.js/);
   assert.match(html, /id="shortcuts"/);
-  assert.match(html, /href="\/platform-shell\.css"/);
+  assert.match(html, /href="\/platform-shell\.css\?v=20261213"/);
   const home = read('platform-home.js');
   assert.match(home, /startWorkspace\(/);
   assert.match(home, /\{\s*shell:\s*'admin'\s*\}/);

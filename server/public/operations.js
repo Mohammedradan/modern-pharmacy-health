@@ -63,7 +63,7 @@ function renderDetail() {
       <div class="detail-cell"><small>تاريخ الإرسال</small><strong>${date(order.submittedAt)}</strong></div>
     </div>
     <h3>الأصناف</h3>
-    <table class="line-table"><thead><tr><th>الصنف</th><th>الرمز</th><th>الكمية</th><th>العملة</th></tr></thead><tbody>${lines || '<tr><td colspan="4">لا توجد أصناف</td></tr>'}</tbody></table>
+    <div class="table-wrap"><table class="line-table"><thead><tr><th>الصنف</th><th>الرمز</th><th>الكمية</th><th>العملة</th></tr></thead><tbody>${lines || '<tr><td colspan="4">لا توجد أصناف</td></tr>'}</tbody></table></div>
     ${deliveryControls}
     <div class="action-row">${actions}</div>
     <p class="muted">كل تغيير حالة يمر عبر صلاحيات الخادم والتحقق من المخزون. عرض هذه الأزرار لا يمنح أي صلاحية إضافية.</p>`;

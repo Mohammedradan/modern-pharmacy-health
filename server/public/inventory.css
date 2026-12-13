@@ -26,7 +26,18 @@
 .table-panel { min-width: 0; margin-bottom: 0; }
 .table-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .table-heading h2 { margin: 0; font-size: 1.02rem; }
-.table-scroll { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 12px; }
+.table-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  max-height: 60vh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
 table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: .85rem; background: var(--surface); }
 th, td { padding: 11px 10px; text-align: start; border-bottom: 1px solid var(--line); white-space: nowrap; }
 thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); color: var(--muted); font-weight: 700; font-size: .78rem; }

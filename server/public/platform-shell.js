@@ -134,13 +134,16 @@ function mountNavigation(user, pages, current) {
   open.setAttribute('aria-controls', drawer.id);
   open.setAttribute('aria-expanded', 'false');
   open.append(icon('menu'), 'القائمة');
-  mobileBar.append(brand(home), open);
+  mobileBar.append(open, brand(home));
   open.addEventListener('click', () => {
     drawer.showModal();
     open.setAttribute('aria-expanded', 'true');
     document.body.classList.add('drawer-open');
   });
   close.addEventListener('click', () => drawer.close());
+  sidebar.addEventListener('click', event => {
+    if (event.target.closest('.sidebar-links a') && drawer.open) drawer.close();
+  });
   drawer.addEventListener('click', event => {
     if (event.target === drawer) drawer.close();
   });
@@ -150,7 +153,7 @@ function mountNavigation(user, pages, current) {
   });
   document.body.classList.add('shell');
   document.body.prepend(mobileBar, drawer);
-  const compact = window.matchMedia('(max-width: 1060px)');
+  const compact = window.matchMedia('(max-width: 1024px)');
   function layout() {
     if (drawer.open) drawer.close();
     if (compact.matches) drawer.append(sidebar);

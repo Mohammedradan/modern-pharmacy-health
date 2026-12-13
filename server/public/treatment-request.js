@@ -524,7 +524,9 @@ function detailPanel(request) {
   if (request.items?.length) {
     const quote = el('div', 'tr-card');
     quote.append(el('h4', '', 'تسعيرة الصيدلي المقترحة'));
-    quote.append(quoteTable(request));
+    const tableWrap = el('div', 'tr-table-scroll');
+    tableWrap.append(quoteTable(request));
+    quote.append(tableWrap);
     const total = el('div', 'tr-quote-total');
     total.append(el('span', '', 'الإجمالي'), el('strong', '', formatMinor(request.quotedTotalMinor, 2, request.currencyCode)));
     quote.append(total);

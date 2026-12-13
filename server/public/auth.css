@@ -265,7 +265,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 14px;
 }
-#dynamic-fields > .field { display: grid; gap: 5px; }
+#dynamic-fields > .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+}
 #dynamic-fields > .form-feedback { grid-column: 1 / -1; margin: 2px 0 0; font-size: .82rem; color: var(--muted); }
 #dynamic-fields .field input,
 #dynamic-fields .field select {
