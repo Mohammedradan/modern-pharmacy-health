@@ -68,9 +68,9 @@ CREATE INDEX treatment_messages_request_id_idx ON treatment_request_messages(req
 CREATE INDEX treatment_messages_unread_patient_idx ON treatment_request_messages(request_id,read_by_patient_at,id);
 CREATE INDEX treatment_messages_unread_staff_idx ON treatment_request_messages(request_id,read_by_staff_at,id);
 
-INSERT INTO permissions(code,description)
-VALUES('treatment_requests.read','Read treatment request queue and details'),
-      ('treatment_requests.review','Review and quote patient treatment requests')
+INSERT INTO permissions(id,code,description)
+VALUES('permission-treatment-requests-read','treatment_requests.read','Read treatment request queue and details'),
+      ('permission-treatment-requests-review','treatment_requests.review','Review and quote patient treatment requests')
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO role_permissions(role_id,permission_id)
