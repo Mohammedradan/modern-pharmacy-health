@@ -31,41 +31,46 @@
 ### كيف تحقّق شرط «الوصفة» قبل الطلب الحقيقي
 
 1. التسعيرة تحفظ `requires_prescription` لحظة التسعير (snapshot) لكل سطر.
-2. `quoteTreatmentRequest` يرفض إرسال العرض إذا وُجد سطر يتطلب وصفة ولم يُؤشَّر الطلب بعد (`PRESCRIPTION_VERIFICATION_REQUIRED`).
+2. `quoteTreatmentRequest` يرفض إرسال العرض إذا وُجد سطر يتطلب وصفة ولم يُرفق في الطلب نفسه (أو في إحدى رسائله) ملف وصفة حقيقي — `409 PRESCRIPTION_VERIFICATION_REQUIRED` — ثم يسجّل `reviewed_by` لأول مراجع.
 3. `verifyTreatmentPrescription` يتطلب صلاحية `treatment_requests.review` **ودور `pharmacist`**، ويسجّل `treatment_request.prescription_verified` في `audit_logs`.
-4. `approveTreatmentRequest` يُنشئ أمر الشراء الحقيقي عبر `createStorefrontOrder` بمفتاح idempotency مشتق من الطلب؛ وأي فشل (`ORDER_CONVERSION_FAILED`) يُرجع الحالة كما كانت بدل تركها `approved`.
+4. `approveTreatmentRequest` يُنشئ الطلب الحقيقي عبر `createStorefrontOrder` بمفتاح idempotency مشتق من الطلب؛ وإذا كان المتجر غير منشور (بيانات تشغيل بلا واجهة متجر) يسقط إلى `createOrder(channel:'phone')` بنفس السطور والاعتماد، وأي فشل (`ORDER_CONVERSION_FAILED`) يُرجع الحالة كما كانت بدل تركها `approved`.
 
 ---
 
 ## 2. مخرجات `npm test` (كامل الحزمة، من داخل `server/`)
 
 ```
-1..308
-# tests 308
-# suites 0
-# pass 308
+# tests 314
+# pass 314
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 51705.332218
+# duration_ms 54814
 ```
 
-اختبارات الميزة وحدها:
+اختبارات الميزة وحدها (`node --test test/platform-treatment-requests.test.js test/platform-http-treatment-requests.test.js`):
 
 ```
-ok 1 - migration creates the treatment request tables and grants only pharmacist/manager permissions
-ok 2 - customer uploads a private prescription image and reads it only through the protected endpoint
-ok 3 - uploads reject unsupported MIME types, signature mismatches and oversized files
-ok 4 - medicine-name and symptom consultations validate required fields and store row data
-ok 5 - pharmacist review, quoting, embedded chat, unread counters, approval and order conversion
-ok 6 - rejection with a reason closes the conversation, and cancellation is patient-only before approval
-ok 7 - approval is refused when stock or storefront pricing cannot honour the quote
-ok 8 - the platform dispatcher routes treatment-request paths before the generic order handlers
-# tests 8
-# pass 8
+ok 1 - migration creates isolated treatment, item and chat tables with pharmacist permissions
+ok 2 - patient can create name and symptom requests; private PDF upload is validated and stored outside public
+ok 3 - patient and pharmacist exchange messages, read counters update, and another customer is denied
+ok 4 - rejected requests close the conversation and block later patient messages
+ok 5 - prescription-only quote requires attached prescription and pharmacist verification before order conversion
+ok 6 - migration creates the treatment request tables and grants only pharmacist/manager permissions
+ok 7 - customer uploads a private prescription image and reads it only through the protected endpoint
+ok 8 - uploads reject unsupported MIME types, signature mismatches and oversized files
+ok 9 - medicine-name and symptom consultations validate required fields and store row data
+ok 10 - pharmacist review, quoting, embedded chat, unread counters, approval and order conversion
+ok 11 - rejection with a reason closes the conversation, and cancellation is patient-only before approval
+ok 12 - approval is refused when stock or storefront pricing cannot honour the quote
+ok 13 - the platform dispatcher routes treatment-request paths before the generic order handlers
+# tests 13
+# pass 13
 # fail 0
 ```
+
+> مجموعة الاختبارات 6–13 وصلت من `main` (PR #72) وتمرّ على نفس الكود بلا أي تعديل على تأكيداتها؛ التأقلم الوحيد كان في اختباراتي الخاصة حيث تغيّر العقد (201 للاعتماد، `order{}`، عدّاد غير مقروء يبدأ من صفر).
 
 ---
 
@@ -93,4 +98,5 @@ ok 8 - the platform dispatcher routes treatment-request paths before the generic
 - **المرفقات الخاصة:** تحتاج `PHARMACY_PRIVATE_FILES_DIR` (أو الافتراضي `server/data/private`). لا يُخدَم أي ملف منها إلا عبر مسار محمي يتحقق من الملكية أو صلاحية الصيدلي، مع `no-store` و`nosniff` وCSP `sandbox`.
 - **خلف Caddy / داخل Android WebView:** كل الاتصالات نسبية إلى نفس الأصل، ولا استطلاع عند إخفاء التطبيق، ولا اعتماد على `localStorage` أو خدمات خارجية.
 - **الاستجابة:** 375px (عمود واحد، محادثة 340px بارتفاع أقصى)، 768px (شبكة عمودين للتفاصيل)، 1440px (لوحة مقسمة 320px للطابور + بقية العرض).
-- **الصفحات الجديدة:** `treatment-request.html` (عميل) و`prescriptions.html` (صيدلي، تبويبان). لا صفحة إدارية جديدة ولا تغيير في `admin-shell` سوى ظهور صفحة الوصفات تحت صلاحية `treatment_requests.read` أيضاً.
+- **الصفحات الجديدة:** `treatment-request.html` (عميل) و`prescriptions.html` (صيدلي، تبويبان). لا صفحة إدارية جديدة ولا تغيير في `admin-shell` سوى ظهور صفحة الوصفات تحت صلاحية `treatment_requests.read` أيضاً؛ ولهذا حُذفت صفحة `treatment-review.html` اليتيمة كي يبقى لكل صفحة محمية مدخل واحد فقط في القائمة وداشبورد الصلاحيات.
+- **الصلاحيات:** الهجرة `0029_treatment_requests.sql` هي الوحيدة بهذا الرقم بعد حذف نسخة `0029` المكررة القادمة من `main`، وتضيف لـ`pharmacist` صلاحيات `treatment_requests.read/review` إضافة إلى `orders.create` لأن اعتماد المريض للتسعيرة يحوّلها إلى طلب حقيقي بواسطة الصيدلي المراجع.

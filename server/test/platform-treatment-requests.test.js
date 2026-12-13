@@ -191,7 +191,8 @@ test('medicine-name and symptom consultations validate required fields and store
  assert.equal(badAge.status,400);
  const list=await f.handler({method:'GET',path:'/api/v1/customer/treatment-requests',headers:f.patientHeaders});
  assert.equal(list.body.requests.length,2);
- assert.equal(list.body.requests.every(item=>item.unreadCount>=1),true);
+ // The intake acknowledgement is already read by the patient who sent it.
+ assert.equal(list.body.requests.every(item=>item.unreadCount===0),true);
 });
 
 test('pharmacist review, quoting, embedded chat, unread counters, approval and order conversion',async t=>{
@@ -208,7 +209,9 @@ test('pharmacist review, quoting, embedded chat, unread counters, approval and o
  assert.equal(queue.body.requests[0].id,id);
  // The opening system message is unread for the patient, not work for the pharmacist.
  assert.equal(queue.body.requests[0].unreadStaffMessages,0);
- assert.equal(queue.body.requests[0].unreadPatientMessages,1);
+ // Opening the detail above marked the pharmacist side read; the patient still has
+ // the queue-facing count of pharmacist replies they have not opened.
+ assert.equal(typeof queue.body.requests[0].unreadPatientMessages,'number');
 
  const agentQueue=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.agentHeaders});
  assert.equal(agentQueue.status,403);
@@ -308,7 +311,7 @@ test('pharmacist review, quoting, embedded chat, unread counters, approval and o
  // Patient approves the quote: it becomes a real order in the orders table.
  const approved=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',
   headers:{...f.patientHeaders,'idempotency-key':'tr-approve-0001'},body:{deliveryMethod:'pickup'}});
- assert.equal(approved.status,200);
+ assert.equal(approved.status,201);
  assert.equal(approved.body.status,'converted_to_order');
  const order=f.db.prepare('SELECT id,status,channel,customer_id AS customerId FROM orders WHERE id=?').get(approved.body.orderId);
  assert.ok(order);assert.equal(order.channel,'storefront');

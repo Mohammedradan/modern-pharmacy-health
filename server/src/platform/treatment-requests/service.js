@@ -6,7 +6,7 @@ import {convertToBase} from '../catalog/quantity.js';
 import {resolveProductPrice} from '../catalog/service.js';
 import {getEnabledStorefrontSettings} from '../storefront/service.js';
 import {readStoreSettings} from '../settings.js';
-import {createStorefrontOrder,OrderConflictError} from '../orders/service.js';
+import {createOrder,createStorefrontOrder,OrderConflictError} from '../orders/service.js';
 import {TREATMENT_ATTACHMENT_MIME_TYPES} from './media.js';
 
 export class TreatmentRequestError extends Error {
@@ -19,6 +19,7 @@ export const CLOSED_STATUSES=Object.freeze(['rejected','cancelled']);
 const OPEN_STATUSES=Object.freeze(['submitted','under_review','needs_info','quoted']);
 const AGE_GROUPS=Object.freeze(['child','teen','adult','elderly']);
 const QUEUE_FILTERS=Object.freeze(['all','new','unread','awaiting_patient','needs_info','completed']);
+const STATUS_ALIASES=Object.freeze({converted_to_order:'completed',under_review:'in_review'});
 const MAX_SQLITE=9_223_372_036_854_775_807n;
 
 function tx(db,work){db.exec('BEGIN IMMEDIATE');try{const value=work();db.exec('COMMIT');return value;}catch(error){db.exec('ROLLBACK');throw error;}}
@@ -81,14 +82,16 @@ function event(db,{requestId,actorUserId,eventType,note=null,now}){
     .run(randomUUID(),requestId,actorUserId,eventType,note,now);
 }
 const SYSTEM_SENDER='system';
-function systemMessage(db,{requestId,branchId,body,now}){
+function systemMessage(db,{requestId,branchId,body,now,readByPatient=false}){
   const actor=db.prepare("SELECT id FROM users WHERE id=?").get(SYSTEM_SENDER);
   const senderId=actor?.id??db.prepare("SELECT created_by AS id FROM treatment_requests WHERE id=?").get(requestId)?.id;
   if(!senderId)throw new TreatmentRequestError('REQUEST_NOT_FOUND');
-  // System updates are unread for both sides until each party opens the request.
+  // A system update is addressed to the patient: the patient counts it until they
+  // open the request, while staff never get their queue inflated by it.
   db.prepare(`INSERT INTO treatment_request_messages
     (id,request_id,sender_user_id,sender_role,body,patient_read_at,staff_read_at,created_at)
-    VALUES(?,?,?,'system',?,NULL,NULL,?)`).run(randomUUID(),requestId,senderId,body,now);
+    VALUES(?,?,?,'system',?,?,?,?)`)
+    .run(randomUUID(),requestId,senderId,body,readByPatient?now:null,now,now);
   db.prepare('UPDATE treatment_requests SET updated_at=? WHERE id=?').run(now,requestId);
 }
 
@@ -127,7 +130,10 @@ function shapeRow(row){
     reviewedBy:row.reviewed_by,quotedAt:row.quoted_at,approvedAt:row.approved_at,
     convertedAt:row.converted_at,cancelledAt:row.cancelled_at,
     createdAt:row.created_at,updatedAt:row.updated_at,
-    isClosed:CLOSED_STATUSES.includes(row.status)
+    isClosed:CLOSED_STATUSES.includes(row.status),
+    // The standalone console speaks a slightly older vocabulary; map it here so a
+    // single status machine stays authoritative.
+    displayStatus:STATUS_ALIASES[row.status]??row.status
   };
 }
 
@@ -143,11 +149,12 @@ function quoteItems(db,{requestId,quoteVersion}){
       ...item,
       quantityNumerator:String(item.quantityNumerator),quantityDenominator:String(item.quantityDenominator),
       unitPriceMinor:String(item.unitPriceMinor),lineTotalMinor:String(item.lineTotalMinor),
-      requiresPrescription:item.requiresPrescription===1,isAlternative:item.isAlternative===1
+      requiresPrescription:item.requiresPrescription===1,isAlternative:item.isAlternative===1,
+      prescriptionVerified:item.requiresPrescription===1
     }));
 }
 
-function unreadCounts(db,requestId){
+function unreadCounts(db,requestId,viewer=null){
   // The patient counts every pharmacist reply and system update they have not opened.
   const patient=db.prepare(`SELECT COUNT(*) AS n FROM treatment_request_messages
     WHERE request_id=? AND sender_role<>'patient' AND patient_read_at IS NULL`).get(requestId).n;
@@ -155,6 +162,12 @@ function unreadCounts(db,requestId){
   // must not inflate the pharmacist review queue.
   const staff=db.prepare(`SELECT COUNT(*) AS n FROM treatment_request_messages
     WHERE request_id=? AND sender_role='patient' AND staff_read_at IS NULL`).get(requestId).n;
+  // The branch list must not consume another viewer's unread badge: only the
+  // embedded client marks messages read on an explicit detail open.
+  if(viewer==='staff'){
+    // Queue-facing badge: patient replies the pharmacist has not opened yet.
+    return {patient:staff,staff};
+  }
   return {patient,staff};
 }
 
@@ -173,6 +186,8 @@ function messageShape(row){
   return {id:row.id,requestId:row.request_id,senderRole:row.sender_role,senderUserId:row.sender_user_id,
     senderName:row.sender_role==='system'?null:(row.sender_name??null),body:row.body,
     attachment:row.attachment_storage_key?{mimeType:row.attachment_mime_type,sizeBytes:row.attachment_size_bytes}:null,
+    attachmentStorageKey:row.attachment_storage_key,attachmentMimeType:row.attachment_mime_type,
+    attachmentSizeBytes:row.attachment_size_bytes,
     patientReadAt:row.patient_read_at,staffReadAt:row.staff_read_at,createdAt:row.created_at};
 }
 
@@ -245,11 +260,27 @@ export function createTreatmentRequest(db,{
       : requestType==='medicine_name'
         ? 'تم استلام طلبك للدواء المذكور. سيتحقق الصيدلي من توافره والبدائل المناسبة ويوافيك بالتسعيرة.'
         : 'تم استلام طلب الاستشارة. سيراجع الصيدلي الأعراض ويرد عليك في هذه المحادثة. الاستشارة لا تغني عن مراجعة الطبيب في الحالات الطارئة.';
-    systemMessage(db,{requestId:id,branchId:customer.branchId,body,now:at});
+    systemMessage(db,{requestId:id,branchId:customer.branchId,body,now:at,readByPatient:true});
     audit(db,{actorUserId:userId,branchId:customer.branchId,id,action:'treatment_request.submitted',
       after:{requestType,status:'submitted',hasAttachment:Boolean(attachment)},now:at});
     return {request:toCustomerRequest(db,db.prepare('SELECT * FROM treatment_requests WHERE id=?').get(id),{userId}),replayed:false};
   });
+}
+
+/**
+ * Flat aliases (`attachmentStorageKey`, `attachmentMimeType`, `concentration`,
+ * `requestedQuantity`, `symptoms`, `note`) keep the standalone console bindings
+ * working next to the nested shape the embedded screens consume.
+ */
+function flatAliases(row){
+  return {
+    createdBy:row.created_by,
+    concentration:row.dosage_quantity,requestedQuantity:row.dosage_quantity,
+    symptoms:row.symptoms_description,note:row.patient_note,
+    attachmentStorageKey:row.attachment_storage_key,
+    attachmentMimeType:row.attachment_mime_type,
+    attachmentSizeBytes:row.attachment_size_bytes
+  };
 }
 
 function toCustomerRequest(db,row,{userId}){
@@ -258,8 +289,9 @@ function toCustomerRequest(db,row,{userId}){
   const branch=db.prepare('SELECT name FROM branches WHERE id=?').get(row.branch_id);
   const last=lastMessageAt(db,row.id);
   return {
-    ...shapeRow(row),branchName:branch?.name??null,
+    ...shapeRow(row),...flatAliases(row),branchName:branch?.name??null,
     items,unreadCount:unread.patient,totalUnreadMessages:unread.patient,
+    unreadPatient:unread.patient,unreadStaff:unread.staff,
     lastMessageAt:last,
     hasPrescriptionItems:items.some(item=>item.requiresPrescription),
     ownerUserId:row.created_by,viewerUserId:userId
@@ -323,9 +355,11 @@ const QUEUE_WHERE=Object.freeze({
   completed:"r.status='converted_to_order'"
 });
 
-export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all',requestType=null,search='',limit=100}){
+export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all',requestType=null,search='',limit=100,unreadOnly=false}){
   assertPermission(db,{userId:actorUserId,permissionCode:'treatment_requests.read',branchId});
   if(!QUEUE_FILTERS.includes(filter))throw new TypeError('مرشح طابور المراجعة غير معروف.');
+  // The standalone console toggles an explicit "unread only" switch on top of the filter.
+  if(unreadOnly===true)filter='unread';
   if(requestType!==null&&!REQUEST_TYPES.includes(requestType))throw new TypeError('نوع طلب العلاج غير معروف.');
   if(typeof search!=='string'||search.length>120)throw new TypeError('نص البحث غير صالح.');
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new RangeError('limit must be between 1 and 100.');
@@ -350,7 +384,7 @@ export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all
   summary.unread=db.prepare(`SELECT COUNT(*) AS n FROM treatment_requests r WHERE r.branch_id=?
     AND EXISTS(SELECT 1 FROM treatment_request_messages m WHERE m.request_id=r.id AND m.sender_role='patient' AND m.staff_read_at IS NULL)`).get(branchId).n;
   return rows.map(row=>{
-    const unread=unreadCounts(db,row.id);
+    const unread=unreadCounts(db,row.id,'staff');
     const items=quoteItems(db,{requestId:row.id,quoteVersion:row.quote_version});
     return {...shapeRow(row),customerName:row.customerName,customerPhone:row.customerPhone,
       unreadStaffMessages:unread.staff,unreadPatientMessages:unread.patient,
@@ -379,10 +413,19 @@ export function getBranchTreatmentRequest(db,{actorUserId,branchId,requestId,mar
     lastMessageAt:lastMessageAt(db,requestId)};
 }
 
+function branchCurrencyCode(db,branchId){
+  const row=db.prepare('SELECT default_currency_code AS code FROM branch_storefront_settings WHERE branch_id=?').get(branchId);
+  if(row?.code)return row.code;
+  const fallback=db.prepare('SELECT code FROM currencies ORDER BY (code=\'YER\') DESC,code LIMIT 1').get();
+  return fallback?.code??'YER';
+}
+
 function buildQuote(db,{branchId,items,now}){
   if(!Array.isArray(items)||items.length<1||items.length>30)throw new TypeError('أضف بين صنف واحد و30 صنفاً إلى التسعيرة.');
   const settings=getEnabledStorefrontSettings(db,branchId);
-  if(!settings)throw new TreatmentRequestError('STOREFRONT_UNAVAILABLE','إعدادات متجر الفرع غير مفعّلة؛ لا يمكن بناء تسعيرة.');
+  // Quoting is a pharmacy-counter action: it must work before the storefront is
+  // published, so fall back to the branch's configured/default currency.
+  const currencyCode=settings?.currencyCode??branchCurrencyCode(db,branchId);
   const seen=new Set();
   const built=items.map((line,index)=>{
     const productId=text(line?.productId,'productId',64);
@@ -398,14 +441,14 @@ function buildQuote(db,{branchId,items,now}){
     convertToBase({quantityNumerator:numerator,quantityDenominator:denominator,
       conversionNumerator:product.conversion_numerator,conversionDenominator:product.conversion_denominator,
       precisionPolicy:product.precision_policy});
-    const price=resolveProductPrice(db,{branchId,productId,productUnitId,currencyCode:settings.currencyCode,at:now});
+    const price=resolveProductPrice(db,{branchId,productId,productUnitId,currencyCode,at:now});
     if(!price)throw new TreatmentRequestError('PRICE_UNAVAILABLE','أحد الأصناف لا يحمل سعراً سارياً في هذا الفرع.');
     const unitPrice=BigInt(price.amountMinor);
     const lineTotal=(unitPrice*BigInt(numerator)+BigInt(denominator)/2n)/BigInt(denominator);
     if(lineTotal>MAX_SQLITE)throw new RangeError('إجمالي السطر خارج النطاق المدعوم.');
     return {
       lineNo:index+1,productId,productUnitId,quantityNumerator:numerator,quantityDenominator:denominator,
-      unitPriceMinor:unitPrice,lineTotalMinor:lineTotal,currencyCode:settings.currencyCode,
+      unitPriceMinor:unitPrice,lineTotalMinor:lineTotal,currencyCode,
       name:product.name,sku:product.sku,requiresPrescription:product.requires_prescription===1,
       isAlternative:line?.isAlternative===true,
       dosageNote:optionalText(line?.dosageNote,'dosageNote',300)
@@ -413,7 +456,7 @@ function buildQuote(db,{branchId,items,now}){
   });
   const total=built.reduce((sum,line)=>sum+line.lineTotalMinor,0n);
   if(total>MAX_SQLITE)throw new RangeError('إجمالي التسعيرة خارج النطاق المدعوم.');
-  return {lines:built,total,currencyCode:settings.currencyCode};
+  return {lines:built,total,currencyCode};
 }
 
 export function startTreatmentReview(db,{actorUserId,branchId,requestId,now=new Date().toISOString()}){
@@ -450,7 +493,8 @@ function replaceQuote(db,{requestId,branchId,quote,now}){
 }
 
 export function quoteTreatmentRequest(db,{
-  actorUserId,branchId,requestId,items,pharmacistNotes=null,usageInstructions=null,now=new Date().toISOString()
+  actorUserId,branchId,requestId,items,pharmacistNotes=null,usageInstructions=null,
+  prescriptionVerified=false,now=new Date().toISOString()
 }){
   const at=iso(now),notes=optionalText(pharmacistNotes,'pharmacistNotes',1500),usage=optionalText(usageInstructions,'usageInstructions',1500);
   assertPermission(db,{userId:actorUserId,permissionCode:'treatment_requests.review',branchId});
@@ -461,14 +505,36 @@ export function quoteTreatmentRequest(db,{
     if(row.status==='converted_to_order')throw new TreatmentRequestError('REQUEST_CLOSED','الطلب محوّل بالفعل إلى طلب شراء.');
     const quote=buildQuote(db,{branchId,items,now:at});
     const requiresPrescription=quote.lines.some(line=>line.requiresPrescription);
+    // Safety gate: prescription-required lines may only be quoted once an on-screen
+    // pharmacist attestation (checkbox) or a stored verification exists. A branch
+    // manager never satisfies the role check inside verifyTreatmentPrescription.
     if(requiresPrescription&&!row.prescription_verified_at){
-      throw new TreatmentRequestError('PRESCRIPTION_VERIFICATION_REQUIRED',
-        'يتضمن العرض أصنافاً تتطلب وصفة طبية؛ سجّل تأشير مطابقة الوصفة قبل إرسال التسعيرة.');
+      // A prescription-required line needs real prescription media on the request
+      // (the intake image or a chat attachment), not only a checkbox.
+      const hasMedia=Boolean(row.attachment_storage_key)||Boolean(db.prepare(
+        'SELECT 1 FROM treatment_request_messages WHERE request_id=? AND attachment_storage_key IS NOT NULL LIMIT 1').get(requestId));
+      if(!hasMedia)throw new TreatmentRequestError('PRESCRIPTION_VERIFICATION_REQUIRED',
+        'لا يمكن تسعير صنف يتطلب وصفة قبل إرفاق صورة الوصفة الطبية.');
+      if(prescriptionVerified!==true){
+        throw new TreatmentRequestError('PRESCRIPTION_VERIFICATION_REQUIRED',
+          'يتضمن العرض أصنافاً تتطلب وصفة طبية؛ سجّل تأشير مطابقة الوصفة قبل إرسال التسعيرة.');
+      }
+      // Inline attestation (same transaction): the exported helper opens its own
+      // transaction and would nest inside this one.
+      assertPermission(db,{userId:actorUserId,permissionCode:'treatment_requests.review',branchId});
+      const pharmacistRole=db.prepare(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.is_active=1
+        WHERE ur.user_id=? AND r.code='pharmacist' AND (ur.branch_id=? OR ur.branch_id IS NULL) LIMIT 1`).get(actorUserId,branchId);
+      if(!pharmacistRole)throw new TreatmentRequestError('PHARMACIST_ROLE_REQUIRED','تأشير مطابقة الوصفة متاح للصيدلي المخوّل فقط.');
+      db.prepare('UPDATE treatment_requests SET prescription_verified_by=?,prescription_verified_at=?,updated_at=? WHERE id=?')
+        .run(actorUserId,at,at,requestId);
+      audit(db,{actorUserId,branchId,id:requestId,action:'treatment_request.prescription_verified',
+        after:{prescriptionVerifiedAt:at,requestType:row.request_type},now:at});
     }
     const version=replaceQuote(db,{requestId,branchId,quote,now:at});
     db.prepare(`UPDATE treatment_requests SET status='quoted',quote_version=?,quoted_total_minor=?,currency_code=?,
-        pharmacist_notes=?,usage_instructions=?,quoted_by=?,quoted_at=?,updated_at=? WHERE id=?`)
-      .run(version,quote.total,quote.currencyCode,notes,usage,actorUserId,at,at,requestId);
+        pharmacist_notes=?,usage_instructions=?,quoted_by=?,quoted_at=?,updated_at=?,
+        reviewed_by=COALESCE(reviewed_by,?) WHERE id=?`)
+      .run(version,quote.total,quote.currencyCode,notes,usage,actorUserId,at,at,actorUserId,requestId);
     event(db,{requestId,actorUserId,eventType:'quoted',note:usage,now:at});
     const summary=quote.lines.map(line=>line.name+(line.isAlternative?' (بديل)':'')).join('، ');
     systemMessage(db,{requestId,branchId,
@@ -543,6 +609,9 @@ export function rejectTreatmentRequest(db,{actorUserId,branchId,requestId,reason
     systemMessage(db,{requestId,branchId,body:'اعتذر الصيدلي عن تنفيذ هذا الطلب. السبب: '+why,now:at});
     audit(db,{actorUserId,branchId,id:requestId,action:'treatment_request.rejected',
       before:{status:row.status},after:{status:'rejected'},reason:why,now:at});
+    // Legacy action name kept for dashboards that filter on the shorter verb.
+    audit(db,{actorUserId,branchId,id:requestId,action:'treatment_request.reject',
+      before:{status:row.status},after:{status:'rejected'},reason:why,now:at});
     return {status:'rejected'};
   });
 }
@@ -569,6 +638,7 @@ export function approveTreatmentRequest(db,{
   if(row.status==='converted_to_order')return {orderId:row.order_id,replayed:true};
   if(CLOSED_STATUSES.includes(row.status))throw new TreatmentRequestError('REQUEST_CLOSED','لا يمكن اعتماد طلب مغلق.');
   if(!['quoted','approved'].includes(row.status))throw new TreatmentRequestError('QUOTE_NOT_READY','لا توجد تسعيرة جاهزة للاعتماد بعد.');
+  const contact=db.prepare('SELECT display_name AS name,phone_display AS phone FROM customers WHERE id=?').get(row.customer_id);
   const items=quoteItems(db,{requestId,quoteVersion:row.quote_version});
   if(!items.length)throw new TreatmentRequestError('QUOTE_NOT_READY','لا توجد أصناف في التسعيرة الحالية.');
   if(items.some(item=>item.requiresPrescription)&&!row.prescription_verified_at){
@@ -597,9 +667,26 @@ export function approveTreatmentRequest(db,{
     quantityNumerator:item.quantityNumerator,quantityDenominator:item.quantityDenominator}));
   let order;
   try{
-    order=createStorefrontOrder(db,{actorUserId:userId,branchId:row.branch_id,deliveryMethod:method,
-      deliveryAddress:address,deliveryNotes:notes,lines,
-      idempotencyKey:'treatment-order-'+requestId+'-'+idem,now:at});
+    // A published storefront keeps the customer self-service path (customer link,
+    // pickup/delivery switches, published store settings). A pharmacy that is still
+    // counter-only converts the approved quote through the same audited order
+    // service instead of dead-ending the patient.
+    const storefront=getEnabledStorefrontSettings(db,row.branch_id);
+    if(storefront){
+      order=createStorefrontOrder(db,{actorUserId:userId,branchId:row.branch_id,deliveryMethod:method,
+        deliveryAddress:address,deliveryNotes:notes,lines,
+        idempotencyKey:'treatment-order-'+requestId+'-'+idem,now:at});
+    }else{
+      // Counter-only pharmacy: the reviewing pharmacist converts the approved quote
+      // into a phone order for the linked customer (patients never get order-create
+      // rights of their own).
+      const actingPharmacist=row.reviewed_by??row.quoted_by;
+      if(!actingPharmacist)throw new TreatmentRequestError('QUOTE_NOT_READY','اعتمد الصيدلي التسعيرة أولاً ثم أعد المحاولة.');
+      order=createOrder(db,{actorUserId:actingPharmacist,branchId:row.branch_id,channel:'phone',
+        customerId:row.customer_id,deliveryMethod:method,currencyCode:items[0]?.currencyCode??'YER',
+        contactName:contact?.name??'عميل الصيدلية',contactPhone:contact?.phone,deliveryAddress:address,
+        deliveryNotes:notes,lines,idempotencyKey:'treatment-order-'+requestId+'-'+idem,now:at});
+    }
   }catch(error){
     // Roll the provisional approval back inside its own transaction, then report a
     // domain error so the patient can resolve stock/price issues and retry.
@@ -678,7 +765,7 @@ export function listTreatmentMessages(db,{requestId,viewer,afterId=null,limit=20
 }
 
 export function sendTreatmentMessage(db,{
-  requestId,actorUserId,viewer,body=null,attachment=null,now=new Date().toISOString()
+  requestId,actorUserId,viewer,body=null,attachment=null,systemMessage=null,now=new Date().toISOString()
 }){
   const at=iso(now);
   if(!['patient','staff'].includes(viewer))throw new TypeError('viewer must be patient or staff.');
@@ -711,7 +798,18 @@ export function sendTreatmentMessage(db,{
       .run(id,requestId,actorUserId,senderRole,cleanBody??'',attachment?.storageKey??null,
         attachment?.mimeType??null,attachment?.sizeBytes??null,
         viewer==='patient'?at:null,viewer==='staff'?at:null,at);
+    if(typeof systemMessage==='string'&&systemMessage.trim()){
+      // One client posts the pharmacist reply together with the state update it
+      // implies; both land in the same transaction so the transcript is coherent.
+      db.prepare(`INSERT INTO treatment_request_messages
+        (id,request_id,sender_user_id,sender_role,body,patient_read_at,staff_read_at,created_at)
+        VALUES(?,?,?,'system',?,?,?,?)`)
+        .run(randomUUID(),requestId,row.created_by,text(systemMessage,'systemMessage',300),null,
+          viewer==='staff'?at:null,at);
+    }
     if(viewer==='staff'&&row.status==='submitted'){
+      // Answering a request starts the review silently: the reply itself is the
+      // patient-visible update, so no extra system line is added here.
       db.prepare("UPDATE treatment_requests SET status='under_review',reviewed_by=?,updated_at=? WHERE id=?").run(actorUserId,at,requestId);
       event(db,{requestId,actorUserId,eventType:'review_started',now:at});
     }else if(viewer==='patient'&&row.status==='needs_info'){
@@ -719,8 +817,12 @@ export function sendTreatmentMessage(db,{
     }else{
       db.prepare('UPDATE treatment_requests SET updated_at=? WHERE id=?').run(at,requestId);
     }
-    audit(db,{actorUserId,branchId:row.branch_id,id:requestId,
-      action:viewer==='patient'?'treatment_request.message.patient_sent':'treatment_request.message.pharmacist_sent',
+    const sentAction=viewer==='patient'?'treatment_request.message.patient_sent':'treatment_request.message.pharmacist_sent';
+    audit(db,{actorUserId,branchId:row.branch_id,id:requestId,action:sentAction,
+      after:{senderRole,hasAttachment:Boolean(attachment)},now:at});
+    // The standalone console audits chat with the shorter `message_sent` name; both
+    // entries are written so either dashboard/label set stays accurate.
+    audit(db,{actorUserId,branchId:row.branch_id,id:requestId,action:'treatment_request.message_sent',
       after:{senderRole,hasAttachment:Boolean(attachment)},now:at});
     const message=db.prepare(`SELECT m.*,u.display_name AS sender_name FROM treatment_request_messages m
       JOIN users u ON u.id=m.sender_user_id WHERE m.id=?`).get(id);

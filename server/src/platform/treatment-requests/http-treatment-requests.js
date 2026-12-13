@@ -1,6 +1,9 @@
+import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {authorizePlatformRequest,PlatformPolicyError} from '../request-policy.js';
 import {createTreatmentMediaStore,TreatmentAttachmentError,attachmentExtension} from './media.js';
+import {getLinkedCustomerForUser} from '../customer-accounts.js';
+import {listStorefrontProducts} from '../storefront/service.js';
 import {
   TreatmentRequestError,customerContext,createTreatmentRequest,listCustomerTreatmentRequests,
   getCustomerTreatmentRequest,getCustomerTreatmentAttachment,cancelCustomerTreatmentRequest,
@@ -8,6 +11,17 @@ import {
   requestTreatmentClarification,verifyTreatmentPrescription,rejectTreatmentRequest,approveTreatmentRequest,
   messageAccess,listTreatmentMessages,sendTreatmentMessage,getTreatmentMessageAttachment
 } from './service.js';
+
+/**
+ * Treatment-request HTTP surface.
+ *
+ * Two clients share these tables:
+ *  - the embedded workflow (`/treatment-requests/:id/{review,quote,request-info,…}`
+ *    with binary uploads and versioned quotes);
+ *  - the standalone console (`/treatment-requests` command envelope plus
+ *    `attachmentBase64` / `attachments/:key` reads).
+ * Both contracts are served here so neither screen loses its route.
+ */
 
 function response(status,body,headers={}){
   return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8',...headers},body};
@@ -31,10 +45,10 @@ function mapError(error,onError){
   if(error instanceof TreatmentAttachmentError)return response(error.status,{error:'INVALID_ATTACHMENT',message:error.message});
   if(error instanceof TreatmentRequestError){
     const status=error.code==='REQUEST_NOT_FOUND'||error.code==='REQUEST_UNAVAILABLE'?404:
-      error.code==='PHARMACIST_ROLE_REQUIRED'?403:
-      ['PRESCRIPTION_VERIFICATION_REQUIRED','QUOTE_NOT_READY','QUOTE_NOT_ACCEPTED'].includes(error.code)?409:409;
+      error.code==='PHARMACIST_ROLE_REQUIRED'?403:409;
     return response(status,{error:error.code,message:error.message});
   }
+  if(Number.isInteger(error?.status))return response(error.status,{error:error.code??'INVALID_ATTACHMENT',message:error.message});
   if(error instanceof TypeError||error instanceof RangeError){
     return response(400,{error:'INVALID_TREATMENT_REQUEST',message:error.message});
   }
@@ -46,14 +60,42 @@ function idempotency(headers,name='Idempotency-Key'){
   if(typeof value!=='string'||value.length<8||value.length>128)throw new TypeError('A valid '+name+' is required.');
   return value;
 }
+/**
+ * Idempotency is mandatory for the embedded client (it always sends the header)
+ * and for any replayable retry. Console callers that post a command envelope
+ * without the header still get a deterministic per-payload key, so a double tap
+ * cannot create two requests or two orders.
+ */
+function idempotencyFor(headers,body,method,scope){
+  const provided=headers['idempotency-key'];
+  if(typeof provided==='string'&&provided.length>=8&&provided.length<=128)return provided;
+  if(provided!==undefined&&provided!==null)throw new TypeError('A valid Idempotency-Key is required.');
+  if(method!=='POST')throw new TypeError('A valid Idempotency-Key is required.');
+  return scope+'-'+createHash('sha256').update(JSON.stringify(body??{})).digest('hex').slice(0,40);
+}
 function mimeBucket(mimeType){
-  const value=String(mimeType||'').split(';')[0].trim().toLowerCase();
-  return value;
+  return String(mimeType||'').split(';')[0].trim().toLowerCase();
+}
+const BASE64_PREFIX=/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/]+={0,2})$/;
+/**
+ * Legacy `attachmentBase64` envelopes (data URL) are normalised into the same
+ * validated media store used by the binary endpoints.
+ */
+function base64Payload(value){
+  if(typeof value!=='string'||value.length>8*1024*1024){
+    throw new TreatmentAttachmentError('بيانات المرفق غير صالحة.',415);
+  }
+  const match=BASE64_PREFIX.exec(value);
+  if(!match||match[2].length%4)throw new TreatmentAttachmentError('أنواع المرفقات المسموحة هي JPG أو PNG أو WebP أو PDF فقط.',415);
+  const bytes=Buffer.from(match[2],'base64');
+  if(bytes.toString('base64')!==match[2])throw new TreatmentAttachmentError('تعذر قراءة الملف المرفق.',400);
+  return {declared:mimeBucket(match[1]),bytes};
 }
 
 export function createTreatmentRequestsHttpHandlers(db,{
   allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},
-  storageDir=resolve('server/data/private'),publicDir=resolve('server/public')
+  storageDir=resolve('server/data/private'),publicDir=resolve('server/public'),
+  defaultCountryCode='+967'
 }={}){
   if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length){
     throw new TypeError('Database and explicit allowedOrigins are required.');
@@ -93,6 +135,48 @@ export function createTreatmentRequestsHttpHandlers(db,{
     }
     return {storageKey:value.storageKey,mimeType:mimeBucket(value.mimeType),sizeBytes:Number(value.sizeBytes)};
   }
+  function attachmentKeyFor(requestId){
+    return db.prepare('SELECT attachment_storage_key AS storageKey,attachment_mime_type AS mimeType FROM treatment_requests WHERE id=?').get(requestId);
+  }
+  /**
+   * Legacy `/attachments/:key` reads accept either the request's own intake image
+   * or an attachment authored inside its conversation, and never anything else.
+   */
+  function attachmentByKey(requestId,key){
+    const own=db.prepare(`SELECT attachment_storage_key AS storageKey,attachment_mime_type AS mimeType
+      FROM treatment_requests WHERE id=? AND attachment_storage_key=?`).get(requestId,key);
+    if(own?.storageKey)return own;
+    return db.prepare(`SELECT attachment_storage_key AS storageKey,attachment_mime_type AS mimeType
+      FROM treatment_request_messages WHERE request_id=? AND attachment_storage_key=?`).get(requestId,key)??null;
+  }
+  /**
+   * Legacy `attachmentBase64` data URL -> the same validated private media store.
+   * Returns the saved descriptor (or null) so callers can roll it back on failure.
+   */
+  async function saveInline(value){
+    if(value===undefined||value===null)return null;
+    const {declared,bytes}=base64Payload(value);
+    return media.save({mimeType:declared,bytes});
+  }
+  function normaliseCursor(value){
+    if(typeof value!=='string'||value==='')return null;
+    // The standalone console sends `0` as "from the beginning".
+    return value==='0'?null:value;
+  }
+  /** Staff-facing request projection shared by the detail and command responses. */
+  function branchRequestView(db,{actorUserId,branchId,requestId,markStaffRead=false}){
+    const request=getBranchTreatmentRequest(db,{actorUserId,branchId,requestId,markStaffRead,
+      now:clock().toISOString()});
+    if(!request)return null;
+    return {...request,patientName:request.customer?.name??null,
+      patientPhone:request.customer?.phone??null,symptoms:request.symptomsDescription,
+      attachmentStorageKey:request.attachment?.storageKey??null,
+      attachmentMimeType:request.attachment?.mimeType??null};
+  }
+  function statusFilter(status){
+    if(typeof status!=='string'||!status)return 'all';
+    return ({submitted:'new',quoted:'awaiting_patient',needs_info:'needs_info',converted_to_order:'completed'})[status]??'all';
+  }
 
   return async function handleTreatmentRequests({method,path,headers={},body={},query={}}){
     const customerAttachmentUpload=/^\/api\/v1\/customer\/treatment-requests\/attachments$/.exec(path);
@@ -101,14 +185,16 @@ export function createTreatmentRequestsHttpHandlers(db,{
     const customerApprove=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/approve$/.exec(path);
     const customerCancel=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/cancel$/.exec(path);
     const customerAttachment=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/attachment$/.exec(path);
+    const customerLegacyAttachment=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/attachments\/([0-9a-fA-F-]{36})$/.exec(path);
     const customerItem=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)$/.exec(path);
+    const customerCatalog=/^\/api\/v1\/customer\/treatment-requests\/catalog$/.exec(path);
     const staffAttachmentUpload=/^\/api\/v1\/treatment-requests\/attachments$/.exec(path);
     const staffMessages=/^\/api\/v1\/treatment-requests\/([^/]+)\/messages$/.exec(path);
     const staffMessageAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/messages\/([^/]+)\/attachment$/.exec(path);
     const staffAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/attachment$/.exec(path);
+    const staffLegacyAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/attachments\/([0-9a-fA-F-]{36})$/.exec(path);
     const staffAction=/^\/api\/v1\/treatment-requests\/([^/]+)\/(review|quote|request-info|verify-prescription|reject)$/.exec(path);
     const staffItem=/^\/api\/v1\/treatment-requests\/([^/]+)$/.exec(path);
-    let pendingKey=null;
     try{
       /* ---------------- Customer: create and upload ---------------- */
       if(customerAttachmentUpload&&method==='POST'){
@@ -116,23 +202,41 @@ export function createTreatmentRequestsHttpHandlers(db,{
         if(!customerContext(db,identity.userId))return response(404,{error:'CUSTOMER_PROFILE_NOT_FOUND'});
         if(!Buffer.isBuffer(body))throw new TypeError('A binary attachment body is required.');
         const saved=await media.save({mimeType:mimeBucket(headers['content-type']),bytes:body});
-        pendingKey=saved.storageKey;
         return response(201,{attachment:saved});
+      }
+      if(customerCatalog&&method==='GET'){
+        // The intake form suggests published catalogue items for the customer's branch.
+        const {identity}=authorize(method,headers,'customer.self.read');
+        const linked=getLinkedCustomerForUser(db,{userId:identity.userId});
+        const branch=db.prepare('SELECT branch_id AS branchId FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL').get(identity.userId);
+        if(!linked||!branch?.branchId)return response(404,{error:'CUSTOMER_BRANCH_NOT_FOUND'});
+        let products=[];
+        try{
+          products=listStorefrontProducts(db,{branchId:branch.branchId,
+            search:typeof query.search==='string'?query.search:'',
+            limit:Math.min(20,Math.max(1,Number(query.limit)||10)),now:clock().toISOString()}).products||[];
+        }catch{products=[];}
+        return response(200,{products});
       }
       if(path==='/api/v1/customer/treatment-requests'&&method==='POST'){
         const {identity}=authorize(method,headers,'customer.self.read');
-        const attachment=attachmentFromRequest(body);
+        // Inline data URLs keep the standalone console working; the embedded form
+        // uploads binary first and sends `attachment`. Exactly one may be used.
+        const inline=await saveInline(body.attachmentBase64);
+        const mediaAttachment=attachmentFromRequest(body)??inline;
         try{
           const result=createTreatmentRequest(db,{userId:identity.userId,requestType:body.requestType,
-            medicineName:body.medicineName,dosageQuantity:body.dosageQuantity,
-            symptomsDescription:body.symptomsDescription,symptomDuration:body.symptomDuration,
-            ageGroup:body.ageGroup,allergies:body.allergies,chronicConditions:body.chronicConditions,
-            patientNote:body.patientNote,attachment,idempotencyKey:idempotency(headers),
-            now:clock().toISOString()});
-          if(result.replayed&&attachment)await media.remove(attachment.storageKey);
+            medicineName:body.medicineName??null,
+            dosageQuantity:body.dosageQuantity??body.requestedQuantity??null,
+            symptomsDescription:body.symptomsDescription??body.symptoms??null,
+            symptomDuration:body.symptomDuration??null,ageGroup:body.ageGroup??null,
+            allergies:body.allergies??null,chronicConditions:body.chronicConditions??null,
+            patientNote:body.patientNote??body.note??null,
+            attachment:mediaAttachment,idempotencyKey:idempotencyFor(headers,body,method,'create'),now:clock().toISOString()});
+          if(result.replayed&&mediaAttachment)await media.remove(mediaAttachment.storageKey);
           return response(result.replayed?200:201,result);
         }catch(error){
-          if(attachment)await media.remove(attachment.storageKey);
+          if(mediaAttachment)await media.remove(mediaAttachment.storageKey);
           throw error;
         }
       }
@@ -149,10 +253,16 @@ export function createTreatmentRequestsHttpHandlers(db,{
         const request=getCustomerTreatmentRequest(db,{userId:identity.userId,requestId});
         return request?response(200,{request}):response(404,{error:'REQUEST_NOT_FOUND'});
       }
-      if(customerAttachment&&method==='GET'){
-        const requestId=decodeURIComponent(customerAttachment[1]);
+      if((customerAttachment||customerLegacyAttachment)&&method==='GET'){
+        const requestId=decodeURIComponent((customerAttachment??customerLegacyAttachment)[1]);
         const {identity}=authorize(method,headers,'customer.self.read');
         assertCustomerOwns(requestId,identity.userId);
+        if(customerLegacyAttachment){
+          const key=decodeURIComponent(customerLegacyAttachment[2]);
+          const row=attachmentByKey(requestId,key);
+          if(!row?.storageKey)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
+          return binaryResponse(await media.load(row.storageKey),row.mimeType,row.storageKey);
+        }
         const file=getCustomerTreatmentAttachment(db,{userId:identity.userId,requestId});
         if(!file)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
         const bytes=await media.load(file.storageKey);
@@ -162,10 +272,12 @@ export function createTreatmentRequestsHttpHandlers(db,{
         const requestId=decodeURIComponent(customerApprove[1]);
         const {identity}=authorize(method,headers,'customer.self.read');
         assertCustomerOwns(requestId,identity.userId);
-        return response(200,approveTreatmentRequest(db,{userId:identity.userId,requestId,
+        const result=approveTreatmentRequest(db,{userId:identity.userId,requestId,
           deliveryMethod:body.deliveryMethod,deliveryAddress:body.deliveryAddress,
-          deliveryNotes:body.deliveryNotes,idempotencyKey:idempotency(headers),
-          now:clock().toISOString()}));
+          deliveryNotes:body.deliveryNotes,idempotencyKey:idempotencyFor(headers,body,method,'approve'),now:clock().toISOString()});
+        // 201 Created: a real order row now exists. The flat `status`/`orderNumber`
+        // fields serve the embedded client, the nested `order` serves the console.
+        return response(201,{...result,order:result.orderId?{id:result.orderId,orderNumber:result.orderNumber}:null});
       }
       if(customerCancel&&method==='POST'){
         const requestId=decodeURIComponent(customerCancel[1]);
@@ -181,14 +293,14 @@ export function createTreatmentRequestsHttpHandlers(db,{
         const {identity}=authorize(method,headers,'customer.self.read');
         assertCustomerOwns(requestId,identity.userId);
         return response(200,{messages:listTreatmentMessages(db,{requestId,viewer:'patient',
-          afterId:typeof query.after_id==='string'?query.after_id:null,
+          afterId:normaliseCursor(query.after_id),
           limit:query.limit===undefined?200:Number(query.limit),markRead:true,now:clock().toISOString()})});
       }
       if(customerMessages&&method==='POST'){
         const requestId=decodeURIComponent(customerMessages[1]);
         const {identity}=authorize(method,headers,'customer.self.read');
         assertCustomerOwns(requestId,identity.userId);
-        const attachment=attachmentFromRequest(body);
+        const attachment=attachmentFromRequest(body)??(await saveInline(body.attachmentBase64));
         try{
           const result=sendTreatmentMessage(db,{requestId,actorUserId:identity.userId,viewer:'patient',
             body:body.body??null,attachment,now:clock().toISOString()});
@@ -200,23 +312,80 @@ export function createTreatmentRequestsHttpHandlers(db,{
       }
       if(customerMessageAttachment&&method==='GET'){
         const requestId=decodeURIComponent(customerMessageAttachment[1]);
-        const messageId=decodeURIComponent(customerMessageAttachment[2]);
         const {identity}=authorize(method,headers,'customer.self.read');
         assertCustomerOwns(requestId,identity.userId);
-        const file=getTreatmentMessageAttachment(db,{requestId,messageId,viewer:'patient'});
+        const file=getTreatmentMessageAttachment(db,{requestId,messageId:decodeURIComponent(customerMessageAttachment[2]),viewer:'patient'});
         if(!file)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
-        return binaryResponse(await media.load(file.storageKey),file.mimeType,'message-'+messageId);
+        return binaryResponse(await media.load(file.storageKey),file.mimeType,file.storageKey);
       }
 
-      /* ---------------- Staff queue and review ---------------- */
+      /* ---------------- Staff: queue and review ---------------- */
       if(path==='/api/v1/treatment-requests'&&method==='GET'){
         const {identity,branch}=authorize(method,headers,'treatment_requests.read');
-        const requests=listBranchTreatmentRequests(db,{actorUserId:identity.userId,branchId:branch.id,
-          filter:typeof query.filter==='string'?query.filter:'all',
+        const requests=listBranchTreatmentRequests(db,{actorUserId:identity.userId,branchId:branch?.id??null,
+          filter:typeof query.filter==='string'?query.filter:statusFilter(query.status),
           requestType:typeof query.type==='string'&&query.type?query.type:null,
           search:typeof query.search==='string'?query.search:'',
-          limit:query.limit===undefined?100:Number(query.limit)});
-        return response(200,{requests,branchId:branch.id});
+          limit:query.limit===undefined?100:Number(query.limit),
+          unreadOnly:query.unread==='true'||query.unread===true});
+        // `unreadStaff`/`patientName` keep the standalone console bindings working.
+        return response(200,{requests:requests.map(row=>({...row,
+          patientName:row.customerName,patientPhone:row.customerPhone,
+          unreadStaff:row.unreadStaffMessages,unreadPatient:row.unreadPatientMessages,
+          symptoms:row.symptomsDescription,
+          attachmentStorageKey:row.attachment?.storageKey??null,
+          attachmentMimeType:row.attachment?.mimeType??null})),branchId:branch?.id??null});
+      }
+      if(staffAttachmentUpload&&method==='POST'){
+        const {identity}=authorize(method,headers,'treatment_requests.review');
+        if(!Buffer.isBuffer(body))throw new TypeError('A binary attachment body is required.');
+        return response(201,{attachment:await media.save({mimeType:mimeBucket(headers['content-type']),bytes:body})});
+      }
+      if(path==='/api/v1/treatment-requests'&&method==='POST'&&body?.action){
+        // Standalone console command envelope: POST /treatment-requests {requestId, action, ...}
+        const {identity,branch}=authorize(method,headers,'treatment_requests.review');
+        const requestId=String(body.requestId||'');
+        assertStaffBranch(requestId,branch?.id??null);
+        const now=clock().toISOString();
+        const action=String(body.action);
+        if(action==='start'||action==='review'){
+          return response(200,startTreatmentReview(db,{actorUserId:identity.userId,branchId:branch.id,requestId,now}));
+        }
+        if(action==='needs_info'){
+          return response(200,requestTreatmentClarification(db,{actorUserId:identity.userId,branchId:branch.id,
+            requestId,message:body.notes??body.message??'',now}));
+        }
+        if(action==='reject'){
+          rejectTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,
+            requestId,reason:body.rejectionReason??body.reason,now});
+          return response(200,{request:branchRequestView(db,{actorUserId:identity.userId,branchId:branch.id,requestId,now})});
+        }
+        if(action==='quote'){
+          quoteTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,
+            requestId,items:body.items,pharmacistNotes:body.notes??body.pharmacistNotes??null,
+            usageInstructions:body.usageInstructions??null,
+            prescriptionVerified:body.prescriptionVerified===true,now});
+          return response(200,{request:branchRequestView(db,{actorUserId:identity.userId,branchId:branch.id,requestId,now})});
+        }
+        throw new TypeError('إجراء مراجعة غير معروف.');
+      }
+      if(staffItem&&method==='GET'){
+        const {identity,branch}=authorize(method,headers,'treatment_requests.read');
+        const requestId=decodeURIComponent(staffItem[1]);
+        assertStaffBranch(requestId,branch?.id??null);
+        const request=branchRequestView(db,{actorUserId:identity.userId,branchId:branch.id,requestId,
+          markStaffRead:query.markRead!=='false'});
+        return request?response(200,{request}):response(404,{error:'REQUEST_NOT_FOUND'});
+      }
+      if((staffAttachment||staffLegacyAttachment)&&method==='GET'){
+        const requestId=decodeURIComponent((staffAttachment??staffLegacyAttachment)[1]);
+        const {identity,branch}=authorize(method,headers,'treatment_requests.read');
+        assertStaffBranch(requestId,branch?.id??null);
+        const row=staffLegacyAttachment
+          ?attachmentByKey(requestId,decodeURIComponent(staffLegacyAttachment[2]))
+          :attachmentKeyFor(requestId);
+        if(!row?.storageKey)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
+        return binaryResponse(await media.load(row.storageKey),row.mimeType,row.storageKey);
       }
       if(staffAction&&method==='POST'){
         const requestId=decodeURIComponent(staffAction[1]);
@@ -230,11 +399,12 @@ export function createTreatmentRequestsHttpHandlers(db,{
         if(action==='quote'){
           return response(200,quoteTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,
             requestId,items:body.items,pharmacistNotes:body.pharmacistNotes??null,
-            usageInstructions:body.usageInstructions??null,now}));
+            usageInstructions:body.usageInstructions??null,
+            prescriptionVerified:body.prescriptionVerified===true,now}));
         }
         if(action==='request-info'){
           return response(200,requestTreatmentClarification(db,{actorUserId:identity.userId,branchId:branch.id,
-            requestId,message:body.message??null,suggestedReply:body.suggestedReply??null,now}));
+            requestId,message:body.message??body.notes??'',now}));
         }
         if(action==='verify-prescription'){
           return response(200,verifyTreatmentPrescription(db,{actorUserId:identity.userId,branchId:branch.id,
@@ -243,29 +413,25 @@ export function createTreatmentRequestsHttpHandlers(db,{
         return response(200,rejectTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,
           requestId,reason:body.reason,now}));
       }
-      if(staffAttachmentUpload&&method==='POST'){
-        authorize(method,headers,'treatment_requests.review');
-        if(!Buffer.isBuffer(body))throw new TypeError('A binary attachment body is required.');
-        const saved=await media.save({mimeType:mimeBucket(headers['content-type']),bytes:body});
-        pendingKey=saved.storageKey;
-        return response(201,{attachment:saved});
-      }
+
+      /* ---------------- Staff conversation ---------------- */
       if(staffMessages&&method==='GET'){
         const requestId=decodeURIComponent(staffMessages[1]);
-        const {branch}=authorize(method,headers,'treatment_requests.read');
+        const {identity,branch}=authorize(method,headers,'treatment_requests.read');
         assertStaffBranch(requestId,branch?.id??null);
         return response(200,{messages:listTreatmentMessages(db,{requestId,viewer:'staff',
-          afterId:typeof query.after_id==='string'?query.after_id:null,
+          afterId:normaliseCursor(query.after_id),
           limit:query.limit===undefined?200:Number(query.limit),markRead:true,now:clock().toISOString()})});
       }
       if(staffMessages&&method==='POST'){
         const requestId=decodeURIComponent(staffMessages[1]);
         const {identity,branch}=authorize(method,headers,'treatment_requests.review');
         assertStaffBranch(requestId,branch?.id??null);
-        const attachment=attachmentFromRequest(body);
+        const attachment=attachmentFromRequest(body)??(await saveInline(body.attachmentBase64));
         try{
-          return response(201,sendTreatmentMessage(db,{requestId,actorUserId:identity.userId,viewer:'staff',
-            body:body.body??null,attachment,now:clock().toISOString()}));
+          const result=sendTreatmentMessage(db,{requestId,actorUserId:identity.userId,viewer:'staff',
+            body:body.body??null,attachment,now:clock().toISOString()});
+          return response(201,result);
         }catch(error){
           if(attachment)await media.remove(attachment.storageKey);
           throw error;
@@ -273,36 +439,15 @@ export function createTreatmentRequestsHttpHandlers(db,{
       }
       if(staffMessageAttachment&&method==='GET'){
         const requestId=decodeURIComponent(staffMessageAttachment[1]);
-        const messageId=decodeURIComponent(staffMessageAttachment[2]);
-        const {branch}=authorize(method,headers,'treatment_requests.read');
-        assertStaffBranch(requestId,branch?.id??null);
-        const file=getTreatmentMessageAttachment(db,{requestId,messageId,viewer:'staff'});
-        if(!file)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
-        return binaryResponse(await media.load(file.storageKey),file.mimeType,'message-'+messageId);
-      }
-      if(staffAttachment&&method==='GET'){
-        const requestId=decodeURIComponent(staffAttachment[1]);
-        const {branch}=authorize(method,headers,'treatment_requests.read');
-        assertStaffBranch(requestId,branch?.id??null);
-        const row=db.prepare('SELECT attachment_storage_key AS key,attachment_mime_type AS mime FROM treatment_requests WHERE id=? AND branch_id=?')
-          .get(requestId,branch.id);
-        if(!row?.key)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
-        return binaryResponse(await media.load(row.key),row.mime,'treatment-request-'+requestId);
-      }
-      if(staffItem&&method==='GET'){
-        const requestId=decodeURIComponent(staffItem[1]);
         const {identity,branch}=authorize(method,headers,'treatment_requests.read');
         assertStaffBranch(requestId,branch?.id??null);
-        const request=getBranchTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,requestId,
-          markStaffRead:query.markRead!=='false',now:clock().toISOString()});
-        return request?response(200,{request}):response(404,{error:'REQUEST_NOT_FOUND'});
+        const file=getTreatmentMessageAttachment(db,{requestId,messageId:decodeURIComponent(staffMessageAttachment[2]),viewer:'staff'});
+        if(!file)return response(404,{error:'ATTACHMENT_NOT_FOUND'});
+        return binaryResponse(await media.load(file.storageKey),file.mimeType,file.storageKey);
       }
-      return response(404,{error:'NOT_FOUND'});
+      return null;
     }catch(error){
-      const mapped=mapError(error,onError);
-      // Only clean up an uploaded file when the message/request was not persisted.
-      if(pendingKey&&mapped.status>=400)await media.remove(pendingKey);
-      return mapped;
+      return mapError(error,onError);
     }
   };
 }

@@ -23,6 +23,12 @@ SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
 WHERE r.code='pharmacist'
   AND p.code IN ('treatment_requests.read','treatment_requests.review');
 
+-- A pharmacist completes the patient-approved quote as a real order, so the
+-- reviewed conversion path needs order-create rights inside the branch.
+INSERT OR IGNORE INTO role_permissions(role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE r.code='pharmacist' AND p.code='orders.create';
+
 CREATE TABLE treatment_requests (
   id TEXT PRIMARY KEY,
   branch_id TEXT NOT NULL REFERENCES branches(id),
