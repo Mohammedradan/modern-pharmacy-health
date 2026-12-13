@@ -1,6 +1,9 @@
 // One list for navigation, dashboard shortcuts and permitted post-login destinations.
 export const dashboard = { path: '/admin.html', label: 'لوحة الإدارة', icon: 'dashboard' };
 const staffPages = [
+  { path: '/pos.html', label: 'المبيعات والكاشير', icon: 'cart',
+    available: can => can('sales.sale.read'),
+    description: 'نقطة البيع وسجل المبيعات والفواتير' },
   { path: '/operations.html', label: 'الطلبات والعمليات', icon: 'orders',
     available: can => can('orders.read'),
     description: 'مراجعة الطلبات وتجهيزها وتسليمها' },

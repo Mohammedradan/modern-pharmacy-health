@@ -1,3 +1,4 @@
+import { resolveActiveBranchId } from './branches.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import {
   authenticatePassword, authenticateSession, consumeCredentialEnrollment, createSession, revokeSession,
@@ -62,6 +63,9 @@ function sessionNavigation(db, userId) {
         'categories.manage', 'entities.manage', 'offers.publish'
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
+      (p.scope = 'branch' AND b.id = ? AND p.code IN (
+        'sales.sale.read', 'sales.sale.create', 'sales.sale.post', 'finance.invoice.read', 'finance.invoice.issue'
+      )) OR
       (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (
         'orders.read', 'orders.review', 'fulfillment.dispatch', 'fulfillment.deliver.assigned',
         'inventory.read', 'inventory.adjust', 'inventory.receipt.post',
@@ -77,7 +81,7 @@ function sessionNavigation(db, userId) {
     )
     WHERE ur.user_id = ? AND (ur.branch_id IS NULL OR b.id IS NOT NULL)
     ORDER BY r.code, p.code
-  `).all(userId);
+  `).all(resolveActiveBranchId(db, userId), userId);
   return {
     roles: [...new Set(rows.map(row => row.role))],
     permissions: [...new Set(rows.map(row => row.permission).filter(Boolean))]

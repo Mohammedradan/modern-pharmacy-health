@@ -1,3 +1,4 @@
+import { hasPermission } from '../authorization.js';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
 import { SaleConflictError,SaleIdempotencyError,createSale,postSale,convertOrderToSale,cancelSale,getSale } from './service.js';
 
@@ -26,21 +27,55 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
   const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
     method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
   });
-  return async function handleSales({method,path,headers={},body={}}) {
+  return async function handleSales({method,path,headers={},body={},query={}}) {
     const saleItem=/^\/api\/v1\/sales\/([^/]+)$/.exec(path);
     const saleAction=/^\/api\/v1\/sales\/([^/]+)\/(post|cancel)$/.exec(path);
     const orderConversion=/^\/api\/v1\/orders\/([^/]+)\/convert-to-sale$/.exec(path);
     try {
+      if (path === '/api/v1/sales' && method === 'GET') {
+        const {identity, branch} = authorize(method, headers, 'sales.sale.read');
+        const offset = Number(query.offset ?? 0);
+        const search = String(query.search ?? '').trim();
+        if (!Number.isSafeInteger(offset) || offset < 0 || search.length > 80) throw new TypeError('Invalid sales query.');
+        const invoices = hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'finance.invoice.read'});
+        const rows = db.prepare(`SELECT s.id, s.sale_number AS saleNumber, s.status, s.created_at AS createdAt,
+          CAST(s.total_minor AS TEXT) AS totalMinor, s.currency_code AS currencyCode, s.currency_minor_scale AS scale,
+          i.invoice_number AS invoiceNumber FROM sales s
+          LEFT JOIN invoices i ON ? AND i.branch_id=s.branch_id AND i.sale_id=s.id
+          WHERE s.branch_id=? AND (instr(upper(s.sale_number),upper(?)) OR instr(upper(i.invoice_number),upper(?)))
+          ORDER BY s.created_at DESC,s.id DESC LIMIT 21 OFFSET ?`).all(Number(invoices), branch.id, search, search, offset);
+        const canCreate = ['catalog.product.read', 'sales.sale.create'].every(permissionCode =>
+          hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode}));
+        return response(200, {branchId:branch.id, branchName:branch.name, canCreate, sales:rows.slice(0,20), hasMore:rows.length>20});
+      }
+      if (path === '/api/v1/sales/checkout-options' && method === 'GET') {
+        const {identity, branch} = authorize(method, headers, 'finance.invoice.issue');
+        const methods = db.prepare(`SELECT id,name,requires_cash_shift AS cash,requires_external_reference AS reference
+          FROM payment_methods WHERE branch_id=? AND is_active=1 AND method_type IN ('cash','bank_transfer')
+          ORDER BY name`).all(branch.id);
+        const canReadShifts = hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'cash.shift.read'});
+        const shifts = canReadShifts ? db.prepare(`SELECT s.id,b.name,b.currency_code AS currencyCode
+          FROM cash_shifts s JOIN cashboxes b ON b.id=s.cashbox_id AND b.branch_id=s.branch_id
+          WHERE s.branch_id=? AND s.cashier_user_id=? AND s.status='open' AND b.is_active=1
+          ORDER BY b.name`).all(branch.id,identity.userId) : [];
+        return response(200, {branchId:branch.id, methods, shifts});
+      }
       if(path==='/api/v1/sales'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'sales.sale.create');
+        if (body.expectedBranchId !== undefined && body.expectedBranchId !== branch.id) {
+          return response(409, {error:'BRANCH_CHANGED',message:'تغيّر الفرع النشط. أعد تحميل الصفحة.'});
+        }
         return response(201,{sale:createSale(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(saleItem&&method==='GET') {
         const saleId=decodeURIComponent(saleItem[1]);
-        const {branch}=authorize(method,headers,'sales.sale.read',
+        const {identity,branch}=authorize(method,headers,'sales.sale.read',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId)));
         const sale=getSale(db,{branchId:branch.id,saleId});
+        if (sale && hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'finance.invoice.read'})) {
+          sale.invoiceId = db.prepare('SELECT id FROM invoices WHERE branch_id=? AND sale_id=?').get(branch.id,saleId)?.id ?? null;
+        }
         return sale?response(200,{sale}):response(404,{error:'SALE_NOT_FOUND'});
       }
       if(saleAction&&method==='POST') {

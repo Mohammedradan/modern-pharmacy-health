@@ -6,7 +6,7 @@ const publicDir = new URL('../public/', import.meta.url);
 const read = name => readFileSync(new URL(name, publicDir), 'utf8');
 
 const ADMIN_PAGES = [
-  'admin.html', 'operations.html', 'inventory.html', 'catalog-browser.html',
+  'admin.html', 'pos.html', 'operations.html', 'inventory.html', 'catalog-browser.html',
   'purchasing.html', 'receiving.html', 'prescriptions.html',
   'customer-account-admin.html', 'staff-support.html', 'courier.html',
   'staff-admin.html', 'branches-admin.html', 'reports.html',
@@ -70,6 +70,7 @@ test('dashboard KPI categories and alert states keep semantic colors', () => {
 test('every admin page script starts the admin shell workspace', () => {
   const scripts = {
     'admin.html': 'platform-home.js',
+    'pos.html': 'pos.js',
     'operations.html': 'operations.js',
     'inventory.html': 'inventory.js',
     'catalog-browser.html': 'catalog-browser.js',
@@ -100,7 +101,7 @@ test('admin shell navigation groups cover every console page exactly once', () =
   const navBlock = shell.slice(shell.indexOf('const NAV_GROUPS'), shell.indexOf('];', shell.indexOf('const NAV_GROUPS')));
   const grouped = [...navBlock.matchAll(/'\/([^']+\.html)'/g)].map(match => match[1]);
   const expected = [
-    'admin.html', 'reports.html',
+    'admin.html', 'reports.html', 'pos.html',
     'operations.html', 'prescriptions.html', 'courier.html', 'staff-support.html',
     'catalog-browser.html', 'inventory.html', 'purchasing.html', 'receiving.html',
     'staff-admin.html', 'branches-admin.html', 'customer-account-admin.html',
