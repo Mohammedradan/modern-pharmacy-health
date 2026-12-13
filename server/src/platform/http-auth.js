@@ -58,7 +58,8 @@ function sessionNavigation(db, userId) {
     LEFT JOIN role_permissions rp ON rp.role_id = r.id
     LEFT JOIN permissions p ON p.id = rp.permission_id AND (
       (p.scope = 'global' AND ur.branch_id IS NULL AND p.code IN (
-        'customer.self.read', 'users.account.manage', 'branches.manage', 'roles.manage'
+        'customer.self.read', 'users.account.manage', 'branches.manage', 'roles.manage',
+        'categories.manage', 'entities.manage', 'offers.publish'
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (
@@ -71,7 +72,7 @@ function sessionNavigation(db, userId) {
         'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply',
         'orders.create', 'storefront.manage',
         'users.read', 'users.manage', 'roles.read', 'roles.assign', 'audit.read',
-        'reports.read', 'settings.manage'
+        'reports.read', 'settings.manage', 'treatment_requests.read', 'treatment_requests.review'
       ))
     )
     WHERE ur.user_id = ? AND (ur.branch_id IS NULL OR b.id IS NOT NULL)
