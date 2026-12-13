@@ -39,14 +39,16 @@ test('Android WebView remains origin restricted and disables file access and mix
 });
 
 
-test('WebView uses the native toolbar without hiding browser navigation on regular Android Chrome',()=>{
+test('WebView shares the right-aligned drawer header without changing regular Android Chrome',()=>{
  const styles=readFileSync(new URL('../public/platform-shell.css',import.meta.url),'utf8');
  assert.match(activity,/setUserAgentString\(webSettings\.getUserAgentString\(\) \+ " ModernPharmacyApp"\)/);
  assert.equal(inAndroidApp('Mozilla/5.0 Chrome/120 Mobile Safari/537.36 ModernPharmacyApp'),true);
  assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 10; Device Build/A; wv) Chrome/120'),true);
  assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 14; Device) Chrome/120 Mobile Safari/537.36'),false);
- assert.match(styles,/\.in-app \.mobile-bar \{ display: contents;/);
- assert.match(styles,/\.in-app \.open-nav \{\s*position: fixed;/);
+ assert.match(styles,/\.mobile-bar \{\s*justify-content: flex-start;/);
+ assert.match(styles,/right: 0;/);
+ assert.doesNotMatch(styles,/\.in-app \.mobile-bar \{ display: contents;/);
+ assert.doesNotMatch(styles,/\.in-app \.open-nav \{\s*position: fixed;/);
 });
 
 test('Android CI builds both secure and opt-in LAN APKs on Windows',()=>{

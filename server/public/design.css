@@ -202,7 +202,16 @@ label, .field label {
   color: var(--ink-2);
   margin: 0;
 }
-.field { display: grid; gap: 6px; }
+.field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
 .field label { margin-bottom: 0; }
 label:has(+ :required, + .auth-input :required)::after,
 label:has(> :required)::before { content: ' * '; color: var(--danger); }
@@ -308,8 +317,16 @@ input:is([type='checkbox'], [type='radio']) {
 /* --------------------------------------------------------------------------
    6 · DATA TABLES
    -------------------------------------------------------------------------- */
-.table-scroll, .table-wrap, .data-table-wrap, #detail:has(.line-table) {
-  overflow: auto; max-width: 100%; max-height: 68vh; border-radius: 12px;
+.table-scroll, .table-wrap, .data-table-wrap {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  max-height: 68vh;
+  border-radius: 12px;
 }
 table {
   width: 100%; border-collapse: separate; border-spacing: 0;
@@ -362,7 +379,16 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius-card); padding: 12px 14px; margin: 16px 0;
 }
-.toolbar .field { flex: 1 1 190px; min-width: 0; }
+.toolbar .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 190px;
+  min-width: 0;
+}
 .toolbar .field.grow { flex: 2 1 260px; }
 .toolbar .field input, .toolbar .field select { width: 100%; min-width: 0; }
 .toolbar button { flex: none; }
@@ -455,7 +481,15 @@ dialog.form-dialog.wide { width: min(880px, calc(100vw - 32px)); }
 .form-dialog form { padding: 22px; display: grid; gap: 14px; margin: 0; }
 .form-dialog h2 { margin: 0; font-size: 1.15rem; }
 .dialog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dialog-grid .field { display: grid; gap: 6px; min-width: 0; }
+.dialog-grid .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
 .dialog-grid .field.full, .dialog-grid .check-field.full { grid-column: 1 / -1; }
 .dialog-actions { display: flex; gap: 10px; justify-content: flex-start; flex-wrap: wrap; }
 .check-field { display: flex; align-items: center; gap: 9px; font-size: .86rem; }
@@ -557,8 +591,9 @@ body { background: var(--page); color: var(--ink); }
 .profile { color: #f8fafc; }
 .profile small { color: #cbd5e1; }
 
-/* Crisp single-line workspace header (navigation.js generated topbar). */
-.topbar {
+/* Legacy workspace header (navigation.js generated topbar), kept independent
+   from the responsive executive admin header. */
+.topbar:not(.admin-topbar) {
   min-height: 64px;
   height: 64px;
   display: flex;
@@ -569,9 +604,9 @@ body { background: var(--page); color: var(--ink); }
   margin: 0 0 18px;
   overflow: hidden;
 }
-.topbar > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
-.topbar > :first-child { flex: none; }
-.topbar .profile {
+.topbar:not(.admin-topbar) > :nth-child(2) { flex: 1 1 auto; min-width: 0; }
+.topbar:not(.admin-topbar) > :first-child { flex: none; }
+.topbar:not(.admin-topbar) .profile {
   flex: 0 1 220px;
   min-width: 0;
   max-width: 220px;
@@ -579,37 +614,13 @@ body { background: var(--page); color: var(--ink); }
   border-inline-start: 1px solid var(--line);
   white-space: nowrap;
 }
-.topbar .profile div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.topbar .profile bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar .collapse-nav {
+.topbar:not(.admin-topbar) .profile div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar:not(.admin-topbar) .profile bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar:not(.admin-topbar) .collapse-nav {
   width: 36px; height: 36px; min-height: 36px; padding: 0;
   border-radius: 9px;
 }
-.topbar :is(h1,p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* Admin shell topbar: branch selector and account stay fully legible. */
-.admin-topbar {
-  min-height: 64px;
-  height: 64px;
-  flex-wrap: nowrap;
-  gap: 9px;
-  padding: 8px 4px;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: none;
-}
-.admin-topbar::-webkit-scrollbar { display: none; }
-.admin-topbar .breadcrumb { flex: 0 1 auto; min-width: 90px; }
-.admin-topbar .branch-switcher-holder { flex: 0 1 auto; min-width: 0; }
-.admin-topbar .branch-switcher { max-width: min(28vw, 290px); }
-.admin-topbar .branch-switcher select { max-width: min(19vw, 220px); min-width: 110px; }
-.admin-topbar .topbar-actions { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
-.admin-topbar .topbar-actions .topbar-action {
-  min-height: 38px; padding-inline: 10px; border-radius: 9px;
-}
-.admin-topbar .account-menu { flex: 0 1 210px; min-width: 0; margin-inline-start: auto; }
-.admin-topbar .account-summary { max-width: 210px; min-height: 40px; }
-.admin-topbar .account-who { min-width: 0; }
+.topbar:not(.admin-topbar) :is(h1,p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Consistent controls and clear, compact action hierarchy. */
 body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'],[type='radio']), select) {
@@ -665,25 +676,9 @@ tbody tr:hover td { background: #f8fafc; }
 .receipt-actions { align-items: center; }
 .receipt-actions button { min-height: 38px; }
 
-@media (max-width: 1023px) {
-  .topbar { gap: 8px; }
-  .topbar .profile { display: none; }
-  .admin-topbar { position: sticky; top: 0; z-index: 45; }
-  .admin-topbar .breadcrumb a.crumb { display: none; }
-  .admin-topbar .breadcrumb { flex: 0 0 auto; }
-  .admin-topbar .account-who { display: none; }
-}
-@media (max-width: 720px) {
-  .admin-topbar {
-    height: 64px; min-height: 64px;
-    flex-wrap: nowrap; gap: 7px; padding-inline: 0;
-  }
-  .admin-topbar .branch-switcher { max-width: 42vw; padding-inline: 7px; }
-  .admin-topbar .branch-switcher select { min-width: 0; max-width: 34vw; }
-  .admin-topbar .topbar-actions { flex: 0 0 auto; width: auto; order: initial; }
-  .admin-topbar .topbar-actions .topbar-action { min-height: 36px; padding-inline: 8px; }
-  .admin-topbar .account-menu { flex: 0 0 auto; margin-inline-start: 0; }
-  .admin-topbar .account-summary { padding: 5px 7px; }
+@media (max-width: 1024px) {
+  .topbar:not(.admin-topbar) { gap: 8px; }
+  .topbar:not(.admin-topbar) .profile { display: none; }
   .receiving-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -722,6 +717,29 @@ tbody tr:hover td { background: #f8fafc; }
   background: var(--teal);
   box-shadow: 0 0 0 4px var(--teal-soft);
 }
-.receiving-grid .two-fields { align-items: end; }
-.receiving-grid .two-fields > div { display: grid; align-content: end; min-width: 0; }
-.receiving-grid .two-fields label { min-height: 1.5em; }
+.receiving-grid .two-fields { align-items: stretch; }
+.receiving-grid .two-fields > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.receiving-grid .two-fields label { min-height: 0; margin: 0; }
+
+/* Touch and WebView safeguards: keep the document inside the viewport and
+   controls large enough to avoid Android's automatic input zoom. */
+@media (max-width: 1024px) {
+  html, body { overflow-x: clip; }
+  body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='radio']), select, textarea),
+  .branch-switcher select {
+    min-height: 44px;
+    font-size: 16px !important;
+  }
+  button, input[type='button'], input[type='submit'], input[type='reset'],
+  .btn, .button, [role='button'], .topbar-action, .treatment-entry {
+    min-height: 44px !important;
+  }
+}

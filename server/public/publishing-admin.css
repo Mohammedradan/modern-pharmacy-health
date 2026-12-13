@@ -11,7 +11,15 @@
 .cell-sub { display: block; color: var(--muted); font-size: .75rem; margin-top: 2px; }
 
 /* --- Offer edit dialog (isolated) --- */
-.form-dialog .dialog-grid .field { display: grid; gap: 6px; min-width: 0; }
+.form-dialog .dialog-grid .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
 .form-dialog .dialog-grid .field.full { grid-column: 1 / -1; }
 .form-dialog .dialog-grid .field label { font-size: .85rem; }
 .form-dialog .dialog-grid .field textarea { min-height: 72px; resize: vertical; line-height: 1.6; }

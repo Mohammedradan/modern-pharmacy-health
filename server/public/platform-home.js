@@ -18,21 +18,21 @@ const ORDER_LABELS = {
 function kpiDefinitions() {
   return [
     { group: 'orders', key: 'submitted', title: 'طلبات جديدة', href: '/operations.html?status=submitted',
-      glyph: 'orders', tone: value => value > 0 ? 'fresh' : null },
+      glyph: 'orders', category: 'orders', tone: value => value > 0 ? 'fresh' : null },
     { group: 'orders', key: 'underReview', title: 'طلبات قيد المراجعة', href: '/operations.html?status=under_review',
-      glyph: 'eye', tone: value => value > 0 ? 'warning' : null },
+      glyph: 'eye', category: 'orders', tone: value => value > 0 ? 'warning' : null },
     { group: 'today', key: 'orders', title: 'طلبات اليوم', href: '/operations.html',
-      glyph: 'calendar', tone: () => null },
+      glyph: 'calendar', category: 'orders', tone: () => null },
     { group: 'today', key: 'salesTotalMinor', title: 'مبيعات اليوم', href: '/reports.html',
-      glyph: 'reports', tone: () => null, money: true },
+      glyph: 'reports', category: 'sales', tone: () => null, money: true },
     { group: 'inventory', key: 'lowStock', title: 'أصناف منخفضة المخزون', href: '/inventory.html',
-      glyph: 'inventory', tone: value => value > 0 ? 'critical' : null },
+      glyph: 'inventory', category: 'inventory', tone: value => value > 0 ? 'critical' : null },
     { group: 'inventory', key: 'nearExpiry', title: 'دفعات قريبة الانتهاء', href: '/inventory.html#batches',
-      glyph: 'warning', tone: value => value > 0 ? 'warning' : null },
+      glyph: 'warning', category: 'inventory', tone: value => value > 0 ? 'warning' : null },
     { group: null, key: 'pendingPrescriptions', title: 'وصفات بانتظار المراجعة', href: '/prescriptions.html',
-      glyph: 'prescription', tone: value => value > 0 ? 'warning' : null },
+      glyph: 'prescription', category: 'service', tone: value => value > 0 ? 'warning' : null },
     { group: null, key: 'openTickets', title: 'تذاكر دعم مفتوحة', href: '/staff-support.html',
-      glyph: 'support', tone: value => value > 0 ? 'warning' : null }
+      glyph: 'support', category: 'service', tone: value => value > 0 ? 'warning' : null }
   ];
 }
 
@@ -47,7 +47,7 @@ function renderKpis(data, pages) {
     if (value === undefined || value === null) continue;
     const link = document.createElement('a');
     const tone = def.tone(Number(value));
-    link.className = 'kpi-card' + (tone ? ` kpi-${tone}` : '');
+    link.className = `kpi-card kpi-${def.category}` + (tone ? ` kpi-${tone}` : '');
     link.href = def.href;
     link.append(icon(def.glyph));
     const label = document.createElement('span');
@@ -133,7 +133,10 @@ function renderOrders(data) {
     body.append(row);
   }
   table.append(head, body);
-  root.append(table);
+  const wrap = document.createElement('div');
+  wrap.className = 'data-table-wrap';
+  wrap.append(table);
+  root.append(wrap);
 }
 
 function renderAlerts(data) {

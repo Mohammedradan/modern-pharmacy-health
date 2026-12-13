@@ -85,7 +85,7 @@ async function loadBranchContext(api) {
 function buildBranchSwitcher(api, context, onSwitched) {
   const wrap = element('label', 'branch-switcher');
   wrap.setAttribute('for', 'active-branch-switcher');
-  wrap.append('الفرع النشط');
+  wrap.append(element('span', 'branch-switcher-label', 'الفرع النشط'));
   const select = element('select');
   select.id = 'active-branch-switcher';
   for (const branch of context.branches) {
@@ -248,10 +248,10 @@ function buildTopbar({ user, pages, current, api, icon, openPasswordDialog, redi
   home.href = '/admin.html';
   breadcrumb.append(home);
   if (current && current.path !== '/admin.html') {
-    breadcrumb.append(element('span', 'crumb-sep', '›'));
+    breadcrumb.append(element('span', 'crumb-sep', '‹'));
     breadcrumb.append(element('span', 'crumb current', current.label));
   } else {
-    breadcrumb.append(element('span', 'crumb-sep', '›'));
+    breadcrumb.append(element('span', 'crumb-sep', '‹'));
     breadcrumb.append(element('span', 'crumb current', 'الرئيسية'));
   }
 
@@ -262,11 +262,6 @@ function buildTopbar({ user, pages, current, api, icon, openPasswordDialog, redi
   if (permissions.has('orders.read')) {
     actions.append(quickAction({ label: 'مراجعة الطلبات', iconName: 'orders', href: '/operations.html?status=submitted' }));
   }
-  actions.append(quickAction({
-    label: 'تحديث', iconName: 'refresh',
-    onClick: () => window.location.reload()
-  }));
-
   topbar.append(breadcrumb, actions);
   topbar.append(buildAccountMenu(user, { openPasswordDialog, redirectAfterLogout, api, icon }));
 
@@ -306,13 +301,16 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   open.setAttribute('aria-controls', drawer.id);
   open.setAttribute('aria-expanded', 'false');
   open.append(icon('menu'), 'القائمة');
-  mobileBar.append(brand(pages[0]?.path || '/admin.html'), open);
+  mobileBar.append(open, brand(pages[0]?.path || '/admin.html'));
   open.addEventListener('click', () => {
     drawer.showModal();
     open.setAttribute('aria-expanded', 'true');
     document.body.classList.add('drawer-open');
   });
   close.addEventListener('click', () => drawer.close());
+  sidebar.addEventListener('click', event => {
+    if (event.target.closest('.sidebar-links a') && drawer.open) drawer.close();
+  });
   drawer.addEventListener('click', event => {
     if (event.target === drawer) drawer.close();
   });
@@ -322,7 +320,7 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
   });
   drawer.append(sidebar);
 
-  const compact = window.matchMedia('(max-width: 1023px)');
+  const compact = window.matchMedia('(max-width: 1024px)');
   function layout() {
     if (drawer.open) drawer.close();
     if (compact.matches) drawer.append(sidebar);

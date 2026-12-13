@@ -30,22 +30,39 @@
   padding: 12px 14px;
   margin: 0 0 16px;
 }
-.toolbar .field { display: grid; gap: 5px; flex: 1 1 190px; min-width: 0; }
+.toolbar .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 190px;
+  min-width: 0;
+}
 .toolbar .field input, .toolbar .field select { width: 100%; min-width: 0; }
 .toolbar label { margin: 0; font-size: .78rem; color: var(--muted); font-weight: 700; }
+.toolbar .field > label:has(.date-icon) { display: inline-flex; align-items: center; gap: 6px; }
+.toolbar .date-icon { width: 16px; height: 16px; color: var(--brand); }
 .toolbar .field.grow { flex: 2 1 260px; }
 .toolbar button { flex: none; }
 
 /* ---------- Tables ---------- */
 .data-table-wrap {
-  overflow: auto;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
   max-height: 65vh;
   border-radius: 12px;
   background: var(--surface);
 }
-.data-table { font-size: .86rem; }
-.data-table th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); }
+.data-table { width: max-content; min-width: 100%; font-size: .86rem; }
+.data-table th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); white-space: nowrap; }
+.data-table th, .data-table td { padding-inline: 16px; }
 .data-table td { vertical-align: middle; }
 .data-table .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .data-table .cell-main { font-weight: 700; color: var(--ink); }
@@ -80,7 +97,18 @@
 .form-dialog .dialog-actions { gap: 10px; }
 
 /* ---------- RBAC matrix ---------- */
-.matrix-wrap { overflow: auto; max-height: 62vh; border-radius: 12px; border: 1px solid var(--line); }
+.matrix-wrap {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  max-height: 62vh;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
 .matrix-table { font-size: .82rem; min-width: 760px; background: var(--surface); }
 .matrix-table th.permission-col { min-width: 240px; text-align: start; }
 .matrix-table td { text-align: center; }
@@ -114,7 +142,15 @@
 .settings-form { display: grid; gap: 16px; }
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .settings-grid .field.full { grid-column: 1 / -1; }
-.settings-grid .field { display: grid; gap: 6px; min-width: 0; }
+.settings-grid .field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
 .settings-grid .field .hint { font-size: .76rem; color: var(--muted); }
 .settings-save { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .settings-save span[role='status'] { color: var(--success); font-size: .82rem; }

@@ -16,14 +16,21 @@
 .ticket-message p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
 .ticket-message small { display: block; color: var(--muted); font-size: .78rem; }
 .reply-form, .status-form, .support-form { display: grid; gap: 12px; margin-top: 16px; }
-.reply-form label, .status-form label, .support-form label { display: grid; gap: 6px; }
+.reply-form label, .status-form label, .support-form label {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+}
 .reply-form textarea, .status-form select, .support-form input, .support-form select, .support-form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 .status-form { grid-template-columns: 1fr auto; align-items: end; }
 .status-form label { max-width: 260px; }
 .feedback { min-height: 1.3em; color: var(--success); font-size: .84rem; }
 .empty-state { padding: 30px 14px; text-align: center; color: var(--muted); background: var(--surface-muted); border: 1px dashed var(--line-strong); border-radius: 12px; }
 .support-page .panel { margin-bottom: 1rem; }
-.prescription-preview { display: block; max-width: 100%; max-height: 70vh; margin: 1rem auto; object-fit: contain; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 12px; }
+.prescription-preview { display: block; max-width: 100%; height: auto; max-height: 70vh; margin: 1rem auto; object-fit: contain; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 12px; }
 .decision-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 .decision-actions .danger { background: var(--danger); color: #fff; border: 1px solid var(--danger); border-radius: 9px; padding: .7rem 1rem; font: inherit; cursor: pointer; }
 .decision-actions .danger:hover { background: var(--danger-hover); }
