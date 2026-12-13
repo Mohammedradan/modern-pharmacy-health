@@ -5,11 +5,11 @@
 .sidebar {
   display: flex;
   flex-direction: column;
-  background: white;
+  background: #0b1b32;
   width: var(--rail);
   padding: 20px 14px;
   overflow: auto;
-  border-inline-end: 1px solid var(--line);
+  border-inline-end: 1px solid #20344d;
 }
 body > .sidebar {
   position: fixed;
@@ -31,7 +31,7 @@ body > .sidebar {
 .mobile-bar {
   justify-content: space-between;
   padding: 0 6px 20px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid #20344d;
 }
 .sidebar-links {
   display: grid;
@@ -44,28 +44,28 @@ body > .sidebar {
   border-radius: 9px;
   text-decoration: none;
   font-weight: 550;
-  color: #445967;
+  color: #c3cfdd;
   font-size: 0.85rem;
 }
 .sidebar-links .icon {
-  color: var(--brand);
+  color: #c4d5e8;
 }
 .sidebar-links a:hover,
 .open-nav,
 .close-nav {
-  color: var(--brand);
-  background: var(--brand-soft);
+  color: #ffffff;
+  background: #172e4b;
 }
 .sidebar-links a[aria-current] {
   color: white;
-  background: var(--brand);
+  background: #0f4c81;
 }
 .sidebar-links a[aria-current] .icon {
   color: inherit;
 }
 .sidebar-account {
   margin-top: auto;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid #20344d;
   padding-top: 16px;
 }
 .profile {
@@ -89,8 +89,8 @@ body > .sidebar {
   padding: 0;
 }
 .avatar {
-  background: var(--brand-soft);
-  color: var(--brand);
+  background: #172e4b;
+  color: #d8e5f2;
   border-radius: 50%;
 }
 .logout {
@@ -100,7 +100,7 @@ body > .sidebar {
   width: 100%;
 }
 .logout:hover {
-  background: #fff1f2;
+  background: #2b2632;
 }
 .logout-error {
   color: var(--danger);
@@ -215,3 +215,15 @@ body > .sidebar {
     padding-bottom: 64px;
   }
 }
+
+/* Dark institutional navigation with restrained active-state contrast. */
+.sidebar .app-brand,.sidebar .profile,.sidebar .sidebar-top{color:#f4f7fb}
+.sidebar .profile small{color:#9eafc3}
+.sidebar .app-brand small{color:#b9cce0}
+.sidebar .sidebar-links a[aria-current]{background:#0f4c81;color:#fff;box-shadow:inset 3px 0 0 #b48a3e}
+.sidebar .sidebar-links a:hover:not([aria-current]){background:#172e4b;color:#fff}
+.sidebar .sidebar-links .icon{color:#9eb4cc}
+.sidebar .sidebar-links a[aria-current] .icon{color:inherit}
+.sidebar .sidebar-account{border-color:#20344d}
+.sidebar .logout{color:#e2a6a6}
+@media(max-width:1023px){.mobile-bar{background:#fff}}

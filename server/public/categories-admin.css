@@ -2,12 +2,18 @@
 .module-checks { display:flex; flex-wrap:wrap; gap:14px 22px; margin-top:6px }
 .check-field { display:flex; align-items:center; gap:8px; font-size:.86rem; margin:0 }
 .tag.off { background:#fdecec; color:#7d2222 }
-.tag.on { background:#e9f6ef; color:var(--brand-dark) }
+.tag.on { background:#edf5f0; color:var(--brand-dark) }
 .badge { display:inline-block; font-size:.7rem; font-weight:700; padding:3px 10px; border-radius:20px; margin-inline-start:6px }
-.badge.on { background:#e9f6ef; color:var(--brand-dark) }
+.badge.on { background:#edf5f0; color:var(--brand-dark) }
 .badge.off { background:#fdecec; color:#7d2222 }
 .cell-main { font-weight:700 }
 .cell-sub { display:block; color:var(--muted); font-size:.74rem; margin-top:2px }
 .table-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end }
 .table-actions button { padding:7px 12px; font-size:.76rem; min-height:36px }
 .badge.status-pending_review { background:#fdf1e3; color:#6d4b15 }
+
+/* Quiet institutional finish */
+:where(.toolbar,.stat-card,.form-dialog,.kpi-card){box-shadow:0 1px 3px rgb(15 35 58 / 5%)}
+:where(.data-table th,thead th){background:#f8fafc;color:#475569}
+:where(.data-table tbody tr:hover,tbody tr:hover){background:#f8fafc}
+:where(.price,.amount,.balance,.total,time,[data-numeric]){font-variant-numeric:tabular-nums}

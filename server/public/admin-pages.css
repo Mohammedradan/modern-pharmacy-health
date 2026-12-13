@@ -67,10 +67,10 @@
   color: var(--brand-dark);
   margin-inline-end: 4px;
 }
-.tag.role { background: #eef7ff; color: #28547a; }
+.tag.role { background: #eaf1f8; color: #426b91; }
 .tag.off { background: #fff1f2; color: var(--danger); }
-.tag.on { background: #e6f7f1; color: var(--success); }
-.tag.warn { background: #fff4df; color: var(--warning); }
+.tag.on { background: #eaf1f8; color: var(--success); }
+.tag.warn { background: #fbf8f1; color: var(--warning); }
 
 .stat-strip {
   display: grid;
@@ -97,7 +97,7 @@
   border-radius: 16px;
   padding: 0;
   width: min(560px, calc(100vw - 32px));
-  box-shadow: 0 24px 60px #102b3940;
+  box-shadow: 0 12px 36px rgb(11 27 50 / 14%);
 }
 .form-dialog.wide { width: min(880px, calc(100vw - 32px)); }
 .form-dialog::backdrop { background: #0f293a66; }
@@ -184,3 +184,9 @@
   .heading-actions button, .heading-actions a { flex: 1 1 auto; text-align: center; }
   .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Quiet institutional finish */
+:where(.toolbar,.stat-card,.form-dialog,.kpi-card){box-shadow:0 1px 3px rgb(15 35 58 / 5%)}
+:where(.data-table th,thead th){background:#f8fafc;color:#475569}
+:where(.data-table tbody tr:hover,tbody tr:hover){background:#f8fafc}
+:where(.price,.amount,.balance,.total,time,[data-numeric]){font-variant-numeric:tabular-nums}

@@ -3,12 +3,12 @@
 .entity-portal .workspace-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:16px; flex-wrap:wrap }
 .entity-portal h1 { margin:0 0 2px; font-size:1.45rem }
 .status-chip { display:inline-flex; align-items:center; gap:7px; font-size:.78rem; font-weight:700; padding:5px 14px; border-radius:30px; background:#eef2f6; color:#33424e; border:1px solid var(--line) }
-.status-chip[data-status="approved"] { background:#e9f6ef; color:var(--brand-dark); border-color:#bfe6d4 }
+.status-chip[data-status="approved"] { background:#edf5f0; color:var(--brand-dark); border-color:#d4e5db }
 .status-chip[data-status="pending"] { background:#fdf1e3; color:#6d4b15; border-color:#f0dcc0 }
 .status-chip[data-status="suspended"] { background:#fdeedd; color:#7a341d; border-color:#f0d3c3 }
 .status-chip[data-status="rejected"] { background:#fdecec; color:#7d2222; border-color:#efc5c5 }
 
-.entity-hero { display:flex; justify-content:space-between; gap:20px; align-items:center; flex-wrap:wrap; background:linear-gradient(135deg,#e9f7f0,#f3f8ff); border:1px solid #cde8dc; border-radius:18px; padding:20px 22px; margin-bottom:16px }
+.entity-hero { display:flex; justify-content:space-between; gap:20px; align-items:center; flex-wrap:wrap; background:linear-gradient(135deg,#e9f7f0,#f3f8ff); border:1px solid #eadcc0; border-radius:18px; padding:20px 22px; margin-bottom:16px }
 .entity-identity { display:flex; align-items:center; gap:14px; min-width:0 }
 .entity-badge { width:56px; height:56px; border-radius:16px; display:grid; place-items:center; background:var(--brand); color:#fff; font-size:1.6rem; flex:none }
 .entity-badge .icon { width:1.7rem; height:1.7rem }
@@ -27,14 +27,14 @@
 .stat-card.is-paused strong { color:#7a341d }
 
 .profile-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px }
-.profile-form label { font-size:.82rem; font-weight:600; color:#304957 }
+.profile-form label { font-size:.82rem; font-weight:600; color:#334155 }
 .profile-form input { width:100%; min-height:42px; border:1px solid #cdd9df; border-radius:8px; padding:8px 12px; background:#fff; margin-top:5px }
 .profile-form .form-actions, .offer-form .form-actions { grid-column:1/-1; display:flex; align-items:center; gap:14px; margin-top:2px }
 .form-feedback { min-height:1.4em; font-size:.85rem; color:var(--brand-dark); font-weight:600 }
 
 .offer-form { border:1px solid var(--line); border-radius:14px; padding:18px; background:#fafcfe; margin-bottom:16px }
 .offer-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 14px; margin-bottom:13px }
-.offer-form label { font-size:.8rem; font-weight:650; color:#304957; display:block; margin-bottom:0 }
+.offer-form label { font-size:.8rem; font-weight:650; color:#334155; display:block; margin-bottom:0 }
 .offer-form input, .offer-form select, .offer-form textarea { width:100%; min-height:42px; border:1px solid #cdd9df; border-radius:8px; padding:8px 12px; background:#fff; margin-top:5px }
 .offer-form select { min-height:42px }
 .form-actions .form-feedback { margin:0 }
@@ -52,7 +52,7 @@
 .mini-btn:hover:not(:disabled) { border-color:var(--brand); color:var(--brand-dark) }
 .mini-btn.danger { color:var(--danger) }
 .badge-status { display:inline-flex; align-items:center; gap:5px; font-size:.68rem; font-weight:700; padding:2px 10px; border-radius:20px }
-.badge-status[data-status="published"] { background:#e9f6ef; color:var(--brand-dark) }
+.badge-status[data-status="published"] { background:#edf5f0; color:var(--brand-dark) }
 .badge-status[data-status="pending_review"] { background:#fdf1e3; color:#6d4b15 }
 .badge-status[data-status="draft"] { background:#eef2f6; color:#33424e }
 .badge-status[data-status="paused"] { background:#fdeedd; color:#7a341d }
@@ -66,3 +66,9 @@
   .offer-row-value { grid-column:2 }
   .offer-row-actions { grid-column:1/-1 }
 }
+
+/* Quiet institutional finish */
+:where(.toolbar,.stat-card,.form-dialog,.kpi-card){box-shadow:0 1px 3px rgb(15 35 58 / 5%)}
+:where(.data-table th,thead th){background:#f8fafc;color:#475569}
+:where(.data-table tbody tr:hover,tbody tr:hover){background:#f8fafc}
+:where(.price,.amount,.balance,.total,time,[data-numeric]){font-variant-numeric:tabular-nums}
