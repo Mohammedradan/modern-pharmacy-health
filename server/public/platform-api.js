@@ -91,7 +91,8 @@ export function createPlatformApi({
       const startsSession = verb === 'POST' &&
         (url === basePath + '/auth/login' ||
          url === basePath + '/auth/enroll' ||
-         url === basePath + '/auth/register');
+         url === basePath + '/auth/register' ||
+         url === basePath + '/auth/register-entity');
       if (!startsSession) {
         const token = csrfCookie(cookieReader());
         if (!token) {

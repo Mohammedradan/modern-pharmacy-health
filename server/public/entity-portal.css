@@ -72,3 +72,76 @@
 :where(.data-table th,thead th){background:var(--surface-muted);color:var(--muted)}
 :where(.data-table tbody tr:hover,tbody tr:hover){background:var(--surface-muted)}
 :where(.price,.amount,.balance,.total,time,[data-numeric]){font-variant-numeric:tabular-nums}
+
+/* Offer-first workspace. Keep the editors out of the reading flow. */
+.entity-portal .topbar .profile, .entity-portal .topbar .profile small { color:var(--ink-2) }
+.entity-portal .entity-hero { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,2fr) auto; gap:18px }
+.entity-portal .entity-details { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px }
+.entity-portal :is(dd,h2,.offer-row-body) { overflow-wrap:anywhere }
+.entity-portal .entity-details dd { text-align:right }
+.entity-portal .stat-card { display:grid; grid-template-columns:42px 1fr; column-gap:12px; align-items:center }
+.entity-portal .stat-card .icon { grid-row:1/3; width:42px; height:42px; border-radius:13px; padding:10px; color:var(--brand); background:var(--brand-soft) }
+.entity-portal .is-pending .icon { color:var(--warning); background:var(--warning-soft) }
+.entity-portal .is-paused .icon { color:var(--danger); background:var(--danger-soft) }
+.entity-portal .is-published .icon { color:var(--success); background:var(--success-soft) }
+.entity-portal .stat-label { margin:0; font-weight:600 }
+.entity-portal .stat-card strong { line-height:1.3 }
+.entity-portal .section-heading, .offer-controls, .offer-pager:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:space-between }
+.entity-portal .section-heading :is(h2,p) { margin:0 }
+.entity-portal .section-heading p { margin-top:4px; font-size:.8rem }
+.entity-portal .offer-controls { margin-block:16px; justify-content:start; font-size:.82rem }
+.entity-portal .offer-controls label { margin:0 }
+.entity-portal .offer-controls select { width:auto; margin:0; min-height:44px }
+#offer-count { margin-inline-start:auto }
+.entity-portal .offer-pager { margin-top:12px }
+.entity-portal .mini-btn { min-height:44px; color:var(--brand-hover); background:var(--brand-soft); border-color:transparent; cursor:pointer }
+.entity-portal .mini-btn.danger { color:var(--danger); background:var(--danger-soft) }
+.entity-portal .offer-row { box-shadow:none; border-radius:12px }
+.entity-portal .offer-row:hover { border-color:var(--brand-line) }
+.entity-portal .offer-row-value { white-space:normal; overflow-wrap:anywhere }
+.entity-portal .offer-form { background:white; border:none }
+.entity-portal .form-actions { flex-wrap:wrap }
+.entity-portal .form-feedback:not(:empty), #portal-message:not(:empty) { padding:10px 14px; border-radius:10px; color:var(--success); background:var(--success-soft); font-size:.85rem }
+.entity-portal .form-feedback.error:not(:empty), #portal-message.error:not(:empty) { color:var(--danger); background:var(--danger-soft) }
+.entity-portal .form-feedback:empty, #portal-message:empty { display:none }
+.entity-portal .profile-form h2 { grid-column:1/-1 }
+.entity-portal dialog { max-height:88vh; max-height:88dvh; overflow:auto }
+@media (max-width: 1100px) {
+  .entity-portal .entity-hero { grid-template-columns:minmax(0,1fr) auto }
+  .entity-portal .entity-details { grid-column:1/-1; grid-row:2 }
+  .entity-portal .stats-grid:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 600px) {
+  .entity-portal .entity-hero { padding:14px; gap:12px; margin-bottom:10px }
+  .entity-portal .entity-badge { width:38px; height:38px; border-radius:10px }
+  .entity-portal .entity-identity { gap:8px }
+  .entity-portal .entity-identity h2 { font-size:.95rem }
+  .entity-portal .entity-identity p, .entity-portal .entity-details dd { font-size:.74rem }
+  .entity-portal #edit-profile { font-size:.72rem; padding:7px; width:auto }
+  .entity-portal .stats-grid { gap:8px; margin-bottom:10px }
+  .entity-portal .stat-card { grid-template-columns:30px 1fr; padding:10px; column-gap:7px }
+  .entity-portal .stat-card .icon { width:30px; height:30px; padding:6px; border-radius:9px }
+  .entity-portal .stat-label { font-size:.68rem }
+  .entity-portal .stat-card strong { font-size:1.2rem }
+  .entity-portal .section-heading > div { flex:1; min-width:135px }
+  .entity-portal #add-offer { width:auto; font-size:.78rem }
+  .entity-portal .offer-controls label { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .entity-portal .offer-controls select { max-width:65% }
+  .entity-portal .offer-row { padding:12px; gap:8px }
+  .entity-portal .offer-row-actions .mini-btn { flex:1; justify-content:center }
+  .entity-portal .offer-row-value { font-size:.85rem }
+  .entity-portal .form-actions button { flex:1 }
+  .entity-portal .form-feedback { flex-basis:100% }
+  .entity-portal .form-dialog form { grid-template-columns:minmax(0,1fr) }
+  .entity-portal .offer-form-grid { grid-template-columns:minmax(0,1fr); margin:0 }
+  .entity-portal .workspace-heading #portal-subtitle { display:none }
+  .entity-portal .workspace-heading { padding:0; margin-bottom:10px }
+}
+.entity-dock button { min-width:0; white-space:nowrap; word-break:normal; overflow-wrap:normal }
+@media (max-width:600px) {
+  .entity-portal .workspace-heading.topbar > :nth-child(2) { flex:1 1 100px }
+  .entity-portal .workspace-heading.topbar .heading-actions { width:auto }
+  .entity-portal .stat-card .stat-label { font-size:.7rem }
+  .entity-portal .stat-card { grid-template-columns:28px minmax(0,1fr) }
+  .entity-portal dialog label { min-width:0 }
+}
