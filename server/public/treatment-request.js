@@ -1,4 +1,4 @@
-import {api} from './platform-shell.js';
+import {api,startWorkspace} from './platform-shell.js';
 const $=id=>document.getElementById(id),state={mode:'prescription_image',requests:[],selected:null,afterId:0,poll:null,previewUrl:null};
 const labels={submitted:'تم الإرسال',under_review:'قيد مراجعة الصيدلي',needs_info:'بانتظار توضيحك',quoted:'التسعيرة جاهزة لموافقتك',approved:'تمت الموافقة',converted_to_order:'تم التحويل إلى طلب',rejected:'مرفوض',cancelled:'ملغى'};
 const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
@@ -22,4 +22,4 @@ $('chat-form').addEventListener('submit',async e=>{e.preventDefault();if(!state.
 $('refresh-requests').addEventListener('click',()=>loadRequests().catch(e=>notify(e.message,true)));
 $('close-detail').addEventListener('click',()=>{$('request-detail').hidden=true;state.selected=null;stopPolling();});
 window.addEventListener('pagehide',()=>{stopPolling();if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);});
-selectMode('prescription_image');loadRequests().catch(e=>notify(e.message||'تعذر تحميل طلباتك.',true));
+selectMode('prescription_image');startWorkspace(()=>loadRequests());
