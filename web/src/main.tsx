@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadWorkspace, money, type Page, type Summary, type Workspace } from './dashboard';
 import './style.css';
 
-function Icon({ name }: { name: string }) {
-  return (
-    <svg aria-hidden="true">
-      <use href={'/icons.svg#' + name} />
-    </svg>
-  );
-}
+import { Button, Icon, Notice } from './ui/controls';
+import { Metric, Panel } from './ui/data';
+import { StaffLayout } from './ui/layouts';
+import { Orders, time } from './orders';
+import './ui/components.css';
 
 function Search({ pages }: { pages: Page[] }) {
   const [query, setQuery] = useState('');
@@ -97,81 +95,14 @@ function Navigation({ pages }: { pages: Page[] }) {
   );
 }
 
-const statuses: Record<string, string> = {
-  submitted: 'جديد',
-  under_review: 'قيد المراجعة',
-  accepted: 'مقبول',
-  preparing: 'قيد التجهيز',
-  ready: 'جاهز',
-  dispatched: 'خرج للتوصيل',
-  delivered: 'تم التسليم',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
-  delivery_failed: 'تعذر التسليم',
-  needs_revalidation: 'يتطلب إعادة تحقق',
-};
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
-function Orders({ rows }: { rows: NonNullable<Summary['recentOrders']> }) {
-  return (
-    <section className="panel orders">
-      <div className="heading">
-        <h2>
-          <Icon name="orders" />
-          أحدث الطلبات
-        </h2>
-        <a href="/operations.html">
-          كل الطلبات <Icon name="arrow" />
-        </a>
-      </div>
-      {!rows.length ? (
-        <p>لا توجد طلبات حديثة.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              {['رقم الطلب', 'العميل', 'الحالة', 'المبلغ', 'الوقت'].map((title) => (
-                <th key={title}>{title}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.orderNumber}>
-                <td>
-                  <bdi>{row.orderNumber}</bdi>
-                </td>
-                <td>{row.name || '—'}</td>
-                <td>
-                  <span className={'status ' + row.status}>{statuses[row.status] ?? row.status}</span>
-                </td>
-                <td>
-                  <bdi>{money(row.totalMinor)}</bdi>
-                </td>
-                <td>
-                  <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-}
-
 function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
   return (
-    <section className="panel" id="alerts">
-      <div className="heading">
-        <h2>
-          <Icon name="bell" />
-          تنبيهات المخزون
-        </h2>
-        <a href="/inventory.html">
-          المخزون <Icon name="arrow" />
-        </a>
-      </div>
+    <Panel
+      id="alerts"
+      title="تنبيهات المخزون"
+      icon="bell"
+      link={{ href: '/inventory.html', label: 'المخزون' }}
+    >
       <div className="totals">
         <a href="/inventory.html">
           مخزون منخفض <strong>{stock.lowStock}</strong>
@@ -180,7 +111,7 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
           قرب الانتهاء <strong>{stock.nearExpiry}</strong>
         </a>
       </div>
-      {!stock.alerts.length && <p>لا توجد تنبيهات مخزون حاليًا.</p>}
+      {!stock.alerts.length && <Notice kind="empty">لا توجد تنبيهات مخزون حاليًا.</Notice>}
       {stock.alerts.map((item, i) => (
         <div className="alert" key={i}>
           <span className={item.kind}>
@@ -196,15 +127,23 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
           </div>
         </div>
       ))}
-    </section>
+    </Panel>
   );
 }
 
-function Dashboard({ workspace }: { workspace: Workspace }) {
+function Dashboard({
+  workspace,
+  refresh,
+  updated,
+}: {
+  workspace: Workspace;
+  refresh: () => void;
+  updated: boolean;
+}) {
   const { name, role, data } = workspace;
   const pages = workspace.pages.filter((p) => p.path !== '/admin.html');
   const can = (path: string) => pages.some((p) => p.path === path);
-  const drawer = useRef<HTMLDialogElement>(null);
+
   const metrics = [
     {
       title: 'مبيعات اليوم',
@@ -259,43 +198,33 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
   ].filter((t) => t.count !== undefined);
   return (
     <div id="overview">
-      <aside>
-        <Navigation pages={pages} />
-      </aside>
-      <dialog
-        ref={drawer}
-        onClick={(e) => {
-          if (e.target === drawer.current || (e.target as Element).closest('a')) drawer.current?.close();
-        }}
+      <StaffLayout
+        navigation={<Navigation pages={pages} />}
+        home={{ path: '#overview', icon: 'dashboard', label: 'الرئيسية' }}
+        shortcuts={pages.slice(0, 2)}
+        toolbar={
+          <>
+            <Search pages={pages} />
+            <a className="branch" href="/admin.html">
+              <Icon name="pin" />
+              {data.branchName}
+            </a>
+            {inventory && (
+              <a href="#alerts" className="bell" aria-label="تنبيهات المخزون">
+                <Icon name="bell" />
+              </a>
+            )}
+            <a className="account" href="/admin.html" aria-label="حسابي في اللوحة الأصلية">
+              <span>{name.slice(0, 1)}</span>
+              <div>
+                {name}
+                <small>{role}</small>
+              </div>
+            </a>
+          </>
+        }
       >
-        <button aria-label="إغلاق القائمة" onClick={() => drawer.current?.close()}>
-          <Icon name="close" />
-        </button>
-        <Navigation pages={pages} />
-      </dialog>
-      <header>
-        <button className="menu" aria-label="القائمة" onClick={() => drawer.current?.showModal()}>
-          <Icon name="menu" />
-        </button>
-        <Search pages={pages} />
-        <a className="branch" href="/admin.html">
-          <Icon name="pin" />
-          {data.branchName}
-        </a>
-        {inventory && (
-          <a href="#alerts" className="bell" aria-label="تنبيهات المخزون">
-            <Icon name="bell" />
-          </a>
-        )}
-        <a className="account" href="/admin.html" aria-label="حسابي في اللوحة الأصلية">
-          <span>{name.slice(0, 1)}</span>
-          <div>
-            {name}
-            <small>{role}</small>
-          </div>
-        </a>
-      </header>
-      <main>
+        {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
         <section className="hero">
           <span>
             <Icon name="calendar" />
@@ -310,24 +239,15 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
           <p>
             مرحبًا، {name} · {data.branchName}
           </p>
-          <button onClick={() => location.reload()}>
-            <Icon name="refresh" />
+          <Button icon="refresh" onClick={refresh}>
             تحديث البيانات
-          </button>
+          </Button>
           <small>آخر تحديث {time(data.asOf)}</small>
         </section>
         {!!metrics.length && (
           <section className="metrics" aria-label="مؤشرات اليوم">
             {metrics.map((m) => (
-              <a href={m.path} key={m.path}>
-                <span className={m.tone}>
-                  <Icon name={m.icon} />
-                </span>
-                <div>
-                  {m.title}
-                  <strong>{m.value}</strong>
-                </div>
-              </a>
+              <Metric key={m.path} {...m} />
             ))}
           </section>
         )}
@@ -360,29 +280,18 @@ function Dashboard({ workspace }: { workspace: Workspace }) {
         <footer>
           نسخة تجريبية للقراءة فقط · <a href="/admin.html">العودة إلى اللوحة الأصلية</a>
         </footer>
-      </main>
-      <div className="dock">
-        <a href="#overview">
-          <Icon name="dashboard" />
-          الرئيسية
-        </a>
-        {pages.slice(0, 2).map((p) => (
-          <a key={p.path} href={p.path}>
-            <Icon name={p.icon} />
-            {p.label}
-          </a>
-        ))}
-        <button onClick={() => drawer.current?.showModal()}>
-          <Icon name="menu" />
-          المزيد
-        </button>
-      </div>
+      </StaffLayout>
     </div>
   );
 }
 
 function App() {
   const [state, setState] = useState<Workspace | 'loading' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  function refresh() {
+    setState('loading');
+    setAttempt((n) => n + 1);
+  }
   useEffect(() => {
     loadWorkspace()
       .then((result) => {
@@ -394,21 +303,22 @@ function App() {
     };
     window.addEventListener('pageshow', restore);
     return () => window.removeEventListener('pageshow', restore);
-  }, []);
+  }, [attempt]);
   if (state === 'loading')
     return (
-      <p className="message" role="status">
-        جارٍ تحميل لوحة الإدارة…
-      </p>
+      <div className="message">
+        <Notice kind="loading">جارٍ تحميل لوحة الإدارة…</Notice>
+      </div>
     );
   if (state === 'error')
     return (
-      <div className="message" role="alert">
-        <p>تعذّر تحميل بيانات الفرع. تحقق من الاتصال وصلاحيات الحساب.</p>
-        <button onClick={() => location.reload()}>إعادة المحاولة</button>{' '}
-        <a href="/admin.html">اللوحة الأصلية</a>
+      <div className="message">
+        <Notice kind="error">
+          <p>تعذّر تحميل بيانات الفرع. تحقق من الاتصال وصلاحيات الحساب.</p>
+        </Notice>
+        <Button onClick={refresh}>إعادة المحاولة</Button> <a href="/admin.html">اللوحة الأصلية</a>
       </div>
     );
-  return <Dashboard workspace={state} />;
+  return <Dashboard workspace={state} refresh={refresh} updated={attempt > 0} />;
 }
 createRoot(document.getElementById('root')!).render(<App />);

@@ -1,0 +1,221 @@
+.ui-button,
+.ui-title,
+.ui-actions,
+.ui-pages,
+.ui-notice,
+.ui-filters,
+.ui-search,
+.ui-dialog dl div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ui-button {
+  display: inline-flex;
+  justify-content: center;
+}
+.ui-button.quiet,
+.ui-title button {
+  background: #eaf7f5;
+  color: var(--teal);
+}
+.ui-button.quiet:hover,
+.ui-title button:hover {
+  background: #d1eeeb;
+}
+.ui-button:disabled {
+  background: #f3f6fa;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.ui-filters,
+.ui-pages {
+  padding: 0 18px 12px;
+  font-size: 12px;
+}
+.ui-search,
+.ui-select {
+  background: var(--surface);
+  border: 1px solid #ccdae5;
+  border-radius: var(--radius);
+  padding: 0 12px;
+  min-height: var(--touch);
+  min-width: 0;
+  font: inherit;
+  color: var(--navy);
+}
+.ui-search {
+  flex: 1;
+  color: var(--muted);
+}
+.ui-search input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  color: var(--navy);
+}
+.ui-search input:focus {
+  outline: none;
+}
+.ui-search:focus-within {
+  outline: 2px solid var(--teal);
+}
+.ui-pages,
+.ui-title,
+.ui-dialog dl div {
+  justify-content: space-between;
+}
+.ui-pages {
+  border-top: 1px solid var(--line);
+  padding-block: 10px 0;
+  color: var(--muted);
+}
+.ui-table td {
+  padding-block: 5px;
+}
+.cell-label {
+  display: none;
+}
+.ui-trigger {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font: inherit;
+}
+.ui-dialog {
+  border: none;
+  width: min(92vw, 420px);
+  border-radius: 18px;
+  padding: 20px;
+  color: var(--navy);
+  max-height: 90vh;
+  overflow: auto;
+  text-align: start;
+  font-weight: 400;
+  font-size: 14px;
+}
+.ui-dialog::backdrop {
+  background: #07182e88;
+}
+.ui-dialog dl {
+  margin-bottom: 0;
+}
+.ui-dialog dl div {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.ui-dialog dt {
+  color: var(--muted);
+}
+.ui-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.ui-notice {
+  padding: 14px;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--muted);
+  border-radius: var(--radius);
+}
+.ui-notice.success {
+  color: #086858;
+  background: #ddf8ee;
+}
+.ui-notice.error {
+  color: #a62b45;
+  background: #ffeff2;
+  margin-bottom: 12px;
+}
+.message .ui-notice p {
+  margin: 0;
+}
+.checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 34%);
+  gap: var(--gap);
+}
+.checkout-layout > section:last-child {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+.customer-layout > section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: var(--gap);
+}
+.customer-layout > [role='navigation'] {
+  display: flex;
+  justify-content: space-around;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 740px) {
+  .ui-filters,
+  .ui-pages {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .ui-search,
+  .ui-select {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  .ui-select {
+    max-width: 40%;
+  }
+  .ui-search svg {
+    width: 16px;
+  }
+  .ui-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .ui-table,
+  .ui-table tbody {
+    display: block;
+  }
+  .ui-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .ui-table td,
+  .ui-table tr > :first-child {
+    padding: 0;
+    border: none;
+    align-self: center;
+  }
+  .cell-label {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .ui-table td:first-child {
+    grid-column: 1/-1;
+  }
+  .ui-table td:first-child .cell-label {
+    display: inline;
+    margin-left: 8px;
+  }
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .checkout-layout > section:last-child {
+    position: static;
+    max-height: none;
+  }
+  .customer-layout > section {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
