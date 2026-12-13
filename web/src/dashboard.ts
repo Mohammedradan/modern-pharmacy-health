@@ -52,7 +52,12 @@ const summary = z.object({
 
 export type Summary = z.infer<typeof summary>;
 export type Page = { path: string; label: string; icon: string };
-export type Workspace = { name: string; role: string; pages: Page[]; data: Summary };
+const context = z.object({
+  activeBranchId: z.string().nullable(),
+  branches: z.array(z.object({ id: z.string(), name: z.string(), code: z.string() })),
+});
+export type Profile = z.infer<typeof context> & { name: string; role: string };
+export type Workspace = Profile & { pages: Page[]; data: Summary | null; canAddProduct: boolean };
 const api = createPlatformApi();
 const login = () => location.replace(authPath('/login.html', '/app/dashboard'));
 
@@ -62,8 +67,23 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined);
   if (!pages.includes(dashboard)) return location.replace(destinationFor(user));
   try {
-    const data = summary.parse(await api.request('/dashboard'));
-    return { data, pages, name: user.display_name, role: roleLabel(user) };
+    const branch = context.parse(await api.request('/admin/branch-context'));
+    const data = branch.activeBranchId ? summary.parse(await api.request('/dashboard')) : null;
+    // A preference can change in another tab between reads. Never combine different branches.
+    if (
+      data &&
+      (data.branchId !== branch.activeBranchId || !branch.branches.some((b) => b.id === data.branchId))
+    ) {
+      throw new Error('Branch context changed');
+    }
+    return {
+      ...branch,
+      data,
+      pages,
+      name: user.display_name || 'حساب المستخدم',
+      role: roleLabel(user),
+      canAddProduct: user.permissions?.includes('catalog.product.manage') === true,
+    };
   } catch (error) {
     if (error instanceof PlatformApiError && error.status === 401) return login();
     throw error;
@@ -74,4 +94,31 @@ export async function loadWorkspace(): Promise<Workspace | void> {
 export function money(minor: number | string) {
   const digits = String(minor).padStart(3, '0');
   return BigInt(digits.slice(0, -2)).toLocaleString('en-US') + '.' + digits.slice(-2);
+}
+
+export async function switchBranch(branchId: string) {
+  const options = { method: 'PATCH', body: { branchId } };
+  const result = await api.request('/admin/branch-context', options);
+  if (result?.activeBranchId !== branchId) throw new Error('Branch switch not confirmed');
+}
+export async function changePassword(currentPassword: string, password: string) {
+  const options = { method: 'POST', body: { currentPassword, password } };
+  const result = await api.request('/auth/password', options);
+  if (result?.changed !== true) throw new Error('Password change not confirmed');
+}
+export async function logout() {
+  await api.logout();
+}
+
+export function actionError(error: unknown) {
+  if (error instanceof PlatformApiError) {
+    if (error.status === 401 || error.code === 'CSRF_TOKEN_MISSING') {
+      login();
+      return 'انتهت الجلسة.';
+    }
+    if (error.code === 'CURRENT_PASSWORD_INVALID') return 'كلمة المرور الحالية غير صحيحة.';
+    if (error.code === 'BRANCH_FORBIDDEN') return 'هذا الفرع غير متاح لحسابك. حدّث البيانات.';
+    if (error.status === 429) return 'محاولات كثيرة. حاول لاحقًا.';
+  }
+  return 'تعذّر تأكيد العملية. تحقق من الاتصال وحدّث الصفحة.';
 }
