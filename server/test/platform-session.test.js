@@ -28,7 +28,7 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
   assert.deepEqual(paths(owner), [
     '/admin.html', '/operations.html', '/inventory.html', '/catalog-browser.html', '/purchasing.html',
     '/receiving.html', '/prescriptions.html', '/customer-account-admin.html',
-    '/staff-support.html', '/treatment-review.html', '/courier.html',
+    '/treatment-review.html', '/staff-support.html', '/courier.html',
     '/reports.html', '/staff-admin.html', '/branches-admin.html', '/settings-admin.html',
     '/audit-logs.html', '/categories-admin.html', '/publishing-admin.html', '/entities-admin.html'
   ]);
