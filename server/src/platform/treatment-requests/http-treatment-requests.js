@@ -4,6 +4,8 @@ import { resolve,join,relative,sep } from 'node:path';
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import * as service from './service.js';
 import { validatePrescriptionImageBytes } from '../../../prescription-image.mjs';
+import { getLinkedCustomerForUser } from '../customer-accounts.js';
+import { listStorefrontProducts } from '../storefront/service.js';
 
 function response(status,body,headers={}){return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8',...headers},body};}
 function inside(parent,child){const rel=relative(parent,child);return rel===''||(!rel.startsWith('..'+sep)&&rel!=='..'&&!rel.startsWith(sep));}
@@ -35,6 +37,14 @@ export function createTreatmentRequestsHttpHandlers(db,{allowedOrigins,secureCoo
  function mapError(e){onError(e);if(e instanceof PlatformPolicyError)return response(e.status,{error:e.code,message:e.message});if(Number.isInteger(e?.status))return response(e.status,{error:e.message});if(e instanceof TypeError||e instanceof RangeError)return response(400,{error:'INVALID_TREATMENT_REQUEST',message:e.message});return response(500,{error:'INTERNAL_ERROR'});}
  return async function handle({method,path,headers={},body={},query={}}){const customer=path==='/api/v1/customer/treatment-requests';const staff=path==='/api/v1/treatment-requests';const item=/^\/api\/v1\/(customer\/)?treatment-requests\/([^/]+)$/.exec(path);const messages=/^\/api\/v1\/(customer\/)?treatment-requests\/([^/]+)\/messages$/.exec(path);const action=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/(approve|cancel)$/.exec(path);const attachment=/^\/api\/v1\/(customer\/)?treatment-requests\/([^/]+)\/attachments\/([0-9a-f-]{36})$/.exec(path);let stored=null;
  try{
+  if(path==='/api/v1/customer/treatment-requests/catalog'&&method==='GET'){
+   const {identity}=authorize(method,headers,'customer.self.read');
+   const linked=getLinkedCustomerForUser(db,{userId:identity.userId});
+   const branch=db.prepare('SELECT linked_branch_id AS branchId FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL').get(identity.userId);
+   if(!linked||!branch?.branchId)return response(404,{error:'CUSTOMER_BRANCH_NOT_FOUND'});
+   const catalog=listStorefrontProducts(db,{branchId:branch.branchId,search:typeof query.search==='string'?query.search:'',limit:Math.min(20,Math.max(1,Number(query.limit)||10)),now:clock().toISOString()});
+   return response(200,{products:catalog.products||catalog.items||[]});
+  }
   if(customer&&method==='POST'){const {identity}=authorize(method,headers,'customer.self.read');const file=parseAttachment(body.attachmentBase64);stored=await save(file);try{const request=service.createTreatmentRequest(db,{...body,attachment:stored,userId:identity.userId,now:clock().toISOString()});return response(201,{request});}catch(e){await remove(stored);throw e;}}
   if(customer&&method==='GET'){const {identity}=authorize(method,headers,'customer.self.read');return response(200,{requests:service.listCustomerTreatmentRequests(db,{userId:identity.userId,limit:query.limit===undefined?50:Number(query.limit)})||[]});}
   if(staff&&method==='GET'){const {identity,branch}=authorize(method,headers,'treatment_requests.read');return response(200,{requests:service.listBranchTreatmentRequests(db,{userId:identity.userId,branchId:branch.id,status:query.status||null,type:query.type||null,unreadOnly:query.unread==='true',limit:query.limit===undefined?100:Number(query.limit)})});}
