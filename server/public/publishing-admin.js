@@ -118,7 +118,8 @@ function renderRow(offer) {
   chip.textContent = STATUS_LABELS[offer.status] || offer.status;
   status.append(chip);
   if (offer.isFeatured) {
-    const star = element('span', 'featured-star', '★ مميزة');
+    const star = element('span', 'featured-star');
+    star.append(icon('star'), document.createTextNode(' مميزة'));
     status.append(star);
   }
   const order = element('td', 'numeric');
