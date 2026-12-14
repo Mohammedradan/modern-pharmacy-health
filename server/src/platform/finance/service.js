@@ -81,9 +81,9 @@ export function openCashShift(db,{actorUserId,branchId,cashboxId,openingFloatMin
   return {id:shiftId,status:'open',cashboxId,openingFloatMinor:String(opening),currencyCode:box.currency_code};
  });
 }
-export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor,reason=null,idempotencyKey,now=new Date().toISOString()}) {
+export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor,expectedCashMinor,reason=null,idempotencyKey,now=new Date().toISOString()}) {
  const at=iso(now),counted=positive(countedCashMinor,'countedCashMinor',true),why=reason===null?null:text(reason,'reason',500);
- return command(db,{actorUserId,branchId,operation:'finance.cash_shift.close',idempotencyKey,request:{shiftId,countedCashMinor:String(counted),reason:why},now:at},()=>{
+ return command(db,{actorUserId,branchId,operation:'finance.cash_shift.close',idempotencyKey,request:{shiftId,countedCashMinor:String(counted),reason:why,...(expectedCashMinor===undefined?{}:{expectedCashMinor})},now:at},()=>{
   assertPermission(db,{userId:actorUserId,permissionCode:'cash.shift.close',branchId});
   const shift=db.prepare('SELECT * FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branchId);
   if(!shift) throw new FinanceConflictError('Cash shift is unavailable.');
@@ -92,6 +92,9 @@ export function closeCashShift(db,{actorUserId,branchId,shiftId,countedCashMinor
   const sum=db.prepare("SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0) AS TEXT) AS expected FROM cash_movements WHERE cash_shift_id=? AND branch_id=?")
    .get(shiftId,branchId);
   const expected=BigInt(sum.expected),variance=counted-expected;
+  if(expectedCashMinor!==undefined && expectedCashMinor!==String(expected)) {
+   throw new FinanceConflictError('Cash balance changed during review.');
+  }
   if(variance!==0n) {
    assertPermission(db,{userId:actorUserId,permissionCode:'cash.shift.close.any',branchId});
    if(!why) throw new TypeError('A reason is required for non-zero cash variance.');

@@ -67,6 +67,7 @@ export type Workspace = Profile & {
   canPublish: boolean;
 };
 export const api = createPlatformApi();
+export const posRoute = location.pathname === '/app/pos';
 export const supplyRoute =
   location.pathname === '/app/purchasing'
     ? 'purchasing'
@@ -99,7 +100,7 @@ export const login = () =>
       '/login.html',
       dispatchRoute
         ? location.pathname + location.search
-        : supplyRoute || teamRoute || directoryRoute
+        : posRoute || supplyRoute || teamRoute || directoryRoute
           ? location.pathname
           : inventoryRoute
             ? '/app/inventory' + location.hash
@@ -129,6 +130,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     !pages.some((p) => p.path === (dispatchRoute === 'orders' ? '/operations.html' : '/courier.html'))
   )
     return location.replace('/app/dashboard');
+  if (posRoute && !pages.some((p) => p.path === '/pos.html')) return location.replace('/app/dashboard');
   if (supplyRoute && !pages.some((p) => p.path === '/' + supplyRoute + '.html'))
     return location.replace('/app/dashboard');
   if (teamRoute && !pages.some((p) => p.path === '/' + teamRoute + '-admin.html'))
@@ -140,6 +142,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
+      !posRoute &&
       !supplyRoute &&
       !dispatchRoute &&
       !teamRoute &&
@@ -161,6 +164,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       data,
       permissions: user.permissions,
       pages: pages.map((p) => {
+        if (p.path === '/pos.html') return { ...p, path: '/app/pos' };
         if (p.path === '/receiving.html') return { ...p, path: '/app/receiving' };
         if (p.path === '/purchasing.html') return { ...p, path: '/app/purchasing' };
         if (p.path === '/operations.html') return { ...p, path: '/app/orders' };

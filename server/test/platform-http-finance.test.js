@@ -10,6 +10,8 @@ import { createSession } from '../src/platform/authentication.js';
 import { createCatalogProduct,setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt } from '../src/platform/inventory/service.js';
 import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
+import { createCustomer } from '../src/platform/orders/service.js';
+import { createCustomerAccount } from '../src/platform/finance/service.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { createFinanceHttpHandlers } from '../src/platform/finance/http-finance.js';
 
@@ -62,6 +64,14 @@ test('finance HTTP API issues invoices, records cash and restricts shift visibil
  const salesApi=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
  const options = session => salesApi({method:'GET',path:'/api/v1/sales/checkout-options',
    headers:{cookie:'__Host-pharmacy_session='+session.token}});
+ const ownShifts=session=>handler({method:'GET',path:'/api/v1/cash-shifts',headers:{cookie:'__Host-pharmacy_session='+session.token}});
+ assert.equal((await ownShifts(ownerSession)).body.shifts[0].expected,'500');
+ assert.deepEqual((await ownShifts(cashierSession)).body.shifts,[]);
+ for(const path of ['/api/v1/cash-shifts/open','/api/v1/cash-shifts/'+shift.body.shift.id+'/close','/api/v1/sales/'+sale.id+'/invoice']) {
+  const stale=await handler({method:'POST',path,headers,body:{expectedBranchId:'other'}});
+  assert.equal(stale.status,409);
+  assert.equal(stale.body.error,'BRANCH_CHANGED');
+ }
  const ownOptions=await options(ownerSession);
  assert.equal(ownOptions.status,200);
  assert.deepEqual(ownOptions.body.shifts.map(row=>row.id),[shift.body.shift.id]);
@@ -90,8 +100,33 @@ test('finance HTTP API issues invoices, records cash and restricts shift visibil
  const shiftRead=await handler({method:'GET',path:'/api/v1/cash-shifts/'+shift.body.shift.id,headers:{cookie:headers.cookie}});
  assert.equal(shiftRead.status,200);
  assert.equal(shiftRead.body.shift.reconciledCashMinor,'900');
+ const staleClose=await handler({method:'POST',path:'/api/v1/cash-shifts/'+shift.body.shift.id+'/close',
+  headers:{...headers,'idempotency-key':'stale-balance'},body:{countedCashMinor:'500',expectedCashMinor:'500',reason:'فرق'}});
+ assert.equal(staleClose.status,409);
+ assert.equal((await ownShifts(ownerSession)).body.shifts[0].expected,'900');
  const closed=await handler({method:'POST',path:'/api/v1/cash-shifts/'+shift.body.shift.id+'/close',
-  headers:{...headers,'idempotency-key':'m7-http-shift-close'},body:{countedCashMinor:'900'}});
+  headers:{...headers,'idempotency-key':'m7-http-shift-close'},body:{countedCashMinor:'900',expectedCashMinor:'900'}});
  assert.equal(closed.status,200);
  assert.deepEqual((await options(ownerSession)).body.shifts,[]);
+});
+
+test('credit selection requires account read in addition to invoice and sales access',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'pos-credit-')),dbPath=join(dir,'platform.sqlite');
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ migrateDatabase({dbPath});
+ const {userId,branchId}=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+ const db=new DatabaseSync(dbPath);t.after(()=>db.close());
+ const ctx={actorUserId:userId,branchId,now};
+ const customer=createCustomer(db,{...ctx,displayName:'عميل تجريبي',phone:'777123456',idempotencyKey:'pos-customer'});
+ createCustomerAccount(db,{...ctx,customerId:customer.id,currencyCode:'YER',creditLimitMinor:'10000',idempotencyKey:'pos-account'});
+ const session=createSession(db,{userId,now});
+ const sales=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date(now)});
+ const read=search=>sales({method:'GET',path:'/api/v1/sales/credit-customers',query:{search},headers:{cookie:'__Host-pharmacy_session='+session.token}});
+ assert.equal((await read('')).status,400);
+ const result=await read('عميل');
+ assert.deepEqual({...result.body.customers[0]},{id:customer.id,name:'عميل تجريبي',lastFour:'3456',available:'10000',currency:'YER',scale:2});
+ db.prepare("UPDATE customer_accounts SET is_active=0 WHERE customer_id=?").run(customer.id);
+ assert.deepEqual((await read('عميل')).body.customers,[]);
+ db.prepare("DELETE FROM role_permissions WHERE permission_id=(SELECT id FROM permissions WHERE code='customer.account.read')").run();
+ assert.equal((await read('عميل')).status,403);
 });
