@@ -123,10 +123,38 @@ test('prescription-only quote requires attached prescription and pharmacist veri
  assert.equal(quoted.status,200);assert.equal(quoted.body.request.status,'quoted');
  assert.equal(quoted.body.request.items[0].prescriptionVerified,true);
  assert.equal(quoted.body.request.items[0].unitPriceMinor,'250');
+ assert.equal(quoted.body.request.items[0].scale,2);
  const approved=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',headers:f.customerHeaders,body:{deliveryMethod:'pickup'}});
  assert.equal(approved.status,201);assert.ok(approved.body.order.id);
  const row=f.db.prepare('SELECT status,order_id,prescription_verified_by FROM treatment_requests WHERE id=?').get(id);
  assert.equal(row.status,'converted_to_order');assert.equal(row.order_id,approved.body.order.id);assert.equal(row.prescription_verified_by,f.pharmacistId);
  assert.equal(f.db.prepare('SELECT customer_id FROM orders WHERE id=?').get(row.order_id).customer_id,f.customer.id);
  assert.ok(f.db.prepare("SELECT 1 FROM audit_logs WHERE entity_type='treatment_request' AND entity_id=? AND action='treatment_request.converted_to_order'").get(id));
+});
+
+test('replaying an intake preserves the linked file and removes duplicate inline media',async t=>{
+ const f=fixture(t),path='/api/v1/customer/treatment-requests',headers=f.customerHeaders;
+ const catalog=await f.handler({method:'GET',path:path+'/catalog',headers});
+ assert.equal(catalog.status,200);
+ const pdf=Buffer.from('%PDF-1.7\nTraining\n%%EOF');
+ const upload=await f.handler({method:'POST',path:path+'/attachments',headers:{...headers,'content-type':'application/pdf'},body:pdf});
+ assert.equal(upload.status,201);
+ for(const [key,fields] of [['raw',{attachment:upload.body.attachment}],['inline',{attachmentBase64:'data:application/pdf;base64,'+pdf.toString('base64')}]]){
+  const create=()=>f.handler({method:'POST',path,headers:{...headers,'idempotency-key':'care-intake-'+key},body:{requestType:'prescription_image',...fields}});
+  const first=await create();assert.equal(first.status,201);
+  const replay=await create();assert.equal(replay.status,200);assert.equal(first.body.request.id,replay.body.request.id);
+  const file=await f.handler({method:'GET',path:path+'/'+first.body.request.id+'/attachment',headers});
+  assert.equal(file.headers['cache-control'],'private, no-store');assert.deepEqual(file.body,pdf);
+ }
+ assert.equal(readdirSync(join(f.storageDir,'treatment-requests')).length,2);
+});
+
+test('treatment queue and detail preserve SQLite amounts outside the safe JS number range',async t=>{
+ const f=fixture(t),path='/api/v1/customer/treatment-requests',headers=f.customerHeaders;
+ const {body:{request}}=await f.handler({method:'POST',path,headers,body:{requestType:'medicine_name',medicineName:'Training'}});
+ f.db.prepare("UPDATE treatment_requests SET quoted_total_minor=?, currency_code='YER' WHERE id=?").run(9007199254740993n,request.id);
+ const list=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});
+ const own=await f.handler({method:'GET',path:path+'/'+request.id,headers});
+ assert.equal(list.body.requests[0].quotedTotalMinor,'9007199254740993');
+ assert.equal(own.body.request.quotedTotalMinor,'9007199254740993');
 });

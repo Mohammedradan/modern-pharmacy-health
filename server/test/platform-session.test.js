@@ -47,6 +47,9 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
 });
 
 test('post-login routing defaults to the dashboard for staff and the storefront for customers', () => {
+  assert.equal(destinationFor(customer,'/app/care#treatment'),'/app/care#treatment');
+  assert.equal(destinationFor(customer,'/app/review'),'/storefront.html');
+  assert.equal(destinationFor(owner,'/app/review'),'/app/review');
   assert.equal(destinationFor(customer,'/app/store#cart'),'/app/store#cart');
   assert.equal(destinationFor(owner,'/app/store#cart'),'/admin.html');
   assert.equal(destinationFor(owner,'/app/orders?status=submitted'),'/app/orders?status=submitted');

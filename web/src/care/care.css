@@ -1,0 +1,203 @@
+.care {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.care.patient {
+  max-width: 1160px;
+  margin: auto;
+  padding: clamp(14px, 3vw, 40px);
+}
+.care-head,
+.care-tools,
+.care-nav,
+.care-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.care-head div {
+  margin-inline-end: auto;
+}
+.care h1 {
+  font-size: clamp(21px, 3vw, 30px);
+}
+.care h2 {
+  font-size: 18px;
+}
+.care a,
+.care small {
+  color: #076b65;
+}
+.care a {
+  font-weight: 600;
+}
+.care-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e4edf1;
+  border-radius: 16px;
+  padding: 5px;
+  gap: 5px;
+}
+.care-nav a {
+  justify-content: center;
+  min-height: 50px;
+  padding: 6px;
+  gap: 7px;
+  border-radius: 12px;
+  text-align: center;
+  color: #40536a;
+}
+.care [aria-current='true'],
+.care button.primary {
+  background: #076e66;
+  color: white;
+}
+.care-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 18px;
+}
+.care-panel,
+.care fieldset,
+.care label,
+.medical-file {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.care-panel {
+  background: white;
+  padding: clamp(14px, 2vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #173c5607;
+}
+.care-panel:focus {
+  outline: 2px solid #6cbdb6;
+  scroll-margin: 100px;
+}
+.care fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.care label {
+  gap: 6px;
+  font-weight: 550;
+}
+.care :is(button, input, textarea, select, summary) {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  border: 1px solid #ccdae2;
+  background: white;
+  border-radius: 10px;
+  padding: 10px 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+.care :is(button, summary) {
+  cursor: pointer;
+  color: #076b65;
+  font-weight: 600;
+}
+.care button:hover,
+.care [aria-pressed='true'] {
+  background: #e5f6f3;
+  color: #075f58;
+  border-color: var(--teal);
+}
+.care textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.care small,
+.care p {
+  font-size: 13px;
+  color: #53647a;
+  white-space: pre-wrap;
+}
+.care-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  text-align: start;
+  align-items: center;
+}
+.care-row span {
+  background: #e4f4f0;
+  color: #085b52;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+.care-row small {
+  grid-column: 1/-1;
+}
+.care-empty {
+  justify-items: center;
+  text-align: center;
+  padding-block: 55px;
+}
+.care-empty svg {
+  width: 48px;
+  height: 48px;
+  color: var(--teal);
+}
+.care-message,
+.medical-file,
+.care [role='status'] {
+  background: #f0f7f8;
+  padding: 14px;
+  border-radius: 12px;
+}
+.medical-file {
+  border: 1px dashed #93b8b9;
+}
+.care img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin: auto;
+}
+.care [role='alert'] {
+  color: #9b2639;
+}
+.care details form {
+  margin-top: 14px;
+}
+@media (max-width: 940px) {
+  .care-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .care-grid > :last-child {
+    grid-row: 1;
+  }
+  .care-empty {
+    display: none;
+  }
+  .care-nav a {
+    font-size: 12px;
+  }
+  .care-head a {
+    font-size: 12px;
+  }
+  .care-head div {
+    width: 100%;
+  }
+  .care :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+@media print {
+  .care {
+    display: none;
+  }
+}

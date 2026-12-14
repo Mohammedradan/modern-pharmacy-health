@@ -61,6 +61,7 @@ export type Profile = z.infer<typeof context> & { name: string; role: string };
 export type Workspace = Profile & {
   pages: Page[];
   data: Summary | null;
+  viewerId: string;
   permissions?: string[];
   canAdjust: boolean;
   canAddProduct: boolean;
@@ -68,6 +69,7 @@ export type Workspace = Profile & {
   canPublish: boolean;
 };
 export const api = createPlatformApi();
+export const reviewRoute = location.pathname === '/app/review';
 export const booksRoute =
   location.pathname === '/app/reports'
     ? 'reports'
@@ -82,17 +84,9 @@ export const supplyRoute =
       ? 'receiving'
       : null;
 export const dispatchRoute =
-  location.pathname === '/app/orders'
-    ? 'orders'
-    : location.pathname === '/app/courier'
-      ? 'courier'
-      : null;
+  location.pathname === '/app/orders' ? 'orders' : location.pathname === '/app/courier' ? 'courier' : null;
 export const teamRoute =
-  location.pathname === '/app/branches'
-    ? 'branches'
-    : location.pathname === '/app/staff'
-      ? 'staff'
-      : null;
+  location.pathname === '/app/branches' ? 'branches' : location.pathname === '/app/staff' ? 'staff' : null;
 export const catalogRoute = location.pathname === '/app/catalog';
 export const inventoryRoute = location.pathname === '/app/inventory';
 export const directoryRoute =
@@ -107,7 +101,7 @@ export const login = () =>
       '/login.html',
       dispatchRoute
         ? location.pathname + location.search
-        : booksRoute || posRoute || supplyRoute || teamRoute || directoryRoute
+        : reviewRoute || booksRoute || posRoute || supplyRoute || teamRoute || directoryRoute
           ? location.pathname
           : inventoryRoute
             ? '/app/inventory' + location.hash
@@ -127,8 +121,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   if (
     directoryRoute &&
     !pages.some(
-      (p) =>
-        p.path === (directoryRoute === 'customers' ? '/customer-account-admin.html' : '/app/suppliers'),
+      (p) => p.path === (directoryRoute === 'customers' ? '/customer-account-admin.html' : '/app/suppliers'),
     )
   )
     return location.replace('/app/dashboard');
@@ -144,6 +137,8 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     !pages.some((p) => p.path === (booksRoute === 'reports' ? '/reports.html' : '/app/accounting'))
   )
     return location.replace('/app/dashboard');
+  if (reviewRoute && !pages.some((p) => p.path === '/prescriptions.html'))
+    return location.replace('/app/dashboard');
   if (posRoute && !pages.some((p) => p.path === '/pos.html')) return location.replace('/app/dashboard');
   if (supplyRoute && !pages.some((p) => p.path === '/' + supplyRoute + '.html'))
     return location.replace('/app/dashboard');
@@ -156,6 +151,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
+      !reviewRoute &&
       !booksRoute &&
       !posRoute &&
       !supplyRoute &&
@@ -177,8 +173,10 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     return {
       ...branch,
       data,
+      viewerId: user.id,
       permissions: user.permissions,
       pages: pages.map((p) => {
+        if (p.path === '/prescriptions.html') return { ...p, path: '/app/review' };
         if (p.path === '/reports.html') return { ...p, path: '/app/reports' };
         if (p.path === '/pos.html') return { ...p, path: '/app/pos' };
         if (p.path === '/receiving.html') return { ...p, path: '/app/receiving' };

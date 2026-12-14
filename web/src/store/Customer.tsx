@@ -144,8 +144,7 @@ function Lines({ viewer, id }: { viewer: string; id: string }) {
           viewerId: z.literal(viewer),
           order: z.object({ id: z.literal(id), lines: z.array(line) }),
         })
-        .parse(await api.request('/customer/orders/' + encodeURIComponent(id) + '?workspace=1')).order
-        .lines,
+        .parse(await api.request('/customer/orders/' + encodeURIComponent(id) + '?workspace=1')).order.lines,
     id,
   );
   return data ? (
@@ -196,6 +195,7 @@ export function History({ customer }: { customer: Customer }) {
               <Button className="quiet" onClick={() => show(o.id === open ? '' : o.id)}>
                 {o.id === open ? 'إخفاء' : 'تفاصيل الطلب'}
               </Button>
+              <a href={'/app/care#prescriptions/' + encodeURIComponent(o.id)}>إرفاق وصفة بالطلب</a>
               {o.id === open && <Lines viewer={customer.viewerId} id={o.id} />}
             </div>
           ))}
@@ -218,13 +218,13 @@ export function Profile({ customer }: { customer: Customer | null }) {
   return (
     <div className="panel shop-profile">
       {customer ? <h2>{customer.displayName}</h2> : <Guest />}
-      <a href="/treatment-request.html">
+      <a href="/app/care#treatment">
         <Icon name="chat" />
         طلب علاج واستشارة
       </a>
       {customer && (
         <>
-          <a href="/customer-prescriptions.html">
+          <a href="/app/care#prescriptions">
             <Icon name="prescription" />
             وصفاتي الطبية
           </a>

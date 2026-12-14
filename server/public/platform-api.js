@@ -53,7 +53,7 @@ export function createPlatformApi({
   }
 
   async function request(path, {
-    method = 'GET', body, rawBody, contentType, responseType = 'json', idempotencyKey, signal
+    method = 'GET', body, rawBody, contentType, responseType = 'json', idempotencyKey, signal, expectedViewer, expectedBranch
   } = {}) {
     const verb = String(method).toUpperCase();
     if (!['GET', 'POST', 'PATCH'].includes(verb)) {
@@ -63,6 +63,8 @@ export function createPlatformApi({
     if (!['json','blob'].includes(responseType)) throw new TypeError('Unsupported response type.');
     const url = endpointPath(path, basePath);
     const headers = { Accept: 'application/json' };
+    if (expectedViewer) headers['X-Expected-Viewer'] = expectedViewer;
+    if (expectedBranch) headers['X-Expected-Branch'] = expectedBranch;
     const options = {
       method: verb,
       headers,
