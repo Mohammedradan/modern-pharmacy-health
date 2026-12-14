@@ -47,6 +47,11 @@ test('the dashboard and the shared menu use the same authorized workspaces', () 
 });
 
 test('post-login routing defaults to the dashboard for staff and the storefront for customers', () => {
+  for (const path of ['/app/staff', '/app/branches']) {
+    assert.equal(destinationFor(owner,path),path);
+    assert.equal(destinationFor(courier,path),'/admin.html');
+    assert.equal(destinationFor(customer,path),'/storefront.html');
+  }
   assert.equal(destinationFor(owner, '/app/customers'), '/app/customers');
   assert.equal(destinationFor(customer, '/app/customers'), '/storefront.html');
   assert.equal(destinationFor(courier, '/app/suppliers'), '/admin.html');

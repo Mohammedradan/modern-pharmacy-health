@@ -217,3 +217,34 @@ test('branch managers may read the matrix but never write it', async t => {
   assert.equal(ok.status, 200);
   assert.equal(ok.body.canManage, true);
 });
+
+test('staff workspace limits membership destinations to manageable branches and separates global actions', async t => {
+  const {db, handler, managerHeaders, ownerHeaders, branchId, userId} = setup(t);
+  db.prepare('INSERT INTO branches(id,code,name,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .run('other','OTHER','Other branch',now,now);
+  for (const id of [userId,'branch-manager']) {
+    db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at) VALUES(?,?,?)').run('other',id,now);
+  }
+  const read = async headers => (await handler({method:'GET',path:'/api/v1/admin/staff',headers,query:{workspace:'1'}})).body;
+  const manager = await read(managerHeaders);
+  assert.equal(manager.branchId,branchId);
+  assert.deepEqual(manager.access,{actor:'branch-manager',manage:true,assign:true,accounts:false,matrix:true,destinations:[]});
+  const owner = await read(ownerHeaders);
+  assert.equal(owner.access.accounts,true);
+  assert.deepEqual(owner.access.destinations,[{id:'other',name:'Other branch'}]);
+});
+
+test('matrix rejects obsolete permission snapshots without overwriting or auditing twice', async t => {
+  const {db,handler,ownerHeaders:headers} = setup(t);
+  const path='/api/v1/admin/roles-matrix';
+  const read=async()=> (await handler({method:'GET',path,headers})).body.grants.courier;
+  const expectedPermissionCodes=await read();
+  assert.ok(expectedPermissionCodes.length);
+  const save=permissionCodes=>handler({method:'PATCH',path:path+'/courier',headers,body:{permissionCodes,expectedPermissionCodes}});
+  assert.equal((await save([])).status,200);
+  const stale=await save(expectedPermissionCodes);
+  assert.equal(stale.status,409);
+  assert.equal(stale.body.error,'ROLE_CHANGED');
+  assert.deepEqual(await read(),[]);
+  assert.equal(db.prepare("SELECT count(*) n FROM audit_logs WHERE action='role.permissions.updated'").get().n,1);
+});
