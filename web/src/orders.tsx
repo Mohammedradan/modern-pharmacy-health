@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { money, type Summary } from './dashboard';
 import { Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
-const statuses: Record<string, string> = {
+export const statuses: Record<string, string> = {
   submitted: 'جديد',
   under_review: 'قيد المراجعة',
   accepted: 'مقبول',
@@ -71,7 +71,7 @@ export function Orders({ rows }: { rows: Order[] }) {
     })),
   ];
   return (
-    <Panel title="أحدث الطلبات" icon="orders" link={{ href: '/operations.html', label: 'كل الطلبات' }}>
+    <Panel title="أحدث الطلبات" icon="orders" link={{ href: '/app/orders', label: 'كل الطلبات' }}>
       {!!rows.length && (
         <div className="ui-filters">
           <SearchField

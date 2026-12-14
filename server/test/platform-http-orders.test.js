@@ -77,6 +77,11 @@ test('orders HTTP API enforces session and resource scope, then runs a non-posti
   const detail=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
   assert.equal(detail.status,200);
   assert.equal(detail.body.order.lines[0].baseQuantity,'4');
+  assert.equal(detail.body.order.hold,undefined);
+  const stale=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',
+    headers:{...headers,'idempotency-key':'stale-branch-review'},body:{expectedBranchId:'other'}});
+  assert.equal(stale.status,409);
+  assert.equal(stale.body.error,'BRANCH_CHANGED');
   const reviewed=await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',
     headers:{...headers,'idempotency-key':'m5-http-review-01'},body:{}});
   assert.equal(reviewed.status,200);
@@ -84,6 +89,10 @@ test('orders HTTP API enforces session and resource scope, then runs a non-posti
     headers:{...headers,'idempotency-key':'m5-http-accept-01'},body:{}});
   assert.equal(accepted.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
   assert.equal(accepted.body.result.status,'accepted');
+  const workspace=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers,query:{workspace:'1'}});
+  assert.equal(workspace.body.order.hold.status,'active');
+  assert.equal(workspace.body.order.handoverReady,false);
+  assert.ok(workspace.body.order.lines[0].unit);
   const balances=listInventoryBalances(db,{branchId,productId:p.id,now});
   assert.equal(balances[0].on_hand_base,'20');
   assert.equal(balances[0].reserved_base,'4');
@@ -141,6 +150,17 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const assignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
   assert.equal(assignments.status,200,JSON.stringify({body:assignments.body,errors:errors.map(e=>e.stack||e.message)}));
   assert.equal(assignments.body.assignments.length,1);
+  const tasks=h=>handler({method:'GET',path:'/api/v1/courier/assignments',headers:h,query:{workspace:'1'}});
+  assert.deepEqual((await tasks(unassignedHeaders)).body.counts,{});
+  const mine=(await tasks(courierHeaders)).body;
+  assert.deepEqual(mine.counts,{ready:1});
+  assert.equal(mine.rows[0].id,fulfillmentId);
+  assert.equal(mine.rows[0].address,'صنعاء');
+  assert.equal(mine.rows[0].lines,undefined);
+  assert.equal((await handler({method:'GET',path:'/api/v1/orders',headers:courierHeaders,query:{workspace:'1'}})).status,403);
+  const paid=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers,query:{workspace:'1'}});
+  assert.equal(paid.body.order.handoverReady,true);
+  assert.equal(paid.body.order.hold.status,'consumed');
   const dispatch=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/dispatch',
     headers:{...headers,'idempotency-key':'m5-courier-dispatch-01'},body:{}});
   assert.equal(dispatch.status,200);
@@ -155,6 +175,7 @@ test('courier can see and update only an assigned delivery after dispatch',async
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
   const completedAssignments=await handler({method:'GET',path:'/api/v1/courier/assignments',headers:{cookie:courierHeaders.cookie}});
   assert.equal(completedAssignments.body.assignments.length,0);
+  assert.equal((await tasks(courierHeaders)).body.total,0);
 });
 
 test('orders containing prescription-required products cannot be accepted before pharmacist approval',async t=>{
@@ -195,4 +216,29 @@ test('orders containing prescription-required products cannot be accepted before
   headers:{...headers,'idempotency-key':'rx-order-accept-01'},body:{}});
  assert.equal(accepted.status,200);
  assert.equal(accepted.body.result.status,'accepted');
+});
+
+test('orders workspace paginates after filtering and counts the whole authorized queue',async t=>{
+  const {db,userId,branchId,handler,headers}=setup(t);
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'QUEUE',name:'منتج اختبار',
+    baseUnitId:'unit-tablet',idempotencyKey:'queue-product',now});
+  for(let i=0;i<13;i++) {
+    const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'queue-create-'+i},
+      body:{channel:'manual',deliveryMethod:'pickup',currencyCode:'YER',contactName:'عميل '+i,contactPhone:'777123456',
+        lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:1}]}});
+    assert.equal(created.status,201);
+  }
+  const read=query=>handler({method:'GET',path:'/api/v1/orders',headers,query:{workspace:'1',...query}});
+  const first=(await read({method:'pickup'})).body;
+  assert.equal(first.branchId,branchId);
+  assert.equal(first.review,true);
+  assert.equal(first.dispatch,true);
+  assert.equal(first.rows.length,12);
+  const second=(await read({page:'2'})).body;
+  assert.equal(second.rows.length,1);
+  assert.ok(!first.rows.some(r=>r.id===second.rows[0].id));
+  assert.equal((await read({search:'عميل 12'})).body.total,1);
+  assert.equal((await read({search:'%'})).body.total,0);
+  assert.deepEqual((await read({status:'ready'})).body.counts,{submitted:13});
+  assert.equal((await read({page:'0'})).status,400);
 });
