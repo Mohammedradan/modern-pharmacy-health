@@ -86,7 +86,7 @@ const suppliers = z.object({
   canManage: z.boolean(),
   canReadInvoices: z.boolean(),
 });
-const invoices = z.object({
+export const invoices = z.object({
   branchId: text,
   invoices: z.array(
     z.object({

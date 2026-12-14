@@ -1,3 +1,4 @@
+import { receivingWorkspace } from './receiving.js';
 import { inventoryOverview, movementHistory } from './overview.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
@@ -19,6 +20,7 @@ function idempotency(headers) {
 }
 function mapError(error,onError) {
   onError(error);
+  if(error?.code==='RECEIPT_CHANGED') return response(409,{error:error.code});
   if(error?.code==='IDEMPOTENCY_CONFLICT') return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error?.code==='RESERVATION_SOURCE_NOT_FOUND') return response(404,{error:'RESERVATION_SOURCE_NOT_FOUND'});
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
@@ -58,6 +60,11 @@ export function createInventoryHttpHandlers(db,{
           FROM stock_locations WHERE branch_id=? AND is_active=1 AND location_type='saleable' ORDER BY code,id`).all(branch.id);
         const currency=db.prepare('SELECT code,minor_unit_scale AS minorUnitScale FROM currencies WHERE is_base=1 AND is_active=1').get();
         if(!currency) throw new Error('An active base accounting currency is required.');
+        if(query.workspace==='1') {
+          const {identity}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
+            permissionCode:'catalog.product.read',requestedBranchId:branch.id,now:clock().toISOString()});
+          return response(200,{branchId:branch.id,locations,currency,...receivingWorkspace(db,branch.id,identity.userId)});
+        }
         return response(200,{branchId:branch.id,locations,currency});
       }
       if(path==='/api/v1/inventory/locations'&&method==='GET') {
@@ -76,6 +83,7 @@ export function createInventoryHttpHandlers(db,{
       if(path==='/api/v1/inventory/receipts'&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        checkBranch(branch);
         return response(201,{receipt:createGoodsReceipt(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
@@ -83,6 +91,7 @@ export function createInventoryHttpHandlers(db,{
       if(receiptLine&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        checkBranch(branch);
         return response(201,{line:addGoodsReceiptLine(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           receiptId:decodeURIComponent(receiptLine[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
@@ -90,8 +99,9 @@ export function createInventoryHttpHandlers(db,{
       if(receiptPost&&method==='POST') {
         const {identity,branch}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
           permissionCode:'inventory.receipt.post',now:clock().toISOString()});
+        checkBranch(branch);
         return response(200,{result:postGoodsReceipt(db,{actorUserId:identity.userId,branchId:branch.id,
-          receiptId:decodeURIComponent(receiptPost[1]),idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+          receiptId:decodeURIComponent(receiptPost[1]),expectedLineIds:body.expectedLineIds,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
 
 

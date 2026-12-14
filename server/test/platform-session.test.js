@@ -50,7 +50,7 @@ test('post-login routing defaults to the dashboard for staff and the storefront 
   assert.equal(destinationFor(owner,'/app/orders?status=submitted'),'/app/orders?status=submitted');
   assert.equal(destinationFor(courier,'/app/courier'),'/app/courier');
   assert.equal(destinationFor(customer,'/app/courier'),'/storefront.html');
-  for (const path of ['/app/staff', '/app/branches','/app/orders']) {
+  for (const path of ['/app/staff', '/app/branches','/app/orders','/app/purchasing','/app/receiving']) {
     assert.equal(destinationFor(owner,path),path);
     assert.equal(destinationFor(courier,path),'/admin.html');
     assert.equal(destinationFor(customer,path),'/storefront.html');
