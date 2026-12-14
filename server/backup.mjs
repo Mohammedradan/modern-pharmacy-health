@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createVerifiedBackup } from './src/platform/backup.js';
+import { createVerifiedBackup } from './src/platform/data/backup.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
 const dbPath = process.env.PHARMACY_V1_DB || join(serverDir, 'data', 'modern-pharmacy-v1.sqlite');

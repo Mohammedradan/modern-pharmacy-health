@@ -9,7 +9,7 @@
 - Checksummed SQLite migration runner and isolated `npm run migrate`.
 - Initial platform schema: branches, users, credentials, sessions, roles, permissions, memberships, currencies, audit log, idempotency keys and app settings.
 - Controlled initial setup: `npm run bootstrap`.
-- Database readiness checks: `server/src/platform/readiness.js`, also executed after `npm run migrate`.
+- Database readiness checks: `server/src/platform/runtime/readiness.js`, also executed after `npm run migrate`.
 - SQLite online backup and verification utility: `npm run backup`.
 - Automated tests for migrations, checksum tampering, rollback, bootstrap, readiness and backup verification.
 - GitHub Actions workflow using Node.js 24.

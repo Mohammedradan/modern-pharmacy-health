@@ -1,11 +1,11 @@
-import { resolveActiveBranchId } from '../branches.js';
+import { resolveActiveBranchId } from '../services/branches.js';
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from '../request-policy.js';
+import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from '../runtime/request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
 import { setUserActive, AuthenticationError, hashPassword } from '../auth/authentication.js';
-import { hasPermission, AuthorizationError } from '../authorization.js';
-import { readDashboard } from '../dashboard.js';
+import { hasPermission, AuthorizationError } from '../services/authorization.js';
+import { readDashboard } from '../services/dashboard.js';
 import {
   linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount,
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,

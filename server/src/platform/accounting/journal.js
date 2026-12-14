@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
+import { appendAuditEvent } from '../services/audit.js';
 
 const MAX=9_223_372_036_854_775_807n;
 function amount(value,name) {

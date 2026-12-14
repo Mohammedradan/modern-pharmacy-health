@@ -1,7 +1,7 @@
 import { receivingWorkspace } from './receiving.js';
 import { inventoryOverview, movementHistory } from './overview.js';
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,
   transferStock, reserveStockFefo, releaseStockReservation,

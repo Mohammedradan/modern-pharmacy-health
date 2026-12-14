@@ -1,8 +1,8 @@
 import { normalizeLookupCode } from './quantity.js';
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
-import { resolveActiveBranchId } from '../branches.js';
-import { hasPermission } from '../authorization.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
+import { resolveActiveBranchId } from '../services/branches.js';
+import { hasPermission } from '../services/authorization.js';
 import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,

@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
-import { assertPermission } from '../authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
+import { assertPermission } from '../services/authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
-import { readStoreSettings } from '../settings.js';
+import { readStoreSettings } from '../services/settings.js';
 import { reserveStockFefo, releaseStockReservation } from '../inventory/service.js';
 
 const MAX = 9_223_372_036_854_775_807n;

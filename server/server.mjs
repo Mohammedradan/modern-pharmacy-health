@@ -6,7 +6,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSupport } from './support.mjs';
 import { categories, seed } from './public/catalog.js';
-import { createPlatformProxy } from './src/platform/http-proxy.js';
+import { createPlatformProxy } from './src/platform/runtime/http-proxy.js';
 import { parsePrescriptionImage } from './prescription-image.mjs';
 
 const base = fileURLToPath(new URL('.', import.meta.url));

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {authorizePlatformRequest,PlatformPolicyError} from '../request-policy.js';
+import {authorizePlatformRequest,PlatformPolicyError} from '../runtime/request-policy.js';
 import {createTreatmentMediaStore,TreatmentAttachmentError,attachmentExtension} from './media.js';
 import {getLinkedCustomerForUser} from '../customers/accounts.js';
 import {listStorefrontProducts} from '../storefront/service.js';

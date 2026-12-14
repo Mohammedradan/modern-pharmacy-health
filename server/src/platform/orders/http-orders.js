@@ -1,7 +1,7 @@
-import { hasPermission } from '../authorization.js';
+import { hasPermission } from '../services/authorization.js';
 import { orderQueue } from './workspace.js';
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customers/accounts.js';
 import {
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,

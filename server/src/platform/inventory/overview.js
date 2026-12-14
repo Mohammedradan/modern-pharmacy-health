@@ -1,5 +1,5 @@
-import { stockAlerts } from '../dashboard.js';
-import { readStoreSettings } from '../settings.js';
+import { stockAlerts } from '../services/dashboard.js';
+import { readStoreSettings } from '../services/settings.js';
 import { listInventoryBalances, listInventoryBatches } from './service.js';
 
 // One read transaction and one clock for the batch totals, live holds and alerts.

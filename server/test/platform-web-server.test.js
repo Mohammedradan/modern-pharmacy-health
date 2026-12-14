@@ -8,7 +8,7 @@ import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {execFileSync} from 'node:child_process';
-import {createPlatformWebServer} from '../src/platform/web-server.js';
+import {createPlatformWebServer} from '../src/platform/runtime/web-server.js';
 
 function listen(server){
  return new Promise((resolve,reject)=>{
@@ -69,7 +69,7 @@ test('platform dashboard starts the authenticated shell, not the legacy demo app
 
 test('platform launchers are syntactically valid and npm start no longer selects the legacy runtime',()=>{
  const root=new URL('../',import.meta.url);
- for(const file of ['start-platform.mjs','start-phone.mjs','src/platform/web-server.js']){
+ for(const file of ['start-platform.mjs','start-phone.mjs','src/platform/runtime/web-server.js']){
   execFileSync(process.execPath,['--check',new URL(file,root).pathname],{stdio:'pipe'});
  }
  const packageJson=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));

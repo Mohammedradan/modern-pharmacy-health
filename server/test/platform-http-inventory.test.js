@@ -1,12 +1,12 @@
-import { readDashboard } from '../src/platform/dashboard.js';
+import { readDashboard } from '../src/platform/services/dashboard.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { createInventoryHttpHandlers } from '../src/platform/inventory/http-inventory.js';

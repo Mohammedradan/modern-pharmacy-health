@@ -1,4 +1,4 @@
-import { hasPermission } from '../authorization.js';
+import { hasPermission } from '../services/authorization.js';
 
 // The courier source is restricted before either counts or searches. No order
 // lines, internal notes or unrelated branch totals are sent to a courier.

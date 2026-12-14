@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
 import { reconcileAccounting } from '../src/platform/accounting/service.js';
 import { postJournalInTransaction } from '../src/platform/accounting/journal.js';
 import { createCustomer } from '../src/platform/orders/service.js';
 import { createCustomerAccount,createPaymentMethod,issueInvoiceForSale } from '../src/platform/finance/service.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
   createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt,

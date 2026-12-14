@@ -1,6 +1,6 @@
 import { creditCustomers, canUseCredit } from './credit.js';
-import { hasPermission } from '../authorization.js';
-import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { hasPermission } from '../services/authorization.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { SaleConflictError,SaleIdempotencyError,createSale,postSale,convertOrderToSale,cancelSale,getSale } from './service.js';
 
 function response(status,body) {

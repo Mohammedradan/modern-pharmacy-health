@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { assertPermission } from '../authorization.js';
-import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../services/authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
 
 function withTransaction(db, work) {
   db.exec('BEGIN IMMEDIATE');

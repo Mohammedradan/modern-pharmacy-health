@@ -1,6 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
-import { assertPermission } from '../authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
+import { assertPermission } from '../services/authorization.js';
 
 const MAX=9_223_372_036_854_775_807n;
 function asBig(value,name) {

@@ -1,7 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {mkdir,writeFile,readFile,unlink,realpath,chmod,lstat} from 'node:fs/promises';
 import {resolve,join,relative,sep} from 'node:path';
-import {authorizePlatformRequest,PlatformPolicyError} from '../request-policy.js';
+import {authorizePlatformRequest,PlatformPolicyError} from '../runtime/request-policy.js';
 import {
  createPrescriptionRecord,listCustomerPrescriptions,getCustomerPrescription,
  listBranchPrescriptions,getBranchPrescription,startPrescriptionReview,

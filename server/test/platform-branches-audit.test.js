@@ -4,10 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { listUserBranches, resolveBranchContext, BranchAccessError } from '../src/platform/branches.js';
-import { appendAuditEvent } from '../src/platform/audit.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
+import { listUserBranches, resolveBranchContext, BranchAccessError } from '../src/platform/services/branches.js';
+import { appendAuditEvent } from '../src/platform/services/audit.js';
 import { setBranchMemberActive } from '../src/platform/identity/branch-memberships.js';
 
 function setup(t) {

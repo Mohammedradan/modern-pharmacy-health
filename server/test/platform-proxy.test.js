@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { once } from 'node:events';
-import { createPlatformProxy } from '../src/platform/http-proxy.js';
+import { createPlatformProxy } from '../src/platform/runtime/http-proxy.js';
 
 function listen(server) {
   server.listen(0, '127.0.0.1');

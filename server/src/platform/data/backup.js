@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
-import { assertDatabaseReady } from './readiness.js';
+import { assertDatabaseReady } from '../runtime/readiness.js';
 
 export async function createVerifiedBackup({ dbPath, backupPath }) {
   if (!dbPath || !backupPath) throw new TypeError('dbPath and backupPath are required');

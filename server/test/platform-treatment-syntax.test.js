@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const files=[
  '../platform-server.mjs',
- '../src/platform/dispatcher.js',
+ '../src/platform/services/dispatcher.js',
  '../src/platform/treatment-requests/service.js',
  '../src/platform/treatment-requests/http-treatment-requests.js',
  '../public/platform-session.js',

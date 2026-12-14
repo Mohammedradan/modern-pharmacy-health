@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
-import { migrateDatabase } from './src/platform/migrations.js';
+import { migrateDatabase } from './src/platform/data/migrations.js';
 import { expireOrderReservations } from './src/platform/orders/service.js';
 
 const dbPath=resolve(process.env.PHARMACY_V1_DB||'./data/modern-pharmacy-v1.sqlite');
