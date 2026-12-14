@@ -11,10 +11,10 @@ import {
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
   createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword,
   getBranchCustomerManagementDetails
-} from './customer-accounts.js';
+} from './customers/accounts.js';
 import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustomerRegistrationRequests,
         decideCustomerRegistration, setRegisteredCustomerActive, CustomerRegistrationError 
-       } from './customer-registration.js';
+       } from './customers/registration.js';
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
 }

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { appendAuditEvent } from './audit.js';
-import { assertPermission } from './authorization.js';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../authorization.js';
 import {
   issueCredentialEnrollment, issueCredentialReset, issueEnrollmentWithinTransaction,
   revokeUserSessions, savePasswordWithinTransaction, setUserActive, AuthenticationError
-} from './auth/authentication.js';
+} from '../auth/authentication.js';
 
 const ORDER_STATUSES = new Set([
   'submitted','under_review','accepted','preparing','ready','dispatched',

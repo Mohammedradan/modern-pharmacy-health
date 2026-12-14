@@ -10,7 +10,7 @@ import { appendAuditEvent } from './src/platform/audit.js';
 import { hashPassword, loginIdentifier } from './src/platform/auth/authentication.js';
 import { addBranchMember } from './src/platform/branch-memberships.js';
 import { assignBranchRole } from './src/platform/roles.js';
-import { createManagedCustomer } from './src/platform/customer-accounts.js';
+import { createManagedCustomer } from './src/platform/customers/accounts.js';
 import { createCatalogCategory, createCatalogProduct, setBranchProductPrice } from './src/platform/catalog/service.js';
 import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from './src/platform/inventory/service.js';
 import { createSupplier, postSupplierInvoice } from './src/platform/finance/purchasing-service.js';

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { hashCustomerPassword } from '../auth/authentication.js';
-import { normalizeYemeniPhone, CustomerRegistrationError } from '../customer-registration.js';
+import { normalizeYemeniPhone, CustomerRegistrationError } from '../customers/registration.js';
 
 export class EntityPlatformError extends Error {
   constructor(code, message = 'The entity operation could not be completed.') {

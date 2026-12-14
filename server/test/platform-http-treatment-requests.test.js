@@ -8,7 +8,7 @@ import {migrateDatabase} from '../src/platform/migrations.js';
 import {bootstrapPlatform} from '../src/platform/bootstrap.js';
 import {createSession} from '../src/platform/auth/authentication.js';
 import {createCustomer} from '../src/platform/orders/service.js';
-import {linkCustomerAccount} from '../src/platform/customer-accounts.js';
+import {linkCustomerAccount} from '../src/platform/customers/accounts.js';
 import {createCatalogProduct,setBranchProductPrice} from '../src/platform/catalog/service.js';
 import {createTreatmentRequestsHttpHandlers} from '../src/platform/treatment-requests/http-treatment-requests.js';
 

@@ -3,7 +3,7 @@ import { appendAuditEvent } from '../audit.js';
 import { assertPermission } from '../authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
-import { getLinkedCustomerForUser } from '../customer-accounts.js';
+import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
 import { readStoreSettings } from '../settings.js';
 import { reserveStockFefo, releaseStockReservation } from '../inventory/service.js';
