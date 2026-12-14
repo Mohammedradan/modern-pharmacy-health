@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFil
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from './src/platform/migrations.js';
-import { bootstrapWithConnection } from './src/platform/bootstrap.js';
-import { appendAuditEvent } from './src/platform/audit.js';
+import { migrateDatabase } from './src/platform/data/migrations.js';
+import { bootstrapWithConnection } from './src/platform/runtime/bootstrap.js';
+import { appendAuditEvent } from './src/platform/services/audit.js';
 import { hashPassword, loginIdentifier } from './src/platform/auth/authentication.js';
 import { addBranchMember } from './src/platform/identity/branch-memberships.js';
 import { assignBranchRole } from './src/platform/identity/roles.js';

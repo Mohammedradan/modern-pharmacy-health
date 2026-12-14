@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from './src/platform/migrations.js';
-import { assertDatabaseReady } from './src/platform/readiness.js';
+import { migrateDatabase } from './src/platform/data/migrations.js';
+import { assertDatabaseReady } from './src/platform/runtime/readiness.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

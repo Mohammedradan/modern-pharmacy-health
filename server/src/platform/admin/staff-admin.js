@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { assertPermission, hasPermission, AuthorizationError } from '../authorization.js';
-import { appendAuditEvent } from '../audit.js';
+import { assertPermission, hasPermission, AuthorizationError } from '../services/authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
 import { hashPassword, savePasswordWithinTransaction, AuthenticationError } from '../auth/authentication.js';
 
 export class StaffAdminError extends Error {

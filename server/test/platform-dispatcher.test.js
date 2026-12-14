@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatformApiHandler } from '../src/platform/dispatcher.js';
+import { createPlatformApiHandler } from '../src/platform/services/dispatcher.js';
 
 test('platform dispatcher routes auth namespace separately from identity APIs', async () => {
   const calls = [];

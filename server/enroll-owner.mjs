@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertDatabaseReady } from './src/platform/readiness.js';
-import { assertPermission } from './src/platform/authorization.js';
+import { assertDatabaseReady } from './src/platform/runtime/readiness.js';
+import { assertPermission } from './src/platform/services/authorization.js';
 import { issueCredentialEnrollment } from './src/platform/auth/authentication.js';
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {

@@ -2,9 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthHttpHandlers } from './src/platform/auth/http-auth.js';
-import { createPlatformHttpServer } from './src/platform/http-server.js';
+import { createPlatformHttpServer } from './src/platform/runtime/http-server.js';
 import { createIdentityHttpHandlers } from './src/platform/identity/http-identity.js';
-import { createPlatformApiHandler } from './src/platform/dispatcher.js';
+import { createPlatformApiHandler } from './src/platform/services/dispatcher.js';
 import { createCatalogHttpHandlers } from './src/platform/catalog/http-catalog.js';
 import { createInventoryHttpHandlers } from './src/platform/inventory/http-inventory.js';
 import { createOrdersHttpHandlers } from './src/platform/orders/http-orders.js';
@@ -17,7 +17,7 @@ import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/ht
 import { createTreatmentRequestsHttpHandlers } from './src/platform/treatment-requests/http-treatment-requests.js';
 import { createAdminHttpHandlers } from './src/platform/admin/http-admin.js';
 import { createEntityHttpHandlers } from './src/platform/entities/http-entities.js';
-import { assertDatabaseReady } from './src/platform/readiness.js';
+import { assertDatabaseReady } from './src/platform/runtime/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
 const dbPath = resolve(process.env.PHARMACY_V1_DB || join(serverDir, 'data', 'modern-pharmacy-v1.sqlite'));

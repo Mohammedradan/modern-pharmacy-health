@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createAdminHttpHandlers } from '../src/platform/admin/http-admin.js';
-import { appendAuditEvent } from '../src/platform/audit.js';
+import { appendAuditEvent } from '../src/platform/services/audit.js';
 
 const now = '2026-06-01T00:00:00.000Z';
 const origin = 'https://pharmacy.example.test';

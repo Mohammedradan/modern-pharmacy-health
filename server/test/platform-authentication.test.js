@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import {
   hashPassword, hashCustomerPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,

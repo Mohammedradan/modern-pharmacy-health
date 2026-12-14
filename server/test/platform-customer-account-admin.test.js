@@ -6,12 +6,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createCustomer, createCustomerAddress } from '../src/platform/orders/service.js';
 import { createIdentityHttpHandlers } from '../src/platform/identity/http-identity.js';
-import { createPlatformApiHandler } from '../src/platform/dispatcher.js';
+import { createPlatformApiHandler } from '../src/platform/services/dispatcher.js';
 
 const now = '2026-12-13T00:00:00.000Z';
 const origin = 'https://pharmacy.example.test';

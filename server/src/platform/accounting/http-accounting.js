@@ -1,5 +1,5 @@
-import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
-import { AuthorizationError,assertPermission } from '../authorization.js';
+import { authorizePlatformRequest,PlatformPolicyError } from '../runtime/request-policy.js';
+import { AuthorizationError,assertPermission } from '../services/authorization.js';
 import { AccountingConflictError,readLedger,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
   closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
   reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation } from './service.js';

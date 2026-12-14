@@ -1,7 +1,7 @@
-import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
+import { authorizePlatformRequest,PlatformPolicyError } from '../runtime/request-policy.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
-import { hasPermission,assertPermission,AuthorizationError } from '../authorization.js';
+import { hasPermission,assertPermission,AuthorizationError } from '../services/authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
 import { receiptValue,createSupplier,listSuppliers,updateSupplier,setSupplierActive,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 

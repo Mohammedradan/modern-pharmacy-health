@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
-import { bootstrapPlatform } from '../src/platform/bootstrap.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
+import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession, hashPassword } from '../src/platform/auth/authentication.js';
 import { createAuthHttpHandlers } from '../src/platform/auth/http-auth.js';
 import { createIdentityHttpHandlers } from '../src/platform/identity/http-identity.js';
 import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
-import { createPlatformApiHandler } from '../src/platform/dispatcher.js';
+import { createPlatformApiHandler } from '../src/platform/services/dispatcher.js';
 
 const origin = 'https://pharmacy.example.test';
 const password = () => randomBytes(18).toString('base64url');

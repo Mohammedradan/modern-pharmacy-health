@@ -1,6 +1,6 @@
-import { authenticateSession, verifyCsrfToken, AuthenticationError } from './auth/authentication.js';
-import { assertPermission, AuthorizationError } from './authorization.js';
-import { resolveBranchContext, BranchAccessError } from './branches.js';
+import { authenticateSession, verifyCsrfToken, AuthenticationError } from '../auth/authentication.js';
+import { assertPermission, AuthorizationError } from '../services/authorization.js';
+import { resolveBranchContext, BranchAccessError } from '../services/branches.js';
 
 export class PlatformPolicyError extends Error {
   constructor(status, code, message) {

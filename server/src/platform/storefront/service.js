@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
-import { resolveActiveBranchId } from '../branches.js';
+import { resolveActiveBranchId } from '../services/branches.js';
 import { randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
-import { assertPermission } from '../authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
+import { assertPermission } from '../services/authorization.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { convertToBase } from '../catalog/quantity.js';
-import { readStoreSettings } from '../settings.js';
+import { readStoreSettings } from '../services/settings.js';
 
 const MAX = 9_223_372_036_854_775_807n;
 

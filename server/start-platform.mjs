@@ -3,8 +3,8 @@ import {networkInterfaces} from 'node:os';
 import {randomBytes} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {migrateDatabase} from './src/platform/migrations.js';
-import {createPlatformWebServer} from './src/platform/web-server.js';
+import {migrateDatabase} from './src/platform/data/migrations.js';
+import {createPlatformWebServer} from './src/platform/runtime/web-server.js';
 
 const serverDir=fileURLToPath(new URL('.',import.meta.url));
 const args=process.argv.slice(2);

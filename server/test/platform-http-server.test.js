@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatformHttpServer } from '../src/platform/http-server.js';
+import { createPlatformHttpServer } from '../src/platform/runtime/http-server.js';
 
 async function withServer(t, options = {}) {
   const calls = [];

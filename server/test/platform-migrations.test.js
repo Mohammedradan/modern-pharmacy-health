@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { migrateDatabase } from '../src/platform/migrations.js';
+import { migrateDatabase } from '../src/platform/data/migrations.js';
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m1-'));

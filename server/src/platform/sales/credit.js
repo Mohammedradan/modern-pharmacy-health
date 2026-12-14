@@ -1,4 +1,4 @@
-import { hasPermission } from '../authorization.js';
+import { hasPermission } from '../services/authorization.js';
 
 // This is not a customer directory: expose only active branch accounts and
 // their usable credit, never contact details, ledger entries or overrides.

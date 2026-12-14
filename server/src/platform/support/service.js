@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
+import { appendAuditEvent } from '../services/audit.js';
 import { getLinkedCustomerForUser } from '../customers/accounts.js';
-import { assertPermission, hasPermission } from '../authorization.js';
+import { assertPermission, hasPermission } from '../services/authorization.js';
 
 export class SupportConflictError extends Error {}
 function text(value,name,max,min=1) {

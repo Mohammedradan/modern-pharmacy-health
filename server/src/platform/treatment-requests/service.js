@@ -1,11 +1,11 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {appendAuditEvent} from '../audit.js';
-import {assertPermission} from '../authorization.js';
+import {appendAuditEvent} from '../services/audit.js';
+import {assertPermission} from '../services/authorization.js';
 import {getLinkedCustomerForUser} from '../customers/accounts.js';
 import {convertToBase} from '../catalog/quantity.js';
 import {resolveProductPrice} from '../catalog/service.js';
 import {getEnabledStorefrontSettings} from '../storefront/service.js';
-import {readStoreSettings} from '../settings.js';
+import {readStoreSettings} from '../services/settings.js';
 import {createOrder,createStorefrontOrder,OrderConflictError} from '../orders/service.js';
 import {TREATMENT_ATTACHMENT_MIME_TYPES} from './media.js';
 

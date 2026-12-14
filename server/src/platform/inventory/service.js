@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../audit.js';
-import { assertPermission } from '../authorization.js';
+import { appendAuditEvent } from '../services/audit.js';
+import { assertPermission } from '../services/authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { applyReceiptWacInTransaction,applyAdjustmentWacInTransaction,applyMovementReversalWacInTransaction } from '../accounting/wac.js';
 

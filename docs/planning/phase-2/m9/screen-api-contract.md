@@ -2,7 +2,7 @@
 
 **Baseline inspected:** `main` at M8 merge commit `d911b4e24ff85d0ad77ed409d245f0f0efbaf7cc`.  
 **Client source:** `server/public/app.js`, `catalog.js`, `index.html`, Android `MainActivity.java`.  
-**Platform source:** `server/src/platform/dispatcher.js` and the versioned HTTP handlers.
+**Platform source:** `server/src/platform/services/dispatcher.js` and the versioned HTTP handlers.
 
 ## 1. Current client behavior (legacy contract)
 
