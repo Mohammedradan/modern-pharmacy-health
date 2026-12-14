@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError } from './request-policy.js';
-import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from './orders/service.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
+import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 import {
   StorefrontError, setStorefrontSettings, setStorefrontProductVisibility, readStorefrontManagement,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
-} from './storefront/service.js';
-import { readPublicStoreSettings } from './settings.js';
+} from './service.js';
+import { readPublicStoreSettings } from '../settings.js';
 
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
