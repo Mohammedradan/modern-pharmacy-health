@@ -1,7 +1,7 @@
 # M10 — Backup, Security and Release
 
 **Baseline:** M0–M9 merged. The M9 release gate ([RELEASE-ACCEPTANCE.md](../m9/RELEASE-ACCEPTANCE.md)) is the acceptance target this milestone supplies evidence for.
-**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.1–M10.3 delivered; M10.4 partial (worksheet).
+**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.1–M10.4 delivered; the device worksheet and smoke-test record remain fill-in operator gates (§2, §5, §7).
 
 ## Objective
 
@@ -55,10 +55,10 @@ Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this doc
 
 ## Acceptance suite wiring
 
-- **§1 automated evidence:** existing CI workflow URLs and commit SHAs are retained with the release record.
+- **§1 automated evidence:** existing CI workflow URLs and commit SHAs are retained with the release record — generate the paste-ready list with `npm run release-evidence` (`server/release-evidence.mjs [--commit <sha> ...]`), which queries the Actions API per commit and flags commits with no runs (pass a PR head sha for merged PRs).
 - **§2 physical device:** recorded in [device-acceptance-worksheet.md](../m9/device-acceptance-worksheet.md); never closed from CI, emulator or browser evidence.
 - **§3 static subset:** covered by `verify-deployment.mjs`; the rest (TLS termination, firewall, supervision, log rotation, owner/pharmacist accounts) stays manual on the host.
-- **§4, §5, §7:** legacy inventory, pre-go-live smoke test and owner acceptance remain operator gates.
+- **§4, §5, §7:** legacy inventory and owner acceptance remain operator gates; the pre-go-live smoke test is recorded in the fillable [smoke-test-record.md](../m9/smoke-test-record.md).
 
 ## Candidate batches
 
@@ -67,7 +67,7 @@ Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this doc
 | M10.1 | Layer-2 private-files snapshot with manifest, layer-3 retention/off-box guidance, scripted restore drill with integrity/FK/migration/WAC reconciliation | **Delivered — #116** |
 | M10.2 | Deployment preflight `server/verify-deployment.mjs` + tests + README usage | Delivered with this document |
 | M10.3 | Security-suite consolidation: named evidence list in CI + log-redaction assertion | **Delivered — #117** |
-| M10.4 | Release evidence packaging: workflow SHA list, completed worksheet, smoke-test record template | Partial — worksheet delivered |
+| M10.4 | Release evidence packaging: workflow SHA list, completed worksheet, smoke-test record template | **Delivered — #118** (worksheets stay fill-in operator gates) |
 
 ## Non-goals
 

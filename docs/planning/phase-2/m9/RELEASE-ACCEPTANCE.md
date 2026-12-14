@@ -86,7 +86,9 @@ On the production-like deployment, with synthetic data:
 - Archive a zero-stock test product and verify it disappears from all branch storefronts; reactivate it and verify it remains unpublished until explicit branch publication.
 - Verify an archived product cannot receive stock through adjustment gain or movement reversal.
 - Run inventory and accounting/WAC reconciliation; require zero unexplained differences.
-- Restore the latest backup to an isolated location and repeat integrity, foreign-key and reconciliation checks.
+- Restore the latest backup to an isolated location and repeat integrity, foreign-key and reconciliation checks (`npm run restore-drill` rehearses this into a throwaway directory).
+
+Record results in the fillable [smoke-test-record.md](smoke-test-record.md), then transcribe them into the release record outside this repository (§7).
 
 ## 6. Rollback and incident boundary
 
