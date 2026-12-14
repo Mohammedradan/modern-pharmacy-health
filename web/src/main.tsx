@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Supply } from './purchasing/Supply';
 import { Dispatch } from './dispatch/Dispatch';
 import { Team } from './team/Team';
 import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  supplyRoute,
   dispatchRoute,
   teamRoute,
   directoryRoute,
@@ -73,13 +75,13 @@ function Navigation({ pages }: { pages: Page[] }) {
       </div>
       <a
         className={
-          dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute
+          supplyRoute || dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute
             ? undefined
             : 'current'
         }
         href="/app/dashboard"
         aria-current={
-          dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute
+          supplyRoute || dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute
             ? undefined
             : 'page'
         }
@@ -179,7 +181,7 @@ function Dashboard({
   const controls = <AccountControls profile={workspace} refresh={refresh} />;
   if (
     teamRoute === 'branches' ||
-    ((dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute) &&
+    ((supplyRoute || dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute) &&
       workspace.activeBranchId)
   ) {
     const menu = workspace.pages.filter((p) => p.path !== '/admin.html');
@@ -188,7 +190,7 @@ function Dashboard({
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
-          dispatchRoute || teamRoute || directoryRoute || inventoryRoute
+          supplyRoute || dispatchRoute || teamRoute || directoryRoute || inventoryRoute
             ? menu.filter((p, i) => i === 0 || p.path === location.pathname)
             : menu.filter((p) => p.path !== location.pathname).slice(0, 2)
         }
@@ -201,7 +203,15 @@ function Dashboard({
       >
         {teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
-        ) : !workspace.activeBranchId ? null : dispatchRoute ? (
+        ) : !workspace.activeBranchId ? null : supplyRoute ? (
+          <Supply
+            key={workspace.activeBranchId}
+            mode={supplyRoute}
+            branchId={workspace.activeBranchId}
+            branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+            permissions={workspace.permissions ?? []}
+          />
+        ) : dispatchRoute ? (
           <Dispatch
             key={workspace.activeBranchId}
             mode={dispatchRoute}
@@ -213,7 +223,7 @@ function Dashboard({
             mode={directoryRoute}
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
-            purchasing={menu.some((p) => p.path === '/purchasing.html')}
+            purchasing={menu.some((p) => p.path === '/app/purchasing')}
           />
         ) : inventoryRoute ? (
           <InventoryPage
@@ -398,17 +408,19 @@ function App() {
     return (
       <div className="message">
         <Notice kind="loading">
-          {dispatchRoute
-            ? 'جارٍ تحميل الطلبات…'
-            : teamRoute
-              ? 'جارٍ تحميل الإدارة…'
-              : directoryRoute
-                ? 'جارٍ تحميل الدليل…'
-                : inventoryRoute
-                  ? 'جارٍ تحميل المخزون…'
-                  : catalogRoute
-                    ? 'جارٍ تحميل الدليل…'
-                    : 'جارٍ تحميل لوحة الإدارة…'}
+          {supplyRoute
+            ? 'جارٍ تحميل البيانات…'
+            : dispatchRoute
+              ? 'جارٍ تحميل الطلبات…'
+              : teamRoute
+                ? 'جارٍ تحميل الإدارة…'
+                : directoryRoute
+                  ? 'جارٍ تحميل الدليل…'
+                  : inventoryRoute
+                    ? 'جارٍ تحميل المخزون…'
+                    : catalogRoute
+                      ? 'جارٍ تحميل الدليل…'
+                      : 'جارٍ تحميل لوحة الإدارة…'}
         </Notice>
       </div>
     );

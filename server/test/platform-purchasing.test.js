@@ -38,11 +38,24 @@ test('supplier invoices reconcile posted supplier receipts, GRNI and accounts pa
  assert.equal(listed.status,200);assert.equal(listed.body.suppliers.length,1);
  const receipts=await handler({method:'GET',path:'/api/v1/purchase-receipts',headers:{cookie:headers.cookie}});
  assert.equal(receipts.status,200);assert.equal(receipts.body.receipts.length,1);
+ assert.equal(receipts.body.receipts[0].totalMinor,undefined);
+ const workspace=path=>handler({method:'GET',path:'/api/v1/'+path,headers,query:{workspace:'1'}});
+ const preview=await workspace('purchase-receipts');
+ assert.equal(preview.body.branchId,boot.branchId);
+ assert.equal(preview.body.receipts[0].totalMinor,'1000');
+ for(const name of ['purchase-invoices','supplier-payments','supplier-returns']) {
+  const mismatch=await handler({method:'POST',path:'/api/v1/'+name,headers,body:{expectedBranchId:'other'}});
+  assert.equal(mismatch.status,409);
+  assert.equal(mismatch.body.error,'BRANCH_CHANGED');
+  assert.equal((await workspace(name)).body.branchId,boot.branchId);
+ }
+ assert.deepEqual((await workspace('payment-methods')).body.shifts,[]);
  const posted=await handler({method:'POST',path:'/api/v1/purchase-invoices',
   headers:{...headers,'idempotency-key':'purchasing-invoice-01'},
   body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-001',invoiceDate:'2026-06-01',currencyCode:'YER'}});
  assert.equal(posted.status,201);assert.equal(posted.body.invoice.totalMinor,'1000');
  assert.equal(posted.body.invoice.status,'posted');
+ assert.deepEqual((await workspace('purchase-receipts')).body.receipts,[]);
  const bySupplier=async id=>handler({method:'GET',path:'/api/v1/purchase-invoices',headers,query:{supplierId:id}});
  const filtered=await bySupplier(supplierId);
  assert.equal(filtered.body.branchId,boot.branchId);

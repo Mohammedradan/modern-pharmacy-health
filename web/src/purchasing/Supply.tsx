@@ -1,0 +1,372 @@
+import { useEffect, useState } from 'react';
+import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { DataTable, Pagination, type Column } from '../ui/data';
+import {
+  load,
+  message,
+  format,
+  totals,
+  sources,
+  today,
+  type Data,
+  type Mode,
+  type Bill,
+  type Receipt,
+  type Payment,
+  type Returned,
+} from './model';
+import { Editor, type Task } from './Editor';
+import './supply.css';
+const labels = {
+  bills: 'الفواتير',
+  payments: 'المدفوعات',
+  returns: 'المرتجعات',
+  draft: 'المسودات',
+  posted: 'السندات المرحّلة',
+};
+type Tab = keyof typeof labels;
+type Props = { mode: Mode; branchId: string; branchName: string; permissions: string[] };
+const state = (b: Bill) =>
+  !BigInt(b.outstanding_minor) ? 'مسدّدة' : b.due_date && b.due_date < today() ? 'متأخرة' : 'مستحقة';
+const price = (b: Bill | Payment | Returned, n: string) => <bdi>{format(b, n)}</bdi>;
+const status = (s: string) => (
+  <span
+    className={
+      'status ' +
+      (s === 'مسدّدة' || s === 'مرحّل' ? 'delivered' : s === 'متأخرة' ? 'late' : 'under_review')
+    }
+  >
+    {s}
+  </span>
+);
+function Register<T extends { id: string }>({
+  rows,
+  columns,
+  name,
+}: {
+  rows: T[];
+  columns: Column<T>[];
+  name: string;
+}) {
+  const [page, set] = useState(1);
+  const pages = Math.ceil(rows.length / 10),
+    current = Math.min(page, pages || 1);
+  return (
+    <>
+      <DataTable
+        label={name}
+        empty="لا توجد سجلات مطابقة."
+        rows={rows.slice((current - 1) * 10, current * 10)}
+        rowKey={(r) => r.id}
+        columns={columns}
+      />
+      <Pagination page={current} pages={pages} onChange={set} />
+    </>
+  );
+}
+export function Supply({ branchId, branchName, permissions, mode }: Props) {
+  const receiving = mode === 'receiving',
+    can = (p: string) => permissions.includes(p),
+    title = receiving ? 'استلام البضائع' : 'المشتريات';
+  const tabs: Tab[] = receiving
+    ? ['draft', 'posted']
+    : (['bills', 'payments', 'returns'] as const).filter((_, i) =>
+        can('purchasing.' + ['invoice', 'payment', 'return'][i] + '.read'),
+      );
+  const [tab, select] = useState<Tab>(tabs[0]),
+    [query, search] = useState(''),
+    [filter, setFilter] = useState(''),
+    [data, show] = useState<Data>(),
+    [error, fail] = useState(''),
+    [version, reload] = useState(0),
+    [note, say] = useState(''),
+    [task, edit] = useState<Task>(),
+    [resume, focus] = useState('');
+  useEffect(() => {
+    document.title = title + ' | الصيدلية الحديثة';
+    let active = true;
+    show(undefined);
+    fail('');
+    load(mode, branchId, permissions)
+      .then((result) => {
+        if (active) show(result);
+      })
+      .catch((e) => {
+        if (active) fail(message(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, branchId, permissions, version, title]);
+  useEffect(() => {
+    if (!resume || !data?.stock) return;
+    const receipt = data.stock.receipts.find((r) => r.id === resume);
+    if (receipt) edit({ kind: 'receipt', receipt });
+    focus('');
+  }, [data, resume]);
+  function change(t: Tab) {
+    select(t);
+    search('');
+    setFilter('');
+  }
+  function saved(text: string, id?: string) {
+    edit(undefined);
+    show(undefined);
+    say(text);
+    if (receiving) {
+      change(id ? 'draft' : 'posted');
+      focus(id ?? '');
+    }
+    reload((v) => v + 1);
+  }
+  const matches = (...parts: (string | null)[]) =>
+    parts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  const stock = data?.stock,
+    all = data?.bills ?? [],
+    bills = all.filter(
+      (b) => matches(b.invoice_number, b.supplier_name) && (!filter || state(b) === filter),
+    );
+  const receipts =
+    stock?.receipts.filter(
+      (r) =>
+        r.status === tab &&
+        matches(r.number, r.reference, ...r.lines.map((l) => l.name + ' ' + l.batch)),
+    ) ?? [];
+  const create =
+    receiving ||
+    [
+      'inventory.read',
+      'purchasing.invoice.post',
+      'purchasing.supplier.read',
+      'purchasing.invoice.read',
+    ].every(can);
+  const counts = {
+    bills: all.length,
+    payments: data?.payments?.length,
+    returns: data?.returns?.length,
+    draft: stock?.receipts.filter((r) => r.status === 'draft').length,
+    posted: stock?.receipts.filter((r) => r.status === 'posted').length,
+  };
+  return (
+    <div className="supply">
+      <div className="su-head">
+        <div>
+          <h1>{title}</h1>
+          <small>
+            <Icon name="pin" /> {branchName}
+          </small>
+        </div>
+        <div className="su-actions">
+          <Button
+            className="quiet"
+            icon="refresh"
+            onClick={() => {
+              say('');
+              reload((v) => v + 1);
+            }}
+          >
+            تحديث
+          </Button>
+          {create && (
+            <Button
+              disabled={!data}
+              icon="plus"
+              onClick={() => edit({ kind: receiving ? 'new' : 'invoice' })}
+            >
+              {receiving ? 'سند جديد' : 'فاتورة جديدة'}
+            </Button>
+          )}
+        </div>
+      </div>
+      {note && <Notice kind="success">{note}</Notice>}
+      {error ? (
+        <Notice kind="error">{error}</Notice>
+      ) : !data ? (
+        <Notice kind="loading">جارٍ تحميل السجلات…</Notice>
+      ) : (
+        <>
+          {data.bills && (
+            <section className="su-metrics" aria-label="إجماليات كل فواتير الفرع">
+              {(
+                [
+                  ['إجمالي الفواتير', 'total_minor', 'purchasing'],
+                  ['المدفوع', 'paid_minor', 'bank'],
+                  ['المرتجعات', 'returned_minor', 'receiving'],
+                  ['المتبقي للموردين', 'outstanding_minor', 'clipboard'],
+                ] as const
+              ).map(([label, key, icon]) => (
+                <div key={key}>
+                  <span>
+                    <Icon name={icon} />
+                  </span>
+                  <small>{label}</small>
+                  <strong>
+                    <bdi>{totals(all, key)}</bdi>
+                  </strong>
+                </div>
+              ))}
+            </section>
+          )}
+          <section className="panel">
+            <div className="su-tabs">
+              {tabs.map((t) => (
+                <button key={t} aria-pressed={tab === t} onClick={() => change(t)}>
+                  {labels[t]} <b>{counts[t]}</b>
+                </button>
+              ))}
+            </div>
+            <div className="su-tools">
+              <SearchField
+                label="بحث في السجل"
+                placeholder={
+                  receiving
+                    ? 'رقم السند أو المرجع أو الصنف أو الدفعة'
+                    : 'اسم المورد أو رقم المستند أو المرجع'
+                }
+                value={query}
+                onChange={search}
+              />
+              {tab === 'bills' && (
+                <SelectField
+                  label="حالة الفاتورة"
+                  options={['', 'مستحقة', 'متأخرة', 'مسدّدة'].map((value) => ({
+                    value,
+                    label: value || 'كل الحالات',
+                  }))}
+                  value={filter}
+                  onChange={setFilter}
+                />
+              )}
+            </div>
+            <small className="su-caption">
+              {receiving
+                ? 'مسوداتي وآخر 30 سندًا رحّلتها من حسابي · لا يتغيّر المخزون قبل الترحيل'
+                : data.bills
+                  ? 'المؤشرات لجميع فواتير الفرع قبل التصفية · المبالغ بوحدة العملة الرئيسية'
+                  : 'سجلات الفرع المتاحة لحسابك'}
+            </small>
+            <div key={tab + query + filter}>
+              {stock ? (
+                <Register<Receipt>
+                  name={labels[tab]}
+                  rows={receipts}
+                  columns={[
+                    { label: 'رقم السند', cell: (r) => <bdi>{r.number}</bdi> },
+                    { label: 'المصدر', cell: (r) => sources[r.source] },
+                    { label: 'المرجع', cell: (r) => <bdi>{r.reference || '—'}</bdi> },
+                    { label: 'الاستلام', cell: (r) => r.receivedAt.slice(0, 10) },
+                    { label: 'البنود', cell: (r) => r.lines.length },
+                    {
+                      label: 'الإجراء',
+                      cell: (receipt) => (
+                        <Button className="quiet" onClick={() => edit({ kind: 'receipt', receipt })}>
+                          {receipt.status === 'posted' ? 'التفاصيل' : 'متابعة السند'}
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+              ) : tab === 'bills' ? (
+                <Register<Bill>
+                  name={labels[tab]}
+                  rows={bills}
+                  columns={[
+                    {
+                      label: 'الفاتورة',
+                      cell: (b) => (
+                        <div>
+                          <bdi>{b.invoice_number}</bdi>
+                          <small>{b.invoice_date}</small>
+                        </div>
+                      ),
+                    },
+                    { label: 'المورد', cell: (b) => b.supplier_name },
+                    { label: 'الإجمالي', cell: (b) => price(b, b.total_minor) },
+                    { label: 'المتبقي', cell: (b) => price(b, b.outstanding_minor) },
+                    { label: 'الحالة', cell: (b) => status(state(b)) },
+                    {
+                      label: 'الإجراء',
+                      cell: (bill) => (
+                        <Button className="quiet" onClick={() => edit({ kind: 'bill', bill })}>
+                          التفاصيل
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+              ) : tab === 'payments' ? (
+                <Register<Payment>
+                  name={labels[tab]}
+                  rows={(data.payments ?? []).filter((p) =>
+                    matches(p.supplier_name, p.external_reference),
+                  )}
+                  columns={[
+                    { label: 'المورد', cell: (p) => p.supplier_name },
+                    { label: 'وقت الدفع', cell: (p) => new Date(p.paid_at).toLocaleString('ar-YE') },
+                    {
+                      label: 'الطريقة',
+                      cell: (p) => (p.payment_method === 'cash' ? 'نقدًا' : 'تحويل بنكي'),
+                    },
+                    { label: 'المبلغ', cell: (p) => price(p, p.amount_minor) },
+                    { label: 'المرجع', cell: (p) => <bdi>{p.external_reference || '—'}</bdi> },
+                    {
+                      label: 'الحالة',
+                      cell: (p) => status(p.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'),
+                    },
+                  ]}
+                />
+              ) : (
+                <Register<Returned>
+                  name={labels[tab]}
+                  rows={(data.returns ?? []).filter((r) =>
+                    matches(r.supplier_name, r.invoice_number, r.return_number, r.reason),
+                  )}
+                  columns={[
+                    {
+                      label: 'المرتجع',
+                      cell: (r) => (
+                        <div>
+                          <bdi>{r.return_number}</bdi>
+                          <small>{r.return_date}</small>
+                        </div>
+                      ),
+                    },
+                    { label: 'المورد', cell: (r) => r.supplier_name },
+                    { label: 'الفاتورة', cell: (r) => <bdi>{r.invoice_number}</bdi> },
+                    { label: 'القيمة', cell: (r) => price(r, r.total_minor) },
+                    { label: 'السبب', cell: (r) => r.reason },
+                    {
+                      label: 'الحالة',
+                      cell: (r) => status(r.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'),
+                    },
+                  ]}
+                />
+              )}
+            </div>
+          </section>
+        </>
+      )}
+      <footer className="su-actions">
+        {!receiving && can('inventory.receipt.post') && can('catalog.product.read') && (
+          <a href="/app/receiving">استلام البضائع</a>
+        )}
+        {receiving && ['invoice', 'payment', 'return'].some((t) => can(`purchasing.${t}.read`)) && (
+          <a href="/app/purchasing">المشتريات</a>
+        )}
+        {can('purchasing.supplier.read') && <a href="/app/suppliers">دليل الموردين</a>}
+        <a href={'/' + mode + '.html'}>الشاشة الأصلية</a>
+      </footer>
+      {task && (
+        <Editor
+          task={task}
+          branch={branchId}
+          name={branchName}
+          stock={stock}
+          can={can}
+          saved={saved}
+          close={() => edit(undefined)}
+        />
+      )}
+    </div>
+  );
+}

@@ -79,8 +79,16 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
     body:{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:10,
       batchNumber:'HTTP-LOT-1',expiryDate:'2026-06-05',locationId:location.body.location.id,unitCostScaled:'1500000'}});
   assert.equal(line.status,201);
+  const drafts=await handler({method:'GET',path:'/api/v1/inventory/receiving-context',headers,query:{workspace:'1'}});
+  assert.equal(drafts.body.receipts[0].lines[0].cost,'1500000');
+  assert.equal(drafts.body.receipts[0].status,'draft');
+  const stale=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
+    headers,body:{expectedLineIds:[]}});
+  assert.equal(stale.status,409);
+  assert.equal(stale.body.error,'RECEIPT_CHANGED');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_movements').get().n,0);
   const posted=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
-    headers:{...headers,'idempotency-key':'http-receipt-post-1'},body:{}});
+    headers:{...headers,'idempotency-key':'http-receipt-post-1'},body:{expectedLineIds:[line.body.line.id]}});
   assert.equal(posted.status,200);
   const movement=await handler({method:'GET',path:`/api/v1/inventory/movements/${posted.body.result.movementId}`,headers:{cookie:headers.cookie}});
   assert.equal(movement.status,200);
@@ -306,4 +314,15 @@ test('inventory reads are denied when the authenticated user is not a member of 
     assert.equal((await handler({method:'GET',path:'/api/v1/inventory/'+endpoint,
       headers:{cookie:`__Host-pharmacy_session=${session.token}`}})).status,403);
   }
+});
+
+test('all receiving commands refuse a changed branch before writing a draft or inventory',async t=>{
+  const {db,handler,headers}=setup(t);
+  for(const suffix of ['', '/unknown/lines', '/unknown/post']) {
+    const response=await handler({method:'POST',path:'/api/v1/inventory/receipts'+suffix,headers,
+      body:{expectedBranchId:'different',receiptNumber:'WRONG',receivedAt:now}});
+    assert.equal(response.status,409);
+    assert.equal(response.body.error,'BRANCH_CHANGED');
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM goods_receipts').get().n,0);
 });

@@ -331,7 +331,7 @@ export function Directory({ mode, branchId, branchName, purchasing }: Props) {
             الإدارة الأصلية · التسجيل الذاتي وربط الحسابات واستعادة كلمة المرور
           </a>
         ) : (
-          purchasing && <a href="/purchasing.html">المشتريات والفواتير والمدفوعات</a>
+          purchasing && <a href="/app/purchasing">المشتريات والفواتير والمدفوعات</a>
         )}
       </footer>
       {editing && (

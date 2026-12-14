@@ -60,12 +60,19 @@ export type Profile = z.infer<typeof context> & { name: string; role: string };
 export type Workspace = Profile & {
   pages: Page[];
   data: Summary | null;
+  permissions?: string[];
   canAdjust: boolean;
   canAddProduct: boolean;
   canPrice: boolean;
   canPublish: boolean;
 };
 export const api = createPlatformApi();
+export const supplyRoute =
+  location.pathname === '/app/purchasing'
+    ? 'purchasing'
+    : location.pathname === '/app/receiving'
+      ? 'receiving'
+      : null;
 export const dispatchRoute =
   location.pathname === '/app/orders'
     ? 'orders'
@@ -92,7 +99,7 @@ export const login = () =>
       '/login.html',
       dispatchRoute
         ? location.pathname + location.search
-        : teamRoute || directoryRoute
+        : supplyRoute || teamRoute || directoryRoute
           ? location.pathname
           : inventoryRoute
             ? '/app/inventory' + location.hash
@@ -122,6 +129,8 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     !pages.some((p) => p.path === (dispatchRoute === 'orders' ? '/operations.html' : '/courier.html'))
   )
     return location.replace('/app/dashboard');
+  if (supplyRoute && !pages.some((p) => p.path === '/' + supplyRoute + '.html'))
+    return location.replace('/app/dashboard');
   if (teamRoute && !pages.some((p) => p.path === '/' + teamRoute + '-admin.html'))
     return location.replace('/app/dashboard');
   if (inventoryRoute && !pages.some((p) => p.path === '/inventory.html'))
@@ -131,6 +140,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
+      !supplyRoute &&
       !dispatchRoute &&
       !teamRoute &&
       !directoryRoute &&
@@ -149,7 +159,10 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     return {
       ...branch,
       data,
+      permissions: user.permissions,
       pages: pages.map((p) => {
+        if (p.path === '/receiving.html') return { ...p, path: '/app/receiving' };
+        if (p.path === '/purchasing.html') return { ...p, path: '/app/purchasing' };
         if (p.path === '/operations.html') return { ...p, path: '/app/orders' };
         if (p.path === '/courier.html') return { ...p, path: '/app/courier' };
         if (p.path === '/staff-admin.html') return { ...p, path: '/app/staff' };

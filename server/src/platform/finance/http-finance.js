@@ -3,7 +3,7 @@ import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInv
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
 import { hasPermission,assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
-import { createSupplier,listSuppliers,updateSupplier,setSupplierActive,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
+import { receiptValue,createSupplier,listSuppliers,updateSupplier,setSupplierActive,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
 function idempotency(headers) {
@@ -30,10 +30,10 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
   method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
  });
  return async function handleFinance({method,path,headers={},body={},query={}}) {
-  function supplierWriter() {
-   const context=authorize(method,headers,'purchasing.supplier.manage');
+  function supplierWriter(permission='purchasing.supplier.manage') {
+   const context=authorize(method,headers,permission);
    if(body.expectedBranchId!==undefined && body.expectedBranchId!==context.branch.id) {
-    throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الدليل.');
+    throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الصفحة.');
    }
    return context;
   }
@@ -75,29 +75,35 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(path==='/api/v1/purchase-receipts'&&method==='GET') {
-    const {branch}=authorize(method,headers,'inventory.read');
+    const {identity,branch}=authorize(method,headers,'inventory.read');
     const receipts=db.prepare(`SELECT gr.id,gr.receipt_number AS receiptNumber,gr.received_at AS receivedAt,
       COUNT(l.id) AS lineCount FROM goods_receipts gr JOIN goods_receipt_lines l ON l.receipt_id=gr.id AND l.branch_id=gr.branch_id
       WHERE gr.branch_id=? AND gr.status='posted' AND gr.source_type='supplier'
       AND NOT EXISTS(SELECT 1 FROM supplier_invoices si WHERE si.branch_id=gr.branch_id AND si.goods_receipt_id=gr.id)
       GROUP BY gr.id ORDER BY gr.received_at DESC,gr.receipt_number`).all(branch.id);
+    if(query.workspace==='1') {
+     assertPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'purchasing.invoice.post'});
+     const currency=db.prepare('SELECT code,minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+     return response(200,{branchId:branch.id,currency,receipts:receipts.map(r=>({...r,
+      totalMinor:String(receiptValue(db,branch.id,r.id,currency.scale))}))});
+    }
     return response(200,{receipts});
    }
    if(path==='/api/v1/supplier-returns'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.return.read');
-    return response(200,{returns:listSupplierReturns(db,{branchId:branch.id})});
+    return response(200,{...(query.workspace==='1'?{branchId:branch.id}:{}),returns:listSupplierReturns(db,{branchId:branch.id,workspace:query.workspace==='1'})});
    }
    if(path==='/api/v1/supplier-returns'&&method==='POST') {
-    const {identity,branch}=authorize(method,headers,'purchasing.return.post');
+    const {identity,branch}=supplierWriter('purchasing.return.post');
     return response(201,{supplierReturn:postSupplierReturn(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(path==='/api/v1/supplier-payments'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.payment.read');
-    return response(200,{payments:listSupplierPayments(db,{branchId:branch.id})});
+    return response(200,{...(query.workspace==='1'?{branchId:branch.id}:{}),payments:listSupplierPayments(db,{branchId:branch.id,workspace:query.workspace==='1'})});
    }
    if(path==='/api/v1/supplier-payments'&&method==='POST') {
-    const {identity,branch}=authorize(method,headers,'purchasing.payment.post');
+    const {identity,branch}=supplierWriter('purchasing.payment.post');
     return response(201,{payment:postSupplierPayment(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
@@ -107,10 +113,10 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
      if(typeof query.supplierId!=='string'||!query.supplierId) throw new TypeError('Invalid supplier.');
      return response(200,{branchId:branch.id,invoices:listSupplierInvoices(db,{branchId:branch.id,supplierId:query.supplierId})});
     }
-    return response(200,{invoices:listSupplierInvoices(db,{branchId:branch.id})});
+    return response(200,{...(query.workspace==='1'?{branchId:branch.id}:{}),invoices:listSupplierInvoices(db,{branchId:branch.id})});
    }
    if(path==='/api/v1/purchase-invoices'&&method==='POST') {
-    const {identity,branch}=authorize(method,headers,'purchasing.invoice.post');
+    const {identity,branch}=supplierWriter('purchasing.invoice.post');
     return response(201,{invoice:postSupplierInvoice(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
@@ -121,7 +127,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const invoiceId=decodeURIComponent(returnablePath);
     const {branch}=authorize(method,headers,'purchasing.return.read',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM supplier_invoices WHERE id=? AND branch_id=?').get(invoiceId,branchId)));
-    return response(200,{lines:listSupplierReturnableLines(db,{branchId:branch.id,invoiceId})});
+    return response(200,{...(query.workspace==='1'?{branchId:branch.id}:{}),lines:listSupplierReturnableLines(db,{branchId:branch.id,invoiceId})});
    }
    const supplierIdMatch=path.match(/^\/api\/v1\/suppliers\/([^/]+)$/);
    const supplierStatusMatch=path.match(/^\/api\/v1\/suppliers\/([^/]+)\/status$/);
@@ -177,9 +183,15 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     return invoice?response(200,{invoice}):response(404,{error:'INVOICE_NOT_FOUND'});
    }
    if(path==='/api/v1/payment-methods'&&method==='GET') {
-    const {branch}=authorize(method,headers,'purchasing.payment.post');
+    const {identity,branch}=authorize(method,headers,'purchasing.payment.post');
     const methods=db.prepare("SELECT id,code,name,method_type,requires_cash_shift AS requiresCashShift,requires_external_reference AS requiresExternalReference FROM payment_methods WHERE branch_id=? AND is_active=1 AND method_type IN ('cash','bank_transfer') ORDER BY method_type,code").all(branch.id)
       .map(x=>({...x,requiresCashShift:x.requiresCashShift===1,requiresExternalReference:x.requiresExternalReference===1}));
+    if(query.workspace==='1') {
+     const shifts=db.prepare(`SELECT cs.id,cb.name FROM cash_shifts cs JOIN cashboxes cb
+       ON cb.id=cs.cashbox_id AND cb.branch_id=cs.branch_id
+       WHERE cs.branch_id=? AND cs.cashier_user_id=? AND cs.status='open'`).all(branch.id,identity.userId);
+     return response(200,{branchId:branch.id,paymentMethods:methods,shifts});
+    }
     return response(200,{paymentMethods:methods});
    }
    if(path==='/api/v1/payment-methods'&&method==='POST') {

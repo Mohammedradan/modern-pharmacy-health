@@ -103,6 +103,14 @@ export function listSuppliers(db,{branchId,includeInactive=false}={}){
  return db.prepare('SELECT id,supplier_code AS code,name,phone,email,tax_number AS taxNumber,address,is_active AS isActive,created_at AS createdAt FROM suppliers WHERE branch_id=? AND (?=1 OR is_active=1) ORDER BY supplier_code,id')
   .all(branchId,includeInactive?1:0).map(x=>({...x,isActive:x.isActive===1}));
 }
+export function receiptValue(db,branchId,goodsReceiptId,scale){
+  const lines=db.prepare(`SELECT CAST(l.base_quantity AS TEXT) AS base_quantity,CAST(l.rejected_quantity_base AS TEXT) AS rejected_quantity_base,CAST(l.unit_cost_scaled AS TEXT) AS unit_cost_scaled,sl.location_type
+   FROM goods_receipt_lines l JOIN stock_locations sl ON sl.id=l.location_id AND sl.branch_id=l.branch_id
+   WHERE l.receipt_id=? AND l.branch_id=?`).all(goodsReceiptId,branchId);
+  let valueScaled=0n;
+  for(const line of lines){const accepted=BigInt(line.base_quantity)-BigInt(line.rejected_quantity_base);if(accepted>0n&&line.location_type==='saleable')valueScaled+=accepted*BigInt(line.unit_cost_scaled);}
+  return minorFromScaled(valueScaled,scale);
+}
 export function postSupplierInvoice(db,{actorUserId,branchId,supplierId,goodsReceiptId,invoiceNumber,invoiceDate,dueDate=null,currencyCode,idempotencyKey,now=new Date().toISOString()}){
  const at=iso(now),number=text(invoiceNumber,'invoiceNumber',80),issued=date(invoiceDate,'invoiceDate'),due=date(dueDate,'dueDate',true);
  if(due&&due<issued)throw new TypeError('Due date cannot precede invoice date.');
@@ -118,12 +126,7 @@ export function postSupplierInvoice(db,{actorUserId,branchId,supplierId,goodsRec
    throw new PurchasingConflictError('This goods receipt already has a supplier invoice.');
   const base=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE is_base=1 AND is_active=1').get();
   if(!base||currencyCode!==base.code)throw new TypeError('Supplier invoices currently must be entered in the active base currency '+(base?.code||'')+'.');
-  const lines=db.prepare(`SELECT l.base_quantity,l.rejected_quantity_base,l.unit_cost_scaled,sl.location_type
-   FROM goods_receipt_lines l JOIN stock_locations sl ON sl.id=l.location_id AND sl.branch_id=l.branch_id
-   WHERE l.receipt_id=? AND l.branch_id=?`).all(goodsReceiptId,branchId);
-  let valueScaled=0n;
-  for(const line of lines){const accepted=BigInt(line.base_quantity)-BigInt(line.rejected_quantity_base);if(accepted>0n&&line.location_type==='saleable')valueScaled+=accepted*BigInt(line.unit_cost_scaled);}
-  const expected=minorFromScaled(valueScaled,base.minor_unit_scale);
+  const expected=receiptValue(db,branchId,goodsReceiptId,base.minor_unit_scale);
   if(expected<=0n||expected>MAX)throw new PurchasingConflictError('Receipt has no positive saleable inventory value to invoice.');
   const invoiceId=randomUUID();
   db.prepare("INSERT INTO supplier_invoices(id,branch_id,supplier_id,goods_receipt_id,invoice_number,invoice_date,due_date,currency_code,currency_minor_scale,total_minor,base_currency,total_base_minor,status,posted_by,posted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'posted',?,?,?)")
@@ -364,8 +367,8 @@ export function postSupplierReturn(db,{actorUserId,branchId,invoiceId,returnNumb
    inventoryMovementId:movementId,reason:why,postedAt:at};
  });
 }
-export function listSupplierReturns(db,{branchId}={}){
- return db.prepare(`SELECT r.id,r.supplier_invoice_id AS invoice_id,i.invoice_number,s.name AS supplier_name,
+export function listSupplierReturns(db,{branchId,workspace=false}={}){
+ return db.prepare(`SELECT ${workspace?'r.currency_minor_scale,':''}r.id,r.supplier_invoice_id AS invoice_id,i.invoice_number,s.name AS supplier_name,
   r.return_number,r.return_date,r.currency_code,CAST(r.total_minor AS TEXT) AS total_minor,r.reason,
   r.inventory_movement_id,r.status,r.posted_at
   FROM supplier_returns r JOIN suppliers s ON s.id=r.supplier_id AND s.branch_id=r.branch_id
@@ -373,8 +376,8 @@ export function listSupplierReturns(db,{branchId}={}){
   WHERE r.branch_id=? ORDER BY r.return_date DESC,r.created_at DESC`).all(branchId);
 }
 
-export function listSupplierPayments(db,{branchId}={}){
- return db.prepare(`SELECT p.id,p.supplier_id,s.name AS supplier_name,p.currency_code,CAST(p.amount_minor AS TEXT) AS amount_minor,
+export function listSupplierPayments(db,{branchId,workspace=false}={}){
+ return db.prepare(`SELECT ${workspace?'p.currency_minor_scale,':''}p.id,p.supplier_id,s.name AS supplier_name,p.currency_code,CAST(p.amount_minor AS TEXT) AS amount_minor,
   pm.method_type AS payment_method,p.external_reference,p.cash_shift_id,p.paid_at,p.status
   FROM supplier_payments p JOIN suppliers s ON s.id=p.supplier_id AND s.branch_id=p.branch_id
   JOIN payment_methods pm ON pm.id=p.payment_method_id AND pm.branch_id=p.branch_id

@@ -217,13 +217,20 @@ export function addGoodsReceiptLine(db,{actorUserId,branchId,receiptId,productId
   });
 }
 
-export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,idempotencyKey,now=new Date().toISOString()}) {
+export function postGoodsReceipt(db,{actorUserId,branchId,receiptId,expectedLineIds,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now);
-  return tx(db,{actorUserId,branchId,operation:'inventory.receipt.post',key:idempotencyKey,request:{receiptId},now:at},()=>{
+  return tx(db,{actorUserId,branchId,operation:'inventory.receipt.post',key:idempotencyKey,request:expectedLineIds===undefined?{receiptId}:{receiptId,expectedLineIds},now:at},()=>{
     permission(db,actorUserId,branchId,'inventory.receipt.post');
     const receipt=db.prepare('SELECT * FROM goods_receipts WHERE id=? AND branch_id=?').get(receiptId,branchId);
     if(!receipt || receipt.status!=='draft') throw new Error('Draft goods receipt is unavailable.');
     const lines=readBigStatement(db.prepare('SELECT * FROM goods_receipt_lines WHERE receipt_id=? ORDER BY id')).all(receiptId);
+    if(expectedLineIds!==undefined) {
+      if(!Array.isArray(expectedLineIds)) throw new TypeError('Expected a list of receipt lines.');
+      const expected=new Set(expectedLineIds);
+      if(expected.size!==lines.length||lines.some(line=>!expected.has(line.id))) {
+        throw Object.assign(new Error('Receipt lines changed during review.'),{code:'RECEIPT_CHANGED'});
+      }
+    }
     if(!lines.length) throw new Error('A goods receipt must contain at least one line.');
     const movementId=randomUUID();
     addMovement(db,{id:movementId,branchId,type:'receipt',sourceType:'goods_receipt',sourceId:receiptId,
