@@ -228,7 +228,9 @@ export function Team({
   const [sites, setSites] = useState<Branch[]>(),
     [team, setTeam] = useState<TeamData>(),
     [matrix, setMatrix] = useState<MatrixData>(),
-    [permissions, tab] = useState(false);
+    [permissions, tab] = useState(
+      staff && location.hash === '#permissions' && workspace.permissions?.includes('roles.read') === true,
+    );
   const [error, fail] = useState(''),
     [notice, say] = useState(''),
     [matrixError, setMatrixError] = useState(''),

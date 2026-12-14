@@ -7,6 +7,7 @@ import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  adminRoute,
   supportRoute,
   reviewRoute,
   booksRoute,
@@ -32,11 +33,13 @@ import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
 
+const Settings = lazy(() => import('./settings/Settings'));
 const Support = lazy(() => import('./support/Support'));
 const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 const feature =
+  adminRoute ||
   supportRoute ||
   reviewRoute ||
   booksRoute ||
@@ -197,6 +200,7 @@ function Dashboard({
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
+          adminRoute ||
           supportRoute ||
           reviewRoute ||
           booksRoute ||
@@ -218,7 +222,11 @@ function Dashboard({
       >
         {teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
-        ) : !workspace.activeBranchId ? null : supportRoute ? (
+        ) : !workspace.activeBranchId ? null : adminRoute ? (
+          <Suspense fallback={<Notice kind="loading">تحميل الإدارة…</Notice>}>
+            <Settings key={workspace.activeBranchId} mode={adminRoute} workspace={workspace} />
+          </Suspense>
+        ) : supportRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
             <Support key={workspace.activeBranchId} staff={workspace} />
           </Suspense>

@@ -82,11 +82,12 @@ export async function registerStorefrontCustomer(db, {
     return {registrationId,userId,customerId,branchId,status,authenticated:Boolean(active),approvalRequired:!active};
   });
 }
-export function updateCustomerRegistrationMode(db,{actorUserId,mode,requestId=randomUUID(),now=new Date().toISOString()}) {
+export function updateCustomerRegistrationMode(db,{actorUserId,mode,expectedMode,requestId=randomUUID(),now=new Date().toISOString()}) {
   if(!MODES.has(mode)) throw new CustomerRegistrationError('INVALID_REGISTRATION_MODE');
   return transaction(db,()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'branches.manage'});
     const before=getCustomerRegistrationMode(db);
+    if(expectedMode!==undefined && expectedMode!==before)throw new CustomerRegistrationError('SETTINGS_CHANGED');
     db.prepare('UPDATE storefront_registration_settings SET registration_mode=?,updated_by=?,updated_at=? WHERE singleton_id=1').run(mode,actorUserId,now);
     appendAuditEvent(db,{actorUserId,action:'customer.registration.mode_changed',entityType:'storefront_registration_settings',
       entityId:'1',before:{mode:before},after:{mode},requestId,occurredAt:now});

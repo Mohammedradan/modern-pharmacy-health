@@ -100,6 +100,9 @@ test('registration mode is controlled only by an authorized owner and requires C
   const changed=await call(x.identity,'PATCH','/api/v1/storefront/registration-settings',x.headers,{mode:'auto_approve'});
   assert.equal(changed.status,200);
   assert.equal(changed.body.result.mode,'auto_approve');
+  const stale=await call(x.identity,'PATCH','/api/v1/identity/customer-registration-settings',x.headers,
+    {mode:'disabled',expectedMode:'manual_approval'});
+  assert.equal(stale.status,409);assert.equal(stale.body.error,'SETTINGS_CHANGED');
   assert.equal(x.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='customer.registration.mode_changed'").get().n,1);
 });
 

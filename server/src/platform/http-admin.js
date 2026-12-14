@@ -23,7 +23,7 @@ function originAllowed(origin, allowedOrigins) {
 }
 
 const STATUS_BY_CODE = Object.freeze({
-  ROLE_CHANGED: 409, CONTACT_TAKEN: 409, STAFF_NOT_FOUND: 404, BRANCH_NOT_FOUND: 404,
+  SETTINGS_CHANGED: 409, ROLE_CHANGED: 409, CONTACT_TAKEN: 409, STAFF_NOT_FOUND: 404, BRANCH_NOT_FOUND: 404,
   ROLE_UNAVAILABLE: 409, OWNER_ROLE_PROTECTED: 409, INVALID_ROLE_REQUEST: 400,
   BRANCH_CODE_TAKEN: 409, DEFAULT_BRANCH_REQUIRED: 409, LAST_ACTIVE_BRANCH: 409,
   INVALID_BRANCH_REQUEST: 400, INVALID_STAFF_REQUEST: 400, INVALID_PASSWORD: 400,
@@ -304,11 +304,12 @@ export function createAdminHttpHandlers(db, {
         if (method === 'GET') {
           return response(200, {
             settings: readStoreSettings(db),
-            currencies: db.prepare('SELECT code, name FROM currencies WHERE is_active = 1 ORDER BY is_base DESC, code').all()
+            currencies: db.prepare('SELECT code, name, minor_unit_scale AS scale FROM currencies WHERE is_active = 1 ORDER BY is_base DESC, code').all()
           });
         }
+        const { expectedSettings, ...patch } = body;
         const settings = updateStoreSettings(db, {
-          actorUserId: identity.userId, patch: body,
+          actorUserId: identity.userId, patch, expectedSettings,
           requestId: requestId(), now: clock().toISOString()
         });
         return response(200, { settings });

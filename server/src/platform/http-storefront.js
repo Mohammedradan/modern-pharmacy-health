@@ -114,7 +114,7 @@ export function createStorefrontHttpHandlers(db, {
         }));
         return response(200, { settings: setStorefrontSettings(db, {
           actorUserId: identity.userId, branchId: branch.id,
-          isEnabled: body.isEnabled, defaultCurrencyCode: body.defaultCurrencyCode,
+          expectedSettings: body.expectedSettings, isEnabled: body.isEnabled, defaultCurrencyCode: body.defaultCurrencyCode,
           allowPickup: body.allowPickup, allowDelivery: body.allowDelivery,
           pharmacyDisplayName: body.pharmacyDisplayName, pharmacyPhone: body.pharmacyPhone,
           whatsappPhone: body.whatsappPhone, whatsappUrl: body.whatsappUrl, showDemoBanner: body.showDemoBanner,
