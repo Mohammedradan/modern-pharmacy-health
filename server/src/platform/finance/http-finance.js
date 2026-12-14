@@ -30,11 +30,14 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
   method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
  });
  return async function handleFinance({method,path,headers={},body={},query={}}) {
-  function supplierWriter(permission='purchasing.supplier.manage') {
-   const context=authorize(method,headers,permission);
-   if(body.expectedBranchId!==undefined && body.expectedBranchId!==context.branch.id) {
+  function checkBranch(branch) {
+   if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id) {
     throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الصفحة.');
    }
+  }
+  function supplierWriter(permission='purchasing.supplier.manage') {
+   const context=authorize(method,headers,permission);
+   checkBranch(context.branch);
    return context;
   }
   const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
@@ -50,6 +53,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const saleId=decodeURIComponent(saleInvoice[1]);
     const {identity,branch}=authorize(method,headers,'finance.invoice.issue',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId)));
+    checkBranch(branch);
     return response(201,{invoice:issueInvoiceForSale(db,{actorUserId:identity.userId,branchId:branch.id,saleId,
       payments:body.payments??[],creditOverrideId:body.creditOverrideId??null,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
@@ -204,8 +208,27 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     return response(201,{cashbox:createCashbox(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
+   if(path==='/api/v1/cash-shifts'&&method==='GET') {
+    const {identity,branch}=authorize(method,headers,'cash.shift.read');
+    const boxes=hasPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'cash.shift.open'})
+      ? db.prepare(`SELECT b.id,b.name,b.currency_code AS currency,c.minor_unit_scale AS scale
+          FROM cashboxes b JOIN currencies c ON c.code=b.currency_code AND c.is_active=1
+          WHERE b.branch_id=? AND b.is_active=1 AND NOT EXISTS(SELECT 1 FROM cash_shifts s
+            WHERE s.cashbox_id=b.id AND s.branch_id=b.branch_id AND s.cashier_user_id=? AND s.status='open')
+          ORDER BY b.name,b.id`).all(branch.id,identity.userId) : [];
+    const shifts=db.prepare(`SELECT s.id,b.name,b.currency_code AS currency,c.minor_unit_scale AS scale,
+      s.opened_at AS openedAt,CAST(s.opening_float_minor AS TEXT) AS opening,
+      CAST((SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_minor ELSE -amount_minor END),0)
+        FROM cash_movements WHERE cash_shift_id=s.id AND branch_id=s.branch_id) AS TEXT) AS expected
+      FROM cash_shifts s JOIN cashboxes b ON b.id=s.cashbox_id AND b.branch_id=s.branch_id
+      JOIN currencies c ON c.code=b.currency_code
+      WHERE s.branch_id=? AND s.cashier_user_id=? AND s.status='open' ORDER BY s.opened_at DESC`)
+      .all(branch.id,identity.userId);
+    return response(200,{branchId:branch.id,boxes,shifts});
+   }
    if(path==='/api/v1/cash-shifts/open'&&method==='POST') {
     const {identity,branch}=authorize(method,headers,'cash.shift.open');
+    checkBranch(branch);
     return response(201,{shift:openCashShift(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
@@ -213,6 +236,7 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const shiftId=decodeURIComponent(shiftClose[1]);
     const {identity,branch}=authorize(method,headers,'cash.shift.close',
       ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM cash_shifts WHERE id=? AND branch_id=?').get(shiftId,branchId)));
+    checkBranch(branch);
     return response(200,{result:closeCashShift(db,{...body,actorUserId:identity.userId,branchId:branch.id,shiftId,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }

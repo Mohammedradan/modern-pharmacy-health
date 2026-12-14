@@ -79,6 +79,15 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   assert.equal(journal.body.sales[0].status,'draft');
   assert.equal(journal.body.hasMore,false);
   assert.deepEqual((await list({offset:'20'})).body.sales,[]);
+  assert.equal((await list({status:'invalid'})).status,400);
+  assert.deepEqual((await list({status:'posted'})).body.sales,[]);
+  assert.equal((await list({status:'draft'})).body.sales.length,1);
+  for(const action of ['cancel','post']) {
+    const stale=await handler({method:'POST',path:'/api/v1/sales/'+draft.body.sale.id+'/'+action,
+      headers,body:{expectedBranchId:'other',reason:'قديم'}});
+    assert.equal(stale.status,409);
+    assert.equal(stale.body.error,'BRANCH_CHANGED');
+  }
   assert.equal((await list({offset:'-1'})).status,400);
   assert.equal((await list({search:'1'.repeat(81)})).status,400);
   assert.equal(read.body.sale.currency_minor_scale,2);

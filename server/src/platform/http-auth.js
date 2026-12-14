@@ -72,6 +72,7 @@ function sessionNavigation(db, userId) {
         'users.read', 'users.manage', 'roles.read', 'roles.assign',
         'inventory.read', 'inventory.adjust', 'purchasing.supplier.read', 'purchasing.supplier.manage',
         'catalog.product.read', 'catalog.product.manage', 'catalog.price.change',
+        'customer.account.read', 'cash.shift.read', 'cash.shift.open', 'cash.shift.close', 'cash.shift.close.any',
         'sales.sale.read', 'sales.sale.create', 'sales.sale.post', 'finance.invoice.read', 'finance.invoice.issue'
       )) OR
       (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (

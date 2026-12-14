@@ -1,0 +1,401 @@
+.till {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.till-head,
+.till-tabs,
+.till-tabs button,
+.till-tools,
+.till-search form,
+.till-actions,
+.till-option,
+.till-products span,
+.till-qty,
+.till-sum,
+.till-snapshot article,
+.till-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.till-head,
+.till-sum,
+.till-option,
+.till-snapshot article {
+  justify-content: space-between;
+}
+.till h1 {
+  font-size: 24px;
+}
+.till small,
+.till-modal small,
+.till-print small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.till svg {
+  vertical-align: middle;
+  width: 19px;
+  height: 19px;
+}
+.till-tabs {
+  padding: 5px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  gap: 4px;
+}
+.till-tabs button {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  border-radius: 11px;
+  justify-content: center;
+}
+.till-tabs button[aria-pressed='true'] {
+  background: var(--teal);
+  color: white;
+}
+.till-search,
+.till-basket,
+.till-shifts {
+  padding: 18px;
+}
+.till-search .till-head,
+.till-shifts .till-head {
+  margin: 15px 0;
+}
+.till-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(172px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.till-products button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  text-align: start;
+  border: 1px solid var(--line);
+  padding: 13px;
+  border-radius: 14px;
+  line-height: 1.65;
+  background: #fcfdff;
+}
+.till-products button:hover:not(:disabled),
+.till-option:hover {
+  background: #eefaf7;
+  border-color: var(--teal);
+}
+.till-products span {
+  font-size: 11px;
+  color: var(--muted);
+  direction: ltr;
+  flex-direction: row-reverse;
+}
+.till-products span svg:first-child {
+  padding: 7px;
+  width: 32px;
+  height: 32px;
+  background: #dff7f1;
+  color: var(--teal);
+  border-radius: 10px;
+}
+.till-products span svg:last-child {
+  margin-right: auto;
+  color: var(--teal);
+}
+.till-products strong {
+  font-size: 13px;
+}
+.till-products small {
+  font-size: 11px;
+}
+.till-products button:disabled {
+  cursor: not-allowed;
+  background: #f5f7fa;
+  color: var(--muted);
+}
+.till-products button:disabled small {
+  color: #a34437;
+}
+.till-products button:disabled svg:first-child {
+  background: #ffebe6;
+  color: #a34437;
+}
+.till .checkout-layout > section:last-child {
+  top: 90px;
+  max-height: calc(100dvh - 110px);
+  border-radius: 18px;
+}
+.till-basket {
+  display: grid;
+  gap: 14px;
+}
+.till-basket h2 {
+  color: var(--teal);
+}
+.till-empty {
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.till-empty svg {
+  width: 58px;
+  height: 58px;
+  background: #edf6f7;
+  color: var(--teal);
+  border-radius: 20px;
+  padding: 13px;
+}
+.till-basket article,
+.till-snapshot article,
+.till-shifts article {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.till-basket article .till-head strong {
+  flex: 1;
+}
+.till-basket article button {
+  padding: 0;
+  min-width: 44px;
+}
+.till-qty {
+  margin-top: 9px;
+  gap: 5px;
+}
+.till-qty input {
+  width: 84px;
+  text-align: center;
+}
+.till-sum,
+.till-account,
+.till-alert {
+  background: #eaf8f4;
+  color: #07665c;
+  border-radius: 13px;
+  padding: 14px;
+  font-size: 13px;
+}
+.till-sum strong {
+  font-size: 18px;
+}
+.till-alert {
+  background: #fff3df;
+  color: #884909;
+}
+.till-account .ui-button {
+  margin-top: 6px;
+  background: white;
+}
+.till .till-mobile,
+.till-print {
+  display: none;
+}
+.till-tools {
+  padding: 16px;
+}
+.till-modal.ui-dialog {
+  width: min(550px, 94vw);
+  overflow-wrap: anywhere;
+}
+.till-modal .till-head {
+  margin-bottom: 12px;
+}
+.till-modal p,
+.till-modal label,
+.till-modal .ui-notice,
+.till-modal .ui-select,
+.till-modal .till-actions {
+  margin: 12px 0;
+}
+.till-modal label:not(.till-check, .ui-search) {
+  display: block;
+}
+.till-modal .ui-select,
+.till-modal input:not([type='checkbox'], [type='search']),
+.till-qty input {
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid #d1dce5;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.till-modal .ui-select,
+.till-modal input:not([type='checkbox'], [type='search']) {
+  display: block;
+  width: 100%;
+}
+.till-option {
+  padding: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 8px;
+}
+.till-option bdi {
+  color: var(--teal);
+  font-weight: 600;
+}
+.till-snapshot h2 {
+  font-size: 20px;
+}
+.till-snapshot small {
+  margin: 4px 0 10px;
+}
+.till-snapshot article small {
+  margin-bottom: 0;
+}
+.till-pay {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 14px 0 0;
+  min-width: 0;
+  padding: 14px;
+}
+.till-pay legend {
+  font-weight: 600;
+}
+.till-pay button {
+  width: 100%;
+}
+.till-check {
+  flex-wrap: nowrap;
+  font-size: 13px;
+  min-height: 44px;
+}
+.till-check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--teal);
+}
+@media (max-width: 1050px) {
+  .till-search,
+  .till-basket {
+    padding: 12px;
+  }
+  .till-products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .till-products button {
+    padding: 10px;
+  }
+  .till td {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 740px) {
+  .till {
+    gap: 12px;
+  }
+  .till h1 {
+    font-size: 20px;
+  }
+  .till > .till-head > div:first-child {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .till-tabs {
+    width: 100%;
+    padding: 4px;
+    gap: 2px;
+  }
+  .till-tabs button {
+    font-size: 11px;
+    gap: 4px;
+    padding: 0 5px;
+    flex: 1 0 auto;
+  }
+  .till-tabs button svg {
+    width: 16px;
+  }
+  .till .till-mobile {
+    display: flex;
+    width: 100%;
+    margin-bottom: 10px;
+  }
+  .till .checkout-layout > section:last-child {
+    position: static;
+    max-height: none;
+  }
+  .till-cart-view .checkout-layout > section:first-child,
+  .till-catalog-view .checkout-layout > section:last-child {
+    display: none;
+  }
+  .till-search form {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .till-search .till-head small {
+    font-size: 10px;
+  }
+  .till-search .ui-button,
+  .till-tools .ui-button {
+    padding: 0 12px;
+  }
+  .till-modal.ui-dialog {
+    padding: 14px;
+  }
+  .till-modal .till-actions button {
+    flex: 1 0 auto;
+    font-size: 12px;
+  }
+  .till-tools .ui-search {
+    flex-basis: 100%;
+  }
+  .till-tools .ui-select {
+    max-width: 100%;
+    flex: 1;
+  }
+  .till td {
+    padding-inline: 14px;
+  }
+  .till-shifts .till-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+@media print {
+  body:has(.till-print) {
+    background: white;
+    color: black;
+    margin: 0;
+    padding: 0;
+  }
+  body:has(.till) > :not(.till-print),
+  body:has(.till) dialog,
+  body:has(.till) dialog::backdrop {
+    display: none !important;
+  }
+  .till-print {
+    display: block;
+    font-size: 11pt;
+  }
+  .till-print small,
+  .till-print .till-sum {
+    color: black;
+  }
+  .till-print .till-snapshot article,
+  .till-print .till-sum {
+    break-inside: avoid;
+  }
+  .till-print h2 {
+    margin-bottom: 8px;
+  }
+  .till-print p {
+    margin-block: 12px;
+  }
+}

@@ -1,7 +1,7 @@
 import {fileURLToPath} from "node:url";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync,mkdirSync,mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs';
+import {existsSync,readdirSync,mkdirSync,mkdtempSync,writeFileSync,symlinkSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -147,7 +147,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
  writeFileSync(join(dashboardDir,'private.js'),'not public');
  symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
- for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving']) {
+ for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos']) {
   assert.equal(await (await fetch(base+'/app/'+name)).text(),'pilot');
   assert.equal((await fetch(base+'/app/'+name+'/other')).status,404);
  }
@@ -175,6 +175,8 @@ test('built dashboard uses only accessible same-origin bundles', {
  const assets=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match=>match[1]).filter(path=>path!=='/admin.html');
  assert.ok(assets.some(path=>path.endsWith('.js')));
  assert.ok(assets.some(path=>path.endsWith('.css')));
+ // Include lazy route chunks that the HTML does not preload.
+ for(const file of readdirSync(pilotBuild).filter(name=>/\.(css|js)$/.test(name))) assets.push('/app/'+file);
  for(const path of assets){
   assert.match(path,/^\/app\/index-[\w-]+\.(css|js)$/);
   assert.equal((await fetch(base+path)).status,200);

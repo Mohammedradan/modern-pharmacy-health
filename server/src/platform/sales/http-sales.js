@@ -1,3 +1,4 @@
+import { creditCustomers, canUseCredit } from './credit.js';
 import { hasPermission } from '../authorization.js';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
 import { SaleConflictError,SaleIdempotencyError,createSale,postSale,convertOrderToSale,cancelSale,getSale } from './service.js';
@@ -35,6 +36,8 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
       if (path === '/api/v1/sales' && method === 'GET') {
         const {identity, branch} = authorize(method, headers, 'sales.sale.read');
         const offset = Number(query.offset ?? 0);
+        const status = String(query.status ?? '');
+        if (!['','posted','draft','cancelled'].includes(status)) throw new TypeError('Invalid sales status.');
         const search = String(query.search ?? '').trim();
         if (!Number.isSafeInteger(offset) || offset < 0 || search.length > 80) throw new TypeError('Invalid sales query.');
         const invoices = hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'finance.invoice.read'});
@@ -42,15 +45,22 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
           CAST(s.total_minor AS TEXT) AS totalMinor, s.currency_code AS currencyCode, s.currency_minor_scale AS scale,
           i.invoice_number AS invoiceNumber FROM sales s
           LEFT JOIN invoices i ON ? AND i.branch_id=s.branch_id AND i.sale_id=s.id
-          WHERE s.branch_id=? AND (instr(upper(s.sale_number),upper(?)) OR instr(upper(i.invoice_number),upper(?)))
-          ORDER BY s.created_at DESC,s.id DESC LIMIT 21 OFFSET ?`).all(Number(invoices), branch.id, search, search, offset);
+          WHERE s.branch_id=? AND (?='' OR s.status=?) AND (instr(upper(s.sale_number),upper(?)) OR instr(upper(i.invoice_number),upper(?)))
+          ORDER BY s.created_at DESC,s.id DESC LIMIT 21 OFFSET ?`).all(Number(invoices), branch.id, status, status, search, search, offset);
         const canCreate = ['catalog.product.read', 'sales.sale.create'].every(permissionCode =>
           hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode}));
         return response(200, {branchId:branch.id, branchName:branch.name, canCreate, sales:rows.slice(0,20), hasMore:rows.length>20});
       }
+      if (path === '/api/v1/sales/credit-customers' && method === 'GET') {
+        const {identity,branch}=authorize(method,headers,'sales.sale.read');
+        if(!canUseCredit(db,branch.id,identity.userId)) return response(403,{error:'FORBIDDEN'});
+        const search=String(query.search??'').trim();
+        if(search.length<2||search.length>80) throw new TypeError('Invalid customer search.');
+        return response(200,{branchId:branch.id,customers:creditCustomers(db,branch.id,{search})});
+      }
       if (path === '/api/v1/sales/checkout-options' && method === 'GET') {
         const {identity, branch} = authorize(method, headers, 'finance.invoice.issue');
-        const methods = db.prepare(`SELECT id,name,requires_cash_shift AS cash,requires_external_reference AS reference
+        const methods = db.prepare(`SELECT ${query.workspace==='1'?'method_type AS type,':''}id,name,requires_cash_shift AS cash,requires_external_reference AS reference
           FROM payment_methods WHERE branch_id=? AND is_active=1 AND method_type IN ('cash','bank_transfer')
           ORDER BY name`).all(branch.id);
         const canReadShifts = hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'cash.shift.read'});
@@ -76,6 +86,9 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         if (sale && hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'finance.invoice.read'})) {
           sale.invoiceId = db.prepare('SELECT id FROM invoices WHERE branch_id=? AND sale_id=?').get(branch.id,saleId)?.id ?? null;
         }
+        if(query.workspace==='1' && sale?.customer_id && canUseCredit(db,branch.id,identity.userId)) {
+          sale.creditCustomer=creditCustomers(db,branch.id,{customerId:sale.customer_id,currency:sale.currency_code})[0]??null;
+        }
         return sale?response(200,{sale}):response(404,{error:'SALE_NOT_FOUND'});
       }
       if(saleAction&&method==='POST') {
@@ -83,6 +96,7 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         const permission=action==='post'?'sales.sale.post':'sales.sale.create';
         const {identity,branch}=authorize(method,headers,permission,
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM sales WHERE id=? AND branch_id=?').get(saleId,branchId)));
+        if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id) return response(409,{error:'BRANCH_CHANGED'});
         const common={actorUserId:identity.userId,branchId:branch.id,saleId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         if(action==='post') return response(200,{result:postSale(db,common)});
         return response(200,{result:cancelSale(db,{...common,reason:body.reason})});
