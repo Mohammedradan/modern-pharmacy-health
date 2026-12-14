@@ -68,6 +68,7 @@ export function createStorefrontHttpHandlers(db, {
         catch { return response(400, { error: 'INVALID_BRANCH_ID' }); }
         const result = listStorefrontProducts(db, {
           branchId, search: typeof query.search === 'string' ? query.search : '',
+          workspace: query.workspace === '1', categoryId: query.categoryId || null,
           limit: query.limit === undefined ? 50 : Number(query.limit),
           afterSku: typeof query.afterSku === 'string' ? query.afterSku : null,
           now: clock().toISOString()
@@ -84,7 +85,7 @@ export function createStorefrontHttpHandlers(db, {
           actorUserId: identity.userId, branchId: body.branchId,
           deliveryMethod: body.deliveryMethod,
           deliveryAddress: body.deliveryAddress,
-          deliveryNotes: body.deliveryNotes,
+          deliveryNotes: body.deliveryNotes, expectedReview: body.expectedReview,
           lines: body.lines,
           idempotencyKey: headers['idempotency-key'],
           now: clock().toISOString()
@@ -93,11 +94,12 @@ export function createStorefrontHttpHandlers(db, {
       }
       if (path === '/api/v1/storefront/quote') {
         if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
-        authorize(method, headers, 'customer.self.read');
+        const { identity } = authorize(method, headers, 'customer.self.read');
         if (typeof body.branchId !== 'string' || !body.branchId.trim()) {
           return response(400, { error: 'INVALID_BRANCH_ID' });
         }
-        return response(200, { quote: quoteStorefrontCart(db, {
+        return response(200, { ...(query.workspace === '1' ? {viewerId:identity.userId} : {}), quote: quoteStorefrontCart(db, {
+          workspace: query.workspace === '1',
           branchId: body.branchId, lines: body.lines, now: clock().toISOString()
         }) });
       }

@@ -137,6 +137,15 @@ test('branch storefront publication is explicit and customer catalog returns onl
   assert.equal('availableBase' in catalog.body.products[0].units[0], false);
   assert.equal(catalog.body.branch.allowDelivery, true);
 
+  const read=query=>handler({method:'GET',path:`/api/v1/storefront/branches/${branchId}/products`,query:{workspace:'1',limit:'1',...query}});
+  const first=(await read({})).body;
+  assert.ok(first.nextCursor);
+  assert.equal(first.products.length,1);
+  const second=(await read({afterSku:first.nextCursor})).body;
+  assert.equal(second.nextCursor,null);
+  assert.equal(second.products[0].id,unavailableProduct.id);
+  assert.deepEqual((await read({categoryId:'other'})).body.products,[]);
+  assert.equal('categories' in catalog.body,false);
   const hidden = await handler({
     method: 'PATCH',
     path: `/api/v1/branches/${branchId}/storefront/products/${hiddenProduct.id}`,
@@ -328,4 +337,40 @@ test('storefront branding settings are staff-only and expose safe public details
  const publicBranches=await handler({method:'GET',path:'/api/v1/storefront/branches'});assert.equal(publicBranches.status,200);assert.equal(publicBranches.body.branches[0].pharmacyDisplayName,'صيدلية الاختبار');assert.equal(publicBranches.body.branches[0].showDemoBanner,false);
  const raw=JSON.stringify(publicBranches.body);for(const forbidden of ['passwordHash','sessionToken','availableBase','unitCost','supplier'])assert.equal(raw.includes(forbidden),false);
  const invalid=await handler({method:'PATCH',path:`/api/v1/branches/${branchId}/storefront`,headers:ownerHeaders,body:{isEnabled:true,whatsappUrl:'javascript:alert(1)'}});assert.equal(invalid.status,400);
+});
+
+test('reviewed checkout rolls back stale prices, fees, ownership and prescription flags; replay stays non-posting',async t=>{
+  const {db,userId,branchId,customer,handler,ownerHeaders,customerHeaders}=setup(t);
+  const product=addProduct(db,userId,branchId,'REVIEW-1','صنف للمراجعة',175);
+  const productId=product.id,productUnitId=product.baseProductUnitId;
+  addStock(db,userId,branchId,product,'REVIEW-STOCK');
+  const path=`/api/v1/branches/${branchId}/storefront`;
+  await handler({method:'PATCH',path,headers:ownerHeaders,body:{isEnabled:true,defaultCurrencyCode:'YER',allowDelivery:true}});
+  await handler({method:'PATCH',path:path+'/products/'+productId,headers:ownerHeaders,body:{isVisible:true}});
+  const lines=[{productId,productUnitId,quantityNumerator:'2'}];
+  const result=await handler({method:'POST',path:'/api/v1/storefront/quote',headers:customerHeaders,query:{workspace:'1'},body:{branchId,lines}});
+  assert.equal(result.body.viewerId,'storefront-customer-user');
+  const [quoted]=result.body.quote.lines;
+  assert.ok(quoted.unitName);
+  assert.equal(quoted.requiresPrescription,false);
+  const line={productId,productUnitId,baseQuantity:'2',quotedUnitPriceMinor:quoted.unitPriceMinor,requiresPrescription:false};
+  const review={customerId:customer.id,currencyCode:'YER',minorUnitScale:2,taxMinor:'0',deliveryFeeMinor:'0',lines:[line]};
+  const later='2026-06-01T00:01:00.000Z';
+  const checkout=createStorefrontHttpHandlers(db,{allowedOrigins:[origin],clock:()=>new Date(later)});
+  const submit=(expectedReview,key='checkout-reviewed')=>checkout({method:'POST',path:'/api/v1/storefront/orders',
+    headers:{...customerHeaders,'idempotency-key':key},body:{branchId,lines,deliveryMethod:'delivery',deliveryAddress:'عنوان اختبار',expectedReview}});
+  for(const patch of [{customerId:'other'},{deliveryFeeMinor:'1'},{taxMinor:'1'},{minorUnitScale:3},{lines:[{...line,requiresPrescription:true}]}]) {
+    assert.equal((await submit({...review,...patch})).status,409);
+  }
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId,productUnitId,currencyCode:'YER',amountMinor:'199',effectiveAt:later,idempotencyKey:'updated-checkout-price',now:later});
+  assert.equal((await submit(review)).status,409);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM orders').get().n,0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM order_lines').get().n,0);
+  const current={...review,lines:[{...line,quotedUnitPriceMinor:'199'}]};
+  const order=await submit(current);
+  assert.equal(order.status,201);
+  assert.equal((await submit(current)).body.order.id,order.body.order.id);
+  assert.equal((await submit(review)).body.error,'IDEMPOTENCY_CONFLICT');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='order.submitted'").get().n,1);
+  for(const table of ['sales','invoices','stock_reservations'])assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n,0);
 });

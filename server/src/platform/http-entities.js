@@ -188,6 +188,11 @@ export function createEntityHttpHandlers(db, {
           ? query.category.trim() : null;
         const featured = query.featured === '1' || query.featured === 'true';
         const result = publicOffers(db, { categoryCode, featured, now, limit: query.limit === undefined ? 60 : Number(query.limit) });
+        if (query.workspace === '1') {
+          const scales = new Map(db.prepare('SELECT code, minor_unit_scale FROM currencies').all()
+            .map(row => [row.code, row.minor_unit_scale]));
+          for (const offer of result.offers) offer.minorUnitScale = scales.get(offer.currencyCode) ?? null;
+        }
         return response(200, result);
       }
 

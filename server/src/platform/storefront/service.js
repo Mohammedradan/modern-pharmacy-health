@@ -227,7 +227,7 @@ export function listStorefrontBranches(db) {
 }
 
 export function listStorefrontProducts(db, {
-  branchId, search = '', limit = 50, afterSku = null,
+  branchId, search = '', limit = 50, afterSku = null, categoryId = null, workspace = false,
   now = new Date().toISOString()
 }) {
   const at = timestamp(now);
@@ -244,9 +244,12 @@ export function listStorefrontProducts(db, {
     LEFT JOIN categories c ON c.id=p.category_id
     WHERE sp.branch_id=? AND sp.is_visible=1 AND p.is_active=1
       AND (?='' OR instr(p.search_name,?)>0 OR instr(COALESCE(p.generic_search_name,''),?)>0 OR instr(p.normalized_sku,?)>0)
+      AND (? IS NULL OR p.category_id=?)
       AND (? IS NULL OR p.normalized_sku>?)
     ORDER BY p.normalized_sku,p.id LIMIT ?`)
-    .all(branchId, query, query, query, query, cursor, cursor, limit);
+    .all(branchId, query, query, query, query, categoryId, categoryId, cursor, cursor, workspace ? limit+1 : limit);
+  const more = workspace ? rows.length > limit : rows.length === limit;
+  if (rows.length > limit) rows.pop();
   const products = rows.map(row => {
     const available = getStorefrontAvailableBase(db, branchId, row.id, at);
     const units = sellableUnits(db, {
@@ -271,12 +274,16 @@ export function listStorefrontProducts(db, {
       whatsappPhone: settings.whatsappPhone || '', whatsappUrl: settings.whatsappUrl || '', showDemoBanner: settings.showDemoBanner === 1
     },
     products,
-    nextCursor: rows.length === limit ? rows.at(-1).normalized_sku : null
+    ...(workspace ? {categories: db.prepare(`SELECT DISTINCT c.id,c.name FROM categories c
+      JOIN products p ON p.category_id=c.id AND p.is_active=1
+      JOIN branch_storefront_products sp ON sp.product_id=p.id AND sp.is_visible=1
+      WHERE sp.branch_id=? ORDER BY c.name,c.id`).all(branchId)} : {}),
+    nextCursor: more ? rows.at(-1).normalized_sku : null
   };
 }
 
 export function quoteStorefrontCart(db, {
-  branchId, lines, now = new Date().toISOString()
+  branchId, lines, workspace = false, now = new Date().toISOString()
 }) {
   const at = timestamp(now);
   const settings = getEnabledStorefrontSettings(db, branchId);
@@ -294,7 +301,7 @@ export function quoteStorefrontCart(db, {
     const key = productId + ':' + productUnitId;
     if (seen.has(key)) throw new TypeError('Duplicate product units must be combined into one quote line.');
     seen.add(key);
-    const row = db.prepare(`SELECT p.id,p.name,p.sku,pu.id AS product_unit_id,
+    const row = db.prepare(`SELECT p.id,p.name,p.sku,p.requires_prescription,u.name AS unit_name,pu.id AS product_unit_id,
         pu.version_no,CAST(pu.to_base_numerator AS TEXT) AS conversion_numerator,
         CAST(pu.to_base_denominator AS TEXT) AS conversion_denominator,
         u.precision_policy
@@ -329,6 +336,7 @@ export function quoteStorefrontCart(db, {
     return {
       productId, productUnitId, productName: row.name, sku: row.sku,
       quantityNumerator: numerator, quantityDenominator: denominator,
+      ...(workspace ? {unitName: row.unit_name, requiresPrescription: row.requires_prescription === 1} : {}),
       requestedBaseQuantity: String(baseQuantity),
       unitPriceMinor: price.amountMinor, lineTotalMinor: lineTotal.toString(),
       currencyCode: settings.currencyCode, priceSource: price.source

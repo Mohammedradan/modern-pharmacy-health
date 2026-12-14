@@ -152,6 +152,12 @@ test('customer self endpoints expose only linked customer orders, details and ad
   assert.equal(profile.status, 200);
   assert.equal(profile.body.customer.id, customerA.id);
 
+  assert.equal('viewerId' in profile.body,false);
+  for (const route of ['me','orders','orders/'+orderA.id,'addresses']) {
+    const view=await orders({method:'GET',path:'/api/v1/customer/'+route,headers:headersA,query:{workspace:'1'}});
+    assert.equal(view.body.viewerId,'customer-a');
+    if(route==='me')assert.equal(view.body.canOrder,true);
+  }
   const history = await orders({ method: 'GET', path: '/api/v1/customer/orders', headers: headersA });
   assert.equal(history.status, 200);
   assert.deepEqual(history.body.orders.map(order => order.id), [orderA.id]);

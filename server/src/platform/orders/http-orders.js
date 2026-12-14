@@ -1,3 +1,4 @@
+import { hasPermission } from '../authorization.js';
 import { orderQueue } from './workspace.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
@@ -37,6 +38,7 @@ export function createOrdersHttpHandlers(db,{
       resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()});
   };
   return async function handleOrders({method,path,headers={},body={},query={}}) {
+    const viewer = identity => query.workspace==='1' ? {viewerId:identity.userId} : {};
     function checkBranch(branch) {
       if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id) {
         throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الصفحة.');
@@ -64,7 +66,8 @@ export function createOrdersHttpHandlers(db,{
       if (path === '/api/v1/customer/me' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
         const customer = getLinkedCustomerForUser(db, { userId: identity.userId });
-        return customer ? response(200, { customer }) : response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' });
+        return customer ? response(200, { customer, ...viewer(identity), ...(query.workspace==='1' ?
+          {canOrder:hasPermission(db,{userId:identity.userId,permissionCode:'customer.self.order'})} : {}) }) : response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' });
       }
       if (path === '/api/v1/customer/orders' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
@@ -74,7 +77,7 @@ export function createOrdersHttpHandlers(db,{
           status: typeof query.status === 'string' ? query.status : null
         });
         return orders === null ? response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' }) :
-          response(200, { orders });
+          response(200, { orders, ...viewer(identity) });
       }
       if (customerSelfOrder && method === 'GET') {
         const orderId = decodeURIComponent(customerSelfOrder[1]);
@@ -86,13 +89,13 @@ export function createOrdersHttpHandlers(db,{
             ).get(orderId, customer.id));
           });
         const order = getCustomerSelfOrder(db, { userId: identity.userId, orderId });
-        return order ? response(200, { order }) : response(404, { error: 'ORDER_NOT_FOUND' });
+        return order ? response(200, { order, ...viewer(identity) }) : response(404, { error: 'ORDER_NOT_FOUND' });
       }
       if (path === '/api/v1/customer/addresses' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
         const addresses = listCustomerSelfAddresses(db, { userId: identity.userId });
         return addresses === null ? response(404, { error: 'CUSTOMER_PROFILE_NOT_FOUND' }) :
-          response(200, { addresses });
+          response(200, { addresses, ...viewer(identity) });
       }
       if(path==='/api/v1/customers'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'orders.create');
