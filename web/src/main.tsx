@@ -33,6 +33,8 @@ import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
 
+import { preparePage } from '../../server/public/platform-session.js';
+const Access = lazy(() => import('./access/Access'));
 const Settings = lazy(() => import('./settings/Settings'));
 const Support = lazy(() => import('./support/Support'));
 const Care = lazy(() => import('./care/Care'));
@@ -488,14 +490,27 @@ function App() {
   return <Dashboard workspace={state} refresh={refresh} updated={attempt > 0} />;
 }
 const Store = lazy(() => import('./store/Store'));
+const access =
+  location.pathname === '/app/login'
+    ? 'login'
+    : location.pathname === '/app/enroll'
+      ? 'enroll'
+      : location.pathname === '/app/register'
+        ? 'register'
+        : null;
 const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
+if (access) preparePage();
 if (help) document.title = 'الدعم والمحادثات';
 if (patient) document.title = 'الوصفات وطلبات العلاج';
 if (storefront) document.title = 'متجر الصيدلية الحديثة';
 createRoot(document.getElementById('root')!).render(
-  help ? (
+  access ? (
+    <Suspense fallback={<Notice kind="loading">تحميل خدمات الحساب…</Notice>}>
+      <Access mode={access} />
+    </Suspense>
+  ) : help ? (
     <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
       <Support />
     </Suspense>

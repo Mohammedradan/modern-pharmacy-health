@@ -50,8 +50,8 @@ export type Branch = z.infer<typeof branch>;
 export type Product = z.infer<typeof product>;
 export type Unit = z.infer<typeof unit>;
 export type Customer = { viewerId: string; id: string; displayName: string; canOrder: boolean };
-export const login = authPath('/login.html', '/app/store#cart');
-export const register = authPath('/register.html', '/app/store#cart');
+export const login = authPath('/app/login', '/app/store#cart');
+export const register = authPath('/app/register', '/app/store#cart');
 export async function start() {
   const [list, pub, user] = await Promise.all([
     api.request('/storefront/branches'),

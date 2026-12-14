@@ -101,7 +101,7 @@ export async function readProduct(id: string, branchId: string) {
 export function message(error: unknown) {
   if (error instanceof PlatformApiError) {
     if (error.status === 401 || error.code === 'CSRF_TOKEN_MISSING') {
-      location.replace('/login.html?returnTo=%2Fapp%2Fcatalog');
+      location.replace('/app/login?returnTo=%2Fapp%2Fcatalog');
       return 'انتهت الجلسة.';
     }
     if (error.code === 'BARCODE_NOT_FOUND') return 'لا يوجد صنف نشط بهذا الباركود.';

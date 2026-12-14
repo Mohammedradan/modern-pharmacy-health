@@ -27,7 +27,7 @@ export default function Care({ staff }: { staff?: Workspace }) {
     async function check() {
       try {
         const user = await sessionUser(api);
-        if (!user) return location.replace(authPath('/login.html', location.pathname + location.hash));
+        if (!user) return location.replace(authPath('/app/login', location.pathname + location.hash));
         if (viewer && viewer !== user.id) return location.reload();
         if (!staff && !user.permissions.includes('customer.self.read')) return location.replace('/app/store');
         if (staff && (await api.request('/admin/branch-context')).activeBranchId !== staff.activeBranchId)

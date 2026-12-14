@@ -35,10 +35,10 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     try {
       await action();
       if (view === 'branches') refresh();
-      else if (view === 'logout') location.replace('/login.html');
+      else if (view === 'logout') location.replace('/app/login');
       else {
         setSuccess(true);
-        setTimeout(() => location.replace('/login.html'), 1200);
+        setTimeout(() => location.replace('/app/login'), 1200);
       }
     } catch (err) {
       setError(actionError(err));

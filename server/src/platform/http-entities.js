@@ -1,3 +1,4 @@
+import { getCustomerRegistrationMode } from './customer-registration.js';
 import { randomUUID, createHmac } from 'node:crypto';
 import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
@@ -178,6 +179,16 @@ export function createEntityHttpHandlers(db, {
           customFields: category.customFields,
           themeAccent: category.themeAccent
         }));
+        // The customer endpoint uses the separate storefront registration policy,
+        // not the entity approval flag. Keep the original bootstrap shape for older clients.
+        if (query.workspace === '1') {
+          const customer = categories.find(c => c.kind === 'customer');
+          if (customer) {
+            const mode = getCustomerRegistrationMode(db);
+            customer.allowSelfRegistration = customer.allowSelfRegistration && mode !== 'disabled';
+            customer.requiresAdminApproval = mode === 'manual_approval';
+          }
+        }
         return response(200, { version: 1, generatedAt: now, categories, user: entity });
       }
 
