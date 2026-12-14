@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
 
@@ -122,7 +123,7 @@ export function readPublicStoreSettings(db) {
 }
 
 export function updateStoreSettings(db, {
-  actorUserId, patch, requestId = randomUUID(), now = new Date().toISOString()
+  actorUserId, patch, expectedSettings, requestId = randomUUID(), now = new Date().toISOString()
 }) {
   if (!actorUserId || typeof requestId !== 'string' || !requestId.trim()) {
     throw new TypeError('actorUserId and requestId are required.');
@@ -138,6 +139,9 @@ export function updateStoreSettings(db, {
       try { return normalizeStoreSettings(JSON.parse(currentRow.value_json) ?? {}, before); }
       catch { return before; }
     })() : before;
+    if (expectedSettings !== undefined && !isDeepStrictEqual(expectedSettings, locked)) {
+      throw new SettingsError('SETTINGS_CHANGED', 'تغيّرت الإعدادات. حدّث الصفحة وراجع القيم الجديدة.');
+    }
     const final = normalizeStoreSettings(patch, locked);
     if (final.currencyCode !== locked.currencyCode) {
       const currency = db.prepare('SELECT code FROM currencies WHERE code = ? AND is_active = 1')

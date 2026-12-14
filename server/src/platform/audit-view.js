@@ -18,7 +18,8 @@ function optionalFilter(value, name, max) {
 
 function dateFilter(value, name, fallback) {
   if (value === undefined || value === null || value === '') return fallback;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
     throw new AuditViewError('INVALID_FILTER', `${name} must be a YYYY-MM-DD date.`);
   }
   return value;
@@ -72,7 +73,7 @@ export function listAuditLogs(db, {
         OR instr(lower(coalesce(u.id, '')), ?) > 0)
       AND (? = '' OR a.entity_type = ?)
       AND (? IS NULL OR a.occurred_at >= ?)
-      AND (? IS NULL OR a.occurred_at < ?)
+      AND (? IS NULL OR a.occurred_at <= ?)
       AND (? IS NULL OR (a.occurred_at < ?) OR (a.occurred_at = ? AND a.id < ?))
     ORDER BY a.occurred_at DESC, a.id DESC
     LIMIT ?

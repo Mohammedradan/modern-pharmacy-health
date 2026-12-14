@@ -168,3 +168,40 @@ test('dashboard alert thresholds follow the settings document', async t => {
   assert.equal(settings.lowStockThreshold, 3);
   assert.equal(settings.expiryAlertDays, 21);
 });
+
+test('reviewed settings reject a stale snapshot, account or branch without a second audit write', async t => {
+  const {handler,db,ownerHeaders,branchId,userId}=setup(t);
+  const path='/api/v1/settings';
+  const headers={...ownerHeaders,'x-expected-viewer':userId,'x-expected-branch':branchId};
+  const {body:{settings,currencies}}=await handler({method:'GET',headers,path});
+  assert.equal(currencies.find(c=>c.code==='YER').scale,2);
+  const body={expectedSettings:settings,deliveryFeeMinor:10000000000};
+  for (const field of ['x-expected-branch','x-expected-viewer']) {
+    const rejected=await handler({method:'PATCH',headers:{...headers,[field]:'other'},path,body});
+    assert.equal(rejected.body.error,'CONTEXT_CHANGED');
+  }
+  const result=await handler({method:'PATCH',path,headers,body});
+  assert.equal(result.status,200);
+  const stale=await handler({method:'PATCH',path,headers,body:{...body,deliveryFeeMinor:123}});
+  assert.equal(stale.status,409);assert.equal(stale.body.error,'SETTINGS_CHANGED');
+  assert.equal(readStoreSettings(db).deliveryFeeMinor,10000000000);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='settings.updated'").get().n,1);
+});
+
+test('branch storefront checks its own version and active context before changing publication', async t => {
+  const {storefrontHandler,db,ownerHeaders:headers,branchId,userId}=setup(t);
+  const path=`/api/v1/branches/${branchId}/storefront`;
+  const read=async()=> (await storefrontHandler({method:'GET',headers,path})).body.settings;
+  const old=await read();
+  const update=body=>storefrontHandler({method:'PATCH',headers,path,body});
+  assert.equal((await update({isEnabled:true,pharmacyDisplayName:'Demo',expectedSettings:old})).status,200);
+  const rejected=await update({isEnabled:false,expectedSettings:old});
+  assert.equal(rejected.status,409);assert.equal(rejected.body.error,'SETTINGS_CHANGED');
+  const expectedSettings=await read();assert.equal(expectedSettings.pharmacyDisplayName,'Demo');
+  db.prepare('INSERT INTO branches(id,code,name,created_at,updated_at) VALUES(?,?,?,?,?)').run('second','SEC','Other',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run('second',userId,now,userId);
+  db.prepare('INSERT INTO user_branch_preferences(user_id,branch_id,updated_at) VALUES(?,?,?)').run(userId,'second',now);
+  const moved=await update({isEnabled:false,expectedSettings});
+  assert.equal(moved.body.error,'CONTEXT_CHANGED');assert.equal((await read()).isEnabled,true);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='storefront.settings.updated'").get().n,1);
+});

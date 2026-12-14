@@ -69,6 +69,8 @@ export type Workspace = Profile & {
   canPublish: boolean;
 };
 export const api = createPlatformApi();
+export const adminRoute =
+  location.pathname === '/app/settings' ? 'settings' : location.pathname === '/app/audit' ? 'audit' : null;
 export const supportRoute = location.pathname === '/app/support';
 export const reviewRoute = location.pathname === '/app/review';
 export const booksRoute =
@@ -102,7 +104,14 @@ export const login = () =>
       '/login.html',
       dispatchRoute
         ? location.pathname + location.search
-        : supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute || teamRoute || directoryRoute
+        : adminRoute ||
+            supportRoute ||
+            reviewRoute ||
+            booksRoute ||
+            posRoute ||
+            supplyRoute ||
+            teamRoute ||
+            directoryRoute
           ? location.pathname
           : inventoryRoute
             ? '/app/inventory' + location.hash
@@ -138,6 +147,11 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     !pages.some((p) => p.path === (booksRoute === 'reports' ? '/reports.html' : '/app/accounting'))
   )
     return location.replace('/app/dashboard');
+  if (
+    adminRoute &&
+    !pages.some((p) => p.path === (adminRoute === 'settings' ? '/settings-admin.html' : '/audit-logs.html'))
+  )
+    return location.replace('/app/dashboard');
   if (supportRoute && !pages.some((p) => p.path === '/staff-support.html'))
     return location.replace('/app/dashboard');
   if (reviewRoute && !pages.some((p) => p.path === '/prescriptions.html'))
@@ -154,6 +168,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
+      !adminRoute &&
       !supportRoute &&
       !reviewRoute &&
       !booksRoute &&
@@ -180,6 +195,8 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       viewerId: user.id,
       permissions: user.permissions,
       pages: pages.map((p) => {
+        if (p.path === '/settings-admin.html') return { ...p, path: '/app/settings' };
+        if (p.path === '/audit-logs.html') return { ...p, path: '/app/audit' };
         if (p.path === '/staff-support.html') return { ...p, path: '/app/support' };
         if (p.path === '/prescriptions.html') return { ...p, path: '/app/review' };
         if (p.path === '/reports.html') return { ...p, path: '/app/reports' };

@@ -33,7 +33,7 @@ function mapIdentityError(error, onError) {
   }
   if (error instanceof CustomerRegistrationError) {
     const status = error.code === 'REGISTRATION_NOT_FOUND' || error.code === 'APPROVED_CUSTOMER_NOT_FOUND' ? 404 :
-      ['REGISTRATION_ALREADY_REVIEWED','INVALID_REGISTRATION_MODE'].includes(error.code) ? 409 : 400;
+      ['REGISTRATION_ALREADY_REVIEWED','INVALID_REGISTRATION_MODE','SETTINGS_CHANGED'].includes(error.code) ? 409 : 400;
     return response(status, { error: error.code, message: 'تعذر تنفيذ إجراء تسجيل العميل.' });
   }
   if (error instanceof CustomerAccountLinkError) {
@@ -79,7 +79,7 @@ export function createIdentityHttpHandlers(db, {
         });
         if (method === 'GET') return response(200, { mode: getCustomerRegistrationMode(db) });
         const result = updateCustomerRegistrationMode(db, {
-          actorUserId: identity.userId, mode: body.mode,
+          actorUserId: identity.userId, mode: body.mode, expectedMode: body.expectedMode,
           requestId: requestId(), now: clock().toISOString()
         });
         return response(200, { result });

@@ -8,6 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
 import { createAdminHttpHandlers } from '../src/platform/http-admin.js';
+import { appendAuditEvent } from '../src/platform/audit.js';
 
 const now = '2026-06-01T00:00:00.000Z';
 const origin = 'https://pharmacy.example.test';
@@ -125,4 +126,14 @@ test('audit viewer rejects invalid date filters', async t => {
     query: { from: 'not-a-date' }, headers: ownerHeaders
   });
   assert.equal(invalid.status, 400);
+});
+
+test('audit dates include the last millisecond of the UTC day and reject impossible dates', async t => {
+  const {handler,db,ownerHeaders:headers,branchId,userId}=setup(t);
+  for (const occurredAt of ['2026-06-01T23:59:59.999Z','2026-06-02T00:00:00.000Z']) {
+    appendAuditEvent(db,{actorUserId:userId,branchId,occurredAt,action:'test.boundary',entityType:'test',entityId:'one',requestId:occurredAt});
+  }
+  const read=to=>handler({method:'GET',headers,path:'/api/v1/admin/audit-logs',query:{action:'test.boundary',to}});
+  assert.equal((await read('2026-06-01')).body.events.length,1);
+  assert.equal((await read('2026-02-30')).status,400);
 });
