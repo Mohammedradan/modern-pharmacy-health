@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
-import { verifyCsrfToken } from './authentication.js';
+import { verifyCsrfToken } from './auth/authentication.js';
 import { appendAuditEvent } from './audit.js';
 import { listUserBranches, resolveActiveBranchId } from './branches.js';
 import { AuthorizationError, hasPermission } from './authorization.js';

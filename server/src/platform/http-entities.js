@@ -1,6 +1,6 @@
 import { getCustomerRegistrationMode } from './customer-registration.js';
 import { randomUUID, createHmac } from 'node:crypto';
-import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from './authentication.js';
+import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from './auth/authentication.js';
 import { appendAuditEvent } from './audit.js';
 import { assertPermission, AuthorizationError } from './authorization.js';
 import {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createSession } from '../src/platform/authentication.js';
+import { createSession } from '../src/platform/auth/authentication.js';
 import { resolveActiveBranchId, resolveBranchContext } from '../src/platform/branches.js';
 import { createBranch } from '../src/platform/branches-admin.js';
 import { readDashboard } from '../src/platform/dashboard.js';
