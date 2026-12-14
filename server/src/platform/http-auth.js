@@ -64,6 +64,7 @@ function sessionNavigation(db, userId) {
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.id = ? AND p.code IN (
+        'support.manage', 'support.reply',
         'prescriptions.read', 'prescriptions.review', 'treatment_requests.read', 'treatment_requests.review',
         'reports.read', 'accounting.account.read', 'accounting.journal.read', 'accounting.reconcile',
         'accounting.period.read', 'accounting.period.manage', 'accounting.period.close', 'accounting.period.reopen',
@@ -79,7 +80,6 @@ function sessionNavigation(db, userId) {
         'sales.sale.read', 'sales.sale.create', 'sales.sale.post', 'finance.invoice.read', 'finance.invoice.issue'
       )) OR
       (p.scope = 'branch' AND b.is_default = 1 AND p.code IN (
-        'support.manage', 'support.reply',
         'orders.create', 'storefront.manage',
         'audit.read',
         'settings.manage'

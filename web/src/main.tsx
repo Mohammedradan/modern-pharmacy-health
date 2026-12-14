@@ -7,6 +7,7 @@ import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  supportRoute,
   reviewRoute,
   booksRoute,
   posRoute,
@@ -31,10 +32,12 @@ import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
 
+const Support = lazy(() => import('./support/Support'));
 const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 const feature =
+  supportRoute ||
   reviewRoute ||
   booksRoute ||
   posRoute ||
@@ -194,6 +197,7 @@ function Dashboard({
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
+          supportRoute ||
           reviewRoute ||
           booksRoute ||
           posRoute ||
@@ -214,7 +218,11 @@ function Dashboard({
       >
         {teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
-        ) : !workspace.activeBranchId ? null : reviewRoute ? (
+        ) : !workspace.activeBranchId ? null : supportRoute ? (
+          <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
+            <Support key={workspace.activeBranchId} staff={workspace} />
+          </Suspense>
+        ) : reviewRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل المراجعات…</Notice>}>
             <Care key={workspace.activeBranchId} staff={workspace} />
           </Suspense>
@@ -329,8 +337,8 @@ function Dashboard({
     },
     {
       label: 'تذاكر الدعم',
-      count: can('/staff-support.html') ? data.openTickets : undefined,
-      path: '/staff-support.html',
+      count: can('/app/support') ? data.openTickets : undefined,
+      path: '/app/support',
       icon: 'support',
     },
   ].filter((t) => t.count !== undefined);
@@ -474,10 +482,16 @@ function App() {
 const Store = lazy(() => import('./store/Store'));
 const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
+const help = location.pathname === '/app/help';
+if (help) document.title = 'الدعم والمحادثات';
 if (patient) document.title = 'الوصفات وطلبات العلاج';
 if (storefront) document.title = 'متجر الصيدلية الحديثة';
 createRoot(document.getElementById('root')!).render(
-  patient ? (
+  help ? (
+    <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
+      <Support />
+    </Suspense>
+  ) : patient ? (
     <Suspense fallback={<Notice kind="loading">تحميل خدماتك…</Notice>}>
       <Care />
     </Suspense>

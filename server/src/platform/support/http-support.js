@@ -1,7 +1,7 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { hasPermission } from '../authorization.js';
 import {
- createCustomerSupportTicket,listCustomerSupportTickets,listBranchSupportTickets,
+ supportInbox,createCustomerSupportTicket,listCustomerSupportTickets,listBranchSupportTickets,
  addCustomerSupportMessage,addStaffSupportMessage,updateSupportTicketStatus,getBranchSupportTicket,listClinicalSupportTickets,
  SupportConflictError
 } from './service.js';
@@ -23,8 +23,8 @@ function idempotency(headers){
 export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{}}={}){
  if(!db||!Array.isArray(allowedOrigins)||!allowedOrigins.length)throw new TypeError('Database and explicit allowedOrigins are required.');
  const cookieName=secureCookies?'__Host-pharmacy_session':'pharmacy_session';
- const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
-  method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
+ const authorize=(method,headers,permissionCode,resourceCheck=null,touch=true)=>authorizePlatformRequest(db,{
+  method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,touch,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
  });
  return async function handleSupport({method,path,headers={},body={},query={}}){
   const customerMessage=/^\/api\/v1\/customer\/support\/tickets\/([^/]+)\/messages$/.exec(path);
@@ -33,6 +33,19 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
   const clinicalTicket=/^\/api\/v1\/support\/clinical-tickets\/([^/]+)$/.exec(path);
   const staffTicket=/^\/api\/v1\/support\/tickets\/([^/]+)$/.exec(path);
   try{
+   if(method==='GET' && query.workspace==='1'){
+    const permission=new Map([
+     ['/api/v1/customer/support/tickets','customer.self.read'],
+     ['/api/v1/support/tickets','support.manage'],
+     ['/api/v1/support/clinical-tickets','prescriptions.read']
+    ]).get(path);
+    if(permission){
+     // Background refresh must not keep an unattended session alive.
+     const {identity,branch}=authorize(method,headers,permission,null,query.watch!=='1');
+     return response(200,supportInbox(db,{userId:identity.userId,branchId:branch?.id,
+       clinicalOnly:permission==='prescriptions.read',selected:query.selected??null}));
+    }
+   }
    if(path==='/api/v1/customer/support/tickets'&&method==='GET'){
     const {identity}=authorize(method,headers,'customer.self.read');
     return response(200,{tickets:listCustomerSupportTickets(db,{userId:identity.userId,limit:query.limit===undefined?50:Number(query.limit)})??[]});
@@ -49,7 +62,7 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
      ({db:database,userId})=>Boolean(database.prepare(`SELECT 1 FROM support_tickets t
       JOIN customer_user_links l ON l.customer_id=t.customer_id AND l.user_id=? AND l.revoked_at IS NULL
       WHERE t.id=?`).get(userId,ticketId)));
-    return response(201,addCustomerSupportMessage(db,{userId:identity.userId,ticketId,body:body.message,now:clock().toISOString()}));
+    return response(201,addCustomerSupportMessage(db,{userId:identity.userId,ticketId,body:body.message,expectedRevision:body.expectedRevision,now:clock().toISOString()}));
    }
    if(path==='/api/v1/support/clinical-tickets'&&method==='GET'){
     const {identity,branch}=authorize(method,headers,'prescriptions.read');
@@ -68,14 +81,14 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
     const {identity,branch}=authorize(method,headers,'prescriptions.review',
      ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM support_tickets WHERE id=? AND branch_id=? AND category='clinical'").get(ticketId,branchId)));
     return response(201,addStaffSupportMessage(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
-      body:body.message,now:clock().toISOString()}));
+      body:body.message,expectedRevision:body.expectedRevision,now:clock().toISOString()}));
    }
    if(clinicalTicket&&method==='PATCH'){
     const ticketId=decodeURIComponent(clinicalTicket[1]);
     const {identity,branch}=authorize(method,headers,'prescriptions.review',
      ({db:database,branchId})=>Boolean(database.prepare("SELECT 1 FROM support_tickets WHERE id=? AND branch_id=? AND category='clinical'").get(ticketId,branchId)));
     return response(200,updateSupportTicketStatus(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
-      status:body.status,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
+      status:body.status,expectedRevision:body.expectedRevision,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
    }
    if(path==='/api/v1/support/tickets'&&method==='GET'){
     const {identity,branch}=authorize(method,headers,'support.manage');
@@ -97,7 +110,7 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
       return Boolean(ticket&&(ticket.category!=='clinical'||hasPermission(database,{userId,permissionCode:'prescriptions.review',branchId})));
      });
     return response(201,addStaffSupportMessage(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
-      body:body.message,now:clock().toISOString()}));
+      body:body.message,expectedRevision:body.expectedRevision,now:clock().toISOString()}));
    }
    if(staffTicket&&method==='PATCH'){
     const ticketId=decodeURIComponent(staffTicket[1]);
@@ -107,7 +120,7 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
       return Boolean(ticket&&(ticket.category!=='clinical'||hasPermission(database,{userId,permissionCode:'prescriptions.review',branchId})));
      });
     return response(200,updateSupportTicketStatus(db,{actorUserId:identity.userId,branchId:branch.id,ticketId,
-      status:body.status,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
+      status:body.status,expectedRevision:body.expectedRevision,assignedUserId:body.assignedUserId??null,now:clock().toISOString()}));
    }
    return response(404,{error:'NOT_FOUND'});
   }catch(error){return mapError(error,onError);}

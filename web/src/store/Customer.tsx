@@ -196,6 +196,7 @@ export function History({ customer }: { customer: Customer }) {
                 {o.id === open ? 'إخفاء' : 'تفاصيل الطلب'}
               </Button>
               <a href={'/app/care#prescriptions/' + encodeURIComponent(o.id)}>إرفاق وصفة بالطلب</a>
+              <a href={'/app/help#order/' + encodeURIComponent(o.id)}>تواصل مع الدعم بشأن الطلب</a>
               {o.id === open && <Lines viewer={customer.viewerId} id={o.id} />}
             </div>
           ))}
@@ -228,7 +229,7 @@ export function Profile({ customer }: { customer: Customer | null }) {
             <Icon name="prescription" />
             وصفاتي الطبية
           </a>
-          <a href="/customer-support.html">
+          <a href="/app/help">
             <Icon name="support" />
             الدعم والمحادثات
           </a>
