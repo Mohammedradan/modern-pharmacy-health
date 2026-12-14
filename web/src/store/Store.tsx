@@ -193,7 +193,7 @@ export function Market({ shop }: { shop: Shop }) {
                         </h2>
                         <p>بانتظار مراجعة الصيدلية. لم يتم البيع أو الحجز.</p>
                         {receipt.rx && (
-                          <a className="ui-button" href="/customer-prescriptions.html">
+                          <a className="ui-button" href="/app/care#prescriptions">
                             رفع وصفة وربطها بالطلب
                           </a>
                         )}

@@ -135,6 +135,14 @@ export function createTreatmentRequestsHttpHandlers(db,{
     }
     return {storageKey:value.storageKey,mimeType:mimeBucket(value.mimeType),sizeBytes:Number(value.sizeBytes)};
   }
+  async function discardUnused(attachment){
+    if(!attachment)return;
+    // A retry may refer to the exact file already committed by the first attempt.
+    const used=db.prepare(`SELECT 1 FROM treatment_requests WHERE attachment_storage_key=?
+      UNION ALL SELECT 1 FROM treatment_request_messages WHERE attachment_storage_key=? LIMIT 1`)
+      .get(attachment.storageKey,attachment.storageKey);
+    if(!used)await media.remove(attachment.storageKey);
+  }
   function attachmentKeyFor(requestId){
     return db.prepare('SELECT attachment_storage_key AS storageKey,attachment_mime_type AS mimeType FROM treatment_requests WHERE id=?').get(requestId);
   }
@@ -208,7 +216,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
         // The intake form suggests published catalogue items for the customer's branch.
         const {identity}=authorize(method,headers,'customer.self.read');
         const linked=getLinkedCustomerForUser(db,{userId:identity.userId});
-        const branch=db.prepare('SELECT branch_id AS branchId FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL').get(identity.userId);
+        const branch=db.prepare('SELECT linked_branch_id AS branchId FROM customer_user_links WHERE user_id=? AND revoked_at IS NULL').get(identity.userId);
         if(!linked||!branch?.branchId)return response(404,{error:'CUSTOMER_BRANCH_NOT_FOUND'});
         let products=[];
         try{
@@ -222,6 +230,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
         const {identity}=authorize(method,headers,'customer.self.read');
         // Inline data URLs keep the standalone console working; the embedded form
         // uploads binary first and sends `attachment`. Exactly one may be used.
+        if(body.attachment && body.attachmentBase64)throw new TypeError('اختر مرفقاً واحداً فقط.');
         const inline=await saveInline(body.attachmentBase64);
         const mediaAttachment=attachmentFromRequest(body)??inline;
         try{
@@ -233,10 +242,10 @@ export function createTreatmentRequestsHttpHandlers(db,{
             allergies:body.allergies??null,chronicConditions:body.chronicConditions??null,
             patientNote:body.patientNote??body.note??null,
             attachment:mediaAttachment,idempotencyKey:idempotencyFor(headers,body,method,'create'),now:clock().toISOString()});
-          if(result.replayed&&mediaAttachment)await media.remove(mediaAttachment.storageKey);
+          if(result.replayed)await discardUnused(mediaAttachment);
           return response(result.replayed?200:201,result);
         }catch(error){
-          if(mediaAttachment)await media.remove(mediaAttachment.storageKey);
+          await discardUnused(mediaAttachment);
           throw error;
         }
       }
@@ -306,7 +315,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
             body:body.body??null,attachment,now:clock().toISOString()});
           return response(201,result);
         }catch(error){
-          if(attachment)await media.remove(attachment.storageKey);
+          await discardUnused(attachment);
           throw error;
         }
       }
@@ -433,7 +442,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
             body:body.body??null,attachment,now:clock().toISOString()});
           return response(201,result);
         }catch(error){
-          if(attachment)await media.remove(attachment.storageKey);
+          await discardUnused(attachment);
           throw error;
         }
       }

@@ -658,4 +658,9 @@ selectMode('prescription_image');
 
 startWorkspace(async () => {
   await loadRequests();
+  const target=location.hash.slice(1);
+  if(target && state.requests.some(item=>item.id===target)) {
+    await openRequest(target);
+    document.querySelector('[data-request-id="'+CSS.escape(target)+'"]')?.scrollIntoView();
+  }
 });

@@ -103,7 +103,9 @@ export function createPrescriptionsHttpHandlers(db,{
    }
    if(path==='/api/v1/prescriptions'&&method==='GET'){
     const {identity,branch}=authorize(method,headers,'prescriptions.read');
-    return response(200,{prescriptions:listBranchPrescriptions(db,{actorUserId:identity.userId,branchId:branch.id,
+    const pharmacist=db.prepare(`SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.is_active=1
+      WHERE ur.user_id=? AND r.code='pharmacist' AND (ur.branch_id=? OR ur.branch_id IS NULL) LIMIT 1`).get(identity.userId,branch.id);
+    return response(200,{pharmacist:Boolean(pharmacist),prescriptions:listBranchPrescriptions(db,{actorUserId:identity.userId,branchId:branch.id,
      status:typeof query.status==='string'?query.status:null,limit:query.limit===undefined?100:Number(query.limit)})});
    }
    if(staffItem&&method==='GET'){

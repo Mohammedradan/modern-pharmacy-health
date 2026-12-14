@@ -150,7 +150,7 @@ export function Catalog(props: Props) {
           <div>
             <h1>صحتك أقرب إليك</h1>
             <p>تسوّق احتياجاتك من الصيدلية الحديثة</p>
-            <a href="/treatment-request.html">
+            <a href="/app/care#treatment">
               <Icon name="chat" />
               طلب علاج واستشارة
             </a>

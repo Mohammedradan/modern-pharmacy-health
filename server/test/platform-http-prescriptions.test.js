@@ -117,3 +117,15 @@ test('only branch pharmacists can review; ordinary support staff cannot read pre
  assert.equal(f.db.prepare('SELECT count(*) AS n FROM audit_logs WHERE entity_type=\'prescription\' AND entity_id=?').get(id).n,3);
  assert.throws(()=>f.db.prepare('DELETE FROM prescriptions WHERE id=?').run(id));
 });
+
+test('care context preconditions reject stale account and branch without accepting a write',async t=>{
+ const f=fixture(t), pharmacist=f.addPharmacist();
+ const upload=await f.handler({method:'POST',path:'/api/v1/customer/prescriptions',body:png(),
+  headers:{...f.customerHeaders,'content-type':'image/png','idempotency-key':'stale-viewer-001','x-expected-viewer':'different'}});
+ assert.equal(upload.status,409);assert.equal(upload.body.error,'CONTEXT_CHANGED');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM prescriptions').get().n,0);
+ const list=headers=>f.handler({method:'GET',path:'/api/v1/prescriptions',headers});
+ assert.equal((await list({...pharmacist.headers,'x-expected-branch':'other'})).status,409);
+ assert.equal((await list({...pharmacist.headers,'x-expected-viewer':pharmacist.id,'x-expected-branch':f.branchId})).body.pharmacist,true);
+ assert.equal((await list(f.ownerHeaders)).body.pharmacist,false);
+});

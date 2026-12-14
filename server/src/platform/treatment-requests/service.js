@@ -112,6 +112,18 @@ function activeProductRow(db,{branchId,productId,productUnitId,at,requireStorefr
   return row;
 }
 
+// The quote may use the full SQLite integer range. Only bounded metadata is numeric.
+function requestRows(db,sql){
+  const statement=db.prepare(sql);
+  statement.setReadBigInts(true);
+  function normalize(row){
+    if(!row)return row;
+    row.quote_version=Number(row.quote_version);
+    if(row.attachment_size_bytes!==null)row.attachment_size_bytes=Number(row.attachment_size_bytes);
+    return row;
+  }
+  return {get:(...args)=>normalize(statement.get(...args)),all:(...args)=>statement.all(...args).map(normalize)};
+}
 function shapeRow(row){
   return {
     id:row.id,branchId:row.branch_id,customerId:row.customer_id,requestType:row.request_type,
@@ -138,9 +150,9 @@ function shapeRow(row){
 }
 
 function quoteItems(db,{requestId,quoteVersion}){
-  return db.prepare(`SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,
-      quantity_numerator AS quantityNumerator,quantity_denominator AS quantityDenominator,
-      unit_price_minor AS unitPriceMinor,line_total_minor AS lineTotalMinor,
+  return db.prepare(`SELECT id,line_no AS lineNo,(SELECT minor_unit_scale FROM currencies WHERE code=currency_code) AS scale,product_id AS productId,product_unit_id AS productUnitId,
+      CAST(quantity_numerator AS TEXT) AS quantityNumerator,CAST(quantity_denominator AS TEXT) AS quantityDenominator,
+      CAST(unit_price_minor AS TEXT) AS unitPriceMinor,CAST(line_total_minor AS TEXT) AS lineTotalMinor,
       product_name_snapshot AS name,sku_snapshot AS sku,requires_prescription AS requiresPrescription,
       is_alternative AS isAlternative,dosage_note AS dosageNote
     FROM treatment_request_items WHERE request_id=? AND quote_version=? ORDER BY line_no`)
@@ -176,10 +188,10 @@ function lastMessageAt(db,requestId){
 }
 
 function ownRequest(db,{customerId,requestId}){
-  return db.prepare('SELECT * FROM treatment_requests WHERE id=? AND customer_id=?').get(requestId,customerId)??null;
+  return requestRows(db,'SELECT * FROM treatment_requests WHERE id=? AND customer_id=?').get(requestId,customerId)??null;
 }
 function branchRequest(db,{branchId,requestId}){
-  return db.prepare('SELECT * FROM treatment_requests WHERE id=? AND branch_id=?').get(requestId,branchId)??null;
+  return requestRows(db,'SELECT * FROM treatment_requests WHERE id=? AND branch_id=?').get(requestId,branchId)??null;
 }
 
 function messageShape(row){
@@ -263,7 +275,7 @@ export function createTreatmentRequest(db,{
     systemMessage(db,{requestId:id,branchId:customer.branchId,body,now:at,readByPatient:true});
     audit(db,{actorUserId:userId,branchId:customer.branchId,id,action:'treatment_request.submitted',
       after:{requestType,status:'submitted',hasAttachment:Boolean(attachment)},now:at});
-    return {request:toCustomerRequest(db,db.prepare('SELECT * FROM treatment_requests WHERE id=?').get(id),{userId}),replayed:false};
+    return {request:toCustomerRequest(db,requestRows(db,'SELECT * FROM treatment_requests WHERE id=?').get(id),{userId}),replayed:false};
   });
 }
 
@@ -302,7 +314,7 @@ export function listCustomerTreatmentRequests(db,{userId,limit=50}){
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new RangeError('limit must be between 1 and 100.');
   const customer=customerContext(db,userId);
   if(!customer)return null;
-  const rows=db.prepare('SELECT * FROM treatment_requests WHERE customer_id=? ORDER BY updated_at DESC,id DESC LIMIT ?')
+  const rows=requestRows(db,'SELECT * FROM treatment_requests WHERE customer_id=? ORDER BY updated_at DESC,id DESC LIMIT ?')
     .all(customer.id,limit);
   return rows.map(row=>toCustomerRequest(db,row,{userId}));
 }
@@ -338,7 +350,7 @@ export function cancelCustomerTreatmentRequest(db,{userId,requestId,reason=null,
     systemMessage(db,{requestId,branchId:row.branch_id,body:'أُلغي طلب العلاج بناءً على طلب المريض، وأُغلقت المحادثة للقراءة فقط.',now:at});
     audit(db,{actorUserId:userId,branchId:row.branch_id,id:requestId,action:'treatment_request.cancelled',
       before:{status:row.status},after:{status:'cancelled'},reason:optionalText(reason,'reason',300),now:at});
-    return {request:toCustomerRequest(db,db.prepare('SELECT * FROM treatment_requests WHERE id=?').get(requestId),{userId}),changed:true};
+    return {request:toCustomerRequest(db,requestRows(db,'SELECT * FROM treatment_requests WHERE id=?').get(requestId),{userId}),changed:true};
   });
 }
 
@@ -365,7 +377,7 @@ export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new RangeError('limit must be between 1 and 100.');
   const term=search.trim().toLocaleLowerCase();
   const extra=QUEUE_WHERE[filter];
-  const rows=db.prepare(`SELECT r.*,c.display_name AS customerName,c.phone_display AS customerPhone
+  const rows=requestRows(db,`SELECT r.*,c.display_name AS customerName,c.phone_display AS customerPhone
     FROM treatment_requests r JOIN customers c ON c.id=r.customer_id
     WHERE r.branch_id=? AND (? IS NULL OR r.request_type=?)
       AND (?='' OR instr(lower(c.display_name),?)>0 OR instr(lower(COALESCE(c.phone_display,'')),?)>0
@@ -779,7 +791,7 @@ export function sendTreatmentMessage(db,{
     }
   }
   return tx(db,()=>{
-    const row=db.prepare('SELECT * FROM treatment_requests WHERE id=?').get(requestId);
+    const row=requestRows(db,'SELECT * FROM treatment_requests WHERE id=?').get(requestId);
     if(!row)throw new TreatmentRequestError('REQUEST_NOT_FOUND','طلب العلاج غير موجود.');
     if(CLOSED_STATUSES.includes(row.status)){
       throw new TreatmentRequestError('CONVERSATION_CLOSED','المحادثة مغلقة للقراءة فقط بعد انتهاء الطلب.');

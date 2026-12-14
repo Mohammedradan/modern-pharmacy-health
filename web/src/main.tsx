@@ -7,6 +7,7 @@ import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  reviewRoute,
   booksRoute,
   posRoute,
   supplyRoute,
@@ -30,9 +31,11 @@ import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
 
+const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 const feature =
+  reviewRoute ||
   booksRoute ||
   posRoute ||
   supplyRoute ||
@@ -191,6 +194,7 @@ function Dashboard({
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
+          reviewRoute ||
           booksRoute ||
           posRoute ||
           supplyRoute ||
@@ -210,7 +214,11 @@ function Dashboard({
       >
         {teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
-        ) : !workspace.activeBranchId ? null : booksRoute ? (
+        ) : !workspace.activeBranchId ? null : reviewRoute ? (
+          <Suspense fallback={<Notice kind="loading">تحميل المراجعات…</Notice>}>
+            <Care key={workspace.activeBranchId} staff={workspace} />
+          </Suspense>
+        ) : booksRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل السجلات…</Notice>}>
             <Books
               mode={booksRoute}
@@ -293,7 +301,7 @@ function Dashboard({
       title: 'وصفات بانتظار المراجعة',
       value: data.pendingPrescriptions,
       icon: 'prescription',
-      path: '/prescriptions.html',
+      path: '/app/review',
       tone: 'violet',
     },
     {
@@ -465,9 +473,15 @@ function App() {
 }
 const Store = lazy(() => import('./store/Store'));
 const storefront = location.pathname === '/app/store';
+const patient = location.pathname === '/app/care';
+if (patient) document.title = 'الوصفات وطلبات العلاج';
 if (storefront) document.title = 'متجر الصيدلية الحديثة';
 createRoot(document.getElementById('root')!).render(
-  storefront ? (
+  patient ? (
+    <Suspense fallback={<Notice kind="loading">تحميل خدماتك…</Notice>}>
+      <Care />
+    </Suspense>
+  ) : storefront ? (
     <Suspense fallback={<Notice kind="loading">تحميل المتجر…</Notice>}>
       <Store />
     </Suspense>

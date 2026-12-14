@@ -682,6 +682,11 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
   return Object.freeze({
     async start() {
       await loadQueue();
+      const target=location.hash.slice(1);
+      if(target && state.requests.some(item=>item.id===target)) {
+        await select(target);
+        detailRoot.scrollIntoView();
+      }
       return api;
     },
     refresh: () => loadQueue(),

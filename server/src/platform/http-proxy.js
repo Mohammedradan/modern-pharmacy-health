@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 const METHODS = new Set(['GET', 'POST', 'PATCH']);
 const REQUEST_HEADERS = [
   'accept', 'content-type', 'content-length', 'cookie', 'origin',
-  'x-csrf-token', 'idempotency-key'
+  'x-csrf-token', 'idempotency-key', 'x-expected-viewer', 'x-expected-branch'
 ];
 
 function normalizeIp(value) {

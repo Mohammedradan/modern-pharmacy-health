@@ -112,6 +112,12 @@ export function authorizePlatformRequest(db, {
     throw error;
   }
 
+  // Optional preconditions for private workspaces, never a source of identity or access.
+  if ((headers['x-expected-viewer'] !== undefined && headers['x-expected-viewer'] !== identity.userId) ||
+      (headers['x-expected-branch'] !== undefined && headers['x-expected-branch'] !== branch?.id)) {
+    throw new PlatformPolicyError(409, 'CONTEXT_CHANGED', 'تغيّر الحساب أو الفرع. أعد تحميل الصفحة.');
+  }
+
   if (typeof resourceCheck === 'function') {
     let allowed = false;
     try {
