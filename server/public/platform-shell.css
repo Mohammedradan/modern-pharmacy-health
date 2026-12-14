@@ -5,6 +5,7 @@
 .shell {
   --rail: 262px;
   padding-inline-start: var(--rail);
+  min-height: 100vh;
   min-height: 100dvh;
 }
 .sidebar {
@@ -181,6 +182,7 @@ body > .sidebar {
     left: auto;
     margin: 0;
     width: var(--rail);
+    height: 100vh;
     height: 100dvh;
     max-height: none;
     max-width: 100vw;

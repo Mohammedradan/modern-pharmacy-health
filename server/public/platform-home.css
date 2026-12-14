@@ -43,13 +43,13 @@
   box-shadow: var(--shadow-sm);
   transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1);
 }
-.kpi-card.kpi-orders { --kpi-accent: #2563EB; --kpi-icon-bg: #EFF6FF; }
-.kpi-card.kpi-sales { --kpi-accent: #059669; --kpi-icon-bg: #ECFDF5; }
-.kpi-card.kpi-inventory { --kpi-accent: #D97706; --kpi-icon-bg: #FFFBEB; }
-.kpi-card.kpi-service { --kpi-accent: #7C3AED; --kpi-icon-bg: #F5F3FF; }
-.kpi-card.kpi-fresh { --kpi-accent: #0E6E6B; --kpi-icon-bg: #E5F4F1; }
-.kpi-card.kpi-warning { --kpi-accent: #D97706; --kpi-icon-bg: #FFFBEB; }
-.kpi-card.kpi-critical { --kpi-accent: #DC2626; --kpi-icon-bg: #FEF2F2; }
+.kpi-card.kpi-orders { --kpi-accent: #2563EB; --kpi-icon-bg: #EFF6FF; --kpi-text: var(--brand-hover); }
+.kpi-card.kpi-sales { --kpi-accent: #059669; --kpi-icon-bg: #ECFDF5; --kpi-text: var(--success); }
+.kpi-card.kpi-inventory { --kpi-accent: #D97706; --kpi-icon-bg: #FFFBEB; --kpi-text: var(--warning); }
+.kpi-card.kpi-service { --kpi-accent: #7C3AED; --kpi-icon-bg: #F5F3FF; --kpi-text: #6d28d9; }
+.kpi-card.kpi-fresh { --kpi-accent: #0E6E6B; --kpi-icon-bg: #E5F4F1; --kpi-text: var(--teal); }
+.kpi-card.kpi-warning { --kpi-accent: #D97706; --kpi-icon-bg: #FFFBEB; --kpi-text: var(--warning); }
+.kpi-card.kpi-critical { --kpi-accent: #DC2626; --kpi-icon-bg: #FEF2F2; --kpi-text: var(--danger); }
 @media (max-width: 1024px) {
   .kpi-value { font-size: 26px; line-height: 1.15; }
 }
@@ -70,7 +70,7 @@
   min-width: 0;
   font-size: 30px;
   line-height: 1.15;
-  color: var(--kpi-accent);
+  color: var(--kpi-text, var(--kpi-accent));
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   overflow-wrap: anywhere;
