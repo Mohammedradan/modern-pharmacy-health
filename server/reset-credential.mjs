@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 import { assertPermission } from './src/platform/authorization.js';
-import { issueCredentialReset } from './src/platform/authentication.js';
+import { issueCredentialReset } from './src/platform/auth/authentication.js';
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
   throw new Error('Credential recovery must be run interactively from a trusted local terminal.');

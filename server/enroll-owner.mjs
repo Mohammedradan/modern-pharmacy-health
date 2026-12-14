@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 import { assertPermission } from './src/platform/authorization.js';
-import { issueCredentialEnrollment } from './src/platform/authentication.js';
+import { issueCredentialEnrollment } from './src/platform/auth/authentication.js';
 
 if (!process.stdin.isTTY || !process.stdout.isTTY) {
   throw new Error('Owner enrollment must be run interactively from a trusted local terminal.');

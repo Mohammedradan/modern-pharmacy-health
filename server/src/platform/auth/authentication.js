@@ -2,8 +2,8 @@ import {
   createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
 } from 'node:crypto';
 import { promisify } from 'node:util';
-import { appendAuditEvent } from './audit.js';
-import { assertPermission } from './authorization.js';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../authorization.js';
 
 const scrypt = promisify(scryptCallback);
 const PASSWORD = Object.freeze({ N: 1 << 15, r: 8, p: 1, keyLength: 64, maxmem: 64 * 1024 * 1024 });

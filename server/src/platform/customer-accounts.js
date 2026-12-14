@@ -4,7 +4,7 @@ import { assertPermission } from './authorization.js';
 import {
   issueCredentialEnrollment, issueCredentialReset, issueEnrollmentWithinTransaction,
   revokeUserSessions, savePasswordWithinTransaction, setUserActive, AuthenticationError
-} from './authentication.js';
+} from './auth/authentication.js';
 
 const ORDER_STATUSES = new Set([
   'submitted','under_review','accepted','preparing','ready','dispatched',

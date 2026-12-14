@@ -7,8 +7,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createSession, hashPassword } from '../src/platform/authentication.js';
-import { createAuthHttpHandlers } from '../src/platform/http-auth.js';
+import { createSession, hashPassword } from '../src/platform/auth/authentication.js';
+import { createAuthHttpHandlers } from '../src/platform/auth/http-auth.js';
 
 async function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-http-auth-'));

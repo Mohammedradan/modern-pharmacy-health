@@ -1,4 +1,4 @@
-import { authenticateSession, verifyCsrfToken, AuthenticationError } from './authentication.js';
+import { authenticateSession, verifyCsrfToken, AuthenticationError } from './auth/authentication.js';
 import { assertPermission, AuthorizationError } from './authorization.js';
 import { resolveBranchContext, BranchAccessError } from './branches.js';
 

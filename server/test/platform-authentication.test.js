@@ -11,7 +11,7 @@ import {
   hashPassword, hashCustomerPassword, verifyPassword, issueCredentialEnrollment, consumeCredentialEnrollment, authenticatePassword,
   createSession, authenticateSession, rotateSession, verifyCsrfToken, revokeSession,
   revokeUserSessions, issueCredentialReset, setUserActive, AuthenticationError
-} from '../src/platform/authentication.js';
+} from '../src/platform/auth/authentication.js';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-auth-'));

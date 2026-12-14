@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
 import { assertPermission } from './authorization.js';
-import { hashCustomerPassword } from './authentication.js';
+import { hashCustomerPassword } from './auth/authentication.js';
 
 const MODES = new Set(['auto_approve', 'manual_approval', 'disabled']);
 export class CustomerRegistrationError extends Error {

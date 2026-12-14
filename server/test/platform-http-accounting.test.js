@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createSession } from '../src/platform/authentication.js';
+import { createSession } from '../src/platform/auth/authentication.js';
 import { postJournalInTransaction } from '../src/platform/accounting/journal.js';
 import { createAccountingHttpHandlers } from '../src/platform/accounting/http-accounting.js';
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { createSession } from '../src/platform/authentication.js';
+import { createSession } from '../src/platform/auth/authentication.js';
 import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
 import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from '../src/platform/inventory/service.js';
 import { createFinanceHttpHandlers } from '../src/platform/finance/http-finance.js';

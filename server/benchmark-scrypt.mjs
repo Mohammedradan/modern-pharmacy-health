@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { hashPassword, verifyPassword } from './src/platform/authentication.js';
+import { hashPassword, verifyPassword } from './src/platform/auth/authentication.js';
 
 const iterations = Number(process.argv[2] ?? 5);
 if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 50) {

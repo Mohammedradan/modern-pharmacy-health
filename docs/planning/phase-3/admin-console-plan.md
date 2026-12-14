@@ -12,8 +12,8 @@
 | سياسة الطلب: جلسة + Origin + CSRF + فرع | `src/platform/request-policy.js` | ✔ |
 | الأدوار: إسناد/سحب مع منع دور owner | `src/platform/roles.js` | ✔ |
 | عضويات الفروع + منع تعطيل آخر عضو | `src/platform/branch-memberships.js` | ✔ |
-| حماية آخر مالك نشط `LAST_ACTIVE_SYSTEM_OWNER` | `authentication.js:setUserActive` | ✔ |
-| إعادة تعيين كلمة مرور آمنة `savePasswordWithinTransaction` | `authentication.js` | ✔ |
+| حماية آخر مالك نشط `LAST_ACTIVE_SYSTEM_OWNER` | `auth/authentication.js:setUserActive` | ✔ |
+| إعادة تعيين كلمة مرور آمنة `savePasswordWithinTransaction` | `auth/authentication.js` | ✔ |
 | تدقيق `appendAuditEvent` | `src/platform/audit.js` | ✔ |
 | لوحة قراءة `readDashboard` | `src/platform/dashboard.js` | ✔ (بلا مبالغ/إحصاء يومي، بلا ربط إعدادات) |
 | API هوية: قائمة أعضاء الفرع، إسناد أدوار، تفعيل/تعطيل، تغيير كلمة المرور لحسابي | `http-identity.js` | ✔ |
@@ -62,7 +62,7 @@
 `public/admin-shell.js` + `admin-shell.css` · `public/admin-pages.css` · `staff-admin|branches-admin|reports|settings-admin|audit-logs` (html/js/css) · أيقونات جديدة في `icons.svg`.
 
 ### يُعدّل
-`admin.html` + `platform-home.js/css` (إعادة بناء اللوحة) · `platform-shell.js` (خيار `shell:'admin'`) · `platform-session.js` (الصفحات الجديدة) · `navigation.js` (منع تكرار الشريط) · الصفحات التسع (تفعيل القشرة الموحدة) · `dispatcher.js` + `platform-server.mjs` (ربط adminHandler) · `http-auth.js` (رموز صلاحيات التنقل) · `branches.js` (تفضيل الفرع) · `dashboard.js` · `storefront/service.js` + `orders/service.js` + `storefront/http-storefront.js` · `storefront.html/js` · تحديث توقعات `platform-migrations.test.js` و`platform-session.test.js` للصفحات/الترحيل الجديدة.
+`admin.html` + `platform-home.js/css` (إعادة بناء اللوحة) · `platform-shell.js` (خيار `shell:'admin'`) · `platform-session.js` (الصفحات الجديدة) · `navigation.js` (منع تكرار الشريط) · الصفحات التسع (تفعيل القشرة الموحدة) · `dispatcher.js` + `platform-server.mjs` (ربط adminHandler) · `auth/http-auth.js` (رموز صلاحيات التنقل) · `branches.js` (تفضيل الفرع) · `dashboard.js` · `storefront/service.js` + `orders/service.js` + `storefront/http-storefront.js` · `storefront.html/js` · تحديث توقعات `platform-migrations.test.js` و`platform-session.test.js` للصفحات/الترحيل الجديدة.
 
 ## 5) ضمانات الاختبار
 - كل نقاط API الجديدة مغطاة باختبارات صلاحية (403/404/409) وتدقيق وحماية آخر مالك.

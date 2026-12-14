@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
 import { assertPermission } from './authorization.js';
-import { hashCustomerPassword } from './authentication.js';
+import { hashCustomerPassword } from './auth/authentication.js';
 import { normalizeYemeniPhone, CustomerRegistrationError } from './customer-registration.js';
 
 export class EntityPlatformError extends Error {

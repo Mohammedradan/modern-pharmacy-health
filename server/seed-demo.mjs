@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from './src/platform/migrations.js';
 import { bootstrapWithConnection } from './src/platform/bootstrap.js';
 import { appendAuditEvent } from './src/platform/audit.js';
-import { hashPassword, loginIdentifier } from './src/platform/authentication.js';
+import { hashPassword, loginIdentifier } from './src/platform/auth/authentication.js';
 import { addBranchMember } from './src/platform/branch-memberships.js';
 import { assignBranchRole } from './src/platform/roles.js';
 import { createManagedCustomer } from './src/platform/customer-accounts.js';
