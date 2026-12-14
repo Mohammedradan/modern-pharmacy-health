@@ -5,7 +5,7 @@ const $ = selector => document.querySelector(selector);
 const state = {
   branches: [], branchId: '', customers: [], nextCursor: null, cursors: [null],
   pageIndex: 0, status: '', search: '', searchTimer: null, editingCustomer: null,
-  selectedCustomer: null, detail: null
+  selectedCustomer: null, detail: null, provisioningCustomer: null
 };
 const PAGE_SIZE = 50;
 const route = (suffix = '') => `/branches/${encodeURIComponent(state.branchId)}/customers${suffix}`;
@@ -143,7 +143,7 @@ function renderCustomers() {
     const created = document.createElement('td'); created.dataset.label = 'تاريخ التسجيل'; created.textContent = formatDate(customer.createdAt);
     const actions = document.createElement('td'); actions.className = 'ca-actions'; actions.dataset.label = 'الإجراءات';
     actions.append(makeButton('التفاصيل', 'ca-action-link', () => openDetails(customer)));
-    if (!customer.accountLinked && currentBranch().canCreate) actions.append(makeButton('إنشاء وربط', 'ca-action-secondary', b => provisionAccount(customer, b)));
+    if (!customer.accountLinked && currentBranch().canCreate) actions.append(makeButton('إنشاء وربط', 'ca-action-secondary', () => openProvisionDialog(customer)));
     else if (customer.needsActivation && currentBranch().canCreate) actions.append(makeButton('إصدار تفعيل', 'ca-action-secondary', b => issueEnrollment(customer, b)));
     row.append(identity, status, orders, created, actions); body.append(row);
   }
@@ -246,18 +246,70 @@ function displayEnrollment(result, phone = '') {
   $('#activation-link').value = link.href;
   $('#enrollment-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-async function provisionAccount(customer, button) {
-  const verificationNote = $('#verification-note').value.trim();
-  if (verificationNote.length < 8) return showMessage('أدخل ملاحظة تحقق حضوري لا تقل عن 8 أحرف قبل إنشاء الحساب.', true);
-  button.disabled = true;
-  try {
-    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/account-provision'), { method: 'POST', body: { verificationNote } });
-    if (result.result.enrollmentIssued) { displayEnrollment(result.result); showMessage('تم إنشاء الحساب وإصدار رابط تفعيل لمرة واحدة.'); }
-    else showMessage('تم ربط الحساب بنجاح.');
-    await loadCustomers();
-  } catch (error) { showMessage(errorMessage(error, 'تعذر إنشاء الحساب وربطه.'), true); }
-  finally { button.disabled = false; }
+function openProvisionDialog(customer) {
+  state.provisioningCustomer = customer;
+  $('#message').textContent = '';
+  $('#message').className = 'message';
+  $('#provision-account-form').reset();
+  $('#provision-account-customer').textContent = customer.displayName || 'عميل بدون اسم';
+  $('#provision-account-error').textContent = '';
+  $('#verification-note').setCustomValidity('');
+  $('#provision-account-dialog').showModal();
+  $('#verification-note').focus();
 }
+$('#cancel-provision-account').addEventListener('click', () => $('#provision-account-dialog').close());
+$('#provision-account-dialog').addEventListener('close', () => {
+  state.provisioningCustomer = null;
+  $('#provision-account-form').reset();
+  $('#verification-note').setCustomValidity('');
+  $('#provision-account-error').textContent = '';
+});
+$('#verification-note').addEventListener('input', event => {
+  event.currentTarget.setCustomValidity('');
+  $('#provision-account-error').textContent = '';
+});
+$('#provision-account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const customer = state.provisioningCustomer;
+  if (!customer) return;
+  const noteField = $('#verification-note');
+  const verificationNote = noteField.value.trim();
+  if (verificationNote.length < 8) {
+    noteField.setCustomValidity('أدخل ملاحظة تحقق حضوري لا تقل عن 8 أحرف.');
+    noteField.reportValidity();
+    return;
+  }
+  noteField.setCustomValidity('');
+  const submitButton = $('#confirm-provision-account');
+  const cancelButton = $('#cancel-provision-account');
+  const feedback = $('#provision-account-error');
+  submitButton.disabled = true;
+  cancelButton.disabled = true;
+  feedback.textContent = '';
+  let provisioned;
+  try {
+    const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/account-provision'), {
+      method: 'POST', body: { verificationNote }
+    });
+    provisioned = result.result;
+  } catch (error) {
+    feedback.textContent = errorMessage(error, 'تعذر إنشاء الحساب وربطه.');
+    return;
+  } finally {
+    submitButton.disabled = false;
+    cancelButton.disabled = false;
+  }
+
+  $('#provision-account-dialog').close();
+  if (provisioned.enrollmentIssued) {
+    displayEnrollment(provisioned, customer.phone || '');
+    showMessage('تم إنشاء الحساب وإصدار رابط تفعيل لمرة واحدة.');
+  } else if (provisioned.enrollmentPending) {
+    showMessage('تم إنشاء الحساب وربطه، لكن تعذر إصدار رمز التفعيل. يمكنك إعادة إصداره من قائمة العملاء.', true);
+  } else showMessage('تم ربط الحساب بنجاح.');
+  try { await loadCustomers(); }
+  catch (error) { showMessage(errorMessage(error, 'تم تنفيذ العملية، لكن تعذر تحديث قائمة العملاء.'), true); }
+});
 async function issueEnrollment(customer, button) {
   if (!window.confirm(`إصدار رمز تفعيل جديد للعميل «${customer.displayName}»؟ سيُبطل الرمز السابق.`)) return;
   button.disabled = true;
