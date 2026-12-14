@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
-import { verifyCsrfToken } from './auth/authentication.js';
-import { appendAuditEvent } from './audit.js';
-import { listUserBranches, resolveActiveBranchId } from './branches.js';
-import { AuthorizationError, hasPermission } from './authorization.js';
+import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from '../request-policy.js';
+import { verifyCsrfToken } from '../auth/authentication.js';
+import { appendAuditEvent } from '../audit.js';
+import { listUserBranches, resolveActiveBranchId } from '../branches.js';
+import { AuthorizationError, hasPermission } from '../authorization.js';
 import { listStaff, createStaffUser, updateStaffUser, resetStaffPassword,
          readRolesMatrix, updateRolePermissions, StaffAdminError } from './staff-admin.js';
 import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from './branches-admin.js';
 import { listAuditLogs, AuditViewError } from './audit-view.js';
-import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from './reports.js';
-import { readStoreSettings, updateStoreSettings, SettingsError } from './settings.js';
+import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from '../reports.js';
+import { readStoreSettings, updateStoreSettings, SettingsError } from '../settings.js';
 
 function response(status, body, headers = {}) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...headers }, body };

@@ -55,7 +55,7 @@
 ## 4) الملفات
 
 ### تُنشأ — Backend
-`migrations/0026_admin_console.sql` · `src/platform/settings.js` · `src/platform/staff-admin.js` · `src/platform/branches-admin.js` · `src/platform/audit-view.js` · `src/platform/reports.js` · `src/platform/http-admin.js`
+`migrations/0026_admin_console.sql` · `src/platform/settings.js` · `src/platform/admin/staff-admin.js` · `src/platform/admin/branches-admin.js` · `src/platform/admin/audit-view.js` · `src/platform/reports.js` · `src/platform/admin/http-admin.js`
 اختبارات: `test/platform-admin-settings|staff|branches|reports|audit|shell.test.js`, `test/platform-branch-context.test.js`
 
 ### تُنشأ — Frontend

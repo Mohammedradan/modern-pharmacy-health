@@ -8,9 +8,9 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { resolveActiveBranchId, resolveBranchContext } from '../src/platform/branches.js';
-import { createBranch } from '../src/platform/branches-admin.js';
+import { createBranch } from '../src/platform/admin/branches-admin.js';
 import { readDashboard } from '../src/platform/dashboard.js';
-import { createAdminHttpHandlers } from '../src/platform/http-admin.js';
+import { createAdminHttpHandlers } from '../src/platform/admin/http-admin.js';
 
 const now = '2026-06-01T00:00:00.000Z';
 const origin = 'https://pharmacy.example.test';

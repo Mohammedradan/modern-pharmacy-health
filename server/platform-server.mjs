@@ -15,7 +15,7 @@ import { createStorefrontHttpHandlers } from './src/platform/storefront/http-sto
 import { createSupportHttpHandlers } from './src/platform/support/http-support.js';
 import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/http-prescriptions.js';
 import { createTreatmentRequestsHttpHandlers } from './src/platform/treatment-requests/http-treatment-requests.js';
-import { createAdminHttpHandlers } from './src/platform/http-admin.js';
+import { createAdminHttpHandlers } from './src/platform/admin/http-admin.js';
 import { createEntityHttpHandlers } from './src/platform/entities/http-entities.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
