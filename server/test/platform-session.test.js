@@ -11,7 +11,7 @@ const owner = {
     'sales.sale.read', 'orders.read', 'inventory.read', 'catalog.product.read', 'purchasing.invoice.read',
     'inventory.receipt.post', 'prescriptions.read', 'customers.account.link',
     'support.manage', 'fulfillment.deliver.assigned',
-    'reports.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read',
+    'reports.read','accounting.period.read', 'users.read', 'branches.manage', 'settings.manage', 'audit.read',
     'categories.manage', 'entities.manage', 'offers.publish', 'treatment_requests.read'
   ]
 };
@@ -50,7 +50,7 @@ test('post-login routing defaults to the dashboard for staff and the storefront 
   assert.equal(destinationFor(owner,'/app/orders?status=submitted'),'/app/orders?status=submitted');
   assert.equal(destinationFor(courier,'/app/courier'),'/app/courier');
   assert.equal(destinationFor(customer,'/app/courier'),'/storefront.html');
-  for (const path of ['/app/staff', '/app/branches','/app/orders','/app/purchasing','/app/receiving','/app/pos']) {
+  for (const path of ['/app/staff', '/app/branches','/app/orders','/app/purchasing','/app/receiving','/app/pos','/app/reports','/app/accounting']) {
     assert.equal(destinationFor(owner,path),path);
     assert.equal(destinationFor(courier,path),'/admin.html');
     assert.equal(destinationFor(customer,path),'/storefront.html');

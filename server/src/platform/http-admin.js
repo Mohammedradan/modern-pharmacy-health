@@ -28,7 +28,7 @@ const STATUS_BY_CODE = Object.freeze({
   BRANCH_CODE_TAKEN: 409, DEFAULT_BRANCH_REQUIRED: 409, LAST_ACTIVE_BRANCH: 409,
   INVALID_BRANCH_REQUEST: 400, INVALID_STAFF_REQUEST: 400, INVALID_PASSWORD: 400,
   CONTACT_REQUIRED: 400, STAFF_NOT_IN_BRANCH: 404, BRANCH_UNAVAILABLE: 404,
-  CURRENCY_UNAVAILABLE: 409, INVALID_FILTER: 400, UNKNOWN_TAB: 400, INVALID_RANGE: 400
+  CURRENCY_UNAVAILABLE: 409, INVALID_FILTER: 400, MIXED_CURRENCY: 409, UNKNOWN_TAB: 400, INVALID_RANGE: 400
 });
 
 function mapAdminError(error, onError) {
@@ -275,7 +275,10 @@ export function createAdminHttpHandlers(db, {
       if (path === '/api/v1/admin/reports') {
         if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
         const { identity, branch } = branchIdFrom(query, headers, 'GET', 'reports.read');
+        if(query.expectedBranchId!==undefined && query.expectedBranchId!==branch.id)
+          return response(409,{error:'BRANCH_CHANGED'});
         const report = runReport(db, {
+          workspace:query.workspace==='1',
           actorUserId: identity.userId, branchId: branch.id,
           tab: typeof query.tab === 'string' ? query.tab : '',
           from: query.from, to: query.to, now: clock().toISOString()

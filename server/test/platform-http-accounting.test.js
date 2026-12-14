@@ -73,3 +73,46 @@ test('accounting HTTP API exposes chart versions, periods, journals, trial balan
   const denied=await handler({method:'GET',path:'/api/v1/accounting/accounts',headers:{}});
   assert.equal(denied.status,401);
 });
+
+test('accounting workspace retains historical movements, includes prior balances and guards period transitions',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'modern-books-')),dbPath=join(dir,'books.sqlite');
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));migrateDatabase({dbPath});
+ const {userId,branchId}=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000099',now});
+ const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON');t.after(()=>db.close());
+ const session=createSession(db,{userId,now});
+ const origin='https://pharmacy.example.test';
+ const handle=createAccountingHttpHandlers(db,{allowedOrigins:[origin],clock:()=>new Date(now)});
+ const headers={origin,cookie:'__Host-pharmacy_session='+session.token,'x-csrf-token':session.csrfToken,'idempotency-key':'books-key'};
+ const path='/api/v1/accounting/';
+ const read=(route,query={})=>handle({method:'GET',path:path+route,query:{workspace:'1',...query},headers});
+ const post=(route,body,method='POST')=>handle({method,path:path+route,headers,body});
+ const created=await post('accounts',{accountCode:'9200',accountName:'مصروف',accountType:'expense',normalBalance:'debit',controlKey:'test_expense'});
+ const accountId=created.body.account.id;
+ for(const [date,amount] of [['2026-05-31','9007199254740993'],['2026-06-01','101'],['2026-06-02','102']]) {
+  postJournalInTransaction(db,{actorUserId:userId,branchId,sourceType:'test',sourceId:date,postingKind:'manual',postingDate:date,description:'حركة اختبار',now,
+   lines:[{controlKey:'test_expense',transactionCurrency:'YER',transactionAmountMinor:amount,debitBaseMinor:amount},
+    {controlKey:'owner_equity',transactionCurrency:'YER',transactionAmountMinor:amount,creditBaseMinor:amount}]});
+ }
+ assert.equal((await post('accounts/'+accountId,{expectedVersion:1,isActive:false,reason:'إيقاف'},'PATCH')).status,200);
+ const range={fromDate:'2026-06-01',toDate:'2026-06-01'};
+ const trial=(await read('trial-balance',range)).body;
+ assert.equal(trial.branchId,branchId);
+ assert.equal(trial.trialBalance.find(a=>a.id===accountId).balanceBaseMinor,'101');
+ assert.equal((await read('journals',range)).body.journals.length,1);
+ const ledger=(await read('ledger',{...range,accountId})).body.ledger;
+ assert.equal(ledger.rows.length,1);assert.equal(ledger.rows[0].balance,'9007199254741094');
+ assert.equal((await read('ledger',{...range,accountId,offset:'1'})).body.ledger.rows.length,0);
+ assert.equal((await read('ledger',{...range,accountId:'other'})).status,404);
+ assert.equal((await read('journals',{...range,offset:'-1'})).status,400);
+ assert.equal((await read('trial-balance',{...range,fromDate:'2026-07-01'})).status,400);
+ const period=(await read('periods')).body.periods[0];
+ const close='periods/'+period.id+'/close';
+ for(const route of ['periods',close,'periods/'+period.id+'/reopen'])assert.equal((await post(route,{expectedBranchId:'other'})).body.error,'BRANCH_CHANGED');
+ assert.equal((await post(close,{expectedUpdatedAt:'stale',reason:'اختبار'})).status,409);
+ const body={expectedUpdatedAt:period.updated_at,expectedBranchId:branchId,reason:'اختبار'};
+ assert.equal((await post(close,body)).body.result.status,'closed');
+ assert.equal((await post(close,body)).body.result.replayed,true);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='accounting.period.closed'").get().n,1);
+ db.exec("DELETE FROM role_permissions WHERE permission_id=(SELECT id FROM permissions WHERE code='accounting.journal.read')");
+ assert.equal((await read('ledger',{...range,accountId})).status,403);
+});

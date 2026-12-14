@@ -106,6 +106,8 @@ export function safeReturnTo(value, pages) {
   const list = pages ?? [dashboard, ...staffPages, ...customerPages];
   if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
   const path = pagePath(value.split(/[?#]/, 1)[0]);
+  if (path === '/app/reports' && list.some(page => page.path === '/reports.html')) return value;
+  if (path === '/app/accounting' && !pages) return value;
   if (path === '/app/pos' && list.some(page => page.path === '/pos.html')) return value;
   if (path === '/app/purchasing' && list.some(page => page.path === '/purchasing.html')) return value;
   if (path === '/app/receiving' && list.some(page => page.path === '/receiving.html')) return value;
@@ -121,11 +123,20 @@ export function safeReturnTo(value, pages) {
   return list.some(page => page.path === path) ? value : '';
 }
 
+export function accountingPage(user) {
+  if (['accounting.account.read','accounting.journal.read','accounting.reconcile','accounting.period.read']
+    .some(permission => user.permissions?.includes(permission))) {
+    return { path: '/app/accounting', label: 'المحاسبة', icon: 'bank' };
+  }
+}
+
 export function destinationFor(user, returnTo) {
   const pages = pagesFor(user);
   if (pages.includes(dashboard) && user.permissions?.includes('purchasing.supplier.read')) {
     pages.push({ path: '/app/suppliers', label: 'الموردون', icon: 'building' });
   }
+  const accounting = accountingPage(user);
+  if (pages.includes(dashboard) && accounting) pages.push(accounting);
   return safeReturnTo(returnTo, pages) || pages[0]?.path || '/';
 }
 
