@@ -109,6 +109,15 @@ test('customer account page exposes the real responsive admin controls and uses 
   assert.match(html, /id="kpi-total"/);
   assert.match(html, /id="customer-detail-panel"/);
   assert.match(html, /id="export-customers"/);
+  assert.match(html, /id="provision-account-dialog"/);
+  assert.match(html, /id="verification-note"[^>]*minlength="8"[^>]*maxlength="500"[^>]*required/);
+  assert.match(html, /id="provision-account-customer"/);
+  assert.doesNotMatch(html, /ca-verification-note/);
+  assert.match(js, /function openProvisionDialog\(customer\)/);
+  assert.match(js, /state\.provisioningCustomer = customer/);
+  assert.match(js, /noteField\.value\.trim\(\)/);
+  assert.match(js, /provision-account-error/);
+  assert.doesNotMatch(js, /أدخل ملاحظة تحقق حضوري لا تقل عن 8 أحرف قبل إنشاء الحساب/);
   assert.match(js, /\/details/);
   assert.match(js, /afterId/);
   assert.match(js, /UTF-8|uFEFF|\\uFEFF/);

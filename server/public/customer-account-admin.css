@@ -114,8 +114,14 @@ body.ca-drawer-open{overflow:hidden}
  .ca-detail-row{gap:7px;padding:8px;font-size:.74rem}
 }
 
-.ca-verification-note{display:grid;gap:7px;margin:0 0 14px;padding:13px 16px}
-.ca-verification-note label{margin:0;font-size:.82rem;font-weight:700}
-.ca-verification-note textarea{width:100%;min-height:64px;margin:0;resize:vertical}
-.ca-verification-note small{font-size:.72rem}
+.ca-provision-form{display:grid;gap:10px}
+.ca-provision-form h2{margin:0 0 2px;font-size:1.08rem}
+.ca-provision-form p{margin:0;line-height:1.65}
+.ca-provision-form label{margin:0;font-size:.82rem;font-weight:700}
+.ca-provision-form textarea{width:100%;height:auto;min-height:96px;margin:0;resize:vertical}
+.ca-provision-customer{padding:9px 11px;border-radius:9px;background:var(--surface-muted)}
+.ca-provision-form .dialog-actions{margin-top:3px}
+.ca-provision-form .dialog-actions button{flex:1 1 150px}
+.ca-provision-form .form-feedback:not(:empty){padding:8px 10px;border-radius:8px;background:var(--danger-soft);color:var(--danger)}
+@media(max-width:420px){.ca-provision-dialog{padding:18px}}
 @media(max-width:900px){.ca-table th,.ca-table td{padding:10px 8px}.ca-customer-cell{min-width:150px}.ca-actions{min-width:110px}.ca-actions button{padding:5px 7px}}

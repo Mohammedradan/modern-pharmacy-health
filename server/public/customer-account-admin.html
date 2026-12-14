@@ -52,12 +52,6 @@
       <button id="reset-customer-filters" class="text-button" type="button">إعادة ضبط الفلاتر</button>
     </section>
 
-    <section class="panel ca-verification-note">
-      <label for="verification-note">ملاحظة التحقق الحضوري</label>
-      <textarea id="verification-note" rows="2" maxlength="500" placeholder="مثال: تم التحقق من هوية العميل ورقم هاتفه حضورياً في الصيدلية."></textarea>
-      <small class="muted">تُسجّل الملاحظة ضمن سجل الربط والتدقيق قبل إنشاء حساب العميل.</small>
-    </section>
-
     <section class="panel ca-table-panel">
       <div class="ca-table-heading"><div><h2>قائمة العملاء</h2><p id="ca-result-count" class="muted">جارٍ تحميل البيانات…</p></div><span id="ca-list-state" class="muted" role="status" aria-live="polite"></span></div>
       <div id="customers" class="ca-table-wrap" aria-live="polite" aria-busy="true">
@@ -103,6 +97,22 @@
       <label for="activation-link">رابط تفعيل آمن</label><input id="activation-link" dir="ltr" readonly><button id="copy-activation-link" type="button" class="primary">نسخ رابط التفعيل</button>
       <input id="enrollment-user-id" hidden><input id="enrollment-token" hidden><p id="enrollment-expiry" class="muted"></p><p>لا تُعرض كلمات المرور الحالية أو الجديدة لموظفي الصيدلية.</p>
     </section>
+    <dialog id="provision-account-dialog" class="password-dialog ca-provision-dialog" aria-labelledby="provision-account-title" aria-describedby="provision-account-help">
+      <form id="provision-account-form" class="ca-provision-form" novalidate>
+        <h2 id="provision-account-title">إنشاء وربط حساب العميل</h2>
+        <p id="provision-account-help" class="muted">يلزم التحقق من هوية العميل ورقم هاتفه حضورياً. سجّل ملاحظة موجزة عن التحقق من دون إدخال أرقام الهوية أو وثائق حساسة.</p>
+        <p class="ca-provision-customer">العميل: <strong id="provision-account-customer"></strong></p>
+        <label for="verification-note">ملاحظة التحقق الحضوري (8 أحرف على الأقل)</label>
+        <textarea id="verification-note" name="verificationNote" rows="4" minlength="8" maxlength="500" required aria-describedby="verification-note-help provision-account-error" placeholder="مثال: تم التحقق من هوية العميل ورقم هاتفه حضورياً في الصيدلية."></textarea>
+        <small id="verification-note-help" class="muted">ستُحفظ الملاحظة في سجل التدقيق لهذا العميل فقط.</small>
+        <p id="provision-account-error" class="form-feedback" role="alert" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="confirm-provision-account" class="primary" type="submit">إنشاء وربط الحساب</button>
+          <button id="cancel-provision-account" class="secondary" type="button">إلغاء</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="edit-customer-dialog" class="password-dialog"><form id="edit-customer-form" method="dialog"><h2>تعديل بيانات العميل</h2>
       <label for="edit-customer-name">الاسم الكامل</label><input id="edit-customer-name" name="displayName" maxlength="160" required>
       <label for="edit-customer-phone">رقم الهاتف</label><input id="edit-customer-phone" name="phone" inputmode="tel" required>
