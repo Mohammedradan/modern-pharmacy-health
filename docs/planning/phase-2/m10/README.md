@@ -1,7 +1,7 @@
 # M10 — Backup, Security and Release
 
 **Baseline:** M0–M9 merged. The M9 release gate ([RELEASE-ACCEPTANCE.md](../m9/RELEASE-ACCEPTANCE.md)) is the acceptance target this milestone supplies evidence for.
-**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.1 and M10.2 delivered; M10.3 not started; M10.4 partial (worksheet).
+**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.1–M10.3 delivered; M10.4 partial (worksheet).
 
 ## Objective
 
@@ -37,7 +37,7 @@ A repeatable drill that restores the latest backup into an isolated location and
 
 ## Security suite
 
-Already enforced by the CI suite (keep green):
+Already enforced by the CI suite (keep green). Since M10.3 the list below is also a **named evidence step in CI**: `npm run test:security` runs exactly these files as its own check (`Security suite evidence (M10.3 named list)`), so release evidence can point at a distinct result instead of the aggregate suite. Add any new security test to that script and to this table.
 
 | Area | Tests |
 |---|---|
@@ -49,6 +49,7 @@ Already enforced by the CI suite (keep green):
 | Prescription privacy and review | `platform-http-prescriptions.test.js` |
 | Support ownership/branch isolation | `platform-http-support.test.js` |
 | Customer self-service scoping | `platform-http-customer.test.js` |
+| Log redaction: no passwords, tokens, cookies or prescription bytes in any log sink | `platform-log-redaction.test.js` (static wiring assertions + sentinel flows through the real HTTP server) |
 
 Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this document) statically checks the production posture described in `server/README.md` and RELEASE-ACCEPTANCE §3 before the runtime starts — explicit origin allowlist (HTTPS only in production; no wildcards, credentials, paths or loopback; LAN mode restricted to private IPv4), throttle secret ≥ 32 characters, secure cookies, `NODE_ENV=production`, private files outside the web root and present, local-filesystem database path, loopback API listener — with warnings for `PHARMACY_TRUSTED_PROXY_ADDRESSES` and an off-box `PHARMACY_V1_BACKUP`. It cannot verify firewall rules, certificates, log redaction or supervision; those stay host checks.
 
@@ -65,7 +66,7 @@ Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this doc
 |---|---|---|
 | M10.1 | Layer-2 private-files snapshot with manifest, layer-3 retention/off-box guidance, scripted restore drill with integrity/FK/migration/WAC reconciliation | **Delivered — #116** |
 | M10.2 | Deployment preflight `server/verify-deployment.mjs` + tests + README usage | Delivered with this document |
-| M10.3 | Security-suite consolidation: named evidence list in CI + log-redaction assertion | Not started |
+| M10.3 | Security-suite consolidation: named evidence list in CI + log-redaction assertion | **Delivered — #117** |
 | M10.4 | Release evidence packaging: workflow SHA list, completed worksheet, smoke-test record template | Partial — worksheet delivered |
 
 ## Non-goals

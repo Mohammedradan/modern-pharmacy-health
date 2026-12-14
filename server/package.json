@@ -13,6 +13,7 @@
     "backup": "node backup.mjs",
     "restore-drill": "node restore-drill.mjs",
     "test": "node --test",
+    "test:security": "node --test test/android-network-policy.test.js test/platform-request-policy.test.js test/platform-session.test.js test/platform-authentication.test.js test/platform-http-authentication.test.js test/platform-authorization.test.js test/platform-http-prescriptions.test.js test/platform-http-support.test.js test/platform-http-customer.test.js test/platform-log-redaction.test.js",
     "platform:seed-demo": "node seed-demo.mjs",
     "platform:start": "node platform-server.mjs",
     "platform:enroll-owner": "node enroll-owner.mjs",

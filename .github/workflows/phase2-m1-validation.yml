@@ -71,6 +71,10 @@ jobs:
         working-directory: server
         run: npm test
 
+      - name: Security suite evidence (M10.3 named list)
+        working-directory: server
+        run: npm run test:security
+
       - name: Verify fresh database migration and idempotent rerun
         working-directory: server
         shell: bash
