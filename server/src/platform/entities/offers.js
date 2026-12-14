@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { appendAuditEvent } from './audit.js';
-import { assertPermission } from './authorization.js';
-import { getCategory, getEntityProfileForUser, EntityPlatformError } from './entities.js';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission } from '../authorization.js';
+import { getCategory, getEntityProfileForUser, EntityPlatformError } from './service.js';
 
 function transaction(db, work) {
   db.exec('BEGIN IMMEDIATE');

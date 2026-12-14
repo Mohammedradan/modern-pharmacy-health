@@ -10,7 +10,7 @@ import { createSession } from '../src/platform/auth/authentication.js';
 import { createCatalogHttpHandlers } from '../src/platform/catalog/http-catalog.js';
 import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from '../src/platform/inventory/service.js';
 import { createFinanceHttpHandlers } from '../src/platform/finance/http-finance.js';
-import { createEntityHttpHandlers } from '../src/platform/http-entities.js';
+import { createEntityHttpHandlers } from '../src/platform/entities/http-entities.js';
 
 const now = '2026-06-01T00:00:00.000Z';
 const origin = 'https://pharmacy.example.test';

@@ -1,13 +1,13 @@
-import { getCustomerRegistrationMode } from './customer-registration.js';
+import { getCustomerRegistrationMode } from '../customer-registration.js';
 import { randomUUID, createHmac } from 'node:crypto';
-import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from './auth/authentication.js';
-import { appendAuditEvent } from './audit.js';
-import { assertPermission, AuthorizationError } from './authorization.js';
+import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from '../auth/authentication.js';
+import { appendAuditEvent } from '../audit.js';
+import { assertPermission, AuthorizationError } from '../authorization.js';
 import {
   listCategories, createCategory, updateCategory, getCategory,
   registerEntity, getEntityProfileForUser, updateEntityProfile,
   listEntityProfiles, decideEntityProfile, entityGovernanceCounts, EntityPlatformError
-} from './entities.js';
+} from './service.js';
 import {
   listEntityOffers, createOffer, updateOffer, setOfferPaused, deleteOfferDraft,
   listAdminOffers, adminDecideOffer, adminSetFeatured, adminSetDisplayOrder, adminUpdateOffer, publicOffers

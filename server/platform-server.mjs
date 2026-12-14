@@ -16,7 +16,7 @@ import { createSupportHttpHandlers } from './src/platform/support/http-support.j
 import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/http-prescriptions.js';
 import { createTreatmentRequestsHttpHandlers } from './src/platform/treatment-requests/http-treatment-requests.js';
 import { createAdminHttpHandlers } from './src/platform/http-admin.js';
-import { createEntityHttpHandlers } from './src/platform/http-entities.js';
+import { createEntityHttpHandlers } from './src/platform/entities/http-entities.js';
 import { assertDatabaseReady } from './src/platform/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
