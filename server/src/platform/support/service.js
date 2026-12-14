@@ -1,6 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
-import { getLinkedCustomerForUser } from '../customer-accounts.js';
+import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { assertPermission, hasPermission } from '../authorization.js';
 
 export class SupportConflictError extends Error {}

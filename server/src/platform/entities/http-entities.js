@@ -1,4 +1,4 @@
-import { getCustomerRegistrationMode } from '../customer-registration.js';
+import { getCustomerRegistrationMode } from '../customers/registration.js';
 import { randomUUID, createHmac } from 'node:crypto';
 import { authenticateSession, createSession, verifyCsrfToken, AuthenticationError } from '../auth/authentication.js';
 import { appendAuditEvent } from '../audit.js';

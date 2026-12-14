@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {appendAuditEvent} from '../audit.js';
 import {assertPermission} from '../authorization.js';
-import {getLinkedCustomerForUser} from '../customer-accounts.js';
+import {getLinkedCustomerForUser} from '../customers/accounts.js';
 
 export class PrescriptionConflictError extends Error {}
 function tx(db,work){db.exec('BEGIN IMMEDIATE');try{const value=work();db.exec('COMMIT');return value;}catch(error){db.exec('ROLLBACK');throw error;}}

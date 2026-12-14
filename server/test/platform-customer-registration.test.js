@@ -10,8 +10,8 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession, authenticateSession } from '../src/platform/auth/authentication.js';
 import { createAuthHttpHandlers } from '../src/platform/auth/http-auth.js';
 import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
-import { getLinkedCustomerForUser } from '../src/platform/customer-accounts.js';
-import { normalizeYemeniPhone } from '../src/platform/customer-registration.js';
+import { getLinkedCustomerForUser } from '../src/platform/customers/accounts.js';
+import { normalizeYemeniPhone } from '../src/platform/customers/registration.js';
 
 const ORIGIN='https://pharmacy.example.test';
 function setup(t, limits={}) {

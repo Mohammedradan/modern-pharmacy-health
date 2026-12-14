@@ -5,7 +5,7 @@ import {
   rotateSession, verifyCsrfToken, AuthenticationError, changeOwnPassword, loginIdentifier, resolveAccountIdentifier
 } from './authentication.js';
 import { appendAuditEvent } from '../audit.js';
-import { registerStorefrontCustomer, normalizeYemeniPhone, CustomerRegistrationError } from '../customer-registration.js';
+import { registerStorefrontCustomer, normalizeYemeniPhone, CustomerRegistrationError } from '../customers/registration.js';
 
 const DEFAULT_LIMITS = Object.freeze({
   windowMs: 15 * 60 * 1000,
