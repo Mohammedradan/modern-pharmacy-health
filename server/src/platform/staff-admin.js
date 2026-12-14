@@ -258,7 +258,7 @@ export function readRolesMatrix(db, { actorUserId, branchId }) {
  * administer the platform.
  */
 export function updateRolePermissions(db, {
-  actorUserId, roleCode, permissionCodes, requestId = randomUUID(), now = new Date().toISOString()
+  actorUserId, roleCode, permissionCodes, expectedPermissionCodes, requestId = randomUUID(), now = new Date().toISOString()
 }) {
   assertPermission(db, { userId: actorUserId, permissionCode: 'roles.manage' });
   if (typeof roleCode !== 'string' || !roleCode.trim()) {
@@ -278,11 +278,16 @@ export function updateRolePermissions(db, {
     unique.map(() => '?').join(',') || "''"
   })`).all(...unique).map(row => row.code);
   if (valid.length !== unique.length) throw new StaffAdminError('ROLE_UNAVAILABLE', 'إحدى الصلاحيات غير معروفة.');
-  const before = db.prepare(`SELECT p.code FROM role_permissions rp
-    JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = ? ORDER BY p.code`)
-    .all(role.id).map(row => row.code);
   db.exec('BEGIN IMMEDIATE');
   try {
+    const before = db.prepare(`SELECT p.code FROM role_permissions rp
+      JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = ? ORDER BY p.code`)
+      .all(role.id).map(row => row.code);
+    // Compare inside the write transaction so a stale editor cannot replace newer grants.
+    if (expectedPermissionCodes !== undefined && (!Array.isArray(expectedPermissionCodes) ||
+        expectedPermissionCodes.length !== before.length || !before.every(code => expectedPermissionCodes.includes(code)))) {
+      throw new StaffAdminError('ROLE_CHANGED', 'تغيّرت صلاحيات الدور. أعد تحميل المصفوفة قبل التعديل.');
+    }
     db.prepare('DELETE FROM role_permissions WHERE role_id = ?').run(role.id);
     const insert = db.prepare(`INSERT INTO role_permissions(role_id, permission_id)
       SELECT ?, id FROM permissions WHERE code = ?`);

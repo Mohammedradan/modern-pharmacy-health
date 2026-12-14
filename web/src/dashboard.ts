@@ -66,6 +66,12 @@ export type Workspace = Profile & {
   canPublish: boolean;
 };
 export const api = createPlatformApi();
+export const teamRoute =
+  location.pathname === '/app/branches'
+    ? 'branches'
+    : location.pathname === '/app/staff'
+      ? 'staff'
+      : null;
 export const catalogRoute = location.pathname === '/app/catalog';
 export const inventoryRoute = location.pathname === '/app/inventory';
 export const directoryRoute =
@@ -78,7 +84,7 @@ export const login = () =>
   location.replace(
     authPath(
       '/login.html',
-      directoryRoute
+      teamRoute || directoryRoute
         ? location.pathname
         : inventoryRoute
           ? '/app/inventory' + location.hash
@@ -103,6 +109,8 @@ export async function loadWorkspace(): Promise<Workspace | void> {
     )
   )
     return location.replace('/app/dashboard');
+  if (teamRoute && !pages.some((p) => p.path === '/' + teamRoute + '-admin.html'))
+    return location.replace('/app/dashboard');
   if (inventoryRoute && !pages.some((p) => p.path === '/inventory.html'))
     return location.replace('/app/dashboard');
   if (catalogRoute && !pages.some((p) => p.path === '/catalog-browser.html'))
@@ -110,7 +118,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
-      !directoryRoute && !inventoryRoute && !catalogRoute && branch.activeBranchId
+      !teamRoute && !directoryRoute && !inventoryRoute && !catalogRoute && branch.activeBranchId
         ? summary.parse(await api.request('/dashboard'))
         : null;
     // A preference can change in another tab between reads. Never combine different branches.
@@ -124,6 +132,8 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       ...branch,
       data,
       pages: pages.map((p) => {
+        if (p.path === '/staff-admin.html') return { ...p, path: '/app/staff' };
+        if (p.path === '/branches-admin.html') return { ...p, path: '/app/branches' };
         if (p.path === '/customer-account-admin.html') return { ...p, path: '/app/customers' };
         if (p.path === '/inventory.html') return { ...p, path: '/app/inventory' };
         if (p.path === '/catalog-browser.html') return { ...p, path: '/app/catalog' };

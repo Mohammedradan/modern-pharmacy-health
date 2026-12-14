@@ -46,7 +46,7 @@ function publicError() {
 }
 
 // Navigation hints for the signed-in user only. Business endpoints still authorize
-// every request independently. Catalog, stock, suppliers and sales follow the active branch. Most
+// every request independently. Catalog, stock, suppliers, staff and sales follow the active branch. Most
 // other hints use the default branch; account management has its own picker.
 function sessionNavigation(db, userId) {
   const rows = db.prepare(`
@@ -64,6 +64,7 @@ function sessionNavigation(db, userId) {
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.id = ? AND p.code IN (
+        'users.read', 'users.manage', 'roles.read', 'roles.assign',
         'inventory.read', 'inventory.adjust', 'purchasing.supplier.read', 'purchasing.supplier.manage',
         'catalog.product.read', 'catalog.product.manage', 'catalog.price.change',
         'sales.sale.read', 'sales.sale.create', 'sales.sale.post', 'finance.invoice.read', 'finance.invoice.issue'
@@ -76,7 +77,7 @@ function sessionNavigation(db, userId) {
         'purchasing.return.read', 'purchasing.return.post',
         'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply',
         'orders.create', 'storefront.manage',
-        'users.read', 'users.manage', 'roles.read', 'roles.assign', 'audit.read',
+        'audit.read',
         'reports.read', 'settings.manage', 'treatment_requests.read', 'treatment_requests.review'
       ))
     )

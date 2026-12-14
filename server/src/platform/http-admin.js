@@ -3,7 +3,7 @@ import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } fr
 import { verifyCsrfToken } from './authentication.js';
 import { appendAuditEvent } from './audit.js';
 import { listUserBranches, resolveActiveBranchId } from './branches.js';
-import { AuthorizationError } from './authorization.js';
+import { AuthorizationError, hasPermission } from './authorization.js';
 import { listStaff, createStaffUser, updateStaffUser, resetStaffPassword,
          readRolesMatrix, updateRolePermissions, StaffAdminError } from './staff-admin.js';
 import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from './branches-admin.js';
@@ -23,7 +23,7 @@ function originAllowed(origin, allowedOrigins) {
 }
 
 const STATUS_BY_CODE = Object.freeze({
-  CONTACT_TAKEN: 409, STAFF_NOT_FOUND: 404, BRANCH_NOT_FOUND: 404,
+  ROLE_CHANGED: 409, CONTACT_TAKEN: 409, STAFF_NOT_FOUND: 404, BRANCH_NOT_FOUND: 404,
   ROLE_UNAVAILABLE: 409, OWNER_ROLE_PROTECTED: 409, INVALID_ROLE_REQUEST: 400,
   BRANCH_CODE_TAKEN: 409, DEFAULT_BRANCH_REQUIRED: 409, LAST_ACTIVE_BRANCH: 409,
   INVALID_BRANCH_REQUEST: 400, INVALID_STAFF_REQUEST: 400, INVALID_PASSWORD: 400,
@@ -154,6 +154,17 @@ export function createAdminHttpHandlers(db, {
             roleCode: typeof query.role === 'string' && query.role ? query.role : null,
             status: typeof query.status === 'string' && query.status ? query.status : null
           });
+          if (query.workspace === '1') {
+            const can = (permissionCode, branchId = branch.id) => hasPermission(db, {
+              userId: identity.userId, branchId, permissionCode
+            });
+            result.access = {
+              actor: identity.userId, manage: can('users.manage'), accounts: can('users.account.manage'),
+              assign: can('roles.assign'), matrix: can('roles.read'),
+              destinations: listUserBranches(db, identity.userId)
+                .filter(b => b.id !== branch.id && can('users.manage', b.id)).map(({id,name}) => ({id,name}))
+            };
+          }
           return response(200, result);
         }
         const { identity, branch } = authorize(method, headers, 'users.manage',
@@ -207,7 +218,7 @@ export function createAdminHttpHandlers(db, {
         const { identity } = authorize(method, headers, 'roles.manage');
         const result = updateRolePermissions(db, {
           actorUserId: identity.userId, roleCode,
-          permissionCodes: body.permissionCodes,
+          permissionCodes: body.permissionCodes, expectedPermissionCodes: body.expectedPermissionCodes,
           requestId: requestId(), now: clock().toISOString()
         });
         return response(200, { result });

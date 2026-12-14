@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Team } from './team/Team';
 import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  teamRoute,
   directoryRoute,
   catalogRoute,
   inventoryRoute,
@@ -68,9 +70,9 @@ function Navigation({ pages }: { pages: Page[] }) {
         الصيدلية الحديثة
       </div>
       <a
-        className={directoryRoute || catalogRoute || inventoryRoute ? undefined : 'current'}
+        className={teamRoute || directoryRoute || catalogRoute || inventoryRoute ? undefined : 'current'}
         href="/app/dashboard"
-        aria-current={directoryRoute || catalogRoute || inventoryRoute ? undefined : 'page'}
+        aria-current={teamRoute || directoryRoute || catalogRoute || inventoryRoute ? undefined : 'page'}
       >
         <Icon name="dashboard" />
         لوحة الإدارة
@@ -165,14 +167,17 @@ function Dashboard({
 }) {
   const { name, data } = workspace;
   const controls = <AccountControls profile={workspace} refresh={refresh} />;
-  if ((directoryRoute || catalogRoute || inventoryRoute) && workspace.activeBranchId) {
+  if (
+    teamRoute === 'branches' ||
+    ((teamRoute || directoryRoute || catalogRoute || inventoryRoute) && workspace.activeBranchId)
+  ) {
     const menu = workspace.pages.filter((p) => p.path !== '/admin.html');
     return (
       <StaffLayout
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
-          directoryRoute || inventoryRoute
+          teamRoute || directoryRoute || inventoryRoute
             ? menu.filter((p, i) => i === 0 || p.path === location.pathname)
             : menu.filter((p) => p.path !== location.pathname).slice(0, 2)
         }
@@ -183,7 +188,9 @@ function Dashboard({
           </>
         }
       >
-        {directoryRoute ? (
+        {teamRoute ? (
+          <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
+        ) : !workspace.activeBranchId ? null : directoryRoute ? (
           <Directory
             mode={directoryRoute}
             branchId={workspace.activeBranchId}
@@ -373,13 +380,15 @@ function App() {
     return (
       <div className="message">
         <Notice kind="loading">
-          {directoryRoute
-            ? 'جارٍ تحميل الدليل…'
-            : inventoryRoute
-              ? 'جارٍ تحميل المخزون…'
-              : catalogRoute
-                ? 'جارٍ تحميل الدليل…'
-                : 'جارٍ تحميل لوحة الإدارة…'}
+          {teamRoute
+            ? 'جارٍ تحميل الإدارة…'
+            : directoryRoute
+              ? 'جارٍ تحميل الدليل…'
+              : inventoryRoute
+                ? 'جارٍ تحميل المخزون…'
+                : catalogRoute
+                  ? 'جارٍ تحميل الدليل…'
+                  : 'جارٍ تحميل لوحة الإدارة…'}
         </Notice>
       </div>
     );

@@ -1,0 +1,357 @@
+.team-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.team-head,
+.team-head small,
+.team-tools,
+.team-buttons,
+.team-strip,
+.team-person,
+.team-line,
+.team-tabs,
+.team-tabs button,
+.team-stats button,
+.team-permissions label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.team-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.team-head h1 {
+  font-size: 26px;
+}
+.team-head small {
+  font-size: 12px;
+  gap: 5px;
+}
+.team-head small svg,
+.team-line svg {
+  width: 17px;
+  color: var(--teal);
+}
+.team-head .quiet {
+  background: white;
+  border: 1px solid #cddfe4;
+}
+.team-buttons {
+  flex-wrap: wrap;
+}
+.team-buttons button:not(.ui-button),
+.team-tabs button {
+  font: inherit;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 6px;
+}
+.team-buttons button.danger {
+  color: #ae3151;
+}
+.team-tabs {
+  border-bottom: 1px solid #d9e3ed;
+}
+.team-tabs button {
+  color: #50667b;
+  border-bottom: 3px solid transparent;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.team-tabs [aria-pressed='true'] {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.team-stats,
+.team-grid,
+.team-permissions,
+.team-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.team-stats button {
+  padding: 16px 20px;
+  text-align: start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #51657a;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  gap: 14px;
+}
+.team-stats button:hover,
+.team-stats [aria-pressed='true'] {
+  border-color: #62bbb0;
+  box-shadow: 0 3px 10px #15364b09;
+}
+.team-stats strong {
+  font: bold 26px/1.3 Arial;
+  color: var(--navy);
+  display: block;
+}
+.team-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #e3f6f3;
+  color: var(--teal);
+}
+.team-stats button:first-child span {
+  background: #e7efff;
+  color: #3065b3;
+}
+.team-stats button:last-child span,
+.team-tag.off {
+  background: #ffedf1;
+  color: #ac3550;
+}
+.team-tools {
+  padding: 18px;
+  font-size: 12px;
+}
+.team-tools select {
+  width: 21%;
+}
+.team-person {
+  font-weight: 600;
+  color: var(--navy);
+}
+.team-person span {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-size: 16px;
+}
+.team-page tr:nth-child(3n + 2) .team-symbol {
+  color: #6952b1;
+  background: #efeafb;
+}
+.team-page tr:nth-child(3n) .team-symbol {
+  color: #9e5700;
+  background: #fff1dc;
+}
+.team-page .ui-table td {
+  padding-block: 11px;
+}
+.team-page td:last-child {
+  padding-inline-end: 18px;
+}
+.team-page td button {
+  font-size: 12px;
+}
+.team-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  padding: 0 18px 9px;
+}
+.team-branch {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(#f3fbfa, white 48%);
+  padding: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.team-branch .team-buttons {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: space-between;
+  gap: 3px;
+}
+.team-branch h2 {
+  font-size: 15px;
+}
+.team-branch .ui-button {
+  font-size: 12px;
+  padding: 0 10px;
+}
+.team-strip {
+  margin-bottom: 8px;
+}
+.team-line {
+  font-size: 12px;
+  color: #4b6075;
+}
+.team-tag {
+  font-size: 11px;
+  color: #086759;
+  background: #e0f7ef;
+  white-space: nowrap;
+  border-radius: 20px;
+  padding: 5px 11px;
+  margin-inline-start: auto;
+}
+.team-permissions,
+.team-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.team-permissions {
+  padding: 18px;
+}
+.team-permissions label {
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.team-permissions label:has(:checked) {
+  background: #effaf7;
+  border-color: #c3eae1;
+}
+.team-permissions label > small {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.team-permissions input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--teal);
+}
+.team-matrix .team-strip {
+  padding: 14px 18px;
+  background: #f5f8fc;
+  flex-wrap: wrap;
+}
+.team-matrix .team-strip > div {
+  margin-inline-end: auto;
+}
+.team-dialog {
+  width: min(94vw, 490px);
+  font-size: 13px;
+}
+.team-dialog form {
+  display: grid;
+  gap: 12px;
+}
+.team-dialog label {
+  min-width: 0;
+}
+.team-dialog input,
+.team-dialog select {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #cddbe6;
+  background: white;
+  color: inherit;
+  border-radius: 10px;
+  padding: 0 10px;
+  margin-top: 5px;
+  font: inherit;
+}
+.team-dialog > small {
+  margin: 10px 0;
+}
+.team-dialog p {
+  white-space: pre-line;
+  padding: 12px;
+  background: #f4f8fb;
+  border-radius: 10px;
+}
+.team-dialog dd {
+  margin: 0;
+  text-align: end;
+}
+.team-dialog dt {
+  flex: none;
+}
+.team-choices {
+  margin-top: 16px;
+}
+.team-choices button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+@media (max-width: 740px) {
+  .team-head h1 {
+    font-size: 19px;
+  }
+  .team-head .ui-button {
+    font-size: 12px;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .team-stats {
+    gap: 7px;
+  }
+  .team-stats button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    text-align: center;
+    font-size: 11px;
+    padding: 11px 2px;
+  }
+  .team-stats .team-symbol {
+    width: 33px;
+    height: 33px;
+    border-radius: 10px;
+  }
+  .team-stats strong {
+    font-size: 21px;
+  }
+  .team-grid {
+    padding: 0 12px 6px;
+  }
+  .team-branch {
+    padding: 12px;
+  }
+  .team-tabs {
+    gap: 2px;
+  }
+  .team-tabs button {
+    padding: 0 7px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .team-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 8px;
+  }
+  .team-tools select {
+    width: 100%;
+    max-width: 100%;
+  }
+  .team-tools .ui-search,
+  .team-tools select:only-of-type {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .team-tools select:only-of-type {
+    grid-row: 2;
+  }
+  .team-page .ui-table td {
+    padding: 0;
+  }
+  .team-page .ui-table td:first-child .cell-label,
+  .team-page .ui-table td:last-child .cell-label {
+    display: none;
+  }
+  .team-page td:last-child button {
+    width: 100%;
+  }
+  .team-permissions {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+  .team-matrix .team-strip > div {
+    width: 100%;
+  }
+  .team-dialog {
+    padding: 16px;
+  }
+}
