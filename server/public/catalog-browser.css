@@ -2,7 +2,7 @@
  * management and storefront settings. Built on design.css tokens. */
 
 .catalog-page { max-width: 1240px; }
-.catalog-page .toolbar { position: sticky; top: calc(var(--mobile-bar-h, 0px) + 12px); z-index: 5; }
+.catalog-page .toolbar { position: sticky; top: calc(var(--mobile-bar-h, 0px) + 74px); z-index: 5; }
 .toolbar-meta { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; font-size: .8rem; color: var(--muted); padding-bottom: 11px; }
 
 /* ---------- Product grid ---------- */

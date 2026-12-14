@@ -42,6 +42,6 @@
 .shop-offer-card .muted { font-size: .8rem; margin: 0; line-height: 1.6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .shop-offer-value { font-size: 1.12rem; color: var(--brand-hover); font-weight: 800; font-variant-numeric: tabular-nums; }
 .shop-offer-meta { font-size: .76rem; color: var(--muted); margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
-.shop-offer-star { position: absolute; top: 12px; inset-inline-end: 12px; color: var(--accent); font-size: 1rem; line-height: 1; }
+.shop-offer-star { position: absolute; top: 12px; inset-inline-end: 12px; color: var(--accent-dark); font-size: 1rem; line-height: 1; }
 @media (max-width: 680px) { .offer-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 460px) { .offer-grid { grid-template-columns: 1fr; } }

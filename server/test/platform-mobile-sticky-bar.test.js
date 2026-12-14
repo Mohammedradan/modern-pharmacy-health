@@ -41,7 +41,8 @@ test('in-app (APK) zeroes the contract because the web bar is hidden', () => {
 test('sticky offsets derive from --mobile-bar-h so nothing hides under the bar', () => {
   assert.match(read('shop.css'), /\.shop-cart \{[\s\S]*?top: calc\(var\(--mobile-bar-h, 0px\) \+ 16px\)/);
   assert.match(read('pos.css'), /\.pos \.basket \{ top: calc\(var\(--mobile-bar-h, 0px\) \+ 12px\) \}/);
-  assert.match(read('catalog-browser.css'), /top: calc\(var\(--mobile-bar-h, 0px\) \+ 12px\)/);
+  // P1: the toolbar must clear the mobile bar AND the sticky admin topbar (62px + 12px).
+  assert.match(read('catalog-browser.css'), /top: calc\(var\(--mobile-bar-h, 0px\) \+ 74px\)/);
   assert.match(read('design.css'), /scroll-padding-top: calc\(var\(--mobile-bar-h, 0px\) \+ 12px\)/);
 });
 
