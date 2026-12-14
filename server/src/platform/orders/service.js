@@ -226,7 +226,7 @@ export function listCustomerAddresses(db,{branchId,customerId}) {
 
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
   currencyCode='YER',contactName,contactPhone,deliveryAddress=null,deliveryNotes=null,externalReference=null,lines,
-  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false}) {
+  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false,expectedReview}) {
   const selfService = customerSelfService === true;
   if (customerSelfService !== false && typeof customerSelfService !== 'boolean') throw new TypeError('customerSelfService must be a boolean.');
   if (selfService) {
@@ -257,7 +257,8 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
   }));
   return commandTx(db,{actorUserId,branchId,operation:'order.create',idempotencyKey,
     request:{channel,customerId,deliveryMethod,currencyCode,contactName:name,contactPhone:phone.normalized,
-      deliveryAddress:address,deliveryNotes,externalReference,lines:normalizedLines},now:at},()=>{
+      deliveryAddress:address,deliveryNotes,externalReference,lines:normalizedLines,
+      ...(selfService && expectedReview!==undefined ? {expectedReview} : {})},now:at},()=>{
     if (selfService) {
       assertPermission(db,{userId:actorUserId,permissionCode:'customer.self.order'});
       const linked = getLinkedCustomerForUser(db, { userId: actorUserId });
@@ -287,7 +288,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     } else {
       assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
     }
-    const currency=db.prepare('SELECT code FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
+    const currency=db.prepare('SELECT code,minor_unit_scale FROM currencies WHERE code=? AND is_active=1').get(currencyCode);
     if(!currency) throw new TypeError('An active order currency is required.');
     if(customerId&&!db.prepare('SELECT 1 FROM customers c JOIN customer_branch_access a ON a.customer_id=c.id AND a.branch_id=? WHERE c.id=? AND c.is_active=1').get(branchId,customerId)) throw new OrderConflictError('Customer is unavailable to this branch.');
     db.prepare("INSERT OR IGNORE INTO document_sequences(branch_id,document_type,prefix,current_value,updated_at) VALUES(?,'order','ORD',0,?)")
@@ -346,6 +347,15 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
         taxMinor = (lineSubtotalMinor * BigInt(storeCheckout.taxRateBp) + 5000n) / 10000n;
         if (taxMinor > 0n) db.prepare('UPDATE orders SET tax_minor=? WHERE id=?').run(taxMinor, orderId);
       }
+      // Compare inside the same write transaction, after replay lookup. A review
+      // is a precondition only: all amounts and ownership still come from the DB.
+      if (expectedReview !== undefined) {
+        const actual = {customerId,currencyCode,minorUnitScale:currency.minor_unit_scale,
+          taxMinor:String(taxMinor),deliveryFeeMinor:String(deliveryFeeMinor),
+          lines:savedLines.map(({productId,productUnitId,baseQuantity,quotedUnitPriceMinor,requiresPrescription}) =>
+            ({productId,productUnitId,baseQuantity,quotedUnitPriceMinor,requiresPrescription}))};
+        if (hash(expectedReview)!==hash(actual)) throw new OrderConflictError('Storefront review changed.');
+      }
       for (const [productId, requestedBase] of requestedBaseByProduct) {
         if (getStorefrontAvailableBase(db,branchId,productId,at) < requestedBase) {
           throw new OrderConflictError('Insufficient available stock for one or more storefront products.');
@@ -363,12 +373,12 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
 
 export function createStorefrontOrder(db, {
   actorUserId, branchId, deliveryMethod, deliveryAddress = null,
-  deliveryNotes = null, lines, idempotencyKey, now = new Date().toISOString()
+  deliveryNotes = null, lines, expectedReview, idempotencyKey, now = new Date().toISOString()
 }) {
   return createOrder(db, {
     actorUserId, branchId, channel: 'storefront', deliveryMethod,
     deliveryAddress, deliveryNotes, lines, idempotencyKey, now,
-    customerSelfService: true
+    customerSelfService: true, expectedReview
   });
 }
 

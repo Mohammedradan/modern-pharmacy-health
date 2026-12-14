@@ -1,0 +1,247 @@
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
+import { api } from '../dashboard';
+import { Button, Icon, Notice, SelectField } from '../ui/controls';
+import { clear, login, money, problem, register, type Customer } from './model';
+const text = z.string();
+const offer = z.object({
+  offerId: text,
+  title: text,
+  description: text.nullable(),
+  kind: text,
+  priceMinor: z.int().nonnegative().nullable(),
+  currencyCode: text,
+  minorUnitScale: z.int().min(0).max(6).nullable(),
+  discountPercent: z.int().nullable(),
+  entity: z.object({ name: text, categoryName: text }),
+  isFeatured: z.boolean(),
+});
+const order = z.object({
+  id: text,
+  orderNumber: text,
+  branchName: text,
+  submittedAt: text,
+  deliveryMethod: text,
+  status: text,
+});
+const line = z.object({ name: text, quantityNumerator: text, quantityDenominator: text });
+const statuses: Record<string, string> = {
+  submitted: 'تم الإرسال',
+  under_review: 'قيد المراجعة',
+  accepted: 'مقبول',
+  preparing: 'قيد التجهيز',
+  ready: 'جاهز',
+  dispatched: 'خرج للتوصيل',
+  delivered: 'تم التسليم',
+  rejected: 'مرفوض',
+  cancelled: 'ملغي',
+  delivery_failed: 'تعذّر التسليم',
+  needs_revalidation: 'يتطلب إعادة تحقق',
+};
+function useLoad<T>(load: () => Promise<T>, key: string) {
+  const [data, set] = useState<T>(),
+    [error, fail] = useState(''),
+    [attempt, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    set(undefined);
+    fail('');
+    load().then(
+      (d) => {
+        if (live) set(d);
+      },
+      (e) => {
+        if (live) fail(problem(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, attempt]);
+  return {
+    data,
+    pending: error ? (
+      <Notice kind="error">
+        {error}
+        <Button onClick={() => retry(attempt + 1)}>إعادة المحاولة</Button>
+      </Notice>
+    ) : (
+      <Notice kind="loading">جارٍ التحميل…</Notice>
+    ),
+  };
+}
+export function Offers() {
+  const [category, pick] = useState('');
+  const { data, pending } = useLoad(
+    async () => z.array(offer).parse((await api.request('/public/offers?workspace=1')).offers),
+    'offers',
+  );
+  if (!data) return pending;
+  return (
+    <>
+      <h2>العروض والخدمات المنشورة</h2>
+      {!data.length ? (
+        <Notice kind="empty">لا توجد عروض منشورة حاليًا.</Notice>
+      ) : (
+        <>
+          <SelectField
+            label="فئة الجهة"
+            value={category}
+            onChange={pick}
+            options={['', ...new Set(data.map((o) => o.entity.categoryName))].map((c) => ({
+              value: c,
+              label: c || 'كل الجهات',
+            }))}
+          />
+          <div className="shop-cards">
+            {data
+              .filter((o) => !category || o.entity.categoryName === category)
+              .map((o) => (
+                <div key={o.offerId} className="panel">
+                  <small>
+                    {o.entity.name} · {o.entity.categoryName}
+                  </small>
+                  <h3>
+                    {o.isFeatured && <Icon name="star" />}
+                    {o.title}
+                  </h3>
+                  <p>{o.description}</p>
+                  <strong>
+                    {o.discountPercent
+                      ? `خصم ${o.discountPercent}%`
+                      : o.priceMinor !== null
+                        ? o.minorUnitScale === null
+                          ? 'السعر لدى الجهة'
+                          : money(String(o.priceMinor), o.minorUnitScale, o.currencyCode)
+                        : ''}
+                  </strong>
+                </div>
+              ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+export function Guest() {
+  return (
+    <div className="panel shop-guest">
+      <Icon name="user" />
+      <h3>سجّل الدخول بحساب العميل</h3>
+      <p>للتحقق من السعر والتوفر وإرسال الطلب للصيدلية.</p>
+      <a className="ui-button" href={login}>
+        تسجيل الدخول
+      </a>
+      <a href={register}>إنشاء حساب</a>
+    </div>
+  );
+}
+function Lines({ viewer, id }: { viewer: string; id: string }) {
+  const { data, pending } = useLoad(
+    async () =>
+      z
+        .object({
+          viewerId: z.literal(viewer),
+          order: z.object({ id: z.literal(id), lines: z.array(line) }),
+        })
+        .parse(await api.request('/customer/orders/' + encodeURIComponent(id) + '?workspace=1')).order
+        .lines,
+    id,
+  );
+  return data ? (
+    <>
+      {data.map((l, i) => (
+        <div className="shop-between" key={i}>
+          <span>{l.name}</span>
+          <bdi>
+            {l.quantityNumerator}
+            {l.quantityDenominator !== '1' ? '/' + l.quantityDenominator : ''}
+          </bdi>
+        </div>
+      ))}
+    </>
+  ) : (
+    pending
+  );
+}
+export function History({ customer }: { customer: Customer }) {
+  const [open, show] = useState('');
+  const { data, pending } = useLoad(
+    async () =>
+      z
+        .object({ viewerId: z.literal(customer.viewerId), orders: z.array(order) })
+        .parse(await api.request('/customer/orders?workspace=1')).orders,
+    customer.viewerId,
+  );
+  return (
+    <>
+      <h2>طلباتي</h2>
+      <small>أحدث 50 طلبًا من جميع الفروع</small>
+      {!data ? (
+        pending
+      ) : !data.length ? (
+        <Notice kind="empty">لا توجد طلبات سابقة.</Notice>
+      ) : (
+        <div className="shop-cards">
+          {data.map((o) => (
+            <div className="panel" key={o.id}>
+              <div className="shop-between">
+                <bdi>{o.orderNumber}</bdi>
+                <strong>{statuses[o.status] ?? o.status}</strong>
+              </div>
+              <p>
+                {o.branchName} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
+              </p>
+              <small>{new Date(o.submittedAt).toLocaleDateString('ar-YE')}</small>
+              <Button className="quiet" onClick={() => show(o.id === open ? '' : o.id)}>
+                {o.id === open ? 'إخفاء' : 'تفاصيل الطلب'}
+              </Button>
+              {o.id === open && <Lines viewer={customer.viewerId} id={o.id} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+export function Profile({ customer }: { customer: Customer | null }) {
+  const [error, fail] = useState('');
+  async function logout() {
+    try {
+      await api.logout();
+      clear();
+      location.replace('/app/store');
+    } catch (e) {
+      fail(problem(e));
+    }
+  }
+  return (
+    <div className="panel shop-profile">
+      {customer ? <h2>{customer.displayName}</h2> : <Guest />}
+      <a href="/treatment-request.html">
+        <Icon name="chat" />
+        طلب علاج واستشارة
+      </a>
+      {customer && (
+        <>
+          <a href="/customer-prescriptions.html">
+            <Icon name="prescription" />
+            وصفاتي الطبية
+          </a>
+          <a href="/customer-support.html">
+            <Icon name="support" />
+            الدعم والمحادثات
+          </a>
+          <a href="/storefront.html#view-addresses">
+            <Icon name="pin" />
+            العناوين المحفوظة
+          </a>
+          <Button className="quiet" icon="logout" onClick={logout}>
+            تسجيل الخروج
+          </Button>
+        </>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+    </div>
+  );
+}

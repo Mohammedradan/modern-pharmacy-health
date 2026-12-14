@@ -168,6 +168,9 @@ test('entity self-registration, admin approval and public publishing end-to-end'
   const published = await call(handler, { path: '/api/v1/public/offers' });
   const publicOffer = published.body.offers.find(o => o.offerId === offerId);
   assert.ok(publicOffer);
+  assert.equal('minorUnitScale' in publicOffer,false);
+  const modern=await call(handler,{path:'/api/v1/public/offers',query:{workspace:'1'}});
+  assert.equal(modern.body.offers.find(o=>o.offerId===offerId).minorUnitScale,2);
   assert.equal(publicOffer.entity.name, 'Clinic Branch');
 
   // 7. Feature the offer and confirm the public surface keeps featured first.

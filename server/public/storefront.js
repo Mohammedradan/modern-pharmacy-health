@@ -705,6 +705,14 @@ async function initializeStorefront() {
   const target = document.getElementById(location.hash.slice(1));
   if (target?.closest('.view-group')) target.scrollIntoView();
   if (state.user && state.cart.size) await refreshQuote();
+  // Offer the pilot only when this deployment includes the optional web build.
+  fetch('/app/store', {method:'HEAD'}).then(response => {
+    if (!response.ok) return;
+    const link = document.createElement('a');
+    link.href = '/app/store';
+    link.textContent = 'تجربة المتجر الجديد';
+    $('.store-header-actions').prepend(link);
+  }).catch(() => {});
   loadOffersSection().catch(() => {});
 }
 initializeStorefront().catch(error => showMessage(error.message || 'تعذر تحميل المتجر.', true));

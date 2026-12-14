@@ -257,7 +257,8 @@ form.addEventListener('submit', async event => {
       show('تم إنشاء حسابك وتفعيله بنجاح.');
       nextStep.textContent = 'سيتم نقلك إلى المتجر.';
       nextStep.hidden = false;
-      window.location.replace('/storefront.html');
+      const target = new URLSearchParams(location.search).get('returnTo');
+      window.location.replace(target === '/app/store#cart' ? target : '/storefront.html');
       return;
     }
 

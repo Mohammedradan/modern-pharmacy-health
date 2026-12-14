@@ -1,0 +1,254 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  add,
+  blocked,
+  catalog,
+  checkout,
+  lines,
+  money,
+  orderBody,
+  price,
+  rational,
+  restore,
+  save,
+  step,
+  total,
+  type Branch,
+  type Product,
+  type Quote,
+  type Shop,
+  type Unit,
+} from '../src/store/model';
+import { Cart } from '../src/store/Cart';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request } }));
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+  sessionStorage.clear();
+});
+const branch: Branch = {
+  id: 'b',
+  name: 'فرع',
+  pharmacyDisplayName: 'الصيدلية',
+  pharmacyPhone: '',
+  whatsappUrl: '',
+  whatsappPhone: '',
+  currencyCode: 'YER',
+  minorUnitScale: 2,
+  allowPickup: true,
+  allowDelivery: true,
+  showDemoBanner: false,
+};
+const customer = { id: 'c', viewerId: 'v', displayName: 'عميل', canOrder: true };
+const shop: Shop = {
+  branches: [branch],
+  customer,
+  settings: {
+    pharmacyName: 'متجر',
+    contactPhone: '',
+    announcement: '',
+    workingHours: '',
+    ordersEnabled: true,
+    maintenanceMode: false,
+  },
+};
+const unit: Unit = {
+  productUnitId: 'u',
+  name: 'علبة',
+  conversionNumerator: '2',
+  conversionDenominator: '1',
+  precisionPolicy: 'decimal',
+  price: { amountMinor: '125', currencyCode: 'YER' },
+  isAvailable: true,
+};
+const product: Product = {
+  id: 'p',
+  name: 'صنف',
+  genericName: null,
+  categoryName: null,
+  requiresPrescription: true,
+  units: [unit],
+};
+const items = add([], product, unit);
+const quote: Quote = {
+  branchId: 'b',
+  currencyCode: 'YER',
+  minorUnitScale: 2,
+  lines: [
+    {
+      productId: 'p',
+      productUnitId: 'u',
+      unitName: 'علبة',
+      productName: 'صنف',
+      requiresPrescription: true,
+      quantityNumerator: '1',
+      quantityDenominator: '1',
+      requestedBaseQuantity: '2',
+      unitPriceMinor: '125',
+      lineTotalMinor: '125',
+      currencyCode: 'YER',
+      available: true,
+    },
+  ],
+  allAvailable: true,
+  totalMinor: '125',
+  taxMinor: '5',
+  deliveryFeeMinor: '25',
+  minimumOrderMinor: '100',
+  ordersEnabled: true,
+  maintenanceMode: false,
+};
+it('preserves Arabic decimals, exact base conversions and unit restrictions', () => {
+  expect(rational('١٫٢٥')).toEqual({ quantityNumerator: '5', quantityDenominator: '4' });
+  expect(step('2.500', 1)).toBe('3.500');
+  expect(lines([{ ...items[0], quantity: '٠٫٥' }])[0].quantityDenominator).toBe('2');
+  for (const v of ['0', '-1', '1e3', '0.0000001', '0.1', '9223372036854775808'])
+    expect(() => lines([{ ...items[0], quantity: v }])).toThrow();
+  expect(() =>
+    lines([{ ...items[0], quantity: '0.5', unit: { ...unit, precisionPolicy: 'integer' } }]),
+  ).toThrow();
+});
+it('combines matching units only and refuses unavailable units or a 51st line', () => {
+  expect(add(items, product, unit)[0].quantity).toBe('2');
+  expect(add(items, product, { ...unit, productUnitId: 'u2' })).toHaveLength(2);
+  expect(() => add(items, product, { ...unit, isAvailable: false })).toThrow();
+  expect(() => add(Array(50).fill(items[0]), product, { ...unit, productUnitId: 'u2' })).toThrow();
+});
+it('restores guest checkout but isolates a signed basket by account and enabled branch', () => {
+  save('b', items, null);
+  expect(restore(shop).items).toEqual(items);
+  save('b', items, 'other');
+  expect(restore(shop).items).toEqual([]);
+  save('b', items, 'c');
+  expect(restore({ ...shop, customer: null }).items).toEqual([]);
+  save('elsewhere', items, null);
+  expect(restore(shop).items).toEqual([]);
+});
+it('rejects mismatched catalog and quote identities and stale quantities', async () => {
+  request.mockResolvedValueOnce({
+    branch: { ...branch, id: 'another' },
+    categories: [],
+    products: [product],
+    nextCursor: null,
+  });
+  await expect(catalog(branch, '', '', '', new AbortController().signal)).rejects.toThrow();
+  for (const raw of [
+    { viewerId: 'other', quote },
+    { viewerId: 'v', quote: { ...quote, totalMinor: '2' } },
+    { viewerId: 'v', quote: { ...quote, lines: [{ ...quote.lines[0], quantityNumerator: '2' }] } },
+  ]) {
+    request.mockResolvedValueOnce(raw);
+    await expect(price(branch, items, 'v')).rejects.toThrow();
+  }
+});
+it('enforces intake, minimum, permission, delivery and stock before review', () => {
+  for (const patch of [
+    { ordersEnabled: false },
+    { maintenanceMode: true },
+    { minimumOrderMinor: '126' },
+    { allAvailable: false },
+  ])
+    expect(blocked({ ...quote, ...patch })).not.toBe('');
+  expect(() => orderBody(branch, customer, quote, true, ['مدينة', ' ', 'شارع'], '')).toThrow();
+  expect(() => orderBody({ ...branch, allowPickup: false }, customer, quote, false, [], '')).toThrow();
+  expect(() => orderBody(branch, { ...customer, canOrder: false }, quote, false, [], '')).toThrow();
+});
+it('includes tax once, fees only for delivery and never transmits a pickup address', () => {
+  expect(total(quote, false)).toBe('130');
+  expect(total(quote, true)).toBe('155');
+  expect(money('9007199254740993', 2, 'USD')).toBe('90,071,992,547,409.93 USD');
+  const body = orderBody(branch, customer, quote, false, ['مدينة', 'حي', 'شارع'], '');
+  expect(body.deliveryAddress).toBeNull();
+  expect(body.expectedReview).toMatchObject({
+    deliveryFeeMinor: '0',
+    taxMinor: '5',
+    customerId: 'c',
+    lines: [{ requiresPrescription: true, quotedUnitPriceMinor: '125' }],
+  });
+});
+it('retains the same key for an unconfirmed order and changes it after confirmed success', async () => {
+  const send = checkout(),
+    body = orderBody(branch, customer, quote, false, [], ''),
+    order = {
+      id: 'o',
+      orderNumber: 'ORD-1',
+      branchId: 'b',
+      deliveryMethod: 'pickup',
+      status: 'submitted',
+    };
+  request.mockResolvedValueOnce({ order: { ...order, branchId: 'x' } }).mockResolvedValue({ order });
+  await expect(send(body)).rejects.toThrow();
+  expect(await send(body)).toBe('ORD-1');
+  await send(body);
+  expect(request.mock.calls[0]).toEqual(request.mock.calls[1]);
+  expect(request.mock.calls[2][1].idempotencyKey).not.toEqual(request.mock.calls[0][1].idempotencyKey);
+});
+it('never requests a quote for a guest and ignores a late response after changing quantities', async () => {
+  let finish!: (v: unknown) => void;
+  request
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({
+      viewerId: 'v',
+      quote: {
+        ...quote,
+        allAvailable: false,
+        lines: [{ ...quote.lines[0], quantityNumerator: '2', lineTotalMinor: '250', available: false }],
+        totalMinor: '250',
+      },
+    });
+  const props = { branch, shop, items, submit: checkout(), update: vi.fn(), complete: vi.fn() };
+  const view = render(<Cart {...props} shop={{ ...shop, customer: null }} />);
+  expect(screen.queryByText('مراجعة الطلب')).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  view.rerender(<Cart {...props} />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  view.rerender(<Cart {...props} items={add(items, product, unit)} />);
+  await screen.findByText('الكمية غير متوفرة');
+  finish({ viewerId: 'v', quote });
+  await waitFor(() => expect(screen.getByText('مراجعة الطلب').hasAttribute('disabled')).toBe(true));
+});
+it('opens a separate review with the prescription notice, sending only on explicit confirmation', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const user = userEvent.setup(),
+    complete = vi.fn();
+  request
+    .mockResolvedValueOnce({ viewerId: 'v', quote })
+    .mockResolvedValueOnce({
+      order: {
+        id: 'o',
+        orderNumber: 'ORD-1',
+        branchId: 'b',
+        deliveryMethod: 'pickup',
+        status: 'submitted',
+      },
+    });
+  render(
+    <Cart
+      shop={shop}
+      items={items}
+      update={() => {}}
+      complete={complete}
+      submit={checkout()}
+      branch={branch}
+    />,
+  );
+  await screen.findByText('الإجمالي التقديري');
+  await user.click(screen.getByText('مراجعة الطلب'));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/يلزم إرفاق الوصفة/)).toBeTruthy();
+  await user.click(screen.getByText('إرسال الطلب للصيدلية'));
+  expect(complete).toHaveBeenCalledWith('ORD-1', true);
+});

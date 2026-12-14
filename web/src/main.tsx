@@ -463,4 +463,15 @@ function App() {
     );
   return <Dashboard workspace={state} refresh={refresh} updated={attempt > 0} />;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const Store = lazy(() => import('./store/Store'));
+const storefront = location.pathname === '/app/store';
+if (storefront) document.title = 'متجر الصيدلية الحديثة';
+createRoot(document.getElementById('root')!).render(
+  storefront ? (
+    <Suspense fallback={<Notice kind="loading">تحميل المتجر…</Notice>}>
+      <Store />
+    </Suspense>
+  ) : (
+    <App />
+  ),
+);
