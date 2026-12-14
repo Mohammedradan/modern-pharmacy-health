@@ -41,6 +41,8 @@ Record the device model, Android version, app build/commit, test date, server or
 
 Do not mark this gate complete from emulator-only, browser-only or CI evidence.
 
+Record results in the fillable [device-acceptance-worksheet.md](device-acceptance-worksheet.md), then transcribe them into the release record outside this repository (§7).
+
 ## 3. Production deployment gate
 
 Before accepting real customer or prescription data, verify all of the following on the deployment host:
