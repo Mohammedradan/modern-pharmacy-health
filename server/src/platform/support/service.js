@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../audit.js';
 import { getLinkedCustomerForUser } from '../customer-accounts.js';
-import { assertPermission } from '../authorization.js';
+import { assertPermission, hasPermission } from '../authorization.js';
 
 export class SupportConflictError extends Error {}
 function text(value,name,max,min=1) {
@@ -109,12 +109,13 @@ export function listClinicalSupportTickets(db,{actorUserId,branchId,limit=100}) 
   return rows.map(row=>({...shapeTicket(row),customerName:row.customerName,customerPhone:row.customerPhone,
     messages:messages(db,row.id,true)}));
 }
-export function addCustomerSupportMessage(db,{userId,ticketId,body,now}) {
+export function addCustomerSupportMessage(db,{userId,ticketId,body,expectedRevision,now}) {
   const customer=customerFor(db,userId);
   const message=text(body,'message',2000,1);
   return tx(db,()=>{
     const ticket=db.prepare('SELECT * FROM support_tickets WHERE id=? AND customer_id=?').get(ticketId,customer?.id??'');
     if(!ticket) throw new SupportConflictError('TICKET_NOT_FOUND');
+    checkRevision(db,ticket,expectedRevision,false);
     if(ticket.status==='closed'||ticket.status==='resolved') throw new SupportConflictError('TICKET_CLOSED');
     db.prepare('INSERT INTO support_messages(id,ticket_id,author_user_id,audience,body,created_at) VALUES(?,?,?,\'customer\',?,?)')
       .run(randomUUID(),ticketId,userId,message,now);
@@ -123,11 +124,12 @@ export function addCustomerSupportMessage(db,{userId,ticketId,body,now}) {
     return {ok:true};
   });
 }
-export function addStaffSupportMessage(db,{actorUserId,branchId,ticketId,body,now}) {
+export function addStaffSupportMessage(db,{actorUserId,branchId,ticketId,body,expectedRevision,now}) {
   const message=text(body,'message',2000,1);
   return tx(db,()=>{
     const ticket=db.prepare('SELECT * FROM support_tickets WHERE id=? AND branch_id=?').get(ticketId,branchId);
     if(!ticket) throw new SupportConflictError('TICKET_NOT_FOUND');
+    if(expectedRevision!==undefined)checkRevision(db,ticket,expectedRevision,hasPermission(db,{userId:actorUserId,branchId,permissionCode:'prescriptions.read'}));
     if(ticket.category==='clinical') assertPermission(db,{userId:actorUserId,permissionCode:'prescriptions.review',branchId});
     if(ticket.status==='closed') throw new SupportConflictError('TICKET_CLOSED');
     db.prepare('INSERT INTO support_messages(id,ticket_id,author_user_id,audience,body,created_at) VALUES(?,?,?,\'customer\',?,?)')
@@ -137,11 +139,12 @@ export function addStaffSupportMessage(db,{actorUserId,branchId,ticketId,body,no
     return {ok:true};
   });
 }
-export function updateSupportTicketStatus(db,{actorUserId,branchId,ticketId,status,assignedUserId=null,now}) {
+export function updateSupportTicketStatus(db,{actorUserId,branchId,ticketId,status,assignedUserId=null,expectedRevision,now}) {
   if(!['open','in_progress','waiting_customer','resolved','closed'].includes(status)) throw new TypeError('Invalid support status.');
   return tx(db,()=>{
     const ticket=db.prepare('SELECT * FROM support_tickets WHERE id=? AND branch_id=?').get(ticketId,branchId);
     if(!ticket) throw new SupportConflictError('TICKET_NOT_FOUND');
+    if(expectedRevision!==undefined)checkRevision(db,ticket,expectedRevision,hasPermission(db,{userId:actorUserId,branchId,permissionCode:'prescriptions.read'}));
     if(ticket.category==='clinical') assertPermission(db,{userId:actorUserId,permissionCode:'prescriptions.review',branchId});
     if(assignedUserId!==null) {
       const staff=db.prepare(`SELECT 1 FROM branch_users bu JOIN users u ON u.id=bu.user_id AND u.is_active=1
@@ -164,4 +167,51 @@ export function getBranchSupportTicket(db,{branchId,ticketId,actorUserId}) {
   if(row.category==='clinical'&&!canReviewClinical) return null;
   return {...shapeTicket(row),messages:messages(db,row.id,canReviewClinical),
     customer:db.prepare('SELECT display_name AS name,phone_display AS phone FROM customers WHERE id=?').get(row.customer_id)};
+}
+
+// Include the last visible append: two replies may share the same timestamp.
+function revision(db,ticket,includeStaff) {
+  const last=db.prepare(`SELECT id FROM support_messages WHERE ticket_id=? AND (?=1 OR audience='customer')
+    ORDER BY rowid DESC LIMIT 1`).get(ticket.id,Number(includeStaff));
+  return hash([ticket.id,ticket.status,ticket.updated_at,last?.id]);
+}
+function checkRevision(db,ticket,expected,includeStaff) {
+  if(expected!==undefined && expected!==revision(db,ticket,includeStaff))
+    throw new SupportConflictError('TICKET_CHANGED');
+}
+
+// A compact, non-consuming inbox. Only the selected, authorized conversation includes bodies.
+export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selected=null}) {
+  const staff=branchId!==null;
+  const permissionCode=!staff?'customer.self.read':clinicalOnly?'prescriptions.read':'support.manage';
+  assertPermission(db,{userId,branchId,permissionCode});
+  const customer=staff?null:customerFor(db,userId);
+  if(!staff&&!customer)throw new SupportConflictError('CUSTOMER_PROFILE_NOT_FOUND');
+  const clinical=staff&&hasPermission(db,{userId,branchId,permissionCode:'prescriptions.read'});
+  const scope=staff?`t.branch_id=? AND (?=1 OR t.category<>'clinical') AND (?=0 OR t.category='clinical')`
+    :'t.customer_id=?';
+  const args=staff?[branchId,Number(clinical),Number(clinicalOnly)]:[customer.id];
+  const sql=`SELECT t.*,c.display_name AS customerName,o.order_number AS orderNumber
+    FROM support_tickets t JOIN customers c ON c.id=t.customer_id
+    LEFT JOIN orders o ON o.id=t.order_id AND o.customer_id=t.customer_id AND o.branch_id=t.branch_id
+    WHERE ${scope}`;
+  function summary(row) {
+    return {id:row.id,branchId:row.branch_id,category:row.category,subject:row.subject,
+      status:row.status,updatedAt:row.updated_at,orderNumber:row.orderNumber,
+      ...(staff?{customerName:row.customerName}:{}),revision:revision(db,row,clinical)};
+  }
+  const tickets=db.prepare(sql+' ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 100').all(...args).map(summary);
+  let detail=null;
+  if(selected!==null){
+    const row=db.prepare(sql+' AND t.id=?').get(...args,selected);
+    if(row)detail={...summary(row),messages:messages(db,row.id,clinical)};
+  }
+  let treatmentUnread=null;
+  if(!staff||hasPermission(db,{userId,branchId,permissionCode:'treatment_requests.read'})){
+    const where=staff?"r.branch_id=? AND m.sender_role='patient' AND m.staff_read_at IS NULL"
+      :"r.customer_id=? AND m.sender_role<>'patient' AND m.patient_read_at IS NULL";
+    treatmentUnread=db.prepare(`SELECT count(*) AS n FROM treatment_requests r
+      JOIN treatment_request_messages m ON m.request_id=r.id WHERE ${where}`).get(staff?branchId:customer.id).n;
+  }
+  return {viewerId:userId,branchId,tickets,detail,treatmentUnread};
 }

@@ -10,6 +10,7 @@ import {createSession} from '../src/platform/authentication.js';
 import {createCustomer} from '../src/platform/orders/service.js';
 import {linkCustomerAccount} from '../src/platform/customer-accounts.js';
 import {createSupportHttpHandlers} from '../src/platform/support/http-support.js';
+import {createTreatmentRequest,sendTreatmentMessage} from '../src/platform/treatment-requests/service.js';
 
 const now='2026-06-01T00:00:00.000Z',origin='https://pharmacy.example.test';
 function fixture(t){
@@ -74,6 +75,8 @@ test('staff ticket access is branch-scoped and clinical tickets are hidden from 
  const list=await handler({method:'GET',path:'/api/v1/support/tickets',headers:agentHeaders});
  assert.equal(list.status,200);assert.equal(list.body.tickets.length,1);
  assert.equal(list.body.tickets[0].category,'complaint');
+ const inbox=await handler({method:'GET',path:'/api/v1/support/tickets',headers:agentHeaders,query:{workspace:'1',selected:clinical.body.ticket.id}});
+ assert.equal(inbox.body.detail,null);assert.equal(inbox.body.tickets.length,1);assert.equal(inbox.body.treatmentUnread,null);
  const hidden=await handler({method:'GET',path:'/api/v1/support/tickets/'+clinical.body.ticket.id,headers:agentHeaders});
  assert.equal(hidden.status,404);
  const clinicalReply=await handler({method:'POST',path:'/api/v1/support/tickets/'+clinical.body.ticket.id+'/messages',
@@ -124,4 +127,57 @@ test('pharmacist receives a separate clinical queue and cannot browse general su
  const reply=await handler({method:'POST',path:'/api/v1/support/clinical-tickets/'+clinical.body.ticket.id+'/messages',
   headers,body:{message:'The pharmacy team will review your question.'}});
  assert.equal(reply.status,201);
+});
+
+const ownPath='/api/v1/customer/support/tickets',staffPath='/api/v1/support/tickets';
+const delivery={category:'delivery',subject:'Delivery question',message:'Please check my order.'};
+test('inbox summaries omit bodies and scope selected details and staff notes to the viewer',async t=>{
+ const {handler,db,userId,ownerHeaders,addCustomer}=fixture(t),a=addCustomer('a','777123456'),b=addCustomer('b','777123457');
+ const {body:{ticket}}=await handler({method:'POST',path:ownPath,headers:a.headers,body:delivery});
+ const read=(headers,path,selected)=>handler({method:'GET',path,headers,query:{workspace:'1',selected}});
+ db.prepare("INSERT INTO support_messages VALUES(?,?,?,'staff',?,?)").run('internal',ticket.id,userId,'Internal',now);
+ const list=await read(a.headers,ownPath);
+ assert.equal(list.body.detail,null);assert.equal(list.body.tickets[0].messages,undefined);
+ assert.equal(list.headers['cache-control'],'no-store');
+ const customer=await read(a.headers,ownPath,ticket.id);
+ assert.deepEqual(customer.body.detail.messages.map(m=>m.body),[delivery.message]);
+ assert.equal((await read(b.headers,ownPath,ticket.id)).body.detail,null);
+ assert.equal((await read(ownerHeaders,staffPath,ticket.id)).body.detail.messages.length,2);
+ assert.equal((await read({...ownerHeaders,'x-expected-branch':'other'},staffPath,ticket.id)).status,409);
+ assert.equal((await read({...a.headers,'x-expected-viewer':b.userId},ownPath)).status,409);
+});
+
+test('same-clock replies advance revision and stale writes cannot change status or duplicate messages',async t=>{
+ const {handler,db,ownerHeaders,addCustomer}=fixture(t),a=addCustomer('a','777123456');
+ const {body:{ticket}}=await handler({method:'POST',path:ownPath,headers:a.headers,body:delivery});
+ const snapshot=async()=> (await handler({method:'GET',path:staffPath,headers:ownerHeaders,query:{workspace:'1',selected:ticket.id}})).body.detail;
+ const send=(path,headers,expectedRevision)=>handler({method:'POST',path:path+'/'+ticket.id+'/messages',headers,body:{expectedRevision,message:'Any news?'}});
+ const initial=await snapshot();
+ assert.equal((await send(ownPath,a.headers,initial.revision)).status,201);
+ assert.equal((await send(ownPath,a.headers,initial.revision)).status,409);
+ const latest=await snapshot();assert.equal(initial.status,latest.status);assert.notEqual(initial.revision,latest.revision);
+ const stale=await handler({method:'PATCH',path:staffPath+'/'+ticket.id,headers:ownerHeaders,body:{expectedRevision:initial.revision,status:'resolved'}});
+ assert.equal(stale.body.error,'TICKET_CHANGED');
+ assert.equal((await send(staffPath,ownerHeaders,latest.revision)).status,201);
+ assert.equal((await send(staffPath,ownerHeaders,latest.revision)).status,409);
+ assert.equal((await snapshot()).messages.length,3);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM audit_logs WHERE entity_id=?').get(ticket.id).n,3);
+});
+
+test('watch reads do not refresh idle time or consume unread treatment messages',async t=>{
+ const {handler,db,userId,ownerHeaders,addCustomer}=fixture(t),a=addCustomer('a','777123456'),b=addCustomer('b','777123457');
+ const {request}=createTreatmentRequest(db,{userId:a.userId,requestType:'medicine_name',medicineName:'Example',idempotencyKey:'support-treatment-001',now});
+ for(const [viewer,actorUserId] of [['staff',userId],['patient',a.userId]]){
+  sendTreatmentMessage(db,{actorUserId,viewer,requestId:request.id,body:'Training',now});
+ }
+ const read=async(headers,path=ownPath)=> (await handler({method:'GET',path,headers,query:{watch:'1',workspace:'1'}})).body.treatmentUnread;
+ const earlier='2026-05-31T23:59:00.000Z';
+ db.prepare('UPDATE sessions SET last_seen_at=? WHERE user_id=?').run(earlier,a.userId);
+ for(let i=0;i<2;i++){
+  assert.equal(await read(a.headers),1);assert.equal(await read(b.headers),0);
+  assert.equal(await read(ownerHeaders,staffPath),1);
+ }
+ assert.equal(db.prepare('SELECT last_seen_at AS seen FROM sessions WHERE user_id=?').get(a.userId).seen,earlier);
+ await handler({method:'GET',path:ownPath,headers:a.headers,query:{workspace:'1'}});
+ assert.equal(db.prepare('SELECT last_seen_at AS seen FROM sessions WHERE user_id=?').get(a.userId).seen,now);
 });

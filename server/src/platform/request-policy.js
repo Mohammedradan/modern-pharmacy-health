@@ -31,12 +31,12 @@ function originAllowed(origin, allowlist) {
 
 // Session only; a read model with multiple independently authorized sections
 // must still check branch membership and every permission it uses.
-export function readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now }) {
+export function readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now, touch = true }) {
   const token = readCookie(headers.cookie, cookieName);
   if (!token) throw new PlatformPolicyError(401, 'UNAUTHENTICATED', 'تسجيل الدخول مطلوب.');
   let identity;
   try {
-    identity = authenticateSession(db, { token, now, idleLifetimeMs });
+    identity = authenticateSession(db, { token, now, idleLifetimeMs, touch });
   } catch (error) {
     if (error instanceof AuthenticationError) {
       throw new PlatformPolicyError(401, 'SESSION_INVALID', 'انتهت الجلسة أو لم تعد صالحة.');
@@ -60,6 +60,7 @@ export function authorizePlatformRequest(db, {
   cookieName = '__Host-pharmacy_session',
   permissionCode,
   requestedBranchId = null,
+  touch = true,
   idleLifetimeMs = 30 * 60 * 1000,
   resourceCheck = null,
   requireResourceCheck = false,
@@ -74,7 +75,7 @@ export function authorizePlatformRequest(db, {
     throw new TypeError('A resource-level authorization callback is required for this operation.');
   }
 
-  const identity = readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now });
+  const identity = readSessionIdentity(db, { headers, cookieName, idleLifetimeMs, now, touch });
 
   const mutating = !['GET'].includes(method);
   if (mutating) {
