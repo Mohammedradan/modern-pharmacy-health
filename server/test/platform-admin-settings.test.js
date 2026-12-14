@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
-import { createAdminHttpHandlers } from '../src/platform/http-admin.js';
+import { createAdminHttpHandlers } from '../src/platform/admin/http-admin.js';
 import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import { readStoreSettings, updateStoreSettings, DEFAULT_STORE_SETTINGS } from '../src/platform/settings.js';
 

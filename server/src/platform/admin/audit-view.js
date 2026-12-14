@@ -1,4 +1,4 @@
-import { assertPermission } from './authorization.js';
+import { assertPermission } from '../authorization.js';
 
 export class AuditViewError extends Error {
   constructor(code, message) {

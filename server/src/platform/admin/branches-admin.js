@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { assertPermission } from './authorization.js';
-import { appendAuditEvent } from './audit.js';
+import { assertPermission } from '../authorization.js';
+import { appendAuditEvent } from '../audit.js';
 
 export class BranchAdminError extends Error {
   constructor(code, message) {
