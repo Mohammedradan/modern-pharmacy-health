@@ -8,7 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/authentication.js';
 import { createAdminHttpHandlers } from '../src/platform/http-admin.js';
-import { createStorefrontHttpHandlers } from '../src/platform/http-storefront.js';
+import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import { readStoreSettings, updateStoreSettings, DEFAULT_STORE_SETTINGS } from '../src/platform/settings.js';
 
 const now = '2026-06-01T00:00:00.000Z';

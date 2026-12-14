@@ -11,7 +11,7 @@ import { createCustomer } from '../src/platform/orders/service.js';
 import { linkCustomerAccount } from '../src/platform/customer-accounts.js';
 import { createCatalogProduct, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from '../src/platform/inventory/service.js';
-import { createStorefrontHttpHandlers } from '../src/platform/http-storefront.js';
+import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import { createAdminHttpHandlers } from '../src/platform/http-admin.js';
 
 const now = '2026-06-01T00:00:00.000Z';

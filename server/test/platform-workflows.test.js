@@ -13,7 +13,7 @@ import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession, hashPassword } from '../src/platform/authentication.js';
 import { createAuthHttpHandlers } from '../src/platform/http-auth.js';
 import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
-import { createStorefrontHttpHandlers } from '../src/platform/http-storefront.js';
+import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import { createPlatformApiHandler } from '../src/platform/dispatcher.js';
 
 const origin = 'https://pharmacy.example.test';

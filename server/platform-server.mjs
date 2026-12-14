@@ -11,7 +11,7 @@ import { createOrdersHttpHandlers } from './src/platform/orders/http-orders.js';
 import { createSalesHttpHandlers } from './src/platform/sales/http-sales.js';
 import { createFinanceHttpHandlers } from './src/platform/finance/http-finance.js';
 import { createAccountingHttpHandlers } from './src/platform/accounting/http-accounting.js';
-import { createStorefrontHttpHandlers } from './src/platform/http-storefront.js';
+import { createStorefrontHttpHandlers } from './src/platform/storefront/http-storefront.js';
 import { createSupportHttpHandlers } from './src/platform/support/http-support.js';
 import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/http-prescriptions.js';
 import { createTreatmentRequestsHttpHandlers } from './src/platform/treatment-requests/http-treatment-requests.js';
