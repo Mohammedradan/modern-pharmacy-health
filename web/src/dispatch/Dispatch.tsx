@@ -1,0 +1,286 @@
+import { useEffect, useState } from 'react';
+import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { DataTable, Pagination } from '../ui/data';
+import { statuses, statusLabel } from '../orders';
+import {
+  actions,
+  date,
+  message,
+  methodName,
+  readQueue,
+  tasks,
+  type Filter,
+  type Queue,
+  type Row,
+} from './model';
+import { OrderDialog, Contact, type Selection } from './OrderDialog';
+import './dispatch.css';
+type Props = { mode: 'orders' | 'courier'; branchName: string; branchId: string };
+export function Dispatch({ mode, branchName, branchId }: Props) {
+  const courier = mode === 'courier',
+    title = courier ? 'مهام التوصيل' : 'الطلبات والعمليات',
+    labels = courier ? tasks : statuses;
+  const [filters, set] = useState<Filter>(() => {
+    const status = new URLSearchParams(location.search).get('status') ?? '';
+    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: '', page: 1 };
+  });
+  const [data, show] = useState<Queue>(),
+    [version, reload] = useState(0),
+    [error, fail] = useState(''),
+    [notice, say] = useState(''),
+    [selection, select] = useState<Selection>();
+  const [pending, wait] = useState(true);
+  useEffect(() => {
+    document.title = title + ' | الصيدلية الحديثة';
+    let current = true;
+    wait(true);
+    fail('');
+    const timer = setTimeout(
+      () =>
+        readQueue(branchId, courier, filters)
+          .then((result) => {
+            if (!current) return;
+            const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+            if (filters.page > pages) {
+              set({ ...filters, page: pages });
+              return;
+            }
+            show(result);
+            wait(false);
+          })
+          .catch((e) => {
+            if (current) {
+              show(undefined);
+              fail(message(e));
+              wait(false);
+            }
+          }),
+      filters.search ? 240 : 0,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [branchId, courier, filters, version, title]);
+  function change(patch: Partial<Filter>) {
+    say('');
+    set({ ...filters, page: 1, ...patch });
+    if (patch.status !== undefined)
+      history.replaceState(
+        null,
+        '',
+        location.pathname + (patch.status ? '?status=' + encodeURIComponent(patch.status) : ''),
+      );
+  }
+  function refresh(text = '') {
+    say(text);
+    reload((n) => n + 1);
+  }
+  const cards = courier
+    ? [
+        ['', 'مهامي', 'courier'],
+        ['dispatched', 'في الطريق', 'courier'],
+        ['ready', 'بانتظار الإطلاق', 'clipboard'],
+      ]
+    : [
+        ['', 'كل الطلبات', 'orders'],
+        ['submitted', 'جديدة', 'inbox'],
+        ['under_review', 'قيد المراجعة', 'eye'],
+        ['ready', 'جاهزة', 'check'],
+        ['dispatched', 'خرجت للتوصيل', 'courier'],
+        ['delivery_failed', 'تعذّر التسليم', 'warning'],
+      ];
+  const all = Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0);
+  const empty = courier ? 'لا توجد مهام مسندة إليك تطابق الفلاتر.' : 'لا توجد طلبات مطابقة.';
+  const details = (row: Row) => select({ row, action: undefined });
+  return (
+    <div className={'dispatch-page ' + mode}>
+      <div className="dispatch-head">
+        <div>
+          <h1>{title}</h1>
+          <small>
+            <Icon name="pin" />
+            {branchName}
+            {courier ? ' · المهام المسندة إليك فقط' : ''}
+          </small>
+        </div>
+        <Button className="quiet" icon="refresh" onClick={() => refresh()}>
+          تحديث
+        </Button>
+      </div>
+      {notice && <Notice kind="success">{notice}</Notice>}
+      {data && (
+        <div className="dispatch-metrics">
+          {cards.map(([key, label, icon]) => (
+            <button
+              key={key}
+              aria-pressed={filters.status === key}
+              onClick={() => change({ status: key, method: '', search: '' })}
+            >
+              <span>
+                <Icon name={icon} />
+              </span>
+              <div>
+                {label}
+                <strong>{key ? (data.counts[key] ?? 0) : all}</strong>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      <section className="panel">
+        <div className="dispatch-tools">
+          <SearchField
+            label="بحث في الطلبات"
+            placeholder="رقم الطلب أو اسم العميل أو الهاتف"
+            value={filters.search}
+            onChange={(search) => change({ search })}
+          />
+          <SelectField
+            label="الحالة"
+            value={filters.status}
+            options={[
+              { value: '', label: 'كل الحالات' },
+              ...Object.entries(labels).map(([value, label]) => ({ value, label })),
+            ]}
+            onChange={(status) => change({ status })}
+          />
+          {!courier && (
+            <SelectField
+              label="طريقة الاستلام"
+              value={filters.method}
+              options={[
+                { value: '', label: 'كل طرق الاستلام' },
+                { value: 'delivery', label: 'توصيل' },
+                { value: 'pickup', label: 'استلام من الفرع' },
+              ]}
+              onChange={(method) => change({ method })}
+            />
+          )}
+        </div>
+        {error ? (
+          <Notice kind="error">{error}</Notice>
+        ) : pending || !data ? (
+          <Notice kind="loading">جارٍ تحديث القائمة…</Notice>
+        ) : (
+          <>
+            <small className="dispatch-note">
+              {data.total} نتيجة · {courier ? 'الطلبات في الطريق أولًا' : 'الأحدث إرسالًا أولًا'} · المؤشرات
+              قبل التصفية
+            </small>
+            {courier ? (
+              data.rows.length ? (
+                <div className="delivery-grid">
+                  {data.rows.map((row) => (
+                    <article key={row.id}>
+                      <div className="dispatch-head">
+                        <h2>
+                          <Icon name="orders" />
+                          <bdi>{row.orderNumber}</bdi>
+                        </h2>
+                        <span className={'status ' + row.status}>{tasks[row.status]}</span>
+                      </div>
+                      <small>إسناد: {date(row.sortAt)}</small>
+                      <Contact
+                        name={row.contactName}
+                        phone={row.contactPhone}
+                        address={row.address}
+                        notes={row.notes}
+                      />
+                      {row.status === 'dispatched' ? (
+                        <div className="dispatch-actions">
+                          {(['deliver', 'fail'] as const).map((action) => (
+                            <Button
+                              key={action}
+                              className={action === 'fail' ? 'negative' : ''}
+                              onClick={() => select({ row, action })}
+                            >
+                              {actions[action]}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : (
+                        <small>تتاح إجراءات التسليم بعد إطلاق الطلب من الفرع.</small>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <Notice kind="empty">{empty}</Notice>
+              )
+            ) : (
+              <DataTable
+                label="طلبات الفرع"
+                rows={data.rows}
+                rowKey={(row) => row.id}
+                empty={empty}
+                columns={[
+                  {
+                    label: 'رقم الطلب',
+                    cell: (r) => (
+                      <button className="dispatch-number" onClick={() => details(r)}>
+                        <bdi>{r.orderNumber}</bdi>
+                      </button>
+                    ),
+                  },
+                  {
+                    label: 'العميل',
+                    cell: (r) => (
+                      <div>
+                        {r.contactName}
+                        <small>
+                          <bdi dir="ltr">{r.contactPhone}</bdi>
+                        </small>
+                      </div>
+                    ),
+                  },
+                  {
+                    label: 'الاستلام',
+                    cell: (r) => (
+                      <div className="dispatch-method">
+                        <Icon name={r.deliveryMethod === 'delivery' ? 'courier' : 'building'} />
+                        {methodName(r.deliveryMethod)}
+                      </div>
+                    ),
+                  },
+                  {
+                    label: 'الحالة',
+                    cell: (r) => <span className={'status ' + r.status}>{statusLabel(r.status)}</span>,
+                  },
+                  { label: 'وقت الطلب', cell: (r) => date(r.sortAt) },
+                  {
+                    label: 'الإجراء',
+                    cell: (r) => (
+                      <Button className="quiet" onClick={() => details(r)}>
+                        التفاصيل
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            )}
+            <Pagination
+              page={filters.page}
+              pages={Math.ceil(data.total / data.pageSize)}
+              onChange={(page) => change({ page })}
+            />
+          </>
+        )}
+      </section>
+      <footer>
+        <a href={courier ? '/courier.html' : '/operations.html'}>الشاشة الأصلية</a> ·{' '}
+        <a href="/app/dashboard">لوحة الإدارة</a>
+      </footer>
+      {selection && (
+        <OrderDialog
+          selection={selection}
+          branchId={branchId}
+          branchName={branchName}
+          rights={{ review: !!data?.review, dispatch: !!data?.dispatch }}
+          close={() => select(undefined)}
+          refresh={refresh}
+        />
+      )}
+    </div>
+  );
+}

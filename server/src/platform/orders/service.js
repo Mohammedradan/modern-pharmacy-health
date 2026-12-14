@@ -151,9 +151,12 @@ function activeReservation(db,branchId,orderId) {
     .all(row.id).map(x=>({...x,quantityBase:String(x.quantity_base)}));
   return {id:row.id,status:row.status,expiresAt:row.expires_at,allocations:lines};
 }
-function requireActiveOrderReservation(db,branchId,orderId,at) {
-  const sale=db.prepare("SELECT s.id FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id AND si.status='posted' JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id AND i.status='issued' AND i.settlement_status IN ('paid','credit') WHERE s.branch_id=? AND s.source_order_id=? AND s.status='posted'")
+function settledSale(db,branchId,orderId) {
+  return db.prepare("SELECT s.id FROM sales s JOIN sale_issues si ON si.sale_id=s.id AND si.branch_id=s.branch_id AND si.status='posted' JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id AND i.status='issued' AND i.settlement_status IN ('paid','credit') WHERE s.branch_id=? AND s.source_order_id=? AND s.status='posted'")
     .get(branchId,orderId);
+}
+function requireActiveOrderReservation(db,branchId,orderId,at) {
+  const sale=settledSale(db,branchId,orderId);
   if(sale) return {id:null,status:'consumed',saleId:sale.id};
   throw new OrderConflictError('An invoiced and settled posted sale is required before fulfillment handover.');
 }
@@ -375,7 +378,7 @@ export function listOrders(db,{branchId,limit=50,status=null}={}) {
   return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
     .all(branchId,status,status,limit);
 }
-export function getOrder(db,{branchId,orderId}) {
+export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toISOString()}) {
   const order=db.prepare('SELECT * FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) return null;
   const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,requires_prescription AS requiresPrescription,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
@@ -388,6 +391,18 @@ export function getOrder(db,{branchId,orderId}) {
     LEFT JOIN courier_assignments ca ON ca.fulfillment_id=f.id AND ca.branch_id=f.branch_id AND ca.revoked_at IS NULL
     LEFT JOIN users u ON u.id=ca.courier_user_id
     WHERE f.order_id=? ORDER BY f.revision_no DESC LIMIT 1`).get(orderId)??null;
+  if(workspace) {
+    const hold=db.prepare(`SELECT status,expires_at AS expiresAt FROM stock_reservations
+      WHERE branch_id=? AND source_type='order' AND source_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1`)
+      .get(branchId,orderId)??null;
+    if(hold?.status==='active' && hold.expiresAt<=now) hold.status='expired';
+    const units=db.prepare(`SELECT ol.id,u.name FROM order_lines ol JOIN product_units pu ON pu.id=ol.product_unit_id
+      JOIN units u ON u.id=pu.unit_id WHERE ol.order_id=? AND ol.branch_id=?`).all(orderId,branchId);
+    const names=new Map(units.map(u=>[u.id,u.name]));
+    const scale=db.prepare('SELECT minor_unit_scale AS scale FROM currencies WHERE code=?').get(order.currency_code).scale;
+    return {...order,lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,
+      handoverReady:Boolean(settledSale(db,branchId,orderId))};
+  }
   return {...order,lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {

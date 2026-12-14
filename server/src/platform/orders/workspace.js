@@ -1,0 +1,59 @@
+import { hasPermission } from '../authorization.js';
+
+// The courier source is restricted before either counts or searches. No order
+// lines, internal notes or unrelated branch totals are sent to a courier.
+export function orderQueue(db, { branchId, userId, courier, query }) {
+  const search = String(query.search ?? '')
+    .trim()
+    .toLowerCase();
+  const status = String(query.status ?? '');
+  const method = String(query.method ?? '');
+  const page = Number(query.page ?? 1);
+  if (
+    search.length > 128 ||
+    status.length > 40 ||
+    !['', 'delivery', 'pickup'].includes(method) ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > 100000000
+  )
+    throw new TypeError('Invalid queue filters.');
+  const source = courier
+    ? `SELECT ca.fulfillment_id AS id, f.status, ca.assigned_at AS sortAt,
+      o.order_number AS orderNumber, o.contact_name AS contactName, o.contact_phone AS contactPhone,
+      o.delivery_method AS deliveryMethod, o.delivery_address AS address, o.delivery_notes AS notes
+    FROM courier_assignments ca
+    JOIN fulfillments f ON f.id=ca.fulfillment_id AND f.branch_id=ca.branch_id
+    JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id
+    WHERE ca.branch_id=? AND ca.courier_user_id=? AND ca.revoked_at IS NULL
+      AND f.delivery_method='delivery' AND f.status IN ('ready','dispatched')`
+    : `SELECT id, status, submitted_at AS sortAt, order_number AS orderNumber,
+      contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod
+    FROM orders WHERE branch_id=?`;
+  const scope = courier ? [branchId, userId] : [branchId];
+  const filter = `FROM (${source}) WHERE (?='' OR status=?) AND (?='' OR deliveryMethod=?)
+    AND (?='' OR instr(lower(orderNumber||' '||contactName||' '||contactPhone),?)>0)`;
+  const params = [...scope, status, status, method, method, search, search];
+  db.exec('SAVEPOINT order_queue');
+  try {
+    const counts = db.prepare(`SELECT status,count(*) n FROM (${source}) GROUP BY status`).all(...scope);
+    const { total } = db.prepare(`SELECT count(*) total ${filter}`).get(...params);
+    const priority = courier ? "(status='dispatched') DESC," : '';
+    const pageSize = 12;
+    const rows = db
+      .prepare(`SELECT * ${filter} ORDER BY ${priority}sortAt DESC,id DESC LIMIT ? OFFSET ?`)
+      .all(...params, pageSize, (page - 1) * pageSize);
+    const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });
+    return {
+      branchId,
+      pageSize,
+      rows,
+      total,
+      counts: Object.fromEntries(counts.map((r) => [r.status, r.n])),
+      review: can('orders.review'),
+      dispatch: can('fulfillment.dispatch'),
+    };
+  } finally {
+    db.exec('RELEASE order_queue');
+  }
+}

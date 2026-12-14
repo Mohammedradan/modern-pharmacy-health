@@ -1,3 +1,4 @@
+import { orderQueue } from './workspace.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../request-policy.js';
 import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customer-accounts.js';
@@ -36,6 +37,11 @@ export function createOrdersHttpHandlers(db,{
       resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()});
   };
   return async function handleOrders({method,path,headers={},body={},query={}}) {
+    function checkBranch(branch) {
+      if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id) {
+        throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الصفحة.');
+      }
+    }
     const customerAddress=/^\/api\/v1\/customers\/([^/]+)\/addresses$/.exec(path);
     const customerSelfOrder=/^\/api\/v1\/customer\/orders\/([^/]+)$/.exec(path);
     const orderItem=/^\/api\/v1\/orders\/([^/]+)$/.exec(path);
@@ -53,7 +59,7 @@ export function createOrdersHttpHandlers(db,{
           JOIN permissions p ON p.id=rp.permission_id AND p.code='fulfillment.deliver.assigned'
           WHERE bu.branch_id=? AND bu.is_active=1
           ORDER BY u.display_name,u.id LIMIT 100`).all(branch.id);
-        return response(200, { couriers });
+        return response(200, query.workspace==='1' ? {branchId:branch.id,couriers} : {couriers});
       }
       if (path === '/api/v1/customer/me' && method === 'GET') {
         const { identity } = authorize(method, headers, 'customer.self.read');
@@ -112,7 +118,8 @@ export function createOrdersHttpHandlers(db,{
           defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/orders'&&method==='GET') {
-        const {branch}=authorize(method,headers,'orders.read');
+        const {identity,branch}=authorize(method,headers,'orders.read');
+        if(query.workspace==='1') return response(200,orderQueue(db,{branchId:branch.id,userId:identity.userId,courier:false,query}));
         const limit=query.limit===undefined?50:Number(query.limit);
         return response(200,{orders:listOrders(db,{branchId:branch.id,limit,status:typeof query.status==='string'?query.status:null})});
       }
@@ -120,13 +127,14 @@ export function createOrdersHttpHandlers(db,{
         const orderId=decodeURIComponent(orderItem[1]);
         const {branch}=authorize(method,headers,'orders.read',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
-        const order=getOrder(db,{branchId:branch.id,orderId});
+        const order=getOrder(db,{branchId:branch.id,orderId,workspace:query.workspace==='1',now:clock().toISOString()});
         return order?response(200,{order}):response(404,{error:'ORDER_NOT_FOUND'});
       }
       if(orderAction&&method==='POST') {
         const orderId=decodeURIComponent(orderAction[1]);
         const {identity,branch}=authorize(method,headers,'orders.review',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
+        checkBranch(branch);
         const common={actorUserId:identity.userId,branchId:branch.id,orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         const action=orderAction[2];
         if(action==='review') return response(200,{result:reviewOrder(db,common)});
@@ -145,6 +153,7 @@ export function createOrdersHttpHandlers(db,{
               .get(fulfillmentId,branchId,userId));
             return Boolean(database.prepare('SELECT 1 FROM fulfillments WHERE id=? AND branch_id=?').get(fulfillmentId,branchId));
           });
+        checkBranch(branch);
         const common={actorUserId:identity.userId,branchId:branch.id,fulfillmentId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         if(action==='prepare') return response(200,{result:prepareFulfillment(db,common)});
         if(action==='ready') return response(200,{result:readyFulfillment(db,common)});
@@ -156,6 +165,7 @@ export function createOrdersHttpHandlers(db,{
       }
       if(path==='/api/v1/courier/assignments'&&method==='GET') {
         const {identity,branch}=authorize(method,headers,'fulfillment.deliver.assigned');
+        if(query.workspace==='1') return response(200,orderQueue(db,{branchId:branch.id,userId:identity.userId,courier:true,query}));
         return response(200,{assignments:listCourierAssignments(db,{branchId:branch.id,userId:identity.userId,
           limit:query.limit===undefined?50:Number(query.limit)})});
       }

@@ -133,11 +133,11 @@ test('session navigation uses active roles and memberships without mixing branch
   })).body.user;
   const staff = await read();
   assert.deepEqual(staff.roles, ['branch_manager', 'courier']);
-  // Account linking has its own branch picker. Orders and other workspaces use the default branch.
+  // Account linking has its own branch picker. The operations queue follows the active branch.
   assert.deepEqual(staff.permissions, ['customers.account.link', 'fulfillment.deliver.assigned']);
   db.prepare('INSERT INTO user_branch_preferences(user_id,branch_id,updated_at) VALUES(?,?,?)').run('staff','other',now);
   const switched = await read();
-  for (const permission of ['users.read','users.manage','roles.read','roles.assign','inventory.read','inventory.adjust','catalog.product.read','catalog.product.manage','catalog.price.change']) {
+  for (const permission of ['orders.read','orders.review','fulfillment.dispatch','fulfillment.deliver.assigned','users.read','users.manage','roles.read','roles.assign','inventory.read','inventory.adjust','catalog.product.read','catalog.product.manage','catalog.price.change']) {
     assert.ok(switched.permissions.includes(permission));
   }
   db.prepare('DELETE FROM user_branch_preferences WHERE user_id=?').run('staff');

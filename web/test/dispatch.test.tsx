@@ -1,0 +1,127 @@
+import { it, expect, vi, afterEach } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { available, command, quantity, readQueue, readOrder, type Order } from '../src/dispatch/model';
+import { Dispatch } from '../src/dispatch/Dispatch';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request } }));
+afterEach(() => {
+  cleanup();
+  request.mockReset();
+});
+const rights = { review: true, dispatch: true };
+const row = {
+  id: 'f',
+  orderNumber: 'ORD-001',
+  contactName: 'عميل',
+  contactPhone: '777123456',
+  status: 'dispatched',
+  deliveryMethod: 'delivery' as const,
+  address: 'صنعاء',
+  sortAt: '2026-12-13T11:00:00Z',
+};
+const queue = {
+  branchId: 'B',
+  rows: [row],
+  total: 1,
+  pageSize: 12,
+  counts: { dispatched: 1 },
+  review: false,
+  dispatch: false,
+};
+const order: Order = {
+  id: 'o',
+  status: 'ready',
+  branch_id: 'B',
+  order_number: 'ORD-001',
+  contact_name: 'عميل',
+  contact_phone: null,
+  delivery_method: 'delivery',
+  submitted_at: row.sortAt,
+  delivery_address: 'صنعاء',
+  delivery_notes: null,
+  scale: 2,
+  handoverReady: false,
+  hold: null,
+  lines: [],
+  events: [],
+  fulfillment: {
+    id: 'f',
+    status: 'ready',
+    deliveryMethod: 'delivery',
+    courierUserId: null,
+    courierName: null,
+  },
+};
+it('separates review from preparation and checks matching fulfillment state', () => {
+  expect(available({ ...order, status: 'under_review' }, { ...rights, review: false })).toEqual([]);
+  expect(available({ ...order, status: 'under_review' }, { ...rights, dispatch: false })).toEqual([
+    'accept',
+    'reject',
+  ]);
+  expect(available({ ...order, status: 'accepted' }, rights)).toEqual([]);
+  expect(available(order, { ...rights, dispatch: false })).toEqual([]);
+  expect(available(order, rights)).toEqual(['assign-courier']);
+});
+it('requires settlement and assignment for dispatch, but no courier for collection', () => {
+  const assigned = { ...order, fulfillment: { ...order.fulfillment!, courierUserId: 'u' } };
+  expect(available(assigned, rights)).not.toContain('dispatch');
+  expect(available({ ...assigned, handoverReady: true }, rights)).toContain('dispatch');
+  const pickup: Order = {
+    ...order,
+    delivery_method: 'pickup',
+    fulfillment: { ...order.fulfillment!, deliveryMethod: 'pickup' },
+  };
+  expect(available(pickup, rights)).toEqual([]);
+  expect(available({ ...pickup, handoverReady: true }, rights)).toEqual(['collect']);
+});
+it('rejects stale branches, wrong resources and malformed rows', async () => {
+  request
+    .mockResolvedValueOnce(queue)
+    .mockResolvedValueOnce({ order })
+    .mockResolvedValueOnce({ ...queue, rows: [{}] });
+  const f = { method: '', status: '', search: '', page: 1 };
+  await expect(readQueue('other', true, f)).rejects.toThrow(/الفرع/);
+  await expect(readOrder('B', 'wrong')).rejects.toThrow();
+  await expect(readQueue('B', true, f)).rejects.toThrow();
+});
+it('uses the correct resource, validates reasons and keeps fractional quantities exact', () => {
+  expect(command('prepare', { ...row, id: 'o' }, order, '', '').path).toBe('/fulfillments/f/prepare');
+  expect(command('reject', { ...row, id: 'o' }, order, ' مكرر ', '').body).toEqual({ reason: 'مكرر' });
+  expect(() => command('fail', row, undefined, '  س ', '')).toThrow();
+  expect(() => command('assign-courier', row, order, '', '')).toThrow();
+  expect(quantity('9007199254740993', '7')).toBe('9007199254740993/7');
+});
+it('shows waiting assignments without delivery actions or staff requests', async () => {
+  request.mockResolvedValue({ ...queue, rows: [{ ...row, status: 'ready' }], counts: { ready: 1 } });
+  render(<Dispatch mode="courier" branchId="B" branchName="الفرع" />);
+  await screen.findByText('ORD-001');
+  expect(screen.queryByText('تأكيد التسليم')).toBeNull();
+  expect(request.mock.calls[0][0]).toMatch(/^\/courier\/assignments/);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+it('confirms failure explicitly, retrying the same action with one key', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  request
+    .mockResolvedValueOnce(queue)
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({ result: {} })
+    .mockResolvedValue({ ...queue, rows: [], total: 0, counts: {} });
+  const user = userEvent.setup();
+  render(<Dispatch mode="courier" branchId="B" branchName="الفرع" />);
+  await user.click(await screen.findByText('تعذّر التسليم'));
+  await user.type(screen.getByRole('textbox'), 'العنوان غير صحيح');
+  expect(request).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText('تأكيد العملية'));
+  await screen.findByRole('alert');
+  await user.click(screen.getByText('تأكيد العملية'));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+  expect(request.mock.calls[1]).toEqual(request.mock.calls[2]);
+  expect(request.mock.calls[1][0]).toBe('/fulfillments/f/fail');
+  expect(request.mock.calls[1][1].body).toEqual({ reason: 'العنوان غير صحيح', expectedBranchId: 'B' });
+});
