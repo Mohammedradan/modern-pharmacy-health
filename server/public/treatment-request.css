@@ -217,7 +217,7 @@
 }
 .tr-badge.unread { background: var(--danger); color: #fff; }
 .tr-badge.teal { background: var(--teal-soft); color: var(--teal); }
-.tr-badge.gold { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); }
+.tr-badge.gold { background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-line); }
 .tr-badge.muted { background: var(--surface-muted); color: var(--muted); border: 1px solid var(--line); }
 
 /* status rail: submitted -> review -> quoted -> converted */
@@ -270,7 +270,7 @@
 .tr-quote-table th { background: var(--surface-muted); color: var(--muted); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .tr-quote-table tbody tr:last-child td { border-bottom: 0; }
 .tr-quote-total { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0 0; font-weight: 800; color: var(--ink); }
-.tr-alt-flag { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font-size: .7rem; font-weight: 700; }
+.tr-alt-flag { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent-dark); font-size: .7rem; font-weight: 700; }
 .tr-rx-flag { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--warning-soft); border: 1px solid var(--warning-line); color: var(--warning); font-size: .7rem; font-weight: 700; }
 
 /* ------------------------------------------------------------------ chat */
@@ -527,9 +527,9 @@
 /* ------------------------------------------------------------ responsive */
 @media (max-width: 1024px) {
   .tr-chat {
-    height: 100dvh;
-    min-height: 0;
-    max-height: 100dvh;
+    height: auto;
+    min-height: 320px;
+    max-height: calc(100dvh - 140px);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .tr-chat-stream { min-height: 0; max-height: none; }

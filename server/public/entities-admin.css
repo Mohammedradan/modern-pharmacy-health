@@ -9,7 +9,7 @@
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: .73rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; }
 .badge.status-pending { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .badge.status-approved { background: var(--success-soft); color: var(--success); border-color: var(--success-line); }
-.badge.status-suspended { background: var(--danger-soft); color: var(--warning); border-color: var(--warning-line); }
+.badge.status-suspended { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
 .badge.status-rejected { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
 .badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .table-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

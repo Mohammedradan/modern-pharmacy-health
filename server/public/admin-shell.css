@@ -291,3 +291,30 @@
     text-align: center;
   }
 }
+
+/* Short landscape phones: keep the topbar to a single compact row. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .admin-topbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 8px 10px;
+  }
+  .admin-topbar .branch-switcher-label,
+  .admin-topbar .account-who { display: none; }
+  .admin-topbar .branch-switcher-holder { grid-column: auto; grid-row: auto; width: auto; flex: 1 1 auto; min-width: 0; }
+  .admin-topbar .branch-switcher {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    min-width: 0;
+    padding: 6px 8px;
+    white-space: nowrap;
+  }
+  .admin-topbar .branch-switcher select { height: 36px; min-height: 36px; width: auto; max-width: 46vw; border-top: 0; }
+  .admin-topbar .topbar-actions { grid-column: auto; grid-row: auto; width: auto; flex: 0 1 auto; }
+  .admin-topbar .topbar-actions .topbar-action { flex: 0 1 auto; white-space: nowrap; padding-inline: 9px; }
+}

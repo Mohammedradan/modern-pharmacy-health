@@ -351,7 +351,10 @@ function renderMatrix() {
     checkbox.dataset.permission = permission.code;
     if (roleCode === 'owner') checkbox.disabled = true;
     checkboxes.push(checkbox);
-    grantCell.append(checkbox);
+    const grantLabel = document.createElement('label');
+    grantLabel.className = 'grant-label';
+    grantLabel.append(checkbox);
+    grantCell.append(grantLabel);
     row.append(cell, grantCell);
     body.append(row);
   }

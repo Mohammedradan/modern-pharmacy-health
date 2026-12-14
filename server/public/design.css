@@ -17,7 +17,7 @@
   --brand-hover: #0b3b66;
   --brand-soft: #eaf1f8;
   --brand-line: #c9d9ea;
-  --teal: #0e6e6b;
+  --teal: #0f766e;
   --teal-soft: #e5f4f1;
   --teal-line: #b8e0d8;
   --accent: #b48a3e;            /* champagne — premium emphasis only */
@@ -35,7 +35,7 @@
   --ink: #172b43;
   --ink-2: #30496b;
   --muted: #64748b;
-  --muted-2: #8a97ab;
+  --muted-2: #64748b;
 
   /* Semantic states — success / warning / danger / info */
   --success: #18794a;
@@ -170,11 +170,12 @@ button {
   border: 1px solid var(--line-strong); min-height: 42px;
 }
 .secondary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
-.ghost, .btn-ghost {
+.ghost, .btn-ghost, .text-button {
   color: var(--brand-hover); background: transparent;
   border: 1px solid transparent; min-height: 40px;
 }
-.ghost:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
+.ghost:hover:not(:disabled), .btn-ghost:hover:not(:disabled),
+.text-button:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
 .danger, .danger-button, .btn-danger, .remove {
   color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); min-height: 42px;
 }
@@ -366,7 +367,7 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
 .empty { grid-column: 1 / -1; }
 
 /* Empty state: icon tile + text */
-.empty-state, .empty, td[colspan] { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.empty-state, .empty:not(td) { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .empty-state .icon, .empty .icon { width: 40px; height: 40px; stroke-width: 1.4; color: var(--muted-2); }
 .empty-state.with-icon, .empty.with-icon { border-color: var(--line-strong); }
 
@@ -552,7 +553,7 @@ main[aria-busy='true'] .topbar::after {
   --brand-hover: #1d4ed8;
   --brand-soft: #eff6ff;
   --brand-line: #bfdbfe;
-  --teal: #0d9488;
+  --teal: #0f766e;
   --teal-soft: #f0fdfa;
   --teal-line: #99f6e4;
   --page: #f8fafc;
@@ -563,7 +564,7 @@ main[aria-busy='true'] .topbar::after {
   --ink: #0f172a;
   --ink-2: #334155;
   --muted: #64748b;
-  --muted-2: #94a3b8;
+  --muted-2: #64748b;
   --rail: #0f172a;
   --rail-2: #1e293b;
   --rail-line: #334155;
@@ -680,9 +681,10 @@ tbody tr:hover td { background: #f8fafc; }
   .topbar:not(.admin-topbar) { gap: 8px; }
   .topbar:not(.admin-topbar) .profile { display: none; }
   /* Comfortable touch targets for inline links on phones and tablets. */
-  .text-link, td a:not(.btn) {
+  .text-link, td a:not(.btn),
+  .quick-actions a, .store-header-actions a, .cart-link, .treatment-entry {
     display: inline-flex; align-items: center;
-    min-height: 32px; padding-inline: 4px;
+    min-height: 44px; padding-inline: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -805,7 +807,7 @@ dialog :where(input, select, textarea, button):focus-visible {
   box-shadow: var(--ring-accessible);
 }
 .page :where(input, select, textarea)::placeholder {
-  color: #94a3b8;
+  color: #5b6b80;
   opacity: 1;
 }
 .page :where(input, select, textarea):disabled,
@@ -993,8 +995,9 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
     max-height: 62dvh;
     border-radius: 10px;
   }
-  .page table { min-width: 680px; }
-  .page :where(.row-actions, .table-actions) { flex-wrap: nowrap; }
+  .page table { min-width: min(680px, max-content); }
+  .page table.ca-table { min-width: 0; }
+  .page :where(.row-actions, .table-actions) { flex-wrap: wrap; }
   .page :where(.dialog-grid, .settings-grid, .two-fields, .two) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1061,4 +1064,9 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* Short landscape phones (640×360 … 915×420): reclaim vertical space. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .page :where(.data-table-wrap, .table-scroll, .table-wrap) { max-height: none; }
 }

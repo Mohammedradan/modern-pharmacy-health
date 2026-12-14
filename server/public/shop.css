@@ -32,7 +32,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   font-weight: 650;
-  min-height: 42px;
+  min-height: 44px;
   font-size: .85rem;
   box-shadow: var(--shadow-sm);
 }
