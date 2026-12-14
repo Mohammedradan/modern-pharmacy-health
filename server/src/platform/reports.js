@@ -18,6 +18,8 @@ function dateRange(from, to, now) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
     throw new ReportError('INVALID_RANGE', 'النطاق الزمني يجب أن يكون بصيغة YYYY-MM-DD.');
   }
+  if (![start,end].every(day=>Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0,10)===day))
+    throw new ReportError('INVALID_RANGE','التاريخ غير صالح.');
   if (start > end) throw new ReportError('INVALID_RANGE', 'تاريخ البداية يجب أن يسبق تاريخ النهاية.');
   if (end > today) throw new ReportError('INVALID_RANGE', 'لا يمكن تقرير مستقبلي حتى تاريخ اليوم.');
   return { from: start, to: end, fromTs: `${start}T00:00:00.000Z`, toTs: `${end}T23:59:59.999Z` };
@@ -27,26 +29,35 @@ function shiftDays(date, days) {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86400000).toISOString().slice(0, 10);
 }
 
+// Preserve the historical half-up rounding per non-negative order line without
+// letting SQLite promote a large price × numerator intermediate to REAL.
+const prepared = new WeakSet();
+function prepareQuote(db) {
+  if (prepared.has(db)) return;
+  db.function('report_quote', { deterministic: true, directOnly: true, useBigIntArguments: true },
+    (price, numerator, denominator) => price === null ? 0n : (price * numerator + denominator / 2n) / denominator);
+  prepared.add(db);
+}
+
 function salesReport(db, branchId, range) {
   const perOrder = db.prepare(`
     SELECT o.id, o.status,
-      (SELECT CAST(COALESCE(sum((ol.quoted_unit_price_minor * ol.entered_quantity_numerator
-        + ol.entered_quantity_denominator / 2) / ol.entered_quantity_denominator), 0) AS INTEGER)
+      (SELECT CAST(COALESCE(sum(report_quote(ol.quoted_unit_price_minor, ol.entered_quantity_numerator, ol.entered_quantity_denominator)), 0) AS TEXT)
        FROM order_lines ol WHERE ol.order_id = o.id AND ol.quoted_unit_price_minor IS NOT NULL) AS valueMinor
     FROM orders o WHERE o.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?`)
     .all(branchId, range.fromTs, range.toTs);
   const byStatus = {};
-  let ordersCount = 0, ordersValueMinor = 0;
+  let ordersCount = 0, ordersValueMinor = 0n;
   for (const row of perOrder) {
     byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
     ordersCount += 1;
-    ordersValueMinor += row.valueMinor;
+    ordersValueMinor += BigInt(row.valueMinor);
   }
   const sales = db.prepare(`
     SELECT status, count(*) AS count,
-      CAST(COALESCE(sum(total_minor), 0) AS INTEGER) AS totalMinor,
-      CAST(COALESCE(sum(discount_minor), 0) AS INTEGER) AS discountMinor,
-      CAST(COALESCE(sum(tax_minor), 0) AS INTEGER) AS taxMinor
+      CAST(COALESCE(sum(total_minor), 0) AS TEXT) AS totalMinor,
+      CAST(COALESCE(sum(discount_minor), 0) AS TEXT) AS discountMinor,
+      CAST(COALESCE(sum(tax_minor), 0) AS TEXT) AS taxMinor
     FROM sales WHERE branch_id = ?
       AND COALESCE(posted_at, created_at) >= ? AND COALESCE(posted_at, created_at) <= ?
     GROUP BY status`).all(branchId, range.fromTs, range.toTs);
@@ -65,31 +76,31 @@ function salesReport(db, branchId, range) {
 function purchasingReport(db, branchId, range) {
   const invoices = db.prepare(`
     SELECT count(*) AS count,
-      CAST(COALESCE(sum(total_base_minor), 0) AS INTEGER) AS totalMinor,
+      CAST(COALESCE(sum(total_base_minor), 0) AS TEXT) AS totalMinor,
       CAST(COALESCE(sum(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status='posted'
-        THEN total_base_minor ELSE 0 END), 0) AS INTEGER) AS overdueMinor,
+        THEN total_base_minor ELSE 0 END), 0) AS TEXT) AS overdueMinor,
       CAST(COALESCE(sum(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status='posted'
         THEN 1 ELSE 0 END), 0) AS INTEGER) AS overdueCount
     FROM supplier_invoices WHERE branch_id = ?
       AND invoice_date >= ? AND invoice_date <= ?`)
     .get(range.to, range.to, branchId, range.from, range.to);
   const payments = db.prepare(`
-    SELECT count(*) AS count, CAST(COALESCE(sum(amount_minor), 0) AS INTEGER) AS totalMinor
+    SELECT count(*) AS count, CAST(COALESCE(sum(amount_minor), 0) AS TEXT) AS totalMinor
     FROM supplier_payments WHERE branch_id = ? AND status = 'posted'
       AND paid_at >= ? AND paid_at <= ?`).get(branchId, range.fromTs, range.toTs);
   const suppliers = db.prepare(`
     SELECT s.id, s.supplier_code AS code, s.name,
       CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_ledger_entries l
-        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS INTEGER) AS invoiceMinor,
+        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS TEXT) AS invoiceMinor,
       CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_payment_ledger_entries l
-        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS INTEGER) AS paidMinor,
+        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS TEXT) AS paidMinor,
       CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_return_ledger_entries l
-        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS INTEGER) AS returnMinor
+        WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS TEXT) AS returnMinor
     FROM suppliers s WHERE s.branch_id = ? ORDER BY s.supplier_code`).all(branchId)
     .map(row => ({ id: row.id, code: row.code, name: row.name,
       invoiceMinor: String(row.invoiceMinor), paidMinor: String(row.paidMinor),
       returnMinor: String(row.returnMinor),
-      balanceMinor: String(row.invoiceMinor - row.paidMinor - row.returnMinor) }));
+      balanceMinor: String(BigInt(row.invoiceMinor) - BigInt(row.paidMinor) - BigInt(row.returnMinor)) }));
   return {
     range,
     invoices: { count: invoices.count, totalMinor: String(invoices.totalMinor),
@@ -154,12 +165,11 @@ function activityReport(db, branchId, range) {
     SELECT ol.sku_snapshot AS sku, ol.product_name_snapshot AS name,
       count(DISTINCT ol.order_id) AS orderCount,
       CAST(sum(ol.base_quantity) AS INTEGER) AS quantity,
-      CAST(COALESCE(sum((ol.quoted_unit_price_minor * ol.entered_quantity_numerator
-        + ol.entered_quantity_denominator / 2) / ol.entered_quantity_denominator), 0) AS INTEGER) AS valueMinor
+      CAST(COALESCE(sum(report_quote(ol.quoted_unit_price_minor, ol.entered_quantity_numerator, ol.entered_quantity_denominator)), 0) AS TEXT) AS valueMinor
     FROM order_lines ol JOIN orders o ON o.id = ol.order_id AND o.branch_id = ol.branch_id
     WHERE ol.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?
     GROUP BY ol.sku_snapshot, ol.product_name_snapshot
-    ORDER BY quantity DESC, valueMinor DESC LIMIT 20`).all(branchId, range.fromTs, range.toTs)
+    ORDER BY quantity DESC, CAST(valueMinor AS INTEGER) DESC LIMIT 20`).all(branchId, range.fromTs, range.toTs)
     .map(row => ({ ...row, quantity: String(row.quantity), valueMinor: String(row.valueMinor) }));
   const fulfillmentStatus = db.prepare(`
     SELECT status, delivery_method AS deliveryMethod, count(*) AS count
@@ -181,18 +191,44 @@ function activityReport(db, branchId, range) {
   return { range, topProducts, fulfillmentStatus, couriers, dailyOrders };
 }
 
+// The summary has one money column, not an exchange rate. Never label mixed
+// transaction currencies as base currency in the new report or its export.
+function checkCurrency(db,branchId,tab,range,base) {
+  const incompatible=(sql,...params)=>db.prepare(sql).get(branchId,base.code,...params);
+  const {fromTs,toTs}=range;
+  if ((['sales','activity'].includes(tab) && incompatible(`SELECT 1 FROM order_lines l
+    JOIN orders o ON o.id=l.order_id AND o.branch_id=l.branch_id WHERE o.branch_id=? AND l.currency_code<>?
+    AND l.quoted_unit_price_minor IS NOT NULL AND o.submitted_at BETWEEN ? AND ?`,fromTs,toTs)) ||
+    (tab==='sales' && incompatible(`SELECT 1 FROM sales WHERE branch_id=? AND (currency_code<>? OR currency_minor_scale<>?)
+      AND COALESCE(posted_at,created_at) BETWEEN ? AND ?`,base.scale,fromTs,toTs)) ||
+    (tab==='purchasing' && (incompatible(`SELECT 1 FROM supplier_payments WHERE branch_id=? AND
+      (currency_code<>? OR currency_minor_scale<>?) AND status='posted' AND paid_at BETWEEN ? AND ?`,base.scale,fromTs,toTs) ||
+      incompatible(`SELECT 1 FROM (SELECT branch_id,currency_code FROM supplier_ledger_entries
+        UNION ALL SELECT branch_id,currency_code FROM supplier_payment_ledger_entries
+        UNION ALL SELECT branch_id,currency_code FROM supplier_return_ledger_entries)
+        WHERE branch_id=? AND currency_code<>?`)))) {
+    throw new ReportError('MIXED_CURRENCY','لا يمكن جمع مبالغ بعملات مختلفة.');
+  }
+}
+
 /** Runs one report tab for a branch after the reports.read permission check. */
-export function runReport(db, { actorUserId, branchId, tab, from, to, now = new Date().toISOString() }) {
+export function runReport(db, { actorUserId, branchId, tab, from, to, workspace=false, now = new Date().toISOString() }) {
   assertPermission(db, { userId: actorUserId, permissionCode: 'reports.read', branchId });
   if (!REPORT_TABS.includes(tab)) {
     throw new ReportError('UNKNOWN_TAB', 'التقرير المطلوب غير معروف.');
   }
   const range = dateRange(from, to, now);
+  if (tab === 'sales' || tab === 'activity') prepareQuote(db);
   const settings = readStoreSettings(db);
-  if (tab === 'sales') return { tab, branchId, ...salesReport(db, branchId, range) };
-  if (tab === 'purchasing') return { tab, branchId, ...purchasingReport(db, branchId, range) };
-  if (tab === 'inventory') return { tab, branchId, ...inventoryReport(db, branchId, range, settings, now) };
-  return { tab, branchId, ...activityReport(db, branchId, range) };
+  const meta={tab,branchId};
+  if(workspace) {
+    meta.base=db.prepare('SELECT code,minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+    checkCurrency(db,branchId,tab,range,meta.base);
+  }
+  if (tab === 'sales') return { ...meta, ...salesReport(db, branchId, range) };
+  if (tab === 'purchasing') return { ...meta, ...purchasingReport(db, branchId, range) };
+  if (tab === 'inventory') return { ...meta, ...inventoryReport(db, branchId, range, settings, now) };
+  return { ...meta, ...activityReport(db, branchId, range) };
 }
 
 /** Flattens a report into CSV rows with Arabic labels for export. */

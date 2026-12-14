@@ -7,6 +7,7 @@ import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  booksRoute,
   posRoute,
   supplyRoute,
   dispatchRoute,
@@ -29,8 +30,10 @@ import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
 
+const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 const feature =
+  booksRoute ||
   posRoute ||
   supplyRoute ||
   dispatchRoute ||
@@ -188,7 +191,13 @@ function Dashboard({
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
-          posRoute || supplyRoute || dispatchRoute || teamRoute || directoryRoute || inventoryRoute
+          booksRoute ||
+          posRoute ||
+          supplyRoute ||
+          dispatchRoute ||
+          teamRoute ||
+          directoryRoute ||
+          inventoryRoute
             ? menu.filter((p, i) => i === 0 || p.path === location.pathname)
             : menu.filter((p) => p.path !== location.pathname).slice(0, 2)
         }
@@ -201,7 +210,17 @@ function Dashboard({
       >
         {teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
-        ) : !workspace.activeBranchId ? null : posRoute ? (
+        ) : !workspace.activeBranchId ? null : booksRoute ? (
+          <Suspense fallback={<Notice kind="loading">تحميل السجلات…</Notice>}>
+            <Books
+              mode={booksRoute}
+              key={workspace.activeBranchId}
+              branch={workspace.activeBranchId}
+              name={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+              permissions={workspace.permissions ?? []}
+            />
+          </Suspense>
+        ) : posRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل نقطة البيع…</Notice>}>
             <Pos
               key={workspace.activeBranchId}
@@ -260,7 +279,7 @@ function Dashboard({
       title: 'مبيعات اليوم',
       value: data.today && money(data.today.salesTotalMinor),
       icon: 'reports',
-      path: '/reports.html',
+      path: '/app/reports',
       tone: 'green',
     },
     {

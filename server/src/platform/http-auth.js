@@ -46,7 +46,7 @@ function publicError() {
 }
 
 // Navigation hints for the signed-in user only. Business endpoints still authorize
-// every request independently. Catalog, stock, purchasing, staff, orders, delivery and sales follow the active branch. Most
+// every request independently. Catalog, stock, purchasing, staff, orders, delivery, sales, reports and accounting follow the active branch. Most
 // other hints use the default branch; account management has its own picker.
 function sessionNavigation(db, userId) {
   const rows = db.prepare(`
@@ -64,6 +64,8 @@ function sessionNavigation(db, userId) {
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.id = ? AND p.code IN (
+        'reports.read', 'accounting.account.read', 'accounting.journal.read', 'accounting.reconcile',
+        'accounting.period.read', 'accounting.period.manage', 'accounting.period.close', 'accounting.period.reopen',
         'inventory.receipt.post',
         'purchasing.invoice.read',
         'purchasing.invoice.post', 'purchasing.payment.read', 'purchasing.payment.post',
@@ -79,7 +81,7 @@ function sessionNavigation(db, userId) {
         'prescriptions.read', 'prescriptions.review', 'support.manage', 'support.reply',
         'orders.create', 'storefront.manage',
         'audit.read',
-        'reports.read', 'settings.manage', 'treatment_requests.read', 'treatment_requests.review'
+        'settings.manage', 'treatment_requests.read', 'treatment_requests.review'
       ))
     )
     WHERE ur.user_id = ? AND (ur.branch_id IS NULL OR b.id IS NOT NULL)

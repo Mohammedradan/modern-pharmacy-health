@@ -129,3 +129,21 @@ test('inventory report thresholds follow the settings document', async t => {
   assert.ok(Array.isArray(inventory.body.report.lowStock));
   assert.ok(Array.isArray(inventory.body.report.nearExpiry));
 });
+
+test('workspace reports reject a changed branch, impossible dates and non-base amounts',async t=>{
+  const {handler,ownerHeaders:headers,branchId,db}=setup(t);
+  const read=query=>handler({method:'GET',headers,path:'/api/v1/admin/reports',query:{tab:'sales',workspace:'1',...query}});
+  assert.equal((await read({expectedBranchId:'other'})).status,409);
+  assert.equal((await read({from:'2026-02-30'})).status,400);
+  const result=await read({expectedBranchId:branchId});
+  assert.deepEqual({...result.body.report.base},{code:'YER',scale:2});
+  assert.equal(db.prepare('SELECT CAST(report_quote(9007199254740993,2000,2000) AS TEXT) AS exact, report_quote(3,1,2) AS half').get().exact,'9007199254740993');
+  assert.equal(db.prepare('SELECT report_quote(3,1,2) AS half').get().half,2);
+  // Isolate the currency guard from sales workflows using a connection-local fixture.
+  db.exec("CREATE TEMP TABLE sales(branch_id,currency_code,currency_minor_scale,posted_at,created_at,status,total_minor,discount_minor,tax_minor)");
+  const add=db.prepare("INSERT INTO temp.sales VALUES(?,?,2,?,?,'posted',9007199254740993,0,0)");
+  add.run(branchId,'YER',now,now);add.run('another','USD',now,now);
+  assert.equal((await read({})).body.report.postedTotalMinor,'9007199254740993');
+  add.run(branchId,'USD',now,now);
+  assert.equal((await read({})).body.error,'MIXED_CURRENCY');
+});

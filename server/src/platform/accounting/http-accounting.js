@@ -1,6 +1,6 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
-import { AuthorizationError } from '../authorization.js';
-import { AccountingConflictError,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
+import { AuthorizationError,assertPermission } from '../authorization.js';
+import { AccountingConflictError,readLedger,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
   closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
   reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation } from './service.js';
 import { getInventoryValuation,reconcileInventoryValuation } from './wac.js';
@@ -27,7 +27,14 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
   const authorize=(method,headers,permissionCode,resourceCheck=null)=>authorizePlatformRequest(db,{
     method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
   });
-  return async function handleAccounting({method,path,headers={},body={}}) {
+  return async function handleAccounting({method,path,headers={},body={},query={}}) {
+    const workspace=query.workspace==='1';
+    const read=(branch,data)=>response(200,workspace?{...data,branchId:branch.id,
+      base:db.prepare('SELECT code,minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get()}:data);
+    function checkBranch(branch) {
+      if(body.expectedBranchId!==undefined && body.expectedBranchId!==branch.id)
+        throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط.');
+    }
     const accountVersions=/^\/api\/v1\/accounting\/accounts\/([^/]+)\/versions$/.exec(path);
     const accountItem=/^\/api\/v1\/accounting\/accounts\/([^/]+)$/.exec(path);
     const periodClose=/^\/api\/v1\/accounting\/periods\/([^/]+)\/close$/.exec(path);
@@ -35,9 +42,17 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
     const journalReverse=/^\/api\/v1\/accounting\/journals\/([^/]+)\/reverse$/.exec(path);
     const journalItem=/^\/api\/v1\/accounting\/journals\/([^/]+)$/.exec(path);
     try {
+      const fromDate=query.fromDate??body.fromDate??null,toDate=query.toDate??body.toDate??null;
+      if(method==='GET' && fromDate && toDate && fromDate>toDate) throw new TypeError('Invalid range.');
+      if(path==='/api/v1/accounting/ledger'&&method==='GET') {
+        const {identity,branch}=authorize(method,headers,'accounting.account.read',
+          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounts WHERE id=? AND branch_id=?').get(query.accountId??'',branchId)));
+        assertPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'accounting.journal.read'});
+        return read(branch,{ledger:readLedger(db,{branchId:branch.id,accountId:query.accountId,fromDate,toDate,offset:Number(query.offset??0)})});
+      }
       if(path==='/api/v1/accounting/accounts'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.account.read');
-        return response(200,{accounts:listAccounts(db,{branchId:branch.id,includeInactive:body.includeInactive===true})});
+        return read(branch,{accounts:listAccounts(db,{branchId:branch.id,includeInactive:workspace||body.includeInactive===true})});
       }
       if(path==='/api/v1/accounting/accounts'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'accounting.account.manage');
@@ -59,10 +74,11 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
       }
       if(path==='/api/v1/accounting/periods'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.period.read');
-        return response(200,{periods:listAccountingPeriods(db,{branchId:branch.id})});
+        return read(branch,{periods:listAccountingPeriods(db,{branchId:branch.id})});
       }
       if(path==='/api/v1/accounting/periods'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'accounting.period.manage');
+        checkBranch(branch);
         return response(201,{period:createAccountingPeriod(db,{...body,actorUserId:identity.userId,branchId:branch.id,
           idempotencyKey:key(headers),now:clock().toISOString()})});
       }
@@ -70,20 +86,22 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
         const periodId=decodeURIComponent(periodClose[1]);
         const {identity,branch}=authorize(method,headers,'accounting.period.close',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounting_periods WHERE id=? AND branch_id=?').get(periodId,branchId)));
+        checkBranch(branch);
         return response(200,{result:closeAccountingPeriod(db,{actorUserId:identity.userId,branchId:branch.id,periodId,
-          reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
+          expectedUpdatedAt:body.expectedUpdatedAt,reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
       }
       if(periodReopen&&method==='POST') {
         const periodId=decodeURIComponent(periodReopen[1]);
         const {identity,branch}=authorize(method,headers,'accounting.period.reopen',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM accounting_periods WHERE id=? AND branch_id=?').get(periodId,branchId)));
+        checkBranch(branch);
         return response(200,{result:reopenAccountingPeriod(db,{actorUserId:identity.userId,branchId:branch.id,periodId,
-          reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
+          expectedUpdatedAt:body.expectedUpdatedAt,reason:body.reason,idempotencyKey:key(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/accounting/journals'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.journal.read');
-        return response(200,{journals:listJournals(db,{branchId:branch.id,fromDate:body.fromDate??null,toDate:body.toDate??null,
-          sourceType:body.sourceType??null,status:body.status??'posted',limit:body.limit??50,offset:body.offset??0})});
+        return read(branch,{journals:listJournals(db,{branchId:branch.id,fromDate,toDate,
+          sourceType:body.sourceType??null,status:body.status??'posted',limit:workspace?31:body.limit??50,offset:Number(query.offset??body.offset??0)})});
       }
       if(journalReverse&&method==='POST') {
         const journalId=decodeURIComponent(journalReverse[1]);
@@ -97,15 +115,15 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
         const {branch}=authorize(method,headers,'accounting.journal.read',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM journal_entries WHERE id=? AND branch_id=?').get(journalId,branchId)));
         const journal=getAccountingJournal(db,{branchId:branch.id,journalId});
-        return journal?response(200,{journal}):response(404,{error:'JOURNAL_NOT_FOUND'});
+        return journal?read(branch,{journal}):response(404,{error:'JOURNAL_NOT_FOUND'});
       }
       if(path==='/api/v1/accounting/trial-balance'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.reconcile');
-        return response(200,{trialBalance:getTrialBalance(db,{branchId:branch.id,fromDate:body.fromDate??null,toDate:body.toDate??null})});
+        return read(branch,{trialBalance:getTrialBalance(db,{branchId:branch.id,fromDate,toDate})});
       }
       if(path==='/api/v1/accounting/reconciliation'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.reconcile');
-        return response(200,{reconciliation:reconcileAccounting(db,{branchId:branch.id})});
+        return read(branch,{reconciliation:reconcileAccounting(db,{branchId:branch.id})});
       }
       if(path==='/api/v1/inventory/valuation'&&method==='GET') {
         const {branch}=authorize(method,headers,'inventory.cost.read');

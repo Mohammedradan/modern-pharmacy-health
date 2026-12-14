@@ -147,11 +147,12 @@ export function createAccountingPeriod(db,{actorUserId,branchId,periodCode,start
     return {id,periodCode:code,startsOn:start,endsOn:end,status:'open'};
   });
 }
-export function closeAccountingPeriod(db,{actorUserId,branchId,periodId,reason,idempotencyKey,now=new Date().toISOString()}) {
+export function closeAccountingPeriod(db,{actorUserId,branchId,periodId,expectedUpdatedAt,reason,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now),why=required(reason,'reason',500),id=required(periodId,'periodId');
-  return command(db,{actorUserId,branchId,operation:'accounting.period.close',idempotencyKey,request:{periodId:id,reason:why},now:at},()=>{
+  return command(db,{actorUserId,branchId,operation:'accounting.period.close',idempotencyKey,request:{periodId:id,reason:why,...(expectedUpdatedAt===undefined?{}:{expectedUpdatedAt})},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'accounting.period.close',branchId});
-    const period=db.prepare('SELECT id,period_code,status FROM accounting_periods WHERE id=? AND branch_id=?').get(id,branchId);
+    const period=db.prepare('SELECT id,period_code,status,updated_at FROM accounting_periods WHERE id=? AND branch_id=?').get(id,branchId);
+    if(expectedUpdatedAt!==undefined && period?.updated_at!==expectedUpdatedAt) throw new AccountingConflictError('Period changed during review.');
     if(!period) throw new AccountingConflictError('Accounting period is unavailable.');
     if(period.status==='closed') return {periodId:id,status:'closed',changed:false};
     const drafts=db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE period_id=? AND branch_id=? AND status='draft'").get(id,branchId).n;
@@ -165,11 +166,12 @@ export function closeAccountingPeriod(db,{actorUserId,branchId,periodId,reason,i
     return {periodId:id,status:'closed',changed:true};
   });
 }
-export function reopenAccountingPeriod(db,{actorUserId,branchId,periodId,reason,idempotencyKey,now=new Date().toISOString()}) {
+export function reopenAccountingPeriod(db,{actorUserId,branchId,periodId,expectedUpdatedAt,reason,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now),why=required(reason,'reason',500),id=required(periodId,'periodId');
-  return command(db,{actorUserId,branchId,operation:'accounting.period.reopen',idempotencyKey,request:{periodId:id,reason:why},now:at},()=>{
+  return command(db,{actorUserId,branchId,operation:'accounting.period.reopen',idempotencyKey,request:{periodId:id,reason:why,...(expectedUpdatedAt===undefined?{}:{expectedUpdatedAt})},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'accounting.period.reopen',branchId});
-    const period=db.prepare('SELECT id,period_code,status FROM accounting_periods WHERE id=? AND branch_id=?').get(id,branchId);
+    const period=db.prepare('SELECT id,period_code,status,updated_at FROM accounting_periods WHERE id=? AND branch_id=?').get(id,branchId);
+    if(expectedUpdatedAt!==undefined && period?.updated_at!==expectedUpdatedAt) throw new AccountingConflictError('Period changed during review.');
     if(!period||period.status!=='closed') throw new AccountingConflictError('Only a closed accounting period can be reopened.');
     db.prepare("UPDATE accounting_periods SET status='open',reopened_by=?,reopened_at=?,reopen_reason=?,updated_at=? WHERE id=? AND branch_id=? AND status='closed'")
       .run(actorUserId,at,why,at,id,branchId);
@@ -199,7 +201,7 @@ export function getTrialBalance(db,{branchId,fromDate=null,toDate=null}) {
     'COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.debit_base_minor ELSE 0 END),0) AS debit_base_minor,COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.credit_base_minor ELSE 0 END),0) AS credit_base_minor '+
     'FROM accounts a LEFT JOIN journal_lines l ON l.account_id=a.id AND l.branch_id=a.branch_id '+
     'LEFT JOIN journal_entries j ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id AND '+clauses.slice(1).join(' AND ')+
-    ' WHERE a.branch_id=? AND a.is_active=1 GROUP BY a.id ORDER BY a.account_code'));
+    ' WHERE a.branch_id=? GROUP BY a.id HAVING a.is_active=1 OR COUNT(j.id)>0 ORDER BY a.account_code'));
   const rows=stmt.all(...args.slice(1),branchId);
   return rows.map(r=>({id:r.id,accountCode:r.account_code,accountName:r.account_name,accountType:r.account_type,
     normalBalance:r.normal_balance,debitBaseMinor:String(r.debit_base_minor),creditBaseMinor:String(r.credit_base_minor),
@@ -305,4 +307,21 @@ export function reverseAccountingJournal(db,{actorUserId,branchId,journalId,post
       after:{reversalJournalId:result.id,reason:why},now:at});
     return {journalId:id,reversalJournalId:result.id,journalNumber:result.journalNumber,status:result.status};
   });
+}
+
+// Use the same posted lines and debit-minus-credit convention as the trial balance.
+// Compute the running balance before filtering the displayed dates or page.
+export function readLedger(db,{branchId,accountId,fromDate,toDate,offset=0}) {
+  const start=dateOnly(fromDate,'fromDate'),end=dateOnly(toDate,'toDate');
+  if(start>end||!Number.isSafeInteger(offset)||offset<0) throw new RangeError('Invalid ledger range.');
+  const rows=db.prepare(`WITH movements AS (
+    SELECT j.id,j.journal_number,j.posting_date,j.description,l.line_no,
+      CAST(l.debit_base_minor AS TEXT) AS debit,CAST(l.credit_base_minor AS TEXT) AS credit,
+      CAST(SUM(l.debit_base_minor-l.credit_base_minor) OVER (
+        ORDER BY j.posting_date,j.journal_number,j.id,l.line_no ROWS UNBOUNDED PRECEDING) AS TEXT) AS balance
+    FROM journal_entries j JOIN journal_lines l ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id
+    WHERE j.branch_id=? AND l.account_id=? AND j.status='posted' AND j.posting_date<=?
+  ) SELECT * FROM movements WHERE posting_date>=?
+    ORDER BY posting_date,journal_number,id,line_no LIMIT 31 OFFSET ?`).all(branchId,accountId,end,start,offset);
+  return {accountId,rows};
 }
