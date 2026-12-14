@@ -18,7 +18,7 @@ const statuses: Record<string, string> = {
 export const time = (iso: string) =>
   new Date(iso).toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
 type Order = NonNullable<Summary['recentOrders']>[number];
-const statusLabel = (status: string) => statuses[status] ?? status;
+export const statusLabel = (status: string) => statuses[status] ?? status;
 const columns: Column<Order>[] = [
   { label: 'العميل', cell: (row) => row.name || '—' },
   {

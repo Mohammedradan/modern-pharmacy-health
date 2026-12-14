@@ -43,6 +43,13 @@ test('supplier invoices reconcile posted supplier receipts, GRNI and accounts pa
   body:{supplierId,goodsReceiptId:receipt.id,invoiceNumber:'SUP-INV-001',invoiceDate:'2026-06-01',currencyCode:'YER'}});
  assert.equal(posted.status,201);assert.equal(posted.body.invoice.totalMinor,'1000');
  assert.equal(posted.body.invoice.status,'posted');
+ const bySupplier=async id=>handler({method:'GET',path:'/api/v1/purchase-invoices',headers,query:{supplierId:id}});
+ const filtered=await bySupplier(supplierId);
+ assert.equal(filtered.body.branchId,boot.branchId);
+ assert.equal(filtered.body.invoices[0].outstanding_minor,'1000');
+ assert.equal(filtered.body.invoices[0].currency_minor_scale,2);
+ assert.deepEqual((await bySupplier('absent')).body.invoices,[]);
+ assert.equal((await bySupplier('')).status,400);
  const detail=await handler({method:'GET',path:'/api/v1/purchase-invoices/'+posted.body.invoice.id,headers:{cookie:headers.cookie}});
  assert.equal(detail.status,200);assert.equal(detail.body.invoice.supplier_name,'المورد التجريبي');
  assert.equal(detail.body.invoice.total_minor,'1000');

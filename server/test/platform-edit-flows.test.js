@@ -186,6 +186,17 @@ test('supplier update, deactivate and reactivate are audited and permission-gate
   });
   assert.equal(deactivated.status, 200);
   assert.equal(deactivated.body.result.isActive, false);
+  const directory=await financeHandler({method:'GET',path:'/api/v1/suppliers',headers:baseHeaders,query:{directory:'1'}});
+  assert.equal(directory.body.branchId,boot.branchId);
+  assert.equal(directory.body.canManage,true);
+  assert.equal(directory.body.canReadInvoices,true);
+  assert.equal(directory.body.suppliers.find(s=>s.id===supplierId).isActive,false);
+  for (const suffix of ['',`/${supplierId}`,`/${supplierId}/status`]) {
+    const stale=await financeHandler({method:suffix?'PATCH':'POST',path:'/api/v1/suppliers'+suffix,
+      headers:baseHeaders,body:{expectedBranchId:'changed'}});
+    assert.equal(stale.status,409);
+    assert.equal(stale.body.error,'BRANCH_CHANGED');
+  }
 
   const reactivated = await financeHandler({
     method: 'PATCH', path: `/api/v1/suppliers/${supplierId}/status`,

@@ -1,3 +1,4 @@
+import { resolveActiveBranchId } from './branches.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
@@ -197,6 +198,17 @@ export function createIdentityHttpHandlers(db, {
         const result = getBranchCustomerManagementDetails(db, {
           actorUserId: identity.userId, branchId: branch.id, customerId
         });
+        if (result && query.finance === '1' && hasPermission(db, {
+          userId: identity.userId, branchId: branch.id, permissionCode: 'customer.account.read'
+        })) {
+          result.accounts = db.prepare(`SELECT a.id,a.currency_code AS currency,c.minor_unit_scale AS scale,
+            CAST(a.balance_minor AS TEXT) AS balance,CAST(a.credit_limit_minor AS TEXT) AS creditLimit
+            FROM customer_accounts a JOIN currencies c ON c.code=a.currency_code
+            WHERE a.branch_id=? AND a.customer_id=? ORDER BY a.currency_code`).all(branch.id, customerId);
+          const recent = db.prepare(`SELECT id,entry_type AS type,CAST(amount_minor AS TEXT) AS amount,created_at AS date
+            FROM customer_ledger_entries WHERE branch_id=? AND account_id=? ORDER BY created_at DESC,id DESC LIMIT 10`);
+          for (const account of result.accounts) account.entries = recent.all(branch.id, account.id);
+        }
         return result ? response(200, result) : response(404, { error: 'CUSTOMER_NOT_FOUND', message: 'العميل غير موجود في الفرع المحدد.' });
       } catch (error) { return mapIdentityError(error, onError); }
     }
@@ -212,11 +224,18 @@ export function createIdentityHttpHandlers(db, {
         customerId = customerKey && decodeURIComponent(customerKey);
       } catch { return response(400, { error: 'INVALID_RESOURCE_ID' }); }
       try {
-        const authorize = () => authorizePlatformRequest(db, {
-          method, headers, allowedOrigins, cookieName,
-          permissionCode: 'customers.account.link', requestedBranchId: branchId,
-          now: clock().toISOString()
-        });
+        const authorize = () => {
+          const context = authorizePlatformRequest(db, {
+            method, headers, allowedOrigins, cookieName,
+            permissionCode: 'customers.account.link', requestedBranchId: branchId,
+            now: clock().toISOString()
+          });
+          if (method !== 'GET' && body.expectedBranchId !== undefined &&
+              (body.expectedBranchId !== branchId || resolveActiveBranchId(db, context.identity.userId) !== branchId)) {
+            throw new PlatformPolicyError(409, 'BRANCH_CHANGED', 'تغيّر الفرع النشط. أعد تحميل الدليل.');
+          }
+          return context;
+        };
         const { identity, branch } = authorize();
         const context = {
           actorUserId: identity.userId, branchId: branch.id, customerId,

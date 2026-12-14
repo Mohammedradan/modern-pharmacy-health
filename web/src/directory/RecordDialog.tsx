@@ -1,0 +1,415 @@
+import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { z } from 'zod';
+import { api } from '../dashboard';
+import { writer } from '../command';
+import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { Button, Icon, Notice } from '../ui/controls';
+import { statusLabel } from '../orders';
+import {
+  customerPath,
+  amount,
+  readDetails,
+  readInvoices,
+  totals,
+  labels,
+  date,
+  message,
+  type Branch,
+  type Mode,
+  type RecordRow,
+  type Details,
+  type Invoice,
+} from './model';
+
+function ClientInfo({ data }: { data: Details }) {
+  const c = data.customer;
+  return (
+    <>
+      <dl>
+        <div>
+          <dt>حالة الحساب</dt>
+          <dd>{labels[c.status]}</dd>
+        </div>
+        <div>
+          <dt>آخر دخول</dt>
+          <dd>{date(c.lastLoginAt)}</dd>
+        </div>
+      </dl>
+      {data.accounts && (
+        <>
+          <h3>الحسابات المالية</h3>
+          {!data.accounts.length && <small>لا يوجد حساب ائتماني في هذا الفرع.</small>}
+          {data.accounts.map((a) => (
+            <article key={a.id}>
+              الرصيد <bdi>{amount(a.balance, a.scale, a.currency)}</bdi> · حد الائتمان{' '}
+              <bdi>{amount(a.creditLimit, a.scale, a.currency)}</bdi>
+              {a.entries.map((e) => (
+                <small key={e.id}>
+                  {date(e.date)} · {e.type === 'invoice_debit' ? 'فاتورة' : 'دفعة'} ·{' '}
+                  <bdi>{amount(e.amount, a.scale, a.currency)}</bdi>
+                </small>
+              ))}
+            </article>
+          ))}
+        </>
+      )}
+      <h3>أحدث الطلبات · {c.orderCount} إجمالًا</h3>
+      {!data.orders.length && <small>لا توجد طلبات في هذا الفرع.</small>}
+      {data.orders.map((o) => (
+        <article key={o.id}>
+          <strong>
+            <bdi>{o.orderNumber}</bdi>
+          </strong>{' '}
+          · {statusLabel(o.status)}
+          <small>
+            {date(o.submittedAt)} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
+          </small>
+        </article>
+      ))}
+      <h3>العناوين</h3>
+      {!data.addresses.length && <small>لا توجد عناوين محفوظة.</small>}
+      {data.addresses.map((a) => (
+        <article key={a.id}>
+          {[a.label, a.city, a.addressText, a.deliveryNotes].filter(Boolean).join(' · ')}
+        </article>
+      ))}
+    </>
+  );
+}
+function InvoiceInfo({ items }: { items: Invoice[] }) {
+  return (
+    <>
+      <h3>فواتير المورد · {items.length}</h3>
+      {!items.length ? (
+        <small>لا توجد فواتير في الفرع.</small>
+      ) : (
+        <div className="dir-balance">
+          إجمالي المتبقي{' '}
+          {totals(items).map((v) => (
+            <bdi key={v}>{v}</bdi>
+          ))}
+        </div>
+      )}
+      {items.map((i) => {
+        const show = (v: string) => <bdi>{amount(v, i.currency_minor_scale, i.currency_code)}</bdi>;
+        return (
+          <article key={i.id}>
+            <strong>
+              <bdi>{i.invoice_number}</bdi>
+            </strong>{' '}
+            · {date(i.invoice_date)}
+            <div>
+              الإجمالي {show(i.total_minor)} · المتبقي {show(i.outstanding_minor)}
+            </div>
+            <small>
+              المدفوع {show(i.paid_minor)} · المردود {show(i.returned_minor)}
+            </small>
+          </article>
+        );
+      })}
+    </>
+  );
+}
+const fields = [
+  ['name', 'اسم المورد', 160],
+  ['code', 'رمز المورد', 40],
+  ['phone', 'الهاتف', 40],
+  ['email', 'البريد الإلكتروني', 160],
+  ['taxNumber', 'الرقم الضريبي', 80],
+  ['address', 'العنوان', 300],
+] as const;
+const issued = z.object({
+  userId: z.string().min(1),
+  enrollmentToken: z.string().min(1),
+  expiresAt: z.iso.datetime(),
+});
+type Props = {
+  mode: Mode;
+  row?: RecordRow;
+  branchId: string;
+  branchName: string;
+  branches: Branch[];
+  manage: boolean;
+  invoices: boolean;
+  close: () => void;
+  refresh: (text: string) => void;
+};
+export function RecordDialog({
+  mode,
+  row,
+  branchId,
+  branchName,
+  branches,
+  manage,
+  invoices,
+  close,
+  refresh,
+}: Props) {
+  const client = mode === 'customers',
+    supplier = row && 'code' in row ? row : undefined,
+    customer = row && 'displayName' in row ? row : undefined;
+  const [view, show] = useState<'detail' | 'edit' | 'status'>(row ? 'detail' : 'edit');
+  const [data, setData] = useState<Details>();
+  const [items, setItems] = useState<Invoice[]>();
+  const [error, fail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [unknown, uncertain] = useState(false);
+  const [activation, setActivation] = useState<z.infer<typeof issued>>();
+  const [write] = useState(() => writer(branchId));
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+    let live = true;
+    async function load() {
+      if (customer) {
+        const result = await readDetails(branchId, customer.id);
+        if (live) setData(result);
+      } else if (supplier && invoices) {
+        const result = await readInvoices(branchId, supplier.id);
+        if (live) setItems(result);
+      }
+    }
+    load().catch((e) => {
+      if (live) fail(message(e));
+    });
+    return () => {
+      live = false;
+    };
+  }, [row, branchId, invoices]);
+  const active = supplier?.isActive ?? data?.customer.status !== 'suspended';
+  const action = active ? (client ? 'تعليق الحساب' : 'تعطيل المورد') : 'إعادة التفعيل';
+  const title = activation
+    ? 'تم إنشاء الحساب'
+    : view === 'detail'
+      ? 'تفاصيل ' + (client ? 'العميل' : 'المورد')
+      : view === 'status'
+        ? action
+        : (row ? 'تعديل ' : 'إضافة ') + (client ? 'عميل' : 'مورد');
+  const current = data?.customer ?? row;
+  function dismiss() {
+    if (!busy) dialog.current?.close();
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy || unknown) return;
+    const values = new FormData(e.currentTarget);
+    const get = (k: string) => String(values.get(k) ?? '').trim();
+    const status = view === 'status';
+    setBusy(true);
+    fail('');
+    try {
+      if (client) {
+        const body = status
+          ? { isActive: !active }
+          : {
+              displayName: get('displayName'),
+              phone: get('phone'),
+              ...(customer
+                ? { targetBranchId: get('targetBranchId') }
+                : { verificationNote: get('verificationNote') }),
+            };
+        const options = {
+          method: customer ? 'PATCH' : 'POST',
+          body: { ...body, expectedBranchId: branchId },
+        };
+        const result = await api.request(
+          customerPath(branchId, customer?.id) + (status ? '/status' : ''),
+          options,
+        );
+        if (!customer) {
+          setActivation(issued.parse(result?.result));
+          return;
+        }
+        if (status ? result?.result?.isActive !== !active : result?.result?.customerId !== customer.id)
+          throw new Error();
+      } else {
+        const body = status
+          ? { isActive: !active }
+          : Object.fromEntries(fields.map(([key]) => [key, get(key) || null]));
+        const response = await write({
+          path:
+            '/suppliers' +
+            (supplier ? '/' + encodeURIComponent(supplier.id) : '') +
+            (status ? '/status' : ''),
+          method: supplier ? 'PATCH' : 'POST',
+          body,
+        });
+        const record = status ? response?.result : response?.supplier;
+        if (!record?.id || (supplier && record.id !== supplier.id)) throw new Error();
+      }
+      refresh(status ? 'تم تحديث الحالة.' : 'تم حفظ البيانات.');
+    } catch (err) {
+      fail(message(err));
+      uncertain(
+        !(err instanceof PlatformApiError) ||
+          !err.status ||
+          err.status >= 500 ||
+          err.code === 'BRANCH_CHANGED',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      className="ui-dialog dir-dialog"
+      ref={dialog}
+      aria-labelledby="dir-title"
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
+      onClose={() =>
+        activation ? refresh('تم إنشاء العميل بانتظار التفعيل.') : unknown ? refresh('') : close()
+      }
+    >
+      <div className="ui-title">
+        <h2 id="dir-title">
+          <Icon name={client ? 'customers' : 'building'} />
+          {title}
+        </h2>
+        <Button icon="close" aria-label="إغلاق" disabled={busy} onClick={dismiss} />
+      </div>
+      <small>{branchName}</small>
+      {activation ? (
+        <>
+          <p>سلّم رابط التفعيل للعميل المتحقق منه فقط. لن يظهر مجددًا بعد إغلاق النافذة.</p>
+          <label>
+            رابط التفعيل لمرة واحدة
+            <input
+              dir="ltr"
+              readOnly
+              onFocus={(e) => e.target.select()}
+              value={
+                location.origin +
+                '/enroll.html?' +
+                new URLSearchParams({
+                  userId: activation.userId,
+                  enrollmentToken: activation.enrollmentToken,
+                })
+              }
+            />
+          </label>
+          <small>ينتهي في {new Date(activation.expiresAt).toLocaleString('ar-YE')}</small>
+          <Button onClick={dismiss}>تم</Button>
+        </>
+      ) : view === 'detail' && row && current ? (
+        <>
+          <div className="dir-summary">
+            <strong>{'name' in current ? current.name : current.displayName}</strong>
+            <bdi dir="ltr">{current.phone || '—'}</bdi>
+            <small>{current.email}</small>
+          </div>
+          {manage && (supplier || (data && data.customer.status !== 'unlinked')) && (
+            <div className="dir-actions">
+              <Button icon="edit" onClick={() => show('edit')}>
+                تعديل البيانات
+              </Button>
+              <Button className="quiet" onClick={() => show('status')}>
+                {action}
+              </Button>
+            </div>
+          )}
+          <small>تاريخ التسجيل: {date(current.createdAt)}</small>
+          {supplier && (
+            <dl>
+              <div>
+                <dt>الرمز</dt>
+                <dd>{supplier.code}</dd>
+              </div>
+              <div>
+                <dt>الرقم الضريبي</dt>
+                <dd>{supplier.taxNumber || '—'}</dd>
+              </div>
+              <div>
+                <dt>العنوان</dt>
+                <dd>{supplier.address || '—'}</dd>
+              </div>
+            </dl>
+          )}
+          {data && <ClientInfo data={data} />}
+          {items && <InvoiceInfo items={items} />}
+          {!error && ((client && !data) || (supplier && invoices && !items)) && (
+            <Notice kind="loading">تحميل التفاصيل…</Notice>
+          )}
+          {customer && (
+            <a href="/customer-account-admin.html">الربط والتفعيل وإعادة تعيين كلمة المرور</a>
+          )}
+        </>
+      ) : (
+        <form onSubmit={submit}>
+          {view === 'status' ? (
+            <p>
+              تأكيد {action} لـ «{data?.customer.displayName ?? supplier?.name}»؟{' '}
+              {active && (client ? 'ستنتهي جلسات العميل النشطة.' : 'ستبقى المستندات السابقة محفوظة.')}
+            </p>
+          ) : client ? (
+            <>
+              <label>
+                الاسم الكامل
+                <input
+                  required
+                  name="displayName"
+                  maxLength={160}
+                  defaultValue={data?.customer.displayName}
+                />
+              </label>
+              <label>
+                رقم الهاتف
+                <input
+                  required
+                  name="phone"
+                  type="tel"
+                  dir="ltr"
+                  defaultValue={data?.customer.phone ?? ''}
+                />
+              </label>
+              {customer ? (
+                <label>
+                  الفرع المرتبط
+                  <select name="targetBranchId" defaultValue={branchId}>
+                    {branches.map((b) => (
+                      <option value={b.id} key={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                  <small>نقل الحساب لا ينقل مستندات الفرع السابقة.</small>
+                </label>
+              ) : (
+                <>
+                  <label>
+                    ملاحظة التحقق الحضوري
+                    <input required minLength={8} maxLength={500} name="verificationNote" />
+                  </label>
+                  <small>بعد الحفظ يصدر رابط تفعيل لمرة واحدة.</small>
+                </>
+              )}
+            </>
+          ) : (
+            fields.map(([key, label, max]) => (
+              <label key={key}>
+                {label}
+                <input
+                  required={key === 'name' || key === 'code'}
+                  name={key}
+                  type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'}
+                  maxLength={max}
+                  defaultValue={supplier?.[key] ?? ''}
+                />
+              </label>
+            ))
+          )}
+          <div className="dir-actions">
+            <Button disabled={busy} className="quiet" onClick={dismiss}>
+              إلغاء
+            </Button>
+            <Button type="submit" disabled={busy || unknown}>
+              {busy ? 'جارٍ الحفظ…' : view === 'status' ? 'تأكيد' : 'حفظ'}
+            </Button>
+          </div>
+        </form>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+    </dialog>
+  );
+}

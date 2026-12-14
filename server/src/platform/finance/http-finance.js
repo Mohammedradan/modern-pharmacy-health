@@ -1,7 +1,7 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../request-policy.js';
 import { FinanceConflictError,FinanceIdempotencyError,issueInvoiceForSale,getInvoice,createPaymentMethod,createCashbox,
   openCashShift,closeCashShift,getCashShift,createCustomerAccount,createCreditOverride,getCustomerAccount,getPayment,postInvoicePayment } from './service.js';
-import { assertPermission,AuthorizationError } from '../authorization.js';
+import { hasPermission,assertPermission,AuthorizationError } from '../authorization.js';
 import { createExchangeRate,approveExchangeRate,listExchangeRates } from '../accounting/fx.js';
 import { createSupplier,listSuppliers,updateSupplier,setSupplierActive,postSupplierInvoice,getSupplierInvoice,listSupplierInvoices,postSupplierPayment,listSupplierPayments,postSupplierReturn,listSupplierReturns,listSupplierReturnableLines,PurchasingConflictError,PurchasingIdempotencyError } from './purchasing-service.js';
 
@@ -30,6 +30,13 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
   method,headers,allowedOrigins,cookieName,permissionCode,resourceCheck,requireResourceCheck:resourceCheck!==null,now:clock().toISOString()
  });
  return async function handleFinance({method,path,headers={},body={},query={}}) {
+  function supplierWriter() {
+   const context=authorize(method,headers,'purchasing.supplier.manage');
+   if(body.expectedBranchId!==undefined && body.expectedBranchId!==context.branch.id) {
+    throw new PlatformPolicyError(409,'BRANCH_CHANGED','تغيّر الفرع النشط. أعد تحميل الدليل.');
+   }
+   return context;
+  }
   const saleInvoice=/^\/api\/v1\/sales\/([^/]+)\/invoice$/.exec(path);
   const invoiceItem=/^\/api\/v1\/invoices\/([^/]+)$/.exec(path);
   const invoicePayments=/^\/api\/v1\/invoices\/([^/]+)\/payments$/.exec(path);
@@ -54,11 +61,16 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(path==='/api/v1/suppliers'&&method==='GET') {
-    const {branch}=authorize(method,headers,'purchasing.supplier.read');
+    const {identity,branch}=authorize(method,headers,'purchasing.supplier.read');
+    if(query.directory==='1') {
+     const can=permissionCode=>hasPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode});
+     return response(200,{branchId:branch.id,canManage:can('purchasing.supplier.manage'),
+      canReadInvoices:can('purchasing.invoice.read'),suppliers:listSuppliers(db,{branchId:branch.id,includeInactive:true})});
+    }
     return response(200,{suppliers:listSuppliers(db,{branchId:branch.id,includeInactive:query.includeInactive==='true'||query.includeInactive==='1'})});
    }
    if(path==='/api/v1/suppliers'&&method==='POST') {
-    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    const {identity,branch}=supplierWriter();
     return response(201,{supplier:createSupplier(db,{...body,actorUserId:identity.userId,branchId:branch.id,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
@@ -91,6 +103,10 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
    }
    if(path==='/api/v1/purchase-invoices'&&method==='GET') {
     const {branch}=authorize(method,headers,'purchasing.invoice.read');
+    if(query.supplierId!==undefined) {
+     if(typeof query.supplierId!=='string'||!query.supplierId) throw new TypeError('Invalid supplier.');
+     return response(200,{branchId:branch.id,invoices:listSupplierInvoices(db,{branchId:branch.id,supplierId:query.supplierId})});
+    }
     return response(200,{invoices:listSupplierInvoices(db,{branchId:branch.id})});
    }
    if(path==='/api/v1/purchase-invoices'&&method==='POST') {
@@ -111,13 +127,13 @@ export function createFinanceHttpHandlers(db,{allowedOrigins,secureCookies=true,
    const supplierStatusMatch=path.match(/^\/api\/v1\/suppliers\/([^/]+)\/status$/);
    if(supplierIdMatch&&method==='PATCH') {
     const supplierId=decodeURIComponent(supplierIdMatch[1]);
-    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    const {identity,branch}=supplierWriter();
     return response(200,{supplier:updateSupplier(db,{...body,actorUserId:identity.userId,branchId:branch.id,supplierId,
       idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
    if(supplierStatusMatch&&method==='PATCH') {
     const supplierId=decodeURIComponent(supplierStatusMatch[1]);
-    const {identity,branch}=authorize(method,headers,'purchasing.supplier.manage');
+    const {identity,branch}=supplierWriter();
     return response(200,{result:setSupplierActive(db,{actorUserId:identity.userId,branchId:branch.id,supplierId,
       isActive:body.isActive===true,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
    }
