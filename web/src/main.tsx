@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
 import {
+  directoryRoute,
   catalogRoute,
   inventoryRoute,
   loadWorkspace,
@@ -66,9 +68,9 @@ function Navigation({ pages }: { pages: Page[] }) {
         الصيدلية الحديثة
       </div>
       <a
-        className={catalogRoute || inventoryRoute ? undefined : 'current'}
+        className={directoryRoute || catalogRoute || inventoryRoute ? undefined : 'current'}
         href="/app/dashboard"
-        aria-current={catalogRoute || inventoryRoute ? undefined : 'page'}
+        aria-current={directoryRoute || catalogRoute || inventoryRoute ? undefined : 'page'}
       >
         <Icon name="dashboard" />
         لوحة الإدارة
@@ -86,6 +88,7 @@ function Navigation({ pages }: { pages: Page[] }) {
               'inventory',
               'catalog',
               'purchasing',
+              'building',
               'receiving',
               'prescription',
               'courier',
@@ -162,14 +165,14 @@ function Dashboard({
 }) {
   const { name, data } = workspace;
   const controls = <AccountControls profile={workspace} refresh={refresh} />;
-  if ((catalogRoute || inventoryRoute) && workspace.activeBranchId) {
+  if ((directoryRoute || catalogRoute || inventoryRoute) && workspace.activeBranchId) {
     const menu = workspace.pages.filter((p) => p.path !== '/admin.html');
     return (
       <StaffLayout
         navigation={<Navigation pages={menu} />}
         home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
         shortcuts={
-          inventoryRoute
+          directoryRoute || inventoryRoute
             ? menu.filter((p, i) => i === 0 || p.path === location.pathname)
             : menu.filter((p) => p.path !== location.pathname).slice(0, 2)
         }
@@ -180,7 +183,14 @@ function Dashboard({
           </>
         }
       >
-        {inventoryRoute ? (
+        {directoryRoute ? (
+          <Directory
+            mode={directoryRoute}
+            branchId={workspace.activeBranchId}
+            branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+            purchasing={menu.some((p) => p.path === '/purchasing.html')}
+          />
+        ) : inventoryRoute ? (
           <InventoryPage
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
@@ -229,7 +239,7 @@ function Dashboard({
       title: 'العملاء النشطون',
       value: data.activeCustomers,
       icon: 'customers',
-      path: '/customer-account-admin.html',
+      path: '/app/customers',
       tone: 'orange',
     },
   ].filter((m) => m.value !== undefined && can(m.path));
@@ -363,11 +373,13 @@ function App() {
     return (
       <div className="message">
         <Notice kind="loading">
-          {inventoryRoute
-            ? 'جارٍ تحميل المخزون…'
-            : catalogRoute
-              ? 'جارٍ تحميل الدليل…'
-              : 'جارٍ تحميل لوحة الإدارة…'}
+          {directoryRoute
+            ? 'جارٍ تحميل الدليل…'
+            : inventoryRoute
+              ? 'جارٍ تحميل المخزون…'
+              : catalogRoute
+                ? 'جارٍ تحميل الدليل…'
+                : 'جارٍ تحميل لوحة الإدارة…'}
         </Notice>
       </div>
     );

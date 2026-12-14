@@ -1,3 +1,4 @@
+import { createCustomerAccount } from '../src/platform/finance/service.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -259,4 +260,27 @@ test('explicit demo setup preserves an existing owner and refuses production and
   assert.notEqual(another.seed().status, 0);
   assert.equal(another.db.prepare('SELECT count(*) AS n FROM products').get().n, 0);
   assert.equal((await call('GET', customers)).body.customers.length, 1);
+});
+
+
+test('customer directory guards writes and only returns scoped credit data with financial permission', async t => {
+  const { call, customers, db, admin, userId, branchId } = fixture(t);
+  const stale = await call('POST', customers, { ...profile, expectedBranchId: 'other' });
+  assert.equal(stale.body.error, 'BRANCH_CHANGED');
+  const created = await call('POST', customers, { ...profile, expectedBranchId: branchId });
+  const { customerId } = created.body.result;
+  createCustomerAccount(db, { actorUserId:userId, branchId, customerId, currencyCode:'YER',
+    creditLimitMinor:'9007199254740993', idempotencyKey:'credit-directory' });
+  const path = customers + '/' + customerId + '/details';
+  assert.equal('accounts' in (await call('GET', path)).body, false);
+  const read = () => call('GET', path, {}, admin, { finance:'1' });
+  const account = (await read()).body.accounts[0];
+  assert.equal(account.creditLimit, '9007199254740993');
+  assert.equal(account.balance, '0');
+  assert.equal(account.scale, 2);
+  assert.deepEqual(account.entries, []);
+  db.prepare("DELETE FROM role_permissions WHERE permission_id='customer.account.read'").run();
+  const limited = await read();
+  assert.equal(limited.status, 200);
+  assert.equal('accounts' in limited.body, false);
 });

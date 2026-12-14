@@ -68,15 +68,23 @@ export type Workspace = Profile & {
 export const api = createPlatformApi();
 export const catalogRoute = location.pathname === '/app/catalog';
 export const inventoryRoute = location.pathname === '/app/inventory';
+export const directoryRoute =
+  location.pathname === '/app/customers'
+    ? 'customers'
+    : location.pathname === '/app/suppliers'
+      ? 'suppliers'
+      : null;
 export const login = () =>
   location.replace(
     authPath(
       '/login.html',
-      inventoryRoute
-        ? '/app/inventory' + location.hash
-        : catalogRoute
-          ? '/app/catalog'
-          : '/app/dashboard',
+      directoryRoute
+        ? location.pathname
+        : inventoryRoute
+          ? '/app/inventory' + location.hash
+          : catalogRoute
+            ? '/app/catalog'
+            : '/app/dashboard',
     ),
   );
 
@@ -85,6 +93,16 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   if (!user) return login();
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined);
   if (!pages.includes(dashboard)) return location.replace(destinationFor(user));
+  if (user.permissions?.includes('purchasing.supplier.read'))
+    pages.push({ path: '/app/suppliers', icon: 'building', label: 'الموردون' });
+  if (
+    directoryRoute &&
+    !pages.some(
+      (p) =>
+        p.path === (directoryRoute === 'customers' ? '/customer-account-admin.html' : '/app/suppliers'),
+    )
+  )
+    return location.replace('/app/dashboard');
   if (inventoryRoute && !pages.some((p) => p.path === '/inventory.html'))
     return location.replace('/app/dashboard');
   if (catalogRoute && !pages.some((p) => p.path === '/catalog-browser.html'))
@@ -92,7 +110,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
-      !inventoryRoute && !catalogRoute && branch.activeBranchId
+      !directoryRoute && !inventoryRoute && !catalogRoute && branch.activeBranchId
         ? summary.parse(await api.request('/dashboard'))
         : null;
     // A preference can change in another tab between reads. Never combine different branches.
@@ -106,6 +124,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       ...branch,
       data,
       pages: pages.map((p) => {
+        if (p.path === '/customer-account-admin.html') return { ...p, path: '/app/customers' };
         if (p.path === '/inventory.html') return { ...p, path: '/app/inventory' };
         if (p.path === '/catalog-browser.html') return { ...p, path: '/app/catalog' };
         return p;

@@ -149,9 +149,9 @@ export function getSupplierInvoice(db,{branchId,invoiceId}={}){
   WHERE i.id=? AND i.branch_id=?`).get(invoiceId,branchId);
  return row??null;
 }
-export function listSupplierInvoices(db,{branchId}={}){
+export function listSupplierInvoices(db,{branchId,supplierId=null}={}){
  return db.prepare(`SELECT i.id,i.supplier_id,s.name AS supplier_name,i.goods_receipt_id,i.invoice_number,i.invoice_date,i.due_date,
-  i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
+  i.currency_minor_scale,i.currency_code,CAST(i.total_minor AS TEXT) AS total_minor,
   CAST(COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0) AS TEXT) AS paid_minor,
   CAST(i.total_minor-COALESCE((SELECT SUM(a.amount_minor) FROM supplier_payment_allocations a WHERE a.branch_id=i.branch_id AND a.supplier_invoice_id=i.id),0)
    -COALESCE((SELECT SUM(ra.amount_minor) FROM supplier_return_ledger_entries ra WHERE ra.branch_id=i.branch_id
@@ -160,7 +160,7 @@ export function listSupplierInvoices(db,{branchId}={}){
       AND ra.supplier_return_id IN (SELECT sr.id FROM supplier_returns sr WHERE sr.supplier_invoice_id=i.id AND sr.branch_id=i.branch_id)),0) AS TEXT) AS returned_minor,
   i.status,i.posted_at
   FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id AND s.branch_id=i.branch_id
-  WHERE i.branch_id=? ORDER BY i.invoice_date DESC,i.created_at DESC`).all(branchId);
+  WHERE i.branch_id=? AND (? IS NULL OR i.supplier_id=?) ORDER BY i.invoice_date DESC,i.created_at DESC`).all(branchId,supplierId,supplierId);
 }
 export function postSupplierPayment(db,{actorUserId,branchId,paymentMethodId,amountMinor,allocations,cashShiftId=null,externalReference=null,idempotencyKey,now=new Date().toISOString()}){
  const at=iso(now),amount=minor(amountMinor,'amountMinor');

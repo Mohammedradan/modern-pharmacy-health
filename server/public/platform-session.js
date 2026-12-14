@@ -106,6 +106,8 @@ export function safeReturnTo(value, pages) {
   const list = pages ?? [dashboard, ...staffPages, ...customerPages];
   if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x1f]/.test(value)) return '';
   const path = pagePath(value.split(/[?#]/, 1)[0]);
+  if (path === '/app/customers' && list.some(page => page.path === '/customer-account-admin.html')) return value;
+  if (path === '/app/suppliers' && !pages) return value;
   if (path === '/app/inventory' && list.some(page => page.path === '/inventory.html')) return value;
   if (path === '/app/catalog' && list.some(page => page.path === '/catalog-browser.html')) return value;
   if (path === '/app/dashboard' && list.includes(dashboard)) return value;
@@ -114,6 +116,9 @@ export function safeReturnTo(value, pages) {
 
 export function destinationFor(user, returnTo) {
   const pages = pagesFor(user);
+  if (pages.includes(dashboard) && user.permissions?.includes('purchasing.supplier.read')) {
+    pages.push({ path: '/app/suppliers', label: 'الموردون', icon: 'building' });
+  }
   return safeReturnTo(returnTo, pages) || pages[0]?.path || '/';
 }
 

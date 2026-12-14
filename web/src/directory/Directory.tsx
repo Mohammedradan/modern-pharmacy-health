@@ -1,0 +1,352 @@
+import { useEffect, useState, useRef } from 'react';
+import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { DataTable, Pagination } from '../ui/data';
+import {
+  access,
+  customerList,
+  date,
+  exportCustomers,
+  labels,
+  message,
+  supplierList,
+  type Mode,
+  type RecordRow,
+} from './model';
+import { RecordDialog } from './RecordDialog';
+import './directory.css';
+
+type Props = { mode: Mode; branchId: string; branchName: string; purchasing: boolean };
+function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
+  const [state, set] = useState<{ deps: unknown[]; data?: T; error?: string }>({ deps: [] });
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        load()
+          .then((data) => {
+            if (live) set({ deps, data });
+          })
+          .catch((e) => {
+            if (live) set({ deps, error: message(e) });
+          }),
+      delay,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, deps);
+  // Never expose previous rows or write controls while a new filter or refresh is loading.
+  return deps.every((dep, i) => Object.is(state.deps[i], dep))
+    ? state
+    : { data: undefined, error: undefined };
+}
+export function Directory({ mode, branchId, branchName, purchasing }: Props) {
+  const clients = mode === 'customers',
+    title = clients ? 'حسابات العملاء' : 'دليل الموردين';
+  const [query, search] = useState(''),
+    [filter, select] = useState(''),
+    [cursors, setCursors] = useState(['']),
+    [page, setPage] = useState(1),
+    [version, reload] = useState(0),
+    [notice, say] = useState(''),
+    [editing, open] = useState<RecordRow | 'new'>();
+  const [exporting, setExporting] = useState(false),
+    [exportError, setExportError] = useState('');
+  const download = useRef<AbortController | null>(null);
+  useEffect(() => {
+    document.title = title + ' | الصيدلية الحديثة';
+    return () => download.current?.abort();
+  }, [title]);
+  const permissions = useRead(
+    () => (clients ? access(branchId) : Promise.resolve(null)),
+    [branchId, version],
+  );
+  const suppliers = useRead(
+    () => (clients ? Promise.resolve(null) : supplierList(branchId)),
+    [branchId, version],
+  );
+  const cursor = cursors.at(-1) ?? '';
+  const list = useRead(
+    () =>
+      clients && permissions.data
+        ? customerList(branchId, query, filter, cursor)
+        : Promise.resolve(null),
+    [branchId, permissions.data, query, filter, cursor],
+    220,
+  );
+  const branch = permissions.data?.current,
+    vendors = suppliers.data,
+    canCreate = clients ? branch?.canCreate : vendors?.canManage;
+  const error = permissions.error || suppliers.error || list.error;
+  function reset() {
+    setPage(1);
+    setCursors(['']);
+    say('');
+  }
+  function refresh(text = '') {
+    reset();
+    open(undefined);
+    say(text);
+    reload((n) => n + 1);
+  }
+  const rows = vendors?.suppliers ?? [],
+    active = rows.filter((s) => s.isActive).length;
+  const matches = rows.filter(
+    (s) =>
+      (!filter || s.isActive === (filter === 'active')) &&
+      [s.name, s.code, s.phone, s.address, s.email, s.taxNumber].some((v) =>
+        v?.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+  );
+  const stats = list.data?.stats;
+  const metrics = clients
+    ? [
+        ['كل العملاء', stats?.total, 'customers', ''],
+        ['نشط', stats?.active, 'check', 'active'],
+        ['بانتظار التفعيل', stats?.pending, 'lock', 'pending'],
+        ['موقوف', stats?.suspended, 'pause', 'suspended'],
+      ]
+    : [
+        ['كل الموردين', rows.length, 'building', ''],
+        ['نشط', active, 'check', 'active'],
+        ['معطّل', rows.length - active, 'pause', 'suspended'],
+      ];
+  const busy = clients ? !list.data : !vendors;
+  async function downloadAll() {
+    const controller = new AbortController();
+    download.current = controller;
+    setExportError('');
+    setExporting(true);
+    try {
+      await exportCustomers(branchId, query, filter, controller.signal);
+    } catch (e) {
+      setExportError(message(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+  return (
+    <div className="directory">
+      <div className="dir-head">
+        <div>
+          <h1>{title}</h1>
+          <small>
+            <Icon name="pin" />
+            {branchName}
+          </small>
+        </div>
+        <div className="dir-actions">
+          <Button icon="refresh" className="quiet" aria-label="تحديث الدليل" onClick={() => refresh()} />
+          {clients && (
+            <Button icon="download" className="quiet" disabled={busy || exporting} onClick={downloadAll}>
+              {exporting ? 'جارٍ التصدير…' : 'تصدير CSV'}
+            </Button>
+          )}
+          {canCreate && (
+            <Button icon="plus" onClick={() => open('new')}>
+              {clients ? 'إضافة عميل' : 'إضافة مورد'}
+            </Button>
+          )}
+        </div>
+      </div>
+      {notice && <Notice kind="success">{notice}</Notice>}
+      {exportError && <Notice kind="error">{exportError}</Notice>}
+      {(clients ? branch : vendors) && (
+        <div className={'dir-metrics ' + mode}>
+          {metrics.map(([label, count, icon, key]) => (
+            <button
+              key={String(key)}
+              aria-pressed={filter === key}
+              onClick={() => {
+                reset();
+                select(String(key));
+              }}
+            >
+              <span>
+                <Icon name={String(icon)} />
+              </span>
+              <div>
+                {label}
+                <strong>{count ?? '—'}</strong>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      <section className="panel">
+        <div className="dir-tools">
+          <SearchField
+            label="بحث في الدليل"
+            placeholder={
+              clients ? 'الاسم أو الهاتف أو البريد الإلكتروني' : 'اسم المورد أو الرمز أو بيانات الاتصال'
+            }
+            value={query}
+            onChange={(v) => {
+              reset();
+              search(v);
+            }}
+          />
+          <SelectField
+            label="حالة السجل"
+            value={filter}
+            options={metrics.map(([label, , , key]) => ({
+              label: key ? String(label) : 'كل الحالات',
+              value: String(key),
+            }))}
+            onChange={(v) => {
+              reset();
+              select(v);
+            }}
+          />
+          <Button
+            className="quiet"
+            onClick={() => {
+              reset();
+              search('');
+              select('');
+            }}
+          >
+            مسح الفلاتر
+          </Button>
+        </div>
+        {error ? (
+          <Notice kind="error">
+            {error} <Button onClick={() => refresh()}>إعادة المحاولة</Button>
+          </Notice>
+        ) : busy ? (
+          <Notice kind="loading">تحميل السجلات…</Notice>
+        ) : clients && list.data ? (
+          <>
+            <small className="dir-note">
+              {list.data.stats.newLast30Days} عميل جديد خلال 30 يومًا · مؤشرات الفرع لا تتأثر بالبحث
+            </small>
+            <DataTable
+              label={title}
+              rows={list.data.customers}
+              rowKey={(c) => c.id}
+              empty="لا يوجد عملاء مطابقون."
+              columns={[
+                {
+                  label: 'العميل',
+                  cell: (c) => (
+                    <div className="dir-person">
+                      <span>{c.displayName.trim()[0]}</span>
+                      <div>
+                        {c.displayName}
+                        <small>
+                          <bdi dir="ltr">{c.phone}</bdi>
+                        </small>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  label: 'الحالة',
+                  cell: (c) => <span className={'dir-tag ' + c.status}>{labels[c.status]}</span>,
+                },
+                {
+                  label: 'الطلبات',
+                  cell: (c) => (
+                    <>
+                      {c.orderCount}
+                      <small>آخر طلب: {date(c.lastOrderAt)}</small>
+                    </>
+                  ),
+                },
+                { label: 'التسجيل', cell: (c) => date(c.createdAt) },
+                {
+                  label: 'الحساب',
+                  cell: (c) => (
+                    <Button className="quiet" onClick={() => open(c)}>
+                      التفاصيل
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+            {(cursors.length > 1 || list.data.nextCursor) && (
+              <div className="ui-pages">
+                <Button
+                  className="quiet"
+                  disabled={cursors.length === 1}
+                  onClick={() => setCursors(cursors.slice(0, -1))}
+                >
+                  السابق
+                </Button>
+                صفحة {cursors.length}
+                <Button
+                  className="quiet"
+                  disabled={!list.data.nextCursor}
+                  onClick={() => setCursors([...cursors, list.data!.nextCursor!])}
+                >
+                  التالي
+                </Button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {matches.length ? (
+              <div className="dir-grid">
+                {matches.slice((page - 1) * 12, page * 12).map((s) => (
+                  <article key={s.id}>
+                    <div className="dir-person">
+                      <span>
+                        <Icon name="building" />
+                      </span>
+                      <div>
+                        {s.name}
+                        <small>
+                          <bdi>{s.code}</bdi>
+                        </small>
+                      </div>
+                    </div>
+                    <div className="dir-line">
+                      <Icon name="pin" />
+                      {s.address || 'لم يحدد العنوان'}
+                    </div>
+                    <bdi dir="ltr">{s.phone || s.email || '—'}</bdi>
+                    <div className="dir-line">
+                      <span className={'dir-tag ' + (s.isActive ? 'active' : 'suspended')}>
+                        {s.isActive ? 'نشط' : 'معطّل'}
+                      </span>
+                      <Button className="quiet" onClick={() => open(s)}>
+                        التفاصيل
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <Notice kind="empty">لا يوجد موردون مطابقون.</Notice>
+            )}
+            <Pagination page={page} pages={Math.ceil(matches.length / 12)} onChange={setPage} />
+          </>
+        )}
+      </section>
+      <footer>
+        {clients ? (
+          <a href="/customer-account-admin.html">
+            الإدارة الأصلية · التسجيل الذاتي وربط الحسابات واستعادة كلمة المرور
+          </a>
+        ) : (
+          purchasing && <a href="/purchasing.html">المشتريات والفواتير والمدفوعات</a>
+        )}
+      </footer>
+      {editing && (
+        <RecordDialog
+          mode={mode}
+          row={editing === 'new' ? undefined : editing}
+          branchId={branchId}
+          branchName={branchName}
+          branches={permissions.data?.branches ?? []}
+          manage={!!(clients ? branch?.canManageAccounts : vendors?.canManage)}
+          invoices={!!vendors?.canReadInvoices}
+          close={() => open(undefined)}
+          refresh={refresh}
+        />
+      )}
+    </div>
+  );
+}
