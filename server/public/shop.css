@@ -261,8 +261,8 @@
 /* --- Cart --- */
 .shop-cart {
   position: sticky;
-  top: 16px;
-  max-height: calc(100dvh - 32px);
+  top: calc(var(--mobile-bar-h, 0px) + 16px);
+  max-height: calc(100dvh - 32px - var(--mobile-bar-h, 0px));
   overflow: auto;
   padding: 20px;
   scrollbar-width: thin;

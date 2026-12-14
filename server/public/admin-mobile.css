@@ -12,6 +12,10 @@
   /* ---------------------------------------------------------------- *
    * 1 · Compact mobile bar (menu / brand / search / alerts)
    * ---------------------------------------------------------------- */
+  /* Phone-width bar height contract (see platform-shell.css): sticky
+     offsets read --mobile-bar-h from :root, and this block pins the bar
+     to 52px, so the offsets must follow. */
+  :root { --mobile-bar-h: 52px; }
   .shell .mobile-bar {
     height: 52px;
     min-height: 52px;

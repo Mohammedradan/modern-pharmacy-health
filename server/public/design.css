@@ -97,7 +97,6 @@
   --brand-teal-soft: var(--teal-soft);
   --shadow: var(--shadow-sm);
   --line-color: var(--line);
-  --danger-soft: var(--danger-soft);
   --surface-soft: var(--surface-muted);
   --brand-dark: var(--brand-hover);
   --brand-dark-soft: var(--brand-soft);
@@ -951,7 +950,7 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
 
 /* Phones and narrow split-screen windows. */
 @media (max-width: 680px) {
-  html { scroll-padding-top: 12px; }
+  html { scroll-padding-top: calc(var(--mobile-bar-h, 0px) + 12px); }
   body.shell > main.page,
   body > main.page {
     padding: 12px 12px 24px;

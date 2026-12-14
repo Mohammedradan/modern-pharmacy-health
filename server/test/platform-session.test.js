@@ -134,7 +134,7 @@ test('one sign-in form and one shared guard cover every platform HTML entry poin
   for (const file of protectedFiles) {
     const html = read(file);
     assert.match(html, /<main [^>]*hidden>/, file);
-    assert.match(html, /href="\/platform-shell\.css\?v=20261213"/, file);
+    assert.match(html, /href="\/platform-shell\.css\?v=20261214"/, file);
     assert.doesNotMatch(html, /type="password"|login-panel|id="logout|class="topbar"/, file);
     const script = read(/<script type="module" src="\/([\w-]+\.js)"/.exec(html)[1]);
     assert.match(script, /from '\.\/platform-shell\.js'/, file);
