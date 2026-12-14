@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
-import { assignBranchRole, revokeBranchRole } from '../src/platform/roles.js';
+import { assignBranchRole, revokeBranchRole } from '../src/platform/identity/roles.js';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m2-roles-'));

@@ -11,7 +11,7 @@ import { createSession, authenticatePassword } from '../src/platform/auth/authen
 import { createAuthHttpHandlers } from '../src/platform/auth/http-auth.js';
 import { createCustomer, createCustomerAddress, createOrder } from '../src/platform/orders/service.js';
 import { createCatalogProduct } from '../src/platform/catalog/service.js';
-import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
+import { createIdentityHttpHandlers } from '../src/platform/identity/http-identity.js';
 import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
 
 const now = '2026-06-01T00:00:00.000Z';

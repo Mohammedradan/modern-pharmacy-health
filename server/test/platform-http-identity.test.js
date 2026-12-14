@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
-import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
+import { createIdentityHttpHandlers } from '../src/platform/identity/http-identity.js';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-http-identity-'));

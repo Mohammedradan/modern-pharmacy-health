@@ -34,7 +34,7 @@ These are behavioral incompatibilities, not URL-only substitutions. The old clie
 | Fulfillment/courier | `POST /api/v1/fulfillments/:id/(prepare|ready|assign-courier|dispatch|collect|deliver|fail)`, `GET /api/v1/courier/assignments` | Courier delivery/failure commands check the active assignment for the authenticated courier. |
 | Sales | `POST /api/v1/sales`, `GET /api/v1/sales/:id`, `POST /api/v1/sales/:id/(post|cancel)`, `POST /api/v1/orders/:id/convert-to-sale` | Sale posting is distinct from order acceptance and fulfillment. |
 | Finance | `POST /api/v1/sales/:id/invoice`, `GET /api/v1/invoices/:id`, `POST /api/v1/invoices/:id/payments`, `GET /api/v1/payments/:id`, `POST /api/v1/payment-methods`, cashbox/shift routes, customer-account routes, FX rate routes | M8 invoice/payment operations require explicit permissions and idempotency keys. |
-| Identity | Branch member and role assignment routes in `http-identity.js` | Must inspect exact route shapes and permissions before wiring admin account management. |
+| Identity | Branch member and role assignment routes in `identity/http-identity.js` | Must inspect exact route shapes and permissions before wiring admin account management. |
 
 The dispatcher routes only known prefixes to their handlers. Unknown or unimplemented paths return 404; clients must not silently fall back to the legacy API.
 

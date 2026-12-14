@@ -10,13 +10,13 @@
 | جداول: branches, users, roles, permissions, role_permissions, branch_users, user_roles, audit_logs (append-only), app_settings | `migrations/0001` | ✔ كامل |
 | RBAC: `hasPermission` / `assertPermission` بنطاق global/branch | `src/platform/authorization.js` | ✔ |
 | سياسة الطلب: جلسة + Origin + CSRF + فرع | `src/platform/request-policy.js` | ✔ |
-| الأدوار: إسناد/سحب مع منع دور owner | `src/platform/roles.js` | ✔ |
-| عضويات الفروع + منع تعطيل آخر عضو | `src/platform/branch-memberships.js` | ✔ |
+| الأدوار: إسناد/سحب مع منع دور owner | `src/platform/identity/roles.js` | ✔ |
+| عضويات الفروع + منع تعطيل آخر عضو | `src/platform/identity/branch-memberships.js` | ✔ |
 | حماية آخر مالك نشط `LAST_ACTIVE_SYSTEM_OWNER` | `auth/authentication.js:setUserActive` | ✔ |
 | إعادة تعيين كلمة مرور آمنة `savePasswordWithinTransaction` | `auth/authentication.js` | ✔ |
 | تدقيق `appendAuditEvent` | `src/platform/audit.js` | ✔ |
 | لوحة قراءة `readDashboard` | `src/platform/dashboard.js` | ✔ (بلا مبالغ/إحصاء يومي، بلا ربط إعدادات) |
-| API هوية: قائمة أعضاء الفرع، إسناد أدوار، تفعيل/تعطيل، تغيير كلمة المرور لحسابي | `http-identity.js` | ✔ |
+| API هوية: قائمة أعضاء الفرع، إسناد أدوار، تفعيل/تعطيل، تغيير كلمة المرور لحسابي | `src/platform/identity/http-identity.js` | ✔ |
 | إعدادات المتجر للفرع + لافتة البيئة التجريبية | `storefront/service.js` + `0012/0025` | ✔ (مستوى الفرع فقط) |
 | وضع تسجيل العملاء | `storefront_registration_settings` | ✔ |
 
