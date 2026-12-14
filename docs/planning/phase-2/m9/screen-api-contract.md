@@ -90,10 +90,10 @@ Before M9 cutover:
 - [x] Identify existing platform endpoint families and route shapes.
 - [x] Inspect Android origin validation, WebView settings and file picker.
 - [x] Inspect customer resource-level filtering: confirmed branch-wide exposure risk; customer ownership model is absent. Customer-facing endpoint remains blocked until a dedicated ownership contract and isolation tests exist.
-- [ ] Implement and test a server-derived customer identity mapping and customer-scoped order reads.
-- [ ] Define a storefront catalog policy that does not grant staff catalog permissions to customer accounts.
+- [x] Implement and test a server-derived customer identity mapping and customer-scoped order reads. Verified after M9.32: customer routes derive the ID exclusively from the authenticated session link (section 9), and `server/test/platform-http-customer.test.js` covers linked-order scoping, detail ownership and link revocation.
+- [x] Define a storefront catalog policy that does not grant staff catalog permissions to customer accounts. Verified after M9.32: the customer role receives only `customer.self.read` (`platform-http-customer.test.js`), and storefront publication follows the section 10 policy.
 - [x] Inspect exact identity route shapes and support UI dependencies; account provisioning and support API are confirmed gaps.
-- [ ] Agree/implement missing quote, customer-read, courier-provisioning and prescription decisions before UI cutover.
+- [x] Agree/implement missing quote, customer-read, courier-provisioning and prescription decisions before UI cutover. Verified after M9.32: quote endpoint with tests (`platform-http-storefront.test.js`), customer-read routes (section 9), prescription intake and pharmacist review with tests (`platform-http-prescriptions.test.js`, M9.27–M9.28), and the courier-provisioning decision recorded under "Identity and courier provisioning" — a controlled multi-step identity workflow until a dedicated audited endpoint exists.
 
 **Decision:** M9 implementation must begin with API contract gaps and adapters. Do not refactor the existing UI against assumptions that the new API is a drop-in replacement.
 

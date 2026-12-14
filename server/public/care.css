@@ -642,4 +642,9 @@
 }
 
 /* The Android APK provides its own native header at every compact viewport. */
-@media (max-width: 1024px) { html.in-app .mobile-bar { display: none !important; } }
+@media (max-width: 1024px) {
+  html.in-app .mobile-bar { display: none !important; }
+  /* With the web bar hidden, sticky offsets must collapse to what they were
+     before the bar became sticky (see --mobile-bar-h in platform-shell.css). */
+  html.in-app { --mobile-bar-h: 0px; }
+}

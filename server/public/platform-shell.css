@@ -41,6 +41,14 @@ body > .sidebar {
 }
 .mobile-bar {
   justify-content: flex-start;
+  /* P0: the menu bar must stay reachable while scrolling — the WebView has no
+     browser chrome and the drawer lives behind this bar's button. z-index 46
+     (not the audit's 40) outranks the executive topbar: care.css keeps it
+     position:relative with its base z-index 45 at <=1024, so a lower bar
+     would slide underneath it on the first scroll. */
+  position: sticky;
+  top: 0;
+  z-index: 46;
   gap: 12px;
   padding: 10px 12px;
   min-height: 64px;
@@ -153,7 +161,17 @@ body > .sidebar {
 /* ---------- Mobile drawer ---------- */
 @media (max-width: 1024px) {
   .shell { padding: 0; --rail: min(86vw, 310px); }
-  .mobile-bar { display: flex; }
+  /* Height contract for the sticky bar: sticky offsets elsewhere (scroll
+     padding, shop cart, POS basket, catalog toolbar) read --mobile-bar-h so
+     nothing can tuck under the stuck bar. admin-mobile.css redefines it to
+     52px in its <=768 phone block; care.css zeroes it when the APK hides the
+     bar (html.in-app). */
+  :root { --mobile-bar-h: 56px; }
+  .mobile-bar { display: flex; height: 56px; }
+  /* pharmacy.svg carries no intrinsic size; pin the art so the bar height
+     stays deterministic across the 769-1024 range (<=768 gets 30px from
+     admin-mobile.css). */
+  .mobile-bar .app-brand img { width: 34px; height: 34px; }
   .nav-drawer {
     position: fixed;
     inset-block: 0;

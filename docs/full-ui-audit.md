@@ -1,5 +1,7 @@
 # الفحص الشامل لواجهة «الصيدلية الحديثة» (UI/UX Audit)
 
+> **حالة الإصلاح (2026-12-14):** أُصلح بندّا **P0** — المرجع الذاتي لـ `--danger-soft` في `design.css`، وثبيت `mobile-bar` بـ `position: sticky; top: 0; z-index: 46` مع عقد الارتفاع `--mobile-bar-h` تُشتق منه كل الإزاحات اللاصقة الأخرى (السلة، سلة POS، شريط الأدوات، `scroll-padding-top`) ورفع كاش CSS إلى `?v=20261214`. سبق وأُصلح بند **P1** لهيدر تطبيق أندرويد المزدوج عبر `html.in-app .mobile-bar { display: none }` في `care.css` (الذي كان الفحص يذكره على أنه بلا قاعدة CSS). `z-index` للشريط رُفع إلى 46 بدل اقتراح 40 لأن الشريط التنفيذي يحتفظ بـ `z-index: 45` مع `position: relative` على الجوال فيمر فوق أي شريط أدنى. باقي بنود P1/P2/P3 لم تُلمس. الضمانات: `server/test/platform-mobile-sticky-bar.test.js` وفحص المرجع الذاتي للتوكنات في `platform-responsive-design.test.js`.
+
 الفحص جرى على 27 صفحة HTML و24 ملف CSS داخل `server/public`، وعلى طبقة WebView في `android/src/com/modernpharmacy/app/MainActivity.java`؛ وبما أنه لا يوجد متصفح headless ولا إمكانية تنزيله في هذه البيئة، فالنتائج مستقاة من تحليل HTML/CSS/JS ساكن مع حساب نسب التباين WCAG برمجيًا (صيغة 2.x على القيم النهائية للتوكنز) ومحاكاة حسابية لنقاط التوقف عند 360/420/640/768/820/915/1280/1920px، مع اعتماد لقطات `docs/ux-audit` كمرجع للسلوك الفعلي.
 
 ## الملخص التنفيذي

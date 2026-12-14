@@ -61,7 +61,7 @@
 @media (max-width:1100px) {
   .pos .counter { grid-template-columns:minmax(0,1fr) minmax(300px,.85fr) }
   .pos .panel { padding:14px }
-  .pos .basket { top:12px }
+  .pos .basket { top: calc(var(--mobile-bar-h, 0px) + 12px) }
   .pos #lines article { grid-template-columns:minmax(0,1fr) 62px auto }
 }
 @media (max-width:760px) {
