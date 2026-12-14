@@ -221,9 +221,10 @@ export function reconcileAccounting(db,{branchId}) {
   const cogsScaled=readBig(db.prepare('SELECT COALESCE((SELECT SUM(cogs_value_scaled) FROM inventory_issue_costs WHERE branch_id=?),0)-COALESCE((SELECT SUM(cogs_value_scaled) FROM inventory_issue_cost_reversals WHERE branch_id=?),0) AS value')).get(branchId,branchId).value;
   const inventoryExpected=scaledToMinor(inventoryScaled,scale),cogsExpected=scaledToMinor(cogsScaled,scale);
   const inventoryActual=accountBalance(db,branchId,'inventory'),cogsActual=accountBalance(db,branchId,'cost_of_goods_sold');
-  const arRow=readBig(db.prepare(`SELECT COALESCE(SUM(i.total_base_minor),0)-COALESCE((
+  // Sum each invoice's residual, including invoices with zero or multiple allocations.
+  const arRow=readBig(db.prepare(`SELECT COALESCE(SUM(i.total_base_minor-COALESCE((
     SELECT SUM(pa.base_receivable_minor) FROM payment_allocations pa WHERE pa.branch_id=i.branch_id AND pa.invoice_id=i.id
-  ),0) AS balance FROM invoices i WHERE i.branch_id=? AND i.status='issued'`)).get(branchId);
+  ),0)),0) AS balance FROM invoices i WHERE i.branch_id=? AND i.status='issued'`)).get(branchId);
   const arExpected=BigInt(arRow.balance),arActual=accountBalance(db,branchId,'accounts_receivable');
   const fxRows=readBig(db.prepare('SELECT COALESCE(SUM(realized_fx_base_minor),0) AS realized FROM payment_allocations WHERE branch_id=?')).get(branchId);
   const fxGain=accountBalance(db,branchId,'fx_gain'),fxLoss=accountBalance(db,branchId,'fx_loss');

@@ -8,7 +8,9 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { createSale,postSale } from '../src/platform/sales/service.js';
 import { getInventoryValuation,reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from '../src/platform/accounting/wac.js';
 import { reconcileAccounting } from '../src/platform/accounting/service.js';
-import { issueInvoiceForSale } from '../src/platform/finance/service.js';
+import { postJournalInTransaction } from '../src/platform/accounting/journal.js';
+import { createCustomer } from '../src/platform/orders/service.js';
+import { createCustomerAccount,createPaymentMethod,issueInvoiceForSale } from '../src/platform/finance/service.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createCatalogProduct, addProductUnitVersion, setBranchProductPrice } from '../src/platform/catalog/service.js';
 import {
@@ -455,4 +457,34 @@ test('M8 WAC projection can be reconstructed from ordered immutable events',t=>{
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,false);
   assert.equal(applyInventoryValuationRebuild(db,{branchId,rows:preview,now}),1);
   assert.equal(reconcileInventoryValuation(db,{branchId})[0].reconciles,true);
+});
+
+test('POS receivables subtract allocations per issued invoice and still detect a real GL difference',t=>{
+  const {db,userId,branchId}=setup(t);
+  const ctx={actorUserId:userId,branchId,now};
+  const store=location(db,userId,branchId,'POS','saleable','pos-location');
+  const {product:p}=product(db,userId,branchId);
+  const ids={productId:p.id,productUnitId:p.baseProductUnitId};
+  receive(db,userId,branchId,store.id,p.id,p.baseProductUnitId,
+    {number:'GR-POS',qty:10,expiry:'2027-01-01',batch:'LOT-POS',key:'pos'});
+  setBranchProductPrice(db,{...ctx,...ids,currencyCode:'YER',amountMinor:'500',effectiveAt:now,idempotencyKey:'pos-price'});
+  const customer=createCustomer(db,{...ctx,displayName:'عميل اختبار',idempotencyKey:'pos-customer'});
+  createCustomerAccount(db,{...ctx,customerId:customer.id,currencyCode:'YER',creditLimitMinor:'5000',idempotencyKey:'pos-account'});
+  const bank=createPaymentMethod(db,{...ctx,code:'BANK',name:'بنك',methodType:'bank_transfer',idempotencyKey:'pos-bank'});
+  const check=()=>reconcileAccounting(db,{branchId}).checks.find(c=>c.key==='accounts_receivable');
+  for(const [i,amounts] of [['1',['200','300']],['2',['300']],['3',[]]]) {
+    const sale=createSale(db,{...ctx,customerId:customer.id,lines:[{...ids,quantityNumerator:1}],idempotencyKey:'pos-sale-'+i});
+    postSale(db,{...ctx,saleId:sale.id,idempotencyKey:'pos-post-'+i});
+    issueInvoiceForSale(db,{...ctx,saleId:sale.id,idempotencyKey:'pos-invoice-'+i,
+      payments:amounts.map(amountMinor=>({paymentMethodId:bank.id,amountMinor}))});
+  }
+  assert.deepEqual(check().details,{subledgerBaseMinor:'700',glBaseMinor:'700'});
+  assert.equal(check().reconciles,true);
+  postJournalInTransaction(db,{...ctx,sourceType:'test',sourceId:'extra-ar',postingKind:'manual',
+    postingDate:'2026-06-01',description:'فرق اختبار',lines:[
+      {controlKey:'accounts_receivable',transactionCurrency:'YER',transactionAmountMinor:'1',debitBaseMinor:'1',creditBaseMinor:'0'},
+      {controlKey:'owner_equity',transactionCurrency:'YER',transactionAmountMinor:'1',debitBaseMinor:'0',creditBaseMinor:'1'}
+    ]});
+  assert.equal(check().reconciles,false);
+  assert.deepEqual(check().details,{subledgerBaseMinor:'700',glBaseMinor:'701'});
 });
