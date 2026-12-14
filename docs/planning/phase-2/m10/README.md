@@ -1,7 +1,7 @@
 # M10 — Backup, Security and Release
 
 **Baseline:** M0–M9 merged. The M9 release gate ([RELEASE-ACCEPTANCE.md](../m9/RELEASE-ACCEPTANCE.md)) is the acceptance target this milestone supplies evidence for.
-**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.2 delivered; M10.1, M10.3 and M10.4 not started.
+**Status:** Working spec. `M10` is named in [technical-blueprint.md](../technical-blueprint.md) ("Three-layer backup, restore drills, security and full acceptance suite") with no folder until this document. Batches: M10.1 and M10.2 delivered; M10.3 not started; M10.4 partial (worksheet).
 
 ## Objective
 
@@ -20,12 +20,20 @@ Make production cutover provable: backups that restore as one consistent set, a 
 | Layer | What | Status |
 |---|---|---|
 | 1 — Verified database copy | `npm run backup` → `data/backup.js`: SQLite online backup verified with `integrity_check`, foreign-key check and migration-metadata count | Implemented and tested |
-| 2 — Consistent private-files set | Snapshot `PHARMACY_PRIVATE_FILES_DIR` together with the layer-1 database copy, with a manifest (file count, per-file hashes, migration version) so database metadata and prescription files restore as one unit | **Gap — M10.1** (today `backup.mjs` copies the database only) |
-| 3 — Retention and off-box copy | Operator-defined retention schedule plus a copy that survives host loss (explicit `PHARMACY_V1_BACKUP` destination and off-host replication of both layers) | **Gap — policy and tooling — M10.1** |
+| 2 — Consistent private-files set | Snapshot `PHARMACY_PRIVATE_FILES_DIR` together with the layer-1 database copy, with a manifest (file count, per-file hashes, migration version) so database metadata and prescription files restore as one unit | Implemented and tested (M10.1) |
+| 3 — Retention and off-box copy | Operator-defined retention schedule plus a copy that survives host loss (explicit `PHARMACY_V1_BACKUP` destination and off-host replication of both layers) | Guidance below (M10.1); retention and off-host replication stay operator policy |
+
+### Layer-3 retention and off-box guidance (M10.1)
+
+Tooling stops at the host: `npm run backup` writes the snapshot as `<backup>.sqlite`, `<backup>.sqlite.manifest.json` and `<backup>.sqlite.files/` at the `PHARMACY_V1_BACKUP` destination, and the preflight warns when that destination is unset. Operators own the rest:
+
+- **Retention:** keep a rolling window (for example daily for a week, weekly for a month) and keep at least one snapshot per release beside the release record; delete expired snapshots together with their `.manifest.json` and `.files/` siblings so incomplete sets never accumulate.
+- **Off-box copy:** replicate all three parts of each snapshot — database, manifest and files directory — to storage that survives host loss; a copy on the same host is not off-box. Prefer encrypted transport and storage for prescription files (RELEASE-ACCEPTANCE §5).
+- **Verification:** point `PHARMACY_V1_BACKUP` at the downloaded copy and run `npm run restore-drill` so the drill proves the off-host copy itself, not only the source.
 
 ## Restore drill
 
-A repeatable drill that restores the latest backup into an isolated location and re-runs integrity, foreign-key, migration-version and accounting/WAC reconciliation checks, requiring zero unexplained differences (RELEASE-ACCEPTANCE §5 last bullet, §6). Manual today; scripted under M10.1. Prescription files and their database metadata must be restored together as a consistent set.
+A repeatable drill that restores the latest backup into an isolated location and re-runs integrity, foreign-key, migration-version and accounting/WAC reconciliation checks, requiring zero unexplained differences (RELEASE-ACCEPTANCE §5 last bullet, §6). Scripted since M10.1: `npm run restore-drill` restores the snapshot into a throwaway directory, re-verifies the manifest hashes and migration metadata, reconciles accounting and WAC inventory branch by branch, prints a JSON report and exits 0 only with zero unexplained differences (1 on any failure, including tampering). Prescription files and their database metadata are restored together as a consistent set; a tampered database or file aborts the restore before anything is written over a target.
 
 ## Security suite
 
@@ -55,7 +63,7 @@ Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this doc
 
 | Batch | Scope | Status |
 |---|---|---|
-| M10.1 | Layer-2 private-files snapshot with manifest, layer-3 retention/off-box guidance, scripted restore drill with integrity/FK/migration/WAC reconciliation | Not started |
+| M10.1 | Layer-2 private-files snapshot with manifest, layer-3 retention/off-box guidance, scripted restore drill with integrity/FK/migration/WAC reconciliation | **Delivered — #116** |
 | M10.2 | Deployment preflight `server/verify-deployment.mjs` + tests + README usage | Delivered with this document |
 | M10.3 | Security-suite consolidation: named evidence list in CI + log-redaction assertion | Not started |
 | M10.4 | Release evidence packaging: workflow SHA list, completed worksheet, smoke-test record template | Partial — worksheet delivered |
