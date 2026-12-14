@@ -149,7 +149,25 @@ function renderProfile(profile) {
     $('#no-modules').hidden = true;
   }
 
-  if (profile.themeAccent) document.documentElement.style.setProperty('--brand', profile.themeAccent);
+  // UI audit P2: inject the category accent only when it clears WCAG AA
+  // (4.5:1 against white in both directions — white text on the solid brand
+  // and the brand as text on white); otherwise keep the default brand.
+  if (profile.themeAccent) {
+    const accent = readableAccent(profile.themeAccent);
+    if (accent) document.documentElement.style.setProperty('--brand', accent);
+  }
+}
+
+function readableAccent(hex) {
+  const match = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!match) return null;
+  const channel = value => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const n = parseInt(match[1], 16);
+  const luminance = 0.2126 * channel(n >> 16) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  return 1.05 / (luminance + 0.05) >= 4.5 ? hex : null;
 }
 
 function statusLabel(status) {

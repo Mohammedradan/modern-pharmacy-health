@@ -306,6 +306,11 @@
   .auth-switch { padding-top: 14px; margin-top: 18px; }
   .auth-page .demo-note { font-size: .74rem; margin-top: 14px; }
 }
+/* Short landscape phones: drop the art panel so the form fits without scrolling. */
+@media (max-height: 430px) {
+  .auth-art { display: none; }
+  .auth-content { padding-block: 18px; }
+}
 @media (max-width: 600px) {
   #register-form { grid-template-columns: 1fr; }
 }

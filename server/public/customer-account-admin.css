@@ -65,7 +65,7 @@
 .ca-page #registration-settings-panel select,.ca-page #registration-queue-panel select{max-width:100%;margin:8px 0 12px}
 .ca-page #registration-review-note{width:100%;margin:8px 0 12px}
 .ca-page .customer-actions{display:flex;gap:8px;flex-wrap:wrap}
-.ca-detail-panel{position:fixed;inset:0;z-index:1000;display:flex;justify-content:flex-start}
+.ca-detail-panel{position:fixed;inset:0;z-index:var(--z-modal);display:flex;justify-content:flex-start}
 .ca-detail-panel[hidden]{display:none}
 .ca-detail-backdrop{position:absolute;inset:0;background:rgb(11 27 50 / 50%)}
 .ca-detail-drawer{position:relative;z-index:1;width:min(560px,100%);height:100%;overflow-y:auto;background:var(--surface);box-shadow:0 0 40px rgb(11 27 50 / 22%);padding:0 20px 24px;display:flex;flex-direction:column}

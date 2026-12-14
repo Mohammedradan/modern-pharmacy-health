@@ -25,7 +25,7 @@
 .admin-topbar {
   position: sticky;
   top: 0;
-  z-index: 45;
+  z-index: var(--z-topbar);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -194,7 +194,7 @@
 .admin-shell-message {
   position: fixed; bottom: 24px; left: 0; right: 0; margin-inline: auto;
   width: max-content; max-width: min(92vw, 560px);
-  z-index: 70;
+  z-index: var(--z-notice);
   background: var(--danger-soft); color: var(--danger);
   border: 1px solid var(--danger-line); border-inline-start: 4px solid var(--danger);
   border-radius: 12px; padding: 11px 16px; font-size: .86rem; font-weight: 650;

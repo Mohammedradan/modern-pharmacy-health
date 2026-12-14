@@ -101,6 +101,13 @@
   --brand-dark: var(--brand-hover);
   --brand-dark-soft: var(--brand-soft);
   --accent-dark: #7c5f22;
+  /* Layered surfaces: one ladder for every floating layer (UI audit P2). */
+  --z-topbar: 45;
+  --z-notice: 70;
+  --z-toast: 120;
+  --z-drawer: 200;
+  --z-modal: 1000;
+  --z-message: 1100;
 }
 
 /* --------------------------------------------------------------------------
@@ -925,6 +932,7 @@ dialog :where(input, select, textarea, button):focus-visible {
 }
 dialog {
   max-width: calc(100vw - 24px);
+  max-height: min(92vh, 900px);
   max-height: min(92dvh, 900px);
   overscroll-behavior: contain;
 }
@@ -932,7 +940,7 @@ dialog form { min-width: 0; }
 dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
 .admin-topbar { isolation: isolate; }
 .sidebar { overscroll-behavior: contain; }
-.message { z-index: 120; }
+.message { z-index: var(--z-message); }
 
 /* Tablet portrait: preserve the page-level tablet layouts and tighten gutters. */
 @media (max-width: 980px) {
@@ -992,6 +1000,7 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
     padding-inline: 12px;
   }
   .page :where(.data-table-wrap, .table-scroll, .table-wrap) {
+    max-height: 62vh;
     max-height: 62dvh;
     border-radius: 10px;
   }
@@ -1012,6 +1021,7 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
   dialog.form-dialog, dialog.password-dialog, .form-dialog {
     width: calc(100vw - 20px);
     max-width: calc(100vw - 20px);
+    max-height: 90vh;
     max-height: 90dvh;
     border-radius: 14px;
   }
@@ -1041,6 +1051,7 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .page :where(.table-scroll, .table-wrap, .data-table-wrap) {
+    max-height: 52vh;
     max-height: 52dvh;
   }
 }

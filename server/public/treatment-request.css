@@ -501,7 +501,7 @@
 }
 .tr-lightbox[hidden] { display: none; }
 .tr-lightbox-inner { display: grid; gap: var(--s2); justify-items: center; max-width: 100%; max-height: 100%; }
-.tr-lightbox img { max-width: min(100%, 1000px); height: auto; max-height: 78dvh; border-radius: var(--radius-card); background: #fff; object-fit: contain; }
+.tr-lightbox img { max-width: min(100%, 1000px); height: auto; max-height: 78vh; max-height: 78dvh; border-radius: var(--radius-card); background: #fff; object-fit: contain; }
 .tr-lightbox-tools { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; }
 .tr-lightbox-tools button { width: auto; display: inline-flex; align-items: center; gap: 5px; background: var(--surface); }
 .tr-lightbox-tools .secondary { background: var(--surface); color: var(--brand); }
@@ -529,6 +529,7 @@
   .tr-chat {
     height: auto;
     min-height: 320px;
+    max-height: calc(100vh - 140px);
     max-height: calc(100dvh - 140px);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
