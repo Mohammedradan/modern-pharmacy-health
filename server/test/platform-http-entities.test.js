@@ -220,3 +220,20 @@ test('entity registration throttling and origin rejection apply', async t => {
   assert.equal(customer.status, 400);
   assert.equal(customer.body.error, 'USE_CUSTOMER_FLOW');
 });
+
+test('workspace signup uses the storefront approval mode without enabling hidden categories or changing legacy config', async t => {
+  const { db, handler } = setup(t);
+  const load = async query => (await call(handler, { path: '/api/v1/bootstrap/config', query })).body.categories;
+  const original = await load({});
+  for (const mode of ['disabled', 'auto_approve', 'manual_approval']) {
+    db.prepare('UPDATE storefront_registration_settings SET registration_mode=?').run(mode);
+    const categories = await load({ workspace: '1' });
+    const customer = categories.find(c => c.kind === 'customer');
+    assert.equal(customer.allowSelfRegistration, mode !== 'disabled');
+    assert.equal(customer.requiresAdminApproval, mode === 'manual_approval');
+    assert.deepEqual(categories.filter(c => c.kind === 'entity'), original.filter(c => c.kind === 'entity'));
+    assert.deepEqual(await load({}), original);
+  }
+  db.exec("UPDATE entity_categories SET allow_self_registration=0 WHERE code='customer'");
+  assert.equal((await load({ workspace: '1' })).find(c => c.kind === 'customer').allowSelfRegistration, false);
+});

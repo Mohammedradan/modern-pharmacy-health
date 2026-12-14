@@ -101,7 +101,7 @@ export const directoryRoute =
 export const login = () =>
   location.replace(
     authPath(
-      '/login.html',
+      '/app/login',
       dispatchRoute
         ? location.pathname + location.search
         : adminRoute ||

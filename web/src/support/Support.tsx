@@ -31,7 +31,7 @@ export default function Support({ staff }: { staff?: Workspace }) {
         return { viewer: staff.viewerId, branch: staff.activeBranchId, permissions: staff.permissions ?? [] };
       }
       const user = await sessionUser(api);
-      if (!user) return location.replace(authPath('/login.html', '/app/help' + location.hash));
+      if (!user) return location.replace(authPath('/app/login', '/app/help' + location.hash));
       if (!pagesFor(user).some((page) => page?.path === '/customer-support.html'))
         return location.replace('/app/store');
       return { viewer: z.string().min(1).parse(user.id), branch: null, permissions: [] };

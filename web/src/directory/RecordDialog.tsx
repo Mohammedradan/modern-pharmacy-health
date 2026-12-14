@@ -281,7 +281,7 @@ export function RecordDialog({
               onFocus={(e) => e.target.select()}
               value={
                 location.origin +
-                '/enroll.html?' +
+                '/app/enroll#' +
                 new URLSearchParams({
                   userId: activation.userId,
                   enrollmentToken: activation.enrollmentToken,

@@ -1,0 +1,225 @@
+main.access {
+  margin: 0;
+  min-height: 100vh;
+  align-content: center;
+  justify-items: center;
+  background: linear-gradient(145deg, #e4f7f4, #f4f9fe 58%, #dfeef8);
+  padding: 32px 18px;
+  gap: 18px;
+}
+.ac-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: min(100%, 1030px);
+  background: white;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 18px 60px #0b365512;
+}
+.ac-pane {
+  padding: clamp(28px, 4vw, 52px);
+  align-self: center;
+}
+.ac-art {
+  background:
+    linear-gradient(#deeff2 0%, transparent 22%),
+    url('/care.jpg') left bottom/auto 74% no-repeat #dff1f4;
+  position: relative;
+  min-height: 490px;
+  align-self: start;
+  height: 100%;
+}
+.ac-enroll .ac-art {
+  background-position: 13% bottom;
+}
+.ac-register .ac-art {
+  background: url('/care.jpg') 14% bottom / auto min(74%, 560px) no-repeat #dff1f4;
+}
+.ac-register .ac-art:before {
+  background: linear-gradient(to top, transparent min(56%, 435px), #dff1f4 min(74%, 560px));
+}
+.ac-art:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#dff1f4 26%, transparent 44%);
+}
+.ac-art div {
+  position: relative;
+  font-size: 32px;
+  font-weight: 750;
+  padding: 46px;
+  line-height: 1.55;
+}
+.ac-art span,
+.access a {
+  color: #046f66;
+}
+.ac-top,
+.ac-top strong,
+.access a,
+.ac-links,
+.ac-go,
+.ac-note,
+.ac-secret button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.ac-top,
+.ac-links {
+  justify-content: space-between;
+}
+.ac-top strong {
+  font-size: 16px;
+}
+.access a {
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.access a:hover {
+  text-decoration: underline;
+}
+.access h1 {
+  font-size: 26px;
+  margin: 30px 0 4px;
+}
+.ac-intro,
+.ac-note {
+  font-size: 13px;
+  color: #53697b;
+}
+.access fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  min-width: 0;
+  padding: 0;
+  margin: 24px 0 0;
+  border: 0;
+}
+.access label {
+  font-weight: 550;
+  font-size: 13px;
+  display: block;
+  min-width: 0;
+}
+.access input,
+.access select {
+  display: block;
+  width: 100%;
+  height: 49px;
+  background: #fbfdff;
+  border: 1px solid #cbd9e3;
+  border-radius: 11px;
+  margin-top: 6px;
+  padding: 0 13px;
+  color: var(--navy);
+  font:
+    400 16px Alexandria,
+    Arial,
+    sans-serif;
+}
+.access select {
+  font-size: 14px;
+}
+.ac-secret {
+  position: relative;
+}
+.ac-secret input {
+  padding-left: 48px;
+  text-align: right;
+}
+.ac-secret button {
+  position: absolute;
+  left: 1px;
+  top: 2px;
+  color: #50697b;
+}
+.ac-go {
+  background: #04786d;
+  color: white;
+  border-radius: 11px;
+  width: 100%;
+  min-height: 49px;
+  font-weight: 650;
+  margin-top: 7px;
+}
+.ac-go:hover {
+  background: #00675e;
+}
+.ac-go:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.ac-links,
+.ac-back {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.ac-note svg,
+.access a svg {
+  width: 18px;
+}
+.access small {
+  margin-top: -10px;
+  color: #53697b;
+  font-size: 12px;
+}
+.ac-hint,
+.access [role='alert'] {
+  background: #eaf8f6;
+  color: #075e58;
+  font-size: 13px;
+  padding: 12px;
+  border-radius: 10px;
+}
+.access [role='alert'] {
+  background: #fff1ef;
+  color: #952c20;
+}
+@media (max-width: 900px) {
+  .ac-frame {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+  .ac-art div {
+    font-size: 24px;
+    padding: 32px;
+  }
+  .access .ac-art {
+    background-position: 18% bottom;
+  }
+}
+@media (max-width: 720px), (max-height: 500px) {
+  main.access {
+    padding: 16px 12px;
+  }
+  .ac-frame {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 510px;
+    border-radius: 18px;
+  }
+  .ac-art {
+    display: none;
+  }
+  .ac-pane {
+    padding: 24px 20px;
+  }
+  .ac-top strong {
+    font-size: 14px;
+  }
+  .access h1 {
+    font-size: 23px;
+    margin-top: 22px;
+  }
+  .access a {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .ac-note {
+    font-size: 12px;
+  }
+}
