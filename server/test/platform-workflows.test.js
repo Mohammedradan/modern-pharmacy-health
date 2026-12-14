@@ -12,7 +12,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { createSession, hashPassword } from '../src/platform/auth/authentication.js';
 import { createAuthHttpHandlers } from '../src/platform/auth/http-auth.js';
-import { createIdentityHttpHandlers } from '../src/platform/http-identity.js';
+import { createIdentityHttpHandlers } from '../src/platform/identity/http-identity.js';
 import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import { createPlatformApiHandler } from '../src/platform/dispatcher.js';
 

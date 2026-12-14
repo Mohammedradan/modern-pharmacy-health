@@ -1,20 +1,20 @@
-import { resolveActiveBranchId } from './branches.js';
+import { resolveActiveBranchId } from '../branches.js';
 import { randomUUID } from 'node:crypto';
-import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from './request-policy.js';
+import { authorizePlatformRequest, PlatformPolicyError, readSessionIdentity } from '../request-policy.js';
 import { assignBranchRole, revokeBranchRole } from './roles.js';
 import { addBranchMember, listBranchMembers, setBranchMemberActive } from './branch-memberships.js';
-import { setUserActive, AuthenticationError, hashPassword } from './auth/authentication.js';
-import { hasPermission, AuthorizationError } from './authorization.js';
-import { readDashboard } from './dashboard.js';
+import { setUserActive, AuthenticationError, hashPassword } from '../auth/authentication.js';
+import { hasPermission, AuthorizationError } from '../authorization.js';
+import { readDashboard } from '../dashboard.js';
 import {
   linkCustomerAccount, revokeCustomerAccountLink, provisionCustomerAccount,
   issueCustomerAccountEnrollment, listBranchCustomersForAccountManagement, CustomerAccountLinkError,
   createManagedCustomer, setCustomerActive, updateManagedCustomer, resetCustomerPassword,
   getBranchCustomerManagementDetails
-} from './customers/accounts.js';
+} from '../customers/accounts.js';
 import { getCustomerRegistrationMode, updateCustomerRegistrationMode, listCustomerRegistrationRequests,
         decideCustomerRegistration, setRegisteredCustomerActive, CustomerRegistrationError 
-       } from './customers/registration.js';
+       } from '../customers/registration.js';
 function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
 }

@@ -8,7 +8,7 @@ import { migrateDatabase } from '../src/platform/migrations.js';
 import { bootstrapPlatform } from '../src/platform/bootstrap.js';
 import { listUserBranches, resolveBranchContext, BranchAccessError } from '../src/platform/branches.js';
 import { appendAuditEvent } from '../src/platform/audit.js';
-import { setBranchMemberActive } from '../src/platform/branch-memberships.js';
+import { setBranchMemberActive } from '../src/platform/identity/branch-memberships.js';
 
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'modern-pharmacy-m2-branch-'));

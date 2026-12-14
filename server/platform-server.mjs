@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthHttpHandlers } from './src/platform/auth/http-auth.js';
 import { createPlatformHttpServer } from './src/platform/http-server.js';
-import { createIdentityHttpHandlers } from './src/platform/http-identity.js';
+import { createIdentityHttpHandlers } from './src/platform/identity/http-identity.js';
 import { createPlatformApiHandler } from './src/platform/dispatcher.js';
 import { createCatalogHttpHandlers } from './src/platform/catalog/http-catalog.js';
 import { createInventoryHttpHandlers } from './src/platform/inventory/http-inventory.js';
