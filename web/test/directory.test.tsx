@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Directory } from '../src/directory/Directory';
+import { RecordDialog } from '../src/directory/RecordDialog';
+import type { Customer } from '../src/directory/model';
 import {
   csvCell,
   customerList,
@@ -64,7 +66,7 @@ it('does not request financial records or offer changes to a directory-only read
     this.open = true;
   };
   request.mockResolvedValueOnce(result);
-  render(<Directory mode="suppliers" branchId="a" branchName="الفرع" purchasing={false} />);
+  render(<Directory mode="suppliers" branchId="a" branchName="الفرع" purchasing={false} canResetPassword={false} />);
   await userEvent.click(await screen.findByRole('button', { name: 'التفاصيل' }));
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /تعديل|تعطيل|إضافة/ })).toBeNull();
@@ -80,6 +82,21 @@ it('keeps customer search and cursor in the selected branch', async () => {
   expect(request).toHaveBeenCalledWith(
     '/branches/a/customers?limit=12&search=A%26B&status=pending&afterId=z%2B',
   );
+});
+it('issues a one-time password reset link through the authorized customer endpoint', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const customer: Customer = {
+    id: 'customer-a', displayName: 'عميل نشط', phone: '+967770000000', email: null,
+    createdAt: '2026-01-01T00:00:00.000Z', orderCount: 0, lastOrderAt: null,
+    lastLoginAt: null, status: 'active',
+  };
+  request.mockResolvedValueOnce({ customer, addresses: [], orders: [] }).mockResolvedValueOnce({
+    result: { enrollmentIssued: true, enrollmentToken: 'x'.repeat(40), expiresAt: '2026-12-20T12:00:00.000Z' },
+  });
+  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword invoices={false} close={vi.fn()} refresh={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'إصدار رابط إعادة تعيين كلمة المرور' }));
+  expect(request).toHaveBeenLastCalledWith('/branches/branch-a/customers/customer-a/password', { method: 'POST', body: {} });
+  expect((await screen.findByLabelText('رابط التفعيل لمرة واحدة')).getAttribute('value')).toContain('/app/enroll#identifier=%2B967770000000');
 });
 it('quotes exported text and neutralizes spreadsheet formulas', () => {
   expect(csvCell('a,"b"')).toBe('"a,""b"""');

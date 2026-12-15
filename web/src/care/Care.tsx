@@ -63,13 +63,6 @@ export default function Care({ staff }: { staff?: Workspace }) {
           </small>
           <h1>{staff ? 'مراجعات الفرع' : 'رعايتي الصحية'}</h1>
         </div>
-        <a
-          href={
-            staff ? '/prescriptions.html' : rx ? '/customer-prescriptions.html' : '/treatment-request.html'
-          }
-        >
-          الواجهة الأصلية
-        </a>
         {!staff && <a href="/app/store">العودة للمتجر ←</a>}
       </div>
       <div className="care-nav">

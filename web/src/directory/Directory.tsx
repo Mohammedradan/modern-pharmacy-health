@@ -15,7 +15,7 @@ import {
 import { RecordDialog } from './RecordDialog';
 import './directory.css';
 
-type Props = { mode: Mode; branchId: string; branchName: string; purchasing: boolean };
+type Props = { mode: Mode; branchId: string; branchName: string; purchasing: boolean; canResetPassword: boolean };
 function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
   const [state, set] = useState<{ deps: unknown[]; data?: T; error?: string }>({ deps: [] });
   useEffect(() => {
@@ -41,7 +41,7 @@ function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
     ? state
     : { data: undefined, error: undefined };
 }
-export function Directory({ mode, branchId, branchName, purchasing }: Props) {
+export function Directory({ mode, branchId, branchName, purchasing, canResetPassword }: Props) {
   const clients = mode === 'customers',
     title = clients ? 'حسابات العملاء' : 'دليل الموردين';
   const [query, search] = useState(''),
@@ -326,11 +326,7 @@ export function Directory({ mode, branchId, branchName, purchasing }: Props) {
         )}
       </section>
       <footer>
-        {clients ? (
-          <a href="/customer-account-admin.html">
-            الإدارة الأصلية · التسجيل الذاتي وربط الحسابات واستعادة كلمة المرور
-          </a>
-        ) : (
+        {!clients && (
           purchasing && <a href="/app/purchasing">المشتريات والفواتير والمدفوعات</a>
         )}
       </footer>
@@ -342,6 +338,7 @@ export function Directory({ mode, branchId, branchName, purchasing }: Props) {
           branchName={branchName}
           branches={permissions.data?.branches ?? []}
           manage={!!(clients ? branch?.canManageAccounts : vendors?.canManage)}
+          canResetPassword={clients && canResetPassword}
           invoices={!!vendors?.canReadInvoices}
           close={() => open(undefined)}
           refresh={refresh}

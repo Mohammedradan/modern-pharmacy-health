@@ -10,6 +10,31 @@ const MIME=Object.freeze({
  '.ico':'image/x-icon','.woff2':'font/woff2'
 });
 
+const APP_PAGES=new Set([
+ '/app/dashboard','/app/catalog','/app/inventory','/app/customers','/app/suppliers',
+ '/app/branches','/app/staff','/app/orders','/app/courier','/app/purchasing',
+ '/app/receiving','/app/pos','/app/reports','/app/accounting','/app/store',
+ '/app/care','/app/review','/app/help','/app/support','/app/settings','/app/audit',
+ '/app/categories','/app/publishing','/app/entities','/app/entity',
+ '/app/login','/app/enroll','/app/register'
+]);
+
+const LEGACY_APP_REDIRECTS=Object.freeze({
+ '/admin.html':'/app/dashboard','/audit-logs.html':'/app/audit',
+ '/branches-admin.html':'/app/branches','/catalog-browser.html':'/app/catalog',
+ '/categories-admin.html':'/app/categories','/courier.html':'/app/courier',
+ '/customer-account-admin.html':'/app/customers','/customer-prescriptions.html':'/app/care',
+ '/customer-support.html':'/app/help','/enroll.html':'/app/enroll',
+ '/entities-admin.html':'/app/entities','/entity-portal.html':'/app/entity',
+ '/index.html':'/app/store','/inventory.html':'/app/inventory','/login.html':'/app/login',
+ '/operations.html':'/app/orders','/pos.html':'/app/pos','/prescriptions.html':'/app/review',
+ '/publishing-admin.html':'/app/publishing','/purchasing.html':'/app/purchasing',
+ '/receiving.html':'/app/receiving','/register.html':'/app/register','/reports.html':'/app/reports',
+ '/settings-admin.html':'/app/settings','/staff-admin.html':'/app/staff',
+ '/staff-support.html':'/app/support','/storefront.html':'/app/store',
+ '/treatment-request.html':'/app/care'
+});
+
 export function createPlatformWebServer({
  publicDir,dashboardDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
 }={}){
@@ -35,9 +60,15 @@ export function createPlatformWebServer({
    let filename;
    try{filename=decodeURIComponent(url.pathname==='/' ? '/' : url.pathname);}
    catch{res.writeHead(400);res.end();return;}
+   if(dashboardDir){
+    const destination=filename==='/'?'/app/store':LEGACY_APP_REDIRECTS[filename];
+    if(destination){
+     res.writeHead(302,{Location:destination+url.search});res.end();return;
+    }
+   }
    let staticRoot=root;
    // Only the optional Vite entry point and its flat, fingerprinted bundles.
-   const appPage=filename==='/app/dashboard'||filename==='/app/catalog'||filename==='/app/inventory'||filename==='/app/customers'||filename==='/app/suppliers'||filename==='/app/branches'||filename==='/app/staff'||filename==='/app/orders'||filename==='/app/courier'||filename==='/app/purchasing'||filename==='/app/receiving'||filename==='/app/pos'||filename==='/app/reports'||filename==='/app/accounting'||filename==='/app/store'||filename==='/app/care'||filename==='/app/review'||filename==='/app/help'||filename==='/app/support'||filename==='/app/settings'||filename==='/app/audit'||filename==='/app/login'||filename==='/app/enroll'||filename==='/app/register';
+   const appPage=APP_PAGES.has(filename);
    if(dashboardDir && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
     staticRoot=resolve(dashboardDir);
     filename=appPage?'index.html':filename.slice(5);

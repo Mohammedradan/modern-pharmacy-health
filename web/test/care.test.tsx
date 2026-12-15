@@ -78,7 +78,7 @@ it('changes intake type without sending obsolete medicine fields', async () => {
   await waitFor(() => expect(done).toHaveBeenCalledWith('x'));
   expect(call.mock.calls[0][1]).not.toHaveProperty('medicineName');
 });
-it('shows the precise quote and only links to the original approval flow', async () => {
+it('shows the precise quote without linking customers to a legacy screen', async () => {
   const item = treatment.parse({
     ...rx,
     createdAt: rx.submittedAt,
@@ -111,5 +111,5 @@ it('shows the precise quote and only links to the original approval flow', async
   );
   await screen.findByText('إرسال الرسالة');
   expect(screen.getByText('90,071,992,547,409.93 ر.ي')).toBeTruthy();
-  expect(screen.getByRole('link').getAttribute('href')).toBe('/treatment-request.html#r');
+  expect(screen.queryByRole('link')).toBeNull();
 });

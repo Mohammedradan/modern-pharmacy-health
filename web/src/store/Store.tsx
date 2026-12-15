@@ -43,7 +43,6 @@ export default function Store() {
         ) : (
           <Notice kind="loading">تحميل المتجر…</Notice>
         )}
-        <a href="/storefront.html">المتجر الأصلي</a>
       </div>
     );
   return <Market shop={shop} />;
@@ -232,8 +231,7 @@ export function Market({ shop }: { shop: Shop }) {
               واتساب الصيدلية
             </a>
           )}
-          <a href="/storefront.html">المتجر الأصلي</a>
-        </div>
+          </div>
       </div>
     </div>
   );

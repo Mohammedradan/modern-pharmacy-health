@@ -268,7 +268,6 @@ export function Dispatch({ mode, branchName, branchId }: Props) {
         )}
       </section>
       <footer>
-        <a href={courier ? '/courier.html' : '/operations.html'}>الشاشة الأصلية</a> ·{' '}
         <a href="/app/dashboard">لوحة الإدارة</a>
       </footer>
       {selection && (

@@ -237,7 +237,7 @@ export function Profile({ customer }: { customer: Customer | null }) {
             <Icon name="support" />
             الدعم والمحادثات
           </a>
-          <a href="/storefront.html#view-addresses">
+          <a href="/app/store#view-addresses">
             <Icon name="pin" />
             العناوين المحفوظة
           </a>

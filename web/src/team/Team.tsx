@@ -475,10 +475,7 @@ export function Team({
           )}
         </>
       )}
-      <footer>
-        <a href={'/' + mode + '-admin.html'}>العودة إلى الشاشة الأصلية</a> ·{' '}
-        <a href="/app/dashboard">لوحة الإدارة</a>
-      </footer>
+      <footer><a href="/app/dashboard">لوحة الإدارة</a></footer>
       {editor && (
         <TeamDialog
           editor={editor}

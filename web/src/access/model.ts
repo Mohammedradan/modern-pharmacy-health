@@ -40,9 +40,22 @@ export function destination(raw: unknown, target: string) {
   const result = sessionIdentitySchema.parse(raw);
   if (!result.authenticated) return null;
   const path = destinationFor(result.user, safeReturnTo(target));
-  if (path === '/admin.html') return '/app/dashboard';
-  if (path === '/storefront.html') return '/app/store';
-  return path;
+  if (path.startsWith('/app/')) return path;
+  const pathname = path.split(/[?#]/, 1)[0] ?? path;
+  const name = pathname.split('/').pop()?.split('.')[0] ?? '';
+  const routes: Record<string, string> = {
+    admin: '/app/dashboard', 'audit-logs': '/app/audit', 'branches-admin': '/app/branches',
+    'catalog-browser': '/app/catalog', 'categories-admin': '/app/categories', courier: '/app/courier',
+    'customer-account-admin': '/app/customers', 'customer-prescriptions': '/app/care',
+    'customer-support': '/app/help', enroll: '/app/enroll', 'entities-admin': '/app/entities',
+    'entity-portal': '/app/entity', index: '/app/store', inventory: '/app/inventory',
+    login: '/app/login', operations: '/app/orders', pos: '/app/pos', prescriptions: '/app/review',
+    'publishing-admin': '/app/publishing', purchasing: '/app/purchasing', receiving: '/app/receiving',
+    register: '/app/register', reports: '/app/reports', 'settings-admin': '/app/settings',
+    'staff-admin': '/app/staff', 'staff-support': '/app/support', storefront: '/app/store',
+    'treatment-request': '/app/care',
+  };
+  return (routes[name] ?? pathname) + path.slice(pathname.length);
 }
 export async function resume(target: string) {
   return destination(await api.session(), target);

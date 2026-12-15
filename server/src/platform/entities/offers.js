@@ -308,9 +308,14 @@ export function listAdminOffers(db, { status = 'all', categoryCode = null, query
   const byStatus = { draft: 0, pending_review: 0, published: 0, paused: 0, rejected: 0 };
   for (const row of counts) byStatus[row.status] = row.n;
   const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+  const filteredTotal = db.prepare(`SELECT count(*) AS n FROM entity_offers o
+    JOIN entity_profiles p ON p.id = o.entity_id
+    WHERE (? = 'all' OR o.status = ?) AND (? IS NULL OR p.category_code = ?)
+      AND (? = '' OR o.title LIKE ? OR p.business_name LIKE ?)`)
+    .get(status, status, categoryCode, categoryCode, search, search ? `%${search}%` : '%', search ? `%${search}%` : '%').n;
   const featured = db.prepare(`SELECT count(*) AS n FROM entity_offers WHERE is_featured = 1 AND status = 'published'`).get().n;
   return {
-    total, featured, byStatus,
+    total, filteredTotal, featured, byStatus,
     offers: rows.map(row => ({
       ...offerJson(row),
       entity: { profileId: row.entity_id, businessName: row.entity_name, categoryCode: row.category_code, categoryName: row.category_name }

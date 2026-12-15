@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import { isApiError } from '../lib/errors';
 import { api, type Workspace } from '../dashboard';
-import { authPath, sessionUser, pagesFor } from '../lib/session';
+import { authPath, sessionUser } from '../lib/session';
 import { client, date, orders, type Orders } from '../care/model';
 import { Button, Icon, SearchField, Notice } from '../ui/controls';
 import {
@@ -32,7 +32,7 @@ export default function Support({ staff }: { staff?: Workspace }) {
       }
       const user = await sessionUser(api);
       if (!user) return location.replace(authPath('/app/login', '/app/help' + location.hash));
-      if (!pagesFor(user).some((page) => page?.path === '/customer-support.html'))
+      if (!user.permissions?.includes('customer.self.read'))
         return location.replace('/app/store');
       return { viewer: z.string().min(1).parse(user.id), branch: null, permissions: [] };
     }
@@ -56,7 +56,6 @@ export default function Support({ staff }: { staff?: Workspace }) {
           </small>
           <h1>{staff ? 'صندوق الدعم' : 'الدعم والمحادثات'}</h1>
         </div>
-        <a href={staff ? '/staff-support.html' : '/customer-support.html'}>الواجهة الأصلية</a>
         {!staff && <a href="/app/store">العودة للمتجر ←</a>}
       </div>
       {error ? (

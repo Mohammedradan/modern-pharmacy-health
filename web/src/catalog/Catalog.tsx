@@ -358,8 +358,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
         )}
       </section>
       <footer>
-        <a href="/catalog-browser.html">الدليل الأصلي{workspace.canPublish ? ' وإعدادات المتجر' : ''}</a>{' '}
-        · <a href="/app/dashboard">لوحة الإدارة</a>
+<a href="/app/dashboard">لوحة الإدارة</a>
       </footer>
       {target && tax && (
         <Editor

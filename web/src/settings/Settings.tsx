@@ -57,7 +57,6 @@ export default function Settings({ workspace, mode }: { workspace: Workspace; mo
                 سجل الرقابة
               </a>
             )}
-        <a href={audit ? '/audit-logs.html' : '/settings-admin.html'}>الواجهة الأصلية</a>
       </div>
       {audit ? (
         <Audit service={service} />

@@ -358,7 +358,6 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
           <a href="/app/purchasing">المشتريات</a>
         )}
         {can('purchasing.supplier.read') && <a href="/app/suppliers">دليل الموردين</a>}
-        <a href={'/' + mode + '.html'}>الشاشة الأصلية</a>
       </footer>
       {task && (
         <Editor

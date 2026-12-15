@@ -6,6 +6,9 @@ import { Team } from './team/Team';
 import { Directory } from './directory/Directory';
 import { InventoryPage } from './inventory/InventoryPage';
 import { Catalog } from './catalog/Catalog';
+import { Categories } from './management/Categories';
+import { Entities } from './management/Entities';
+import { Publishing } from './management/Publishing';
 import {
   adminRoute,
   supportRoute,
@@ -18,6 +21,7 @@ import {
   directoryRoute,
   catalogRoute,
   inventoryRoute,
+  managementRoute,
   loadWorkspace,
   money,
   type Page,
@@ -25,6 +29,7 @@ import {
   type Workspace,
 } from './dashboard';
 import './style.css';
+import './management/management.css';
 
 import { Button, Icon, Notice } from './ui/controls';
 import { Metric, Panel } from './ui/data';
@@ -51,7 +56,8 @@ const feature =
   teamRoute ||
   directoryRoute ||
   catalogRoute ||
-  inventoryRoute;
+  inventoryRoute ||
+  managementRoute;
 function Search({ pages }: { pages: Page[] }) {
   const [query, setQuery] = useState('');
   const matches = pages.filter((p) => p.label.includes(query.trim()));
@@ -104,10 +110,6 @@ function Navigation({ pages }: { pages: Page[] }) {
       >
         <Icon name="dashboard" />
         لوحة الإدارة
-      </a>
-      <a className="legacy" href="/admin.html">
-        <Icon name="arrow" />
-        اللوحة الأصلية
       </a>
       {['التشغيل اليومي', 'الإدارة والخدمات'].map((title, i) => {
         const links = pages.filter(
@@ -195,8 +197,8 @@ function Dashboard({
 }) {
   const { name, data } = workspace;
   const controls = <AccountControls profile={workspace} refresh={refresh} />;
-  if (teamRoute === 'branches' || (feature && workspace.activeBranchId)) {
-    const menu = workspace.pages.filter((p) => p.path !== '/admin.html');
+  if (teamRoute === 'branches' || (feature && (workspace.activeBranchId || managementRoute))) {
+    const menu = workspace.pages;
     return (
       <StaffLayout
         navigation={<Navigation pages={menu} />}
@@ -222,7 +224,13 @@ function Dashboard({
           </>
         }
       >
-        {teamRoute ? (
+        {managementRoute === 'categories' ? (
+          <Categories workspace={workspace} />
+        ) : managementRoute === 'publishing' ? (
+          <Publishing workspace={workspace} />
+        ) : managementRoute === 'entities' ? (
+          <Entities workspace={workspace} />
+        ) : teamRoute ? (
           <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
         ) : !workspace.activeBranchId ? null : adminRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل الإدارة…</Notice>}>
@@ -276,6 +284,7 @@ function Dashboard({
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
             purchasing={menu.some((p) => p.path === '/app/purchasing')}
+            canResetPassword={workspace.permissions?.includes('users.account.manage') === true}
           />
         ) : inventoryRoute ? (
           <InventoryPage
@@ -294,10 +303,9 @@ function Dashboard({
       <div className="no-branch panel">
         <Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice>
         {controls}
-        <a href="/admin.html">اللوحة الأصلية</a>
       </div>
     );
-  const pages = workspace.pages.filter((p) => p.path !== '/admin.html');
+  const pages = workspace.pages;
   const can = (path: string) => pages.some((p) => p.path === path);
 
   const metrics = [
@@ -429,9 +437,6 @@ function Dashboard({
             </a>
           ))}
         </section>
-        <footer>
-          لوحة الإدارة الجديدة · <a href="/admin.html">العودة إلى اللوحة الأصلية</a>
-        </footer>
       </StaffLayout>
     </div>
   );
@@ -484,12 +489,14 @@ function App() {
         <Notice kind="error">
           <p>تعذّر تحميل بيانات الفرع. تحقق من الاتصال وصلاحيات الحساب.</p>
         </Notice>
-        <Button onClick={refresh}>إعادة المحاولة</Button> <a href="/admin.html">اللوحة الأصلية</a>
+        <Button onClick={refresh}>إعادة المحاولة</Button>
       </div>
     );
   return <Dashboard workspace={state} refresh={refresh} updated={attempt > 0} />;
 }
 const Store = lazy(() => import('./store/Store'));
+const EntityPortal = lazy(() => import('./management/EntityPortal').then((m) => ({ default: m.EntityPortal })));
+const entityPortal = location.pathname === '/app/entity';
 const access =
   location.pathname === '/app/login'
     ? 'login'
@@ -501,14 +508,19 @@ const access =
 const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
-if (access) preparePage();
+if (access || entityPortal) preparePage();
 if (help) document.title = 'الدعم والمحادثات';
 if (patient) document.title = 'الوصفات وطلبات العلاج';
 if (storefront) document.title = 'متجر الصيدلية الحديثة';
+if (entityPortal) document.title = 'بوابة الجهة | الصيدلية الحديثة';
 createRoot(document.getElementById('root')!).render(
   access ? (
     <Suspense fallback={<Notice kind="loading">تحميل خدمات الحساب…</Notice>}>
       <Access mode={access} />
+    </Suspense>
+  ) : entityPortal ? (
+    <Suspense fallback={<Notice kind="loading">تحميل بوابة الجهة…</Notice>}>
+      <EntityPortal />
     </Suspense>
   ) : help ? (
     <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
