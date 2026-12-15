@@ -141,26 +141,29 @@ button {
 }
 .primary, .btn-primary {
   background: var(--brand); color: #fff; border: 1px solid var(--brand);
-  min-height: 42px;
+  min-height: var(--control-h);
 }
 .primary:hover:not(:disabled), .btn-primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 .secondary, .btn-secondary {
   color: var(--brand-hover); background: var(--surface);
-  border: 1px solid var(--line-strong); min-height: 42px;
+  border: 1px solid var(--line-strong); min-height: var(--control-h);
 }
 .secondary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
 .ghost, .btn-ghost, .text-button {
   color: var(--brand-hover); background: transparent;
-  border: 1px solid transparent; min-height: 40px;
+  border: 1px solid transparent; min-height: var(--control-h-sm);
 }
 .ghost:hover:not(:disabled), .btn-ghost:hover:not(:disabled),
 .text-button:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
 .danger, .danger-button, .btn-danger, .remove {
-  color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); min-height: 42px;
+  color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); min-height: var(--control-h);
 }
 .danger:hover:not(:disabled), .danger-button:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: #fbe3e1; }
 button:enabled:active { transform: scale(0.985); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
+/* A busy button stays readable: full opacity and a progress cursor, with the
+   spinner injected by the aria-busy rule in section 5. */
+button[aria-busy='true'] { opacity: 1; cursor: progress; }
 button:not(.primary):not(.secondary):not(.ghost):not(.danger):not(.danger-button):not(.remove) {
   padding: 9px 16px;
 }
@@ -293,6 +296,15 @@ input:is([type='checkbox'], [type='radio']) {
 .status-pending { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-line); }
 .pill.off { background: var(--danger-soft); color: var(--danger); }
 
+/* One selection recipe for rows, tickets, modes and tabs — the previous four
+   per-page styles all collapsed into this rule (UI audit: active state). */
+:is(.order-row[aria-pressed='true'], .ticket-row.selected,
+    .tr-mode[aria-selected='true'], .tabs button[aria-pressed='true']) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: 0 0 0 1px var(--brand), var(--shadow-sm);
+}
+
 /* --------------------------------------------------------------------------
    6 · DATA TABLES
    -------------------------------------------------------------------------- */
@@ -334,7 +346,7 @@ tbody tr:hover td { background: var(--surface-muted); }
 .data-table .cell-sub, .cell-sub { display: block; color: var(--muted); font-size: .76rem; margin-top: 2px; }
 .row-actions, .table-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .row-actions button, .table-actions button, .row-actions a, .table-actions a {
-  min-height: 34px; padding: 4px 11px; font-size: .78rem; text-decoration: none;
+  min-height: var(--control-h-xs); padding: 4px 11px; font-size: .78rem; text-decoration: none;
 }
 .numeric, td[data-numeric] { font-variant-numeric: tabular-nums; }
 td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: end; }
@@ -555,6 +567,10 @@ main[aria-busy='true'] .topbar::after {
   --shadow-md: 0 8px 20px rgb(15 23 42 / 8%);
   --focus-ring: 0 0 0 3px rgb(13 148 136 / 15%);
   --motion-fast: 150ms ease;
+  /* Control heights — one ladder for every button (UI audit: buttons) */
+  --control-h: 38px;
+  --control-h-sm: 36px;
+  --control-h-xs: 34px;
 }
 body { background: var(--page); color: var(--ink); }
 .sidebar { background: #0f172a; color: #f8fafc; border-inline-end-color: #334155; }
@@ -597,7 +613,7 @@ body { background: var(--page); color: var(--ink); }
 .topbar:not(.admin-topbar) .profile bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar:not(.admin-topbar) .collapse-nav {
   width: 36px; height: 36px; min-height: 36px; padding: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
 }
 .topbar:not(.admin-topbar) :is(h1,p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -614,16 +630,13 @@ body :is(.page, .auth-content, dialog) :is(input,select,textarea):focus {
   box-shadow: var(--focus-ring);
 }
 button, .btn, .topbar-action {
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   transition: background-color 150ms ease, border-color 150ms ease,
     color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 .primary, .btn-primary, .secondary, .danger, .danger-button, .remove {
-  min-height: 38px;
   padding-block: 7px;
-  border-radius: 9px;
 }
-.ghost, .btn-ghost { min-height: 36px; border-radius: 9px; }
 .panel, .toolbar, .summary-card, .product-card, .kpi-card, .stat-card, .order, .metric {
   border-color: var(--line);
   border-radius: 14px;
@@ -654,7 +667,7 @@ tbody tr:hover td { background: #f8fafc; }
   border-bottom: 1px solid var(--line);
 }
 .receipt-actions { align-items: center; }
-.receipt-actions button { min-height: 38px; }
+.receipt-actions button { min-height: var(--control-h); }
 
 @media (max-width: 1024px) {
   .topbar:not(.admin-topbar) { gap: 8px; }
@@ -868,6 +881,9 @@ dialog :where(input, select, textarea, button):focus-visible {
 .page :where(.tabs, .view-tabs) button {
   flex: 0 0 auto;
   min-height: 42px;
+}
+@media (pointer: fine) {
+  .page :where(.tabs) button { min-height: var(--control-h); }
 }
 .page :where(.table-scroll, .table-wrap, .data-table-wrap, .table-panel,
              .matrix-wrap, .orders-list, .orders-panel, .detail-panel) {

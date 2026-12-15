@@ -80,11 +80,6 @@
   transition: border-color 140ms cubic-bezier(.2, 0, 0, 1), background-color 140ms cubic-bezier(.2, 0, 0, 1), box-shadow 140ms cubic-bezier(.2, 0, 0, 1);
 }
 .tr-mode:hover { border-color: var(--brand-line); background: var(--surface-muted); }
-.tr-mode[aria-selected='true'] {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  box-shadow: 0 0 0 1px var(--brand), var(--shadow-sm);
-}
 .tr-mode .icon { width: 26px; height: 26px; color: var(--brand); flex: none; }
 .tr-mode span { display: grid; gap: 2px; }
 .tr-mode strong { font-size: .93rem; font-weight: 700; }
@@ -437,6 +432,7 @@
 
 .tr-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
 .tr-tab {
+  min-height: var(--control-h);
   padding: 10px 16px;
   border: 0;
   border-bottom: 3px solid transparent;

@@ -228,12 +228,14 @@ async function setCustomerStatus(customer, isActive, button) {
   const action = isActive ? 'إعادة تفعيل' : 'تعليق';
   if (!window.confirm(`هل تريد ${action} حساب العميل «${customer.displayName}»؟ سيتم إنهاء الجلسات عند التعليق.`)) return;
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     await api.request(route('/' + encodeURIComponent(customer.id) + '/status'), { method: 'PATCH', body: { isActive } });
     showMessage(isActive ? 'تمت إعادة تفعيل حساب العميل.' : 'تم تعليق الحساب وإنهاء جلساته النشطة.');
     await loadCustomers();
     if (state.selectedCustomer?.id === customer.id) await openDetails(customer);
   } catch (error) { showMessage(errorMessage(error, 'تعذر تغيير حالة الحساب.'), true); button.disabled = false; }
+  finally { button.removeAttribute('aria-busy'); }
 }
 function displayEnrollment(result, phone = '') {
   $('#enrollment-panel').hidden = false;
@@ -284,6 +286,7 @@ $('#provision-account-form').addEventListener('submit', async event => {
   const cancelButton = $('#cancel-provision-account');
   const feedback = $('#provision-account-error');
   submitButton.disabled = true;
+  submitButton.setAttribute('aria-busy', 'true');
   cancelButton.disabled = true;
   feedback.textContent = '';
   let provisioned;
@@ -297,6 +300,7 @@ $('#provision-account-form').addEventListener('submit', async event => {
     return;
   } finally {
     submitButton.disabled = false;
+    submitButton.removeAttribute('aria-busy');
     cancelButton.disabled = false;
   }
 
@@ -313,22 +317,24 @@ $('#provision-account-form').addEventListener('submit', async event => {
 async function issueEnrollment(customer, button) {
   if (!window.confirm(`إصدار رمز تفعيل جديد للعميل «${customer.displayName}»؟ سيُبطل الرمز السابق.`)) return;
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/credential-enrollment'), { method: 'POST', body: {} });
     displayEnrollment(result.result); showMessage('تم إصدار رمز تفعيل جديد وإبطال الرمز السابق.');
   } catch (error) { showMessage(errorMessage(error, 'تعذر إصدار رمز التفعيل.'), true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
 async function resetPassword(customer, button) {
   if (!window.confirm(`إصدار رابط إعادة تعيين كلمة المرور للعميل «${customer.displayName}»؟ سيتم إبطال جلساته الحالية.`)) return;
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     const result = await api.request(route('/' + encodeURIComponent(customer.id) + '/password'), { method: 'POST', body: {} });
     displayEnrollment(result.result, customer.phone);
     showMessage('تم إصدار رابط إعادة تعيين لمرة واحدة وإنهاء الجلسات النشطة.');
     await loadCustomers();
   } catch (error) { showMessage(errorMessage(error, 'تعذر إصدار رابط إعادة التعيين.'), true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
 function editCustomer(customer) {
   state.editingCustomer = customer;
@@ -347,6 +353,7 @@ $('#edit-customer-form').addEventListener('submit', async event => {
   const button = event.currentTarget.querySelector('[type=submit]');
   const data = Object.fromEntries(new FormData(event.currentTarget));
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     await api.request(route('/' + encodeURIComponent(state.editingCustomer.id)), { method: 'PATCH', body: data });
     $('#edit-customer-dialog').close();
@@ -354,7 +361,7 @@ $('#edit-customer-form').addEventListener('submit', async event => {
     await loadCustomers({ reset: true });
     if (state.selectedCustomer) await openDetails(state.customers.find(item => item.id === state.selectedCustomer.id) || state.editingCustomer);
   } catch (error) { showMessage(errorMessage(error, 'تعذر تحديث بيانات العميل.'), true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 });
 
 $('#branch-select').addEventListener('change', async event => {
@@ -391,6 +398,7 @@ function csvCell(value) {
 }
 async function exportCustomers() {
   const button = $('#export-customers'); button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     const all = []; let afterId = null;
     do {
@@ -409,7 +417,7 @@ async function exportCustomers() {
     document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     showMessage(`تم تصدير ${all.length.toLocaleString('ar-YE')} حساباً إلى ملف CSV.`);
   } catch (error) { showMessage(errorMessage(error, 'تعذر تصدير بيانات العملاء.'), true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
 $('#export-customers').addEventListener('click', exportCustomers);
 $('#copy-activation-link').addEventListener('click', async () => {
@@ -435,6 +443,7 @@ $('#create-customer-form').addEventListener('submit', async event => {
   if (data.password && data.password.length < 12) return showMessage('كلمة المرور يجب أن تتكون من 12 حرفاً على الأقل.', true);
   if (!data.password) delete data.password;
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   try {
     const result = await api.request(route(), { method: 'POST', body: data });
     showMessage('تم إنشاء حساب العميل بنجاح.');
@@ -442,7 +451,7 @@ $('#create-customer-form').addEventListener('submit', async event => {
     form.reset(); form.hidden = true; $('#initial-password-slot').replaceChildren();
     await loadCustomers({ reset: true });
   } catch (error) { showMessage(errorMessage(error, 'تعذر إنشاء حساب العميل.'), true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 });
 
 startWorkspace(async user => {

@@ -7,5 +7,5 @@
 .cell-main { font-weight: 700; }
 .cell-sub { display: block; color: var(--muted); font-size: .75rem; margin-top: 2px; }
 .table-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: 36px; }
+.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: var(--control-h-sm); }
 .badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }

@@ -46,18 +46,18 @@ async function load(){
  else for(const x of state.returns){const tr=document.createElement('tr');for(const v of [x.return_number,x.supplier_name,x.invoice_number,x.return_date,x.total_minor+' '+x.currency_code,x.reason,x.status==='posted'?'مرحّل':'قيد المعالجة'])tr.append(el('td',v));returnBody.append(tr);}
 
 }
-$('#supplier-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;
+$('#supplier-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
  try{const supplier=await api.request('/suppliers',{method:'POST',idempotencyKey:makeKey(),body:{
  code:$('#supplier-code').value.trim(),name:$('#supplier-name').value.trim(),phone:$('#supplier-phone').value.trim()||null,
  email:$('#supplier-email').value.trim()||null,taxNumber:$('#supplier-tax').value.trim()||null,address:$('#supplier-address').value.trim()||null}});
  form.reset();await load();msg('تم حفظ المورد: '+supplier.supplier.name);}
- catch(err){msg(err.message||'تعذر حفظ المورد.',true);}finally{b.disabled=false;}});
-$('#invoice-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;
+ catch(err){msg(err.message||'تعذر حفظ المورد.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
+$('#invoice-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
  try{const result=await api.request('/purchase-invoices',{method:'POST',idempotencyKey:makeKey(),body:{
  supplierId:$('#supplier').value,goodsReceiptId:$('#receipt').value,invoiceNumber:$('#invoice-number').value.trim(),
  invoiceDate:$('#invoice-date').value,dueDate:$('#due-date').value||null,currencyCode:$('#currency').value}});
  form.reset();$('#currency').value=state.currency;await load();msg('تم ترحيل فاتورة المورد. القيمة: '+result.invoice.totalMinor+' '+result.invoice.currencyCode+'. تم تسجيلها في ذمم الموردين.');}
- catch(err){msg(err.message||'تعذر ترحيل الفاتورة.',true);}finally{b.disabled=false;}});
+ catch(err){msg(err.message||'تعذر ترحيل الفاتورة.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
 
 function syncPaymentFields(){
  const method=state.methods.find(x=>x.id===$('#payment-method').value);
@@ -65,7 +65,7 @@ function syncPaymentFields(){
  $('#external-reference-field').hidden=!method||!method.requiresExternalReference;
 }
 $('#payment-method').addEventListener('change',syncPaymentFields);
-$('#supplier-payment-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;
+$('#supplier-payment-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
  try{const method=state.methods.find(x=>x.id===$('#payment-method').value);
  const body={paymentMethodId:$('#payment-method').value,amountMinor:$('#payment-amount').value.trim(),
  allocations:[{invoiceId:$('#payment-invoice').value,amountMinor:$('#payment-amount').value.trim()}]};
@@ -73,7 +73,7 @@ $('#supplier-payment-form').addEventListener('submit',async e=>{e.preventDefault
  if(method?.requiresExternalReference)body.externalReference=$('#payment-reference').value.trim();
  const result=await api.request('/supplier-payments',{method:'POST',idempotencyKey:makeKey(),body});
  form.reset();syncPaymentFields();await load();msg('تم ترحيل دفعة المورد بقيمة '+result.payment.amountMinor+' '+result.payment.currencyCode+'.');
- }catch(err){msg(err.message||'تعذر ترحيل دفعة المورد.',true);}finally{b.disabled=false;}});
+ }catch(err){msg(err.message||'تعذر ترحيل دفعة المورد.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
 
 
 async function loadReturnableLines(){
@@ -92,13 +92,13 @@ function syncReturnQuantity(){
 }
 $('#return-invoice').addEventListener('change',()=>loadReturnableLines().catch(e=>msg(e.message,true)));
 $('#return-line').addEventListener('change',syncReturnQuantity);
-$('#supplier-return-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;
+$('#supplier-return-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
  try{const [receiptLineId,locationId]=$('#return-line').value.split('|');
  const result=await api.request('/supplier-returns',{method:'POST',idempotencyKey:makeKey(),body:{
   invoiceId:$('#return-invoice').value,returnNumber:$('#return-number').value.trim(),returnDate:$('#return-date').value,
   reason:$('#return-reason').value.trim(),lines:[{receiptLineId,locationId,quantityBase:$('#return-quantity').value.trim()}]}});
  form.reset();state.returnableLines=[];await load();msg('تم ترحيل مردود المورد بقيمة '+result.supplierReturn.totalMinor+' '+result.supplierReturn.currencyCode+'. تم تحديث المخزون وذمم الموردين.');
- }catch(err){msg(err.message||'تعذر ترحيل مردود المورد.',true);}finally{b.disabled=false;}});
+ }catch(err){msg(err.message||'تعذر ترحيل مردود المورد.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
 
 function buttonEl(label, className, onClick){const b=el('button',label);b.type='button';b.className=className;b.addEventListener('click',onClick);return b;}
 
@@ -151,13 +151,13 @@ function openSupplierEditDialog(supplier){
  actions.append(submit,cancel);form.append(actions);
  dialog.append(form);document.body.append(dialog);
  form.addEventListener('submit',async event=>{
-  event.preventDefault();submit.disabled=true;feedback.textContent='';
+  event.preventDefault();submit.disabled=true;submit.setAttribute('aria-busy','true');feedback.textContent='';
   try{
    const body={};
    for(const f of fields){const v=inputs[f.name].value.trim();body[f.name]=v===''?null:v;}
    await api.request('/suppliers/'+encodeURIComponent(supplier.id),{method:'PATCH',body,idempotencyKey:makeKey()});
    dialog.close();msg('تم تحديث بيانات المورد.');await load();
-  }catch(error){feedback.textContent=error.message||'تعذر حفظ المورد.';submit.disabled=false;}
+  }catch(error){feedback.textContent=error.message||'تعذر حفظ المورد.';submit.disabled=false;submit.removeAttribute('aria-busy');}
  });
  dialog.addEventListener('close',()=>dialog.remove());
  dialog.showModal();
@@ -174,6 +174,11 @@ async function toggleSupplier(supplier,isActive){
  }catch(error){msg(error.message||'تعذر تغيير حالة المورد.',true);}
 }
 
-$('#refresh').addEventListener('click',()=>load().catch(e=>msg(e.message,true)));
+$('#refresh').addEventListener('click',async event=>{
+ const button=event.currentTarget;if(button.disabled)return;
+ button.disabled=true;button.setAttribute('aria-busy','true');
+ try{await load();}catch(error){msg(error.message,true);}
+ finally{button.disabled=false;button.removeAttribute('aria-busy');}
+});
 
 startWorkspace(load, { shell: 'admin' });

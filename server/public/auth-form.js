@@ -34,12 +34,14 @@ export async function startAuthForm(submit) {
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
     message.textContent = '';
     try {
       await submit(api, new FormData(form));
     } catch (error) {
       message.textContent = error.message || 'تعذّر إكمال الطلب. حاول مجددًا.';
       button.disabled = false;
+      button.removeAttribute('aria-busy');
       return;
     }
     form.reset();
@@ -50,6 +52,7 @@ export async function startAuthForm(submit) {
       message.textContent = 'تعذّر التحقق من الجلسة بعد نجاح الطلب. تحقق من الاتصال ثم تابع.';
     }
     // The enrollment token may already have been consumed. Do not replay the POST.
+    button.removeAttribute('aria-busy');
     form.hidden = true;
     link.href = authPath('/login.html', returnTo);
     link.textContent = 'متابعة تسجيل الدخول';

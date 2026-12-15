@@ -1,6 +1,6 @@
 /* Offers publishing governance */
 .featured-star { display: inline-block; margin-inline-start: 8px; font-size: .74rem; color: var(--warning); font-weight: 800; }
-.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: 36px; }
+.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: var(--control-h-sm); }
 .numeric { text-align: center; }
 .badge.status-pending_review, .badge.status-pending { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .badge.status-published, .badge.status-approved { background: var(--success-soft); color: var(--success); border-color: var(--success-line); }

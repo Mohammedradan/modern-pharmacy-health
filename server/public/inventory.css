@@ -20,8 +20,7 @@
 .toolbar label { margin: 0; }
 .toolbar input { min-width: 240px; flex: 1; }
 .tabs { display: inline-flex; gap: 3px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
-.tabs button { width: auto; background: none; border: 0; color: var(--muted); font-weight: 650; font-size: .82rem; padding: 8px 15px; border-radius: 8px; min-height: 38px; }
-.tabs button[aria-pressed='true'] { background: var(--brand); color: #fff; box-shadow: var(--shadow-sm); }
+.tabs button { width: auto; background: none; border: 0; color: var(--muted); font-weight: 650; font-size: .82rem; padding: 8px 15px; border-radius: var(--radius-control); }
 
 .table-panel { min-width: 0; margin-bottom: 0; }
 .table-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
