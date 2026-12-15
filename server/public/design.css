@@ -12,30 +12,13 @@
    1 · DESIGN TOKENS
    -------------------------------------------------------------------------- */
 :root {
-  /* Brand — deep clinical navy (primary) + medical teal (fresh accent) */
-  --brand: #0f4c81;
-  --brand-hover: #0b3b66;
-  --brand-soft: #eaf1f8;
-  --brand-line: #c9d9ea;
-  --teal: #0f766e;
-  --teal-soft: #e5f4f1;
-  --teal-line: #b8e0d8;
+  /* Complementary tokens: accent, semantics, spacing and aliases.
+   * The core palette (brand, ink, surfaces, rail, teal, line, radius,
+   * shadows) is declared exactly once in the second :root near the bottom
+   * of this file — UI audit: one identity, one source per token. */
   --accent: #b48a3e;            /* champagne — premium emphasis only */
   --accent-soft: #fbf8f1;
   --accent-line: #eadcc0;
-
-  /* Surfaces & page scaffold */
-  --page: #f3f6fa;
-  --surface: #ffffff;
-  --surface-muted: #f7f9fc;
-  --line: #e3e9f1;
-  --line-strong: #d3dde8;
-
-  /* Ink & muted text */
-  --ink: #172b43;
-  --ink-2: #30496b;
-  --muted: #64748b;
-  --muted-2: #64748b;
 
   /* Semantic states — success / warning / danger / info */
   --success: #18794a;
@@ -52,25 +35,15 @@
   --info-soft: #ecf2fa;
   --info-line: #c5d8ec;
 
-  /* Dark rail (sidebar) */
-  --rail: #0b1b32;
-  --rail-2: #122844;
-  --rail-line: #20344d;
-  --rail-text: #b9c8da;
-  --rail-muted: #8598b0;
+  /* Rail accent (sidebar highlight) */
   --rail-accent: #a8efd5;
 
   /* Radius */
   --radius-sm: 8px;
-  --radius-control: 10px;
-  --radius-card: 16px;
   --radius-pill: 999px;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgb(15 35 58 / 6%);
-  --shadow-md: 0 4px 14px rgb(15 35 58 / 9%);
   --shadow-lg: 0 14px 40px rgb(15 35 58 / 15%);
-  --focus-ring: 0 0 0 3px rgb(15 76 129 / 18%);
 
   /* Spacing rhythm (4px base) */
   --s1: 4px;
@@ -81,9 +54,8 @@
   --s6: 24px;
   --s8: 32px;
 
-  /* Motion */
-  --motion-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
-  --font-sans: 'IBM Plex Sans Arabic', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Typography — Alexandria is the only webfont actually shipped */
+  --font-sans: Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Kept as aliases for pages built on the earlier token set */
   --color-primary: var(--brand);
