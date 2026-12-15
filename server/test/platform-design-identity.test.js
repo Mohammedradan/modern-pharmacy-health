@@ -33,7 +33,11 @@ test('no legacy identity hexes survive in styles, pages or the Android shell', (
     new URL('../../android/src/com/modernpharmacy/app/MainActivity.java', import.meta.url), 'utf8'
   );
   assert.ok(!legacy.test(mainActivity), 'MainActivity must use the shared brand palette');
-  assert.match(mainActivity, /BRAND = 0xff2563eb/, 'Android brand must match design.css --brand');
+  const brand = /--brand:\s*(#[0-9a-f]{6})/i.exec(read('design.css'))?.[1];
+  assert.ok(brand, 'expected a hex --brand value in design.css');
+  assert.match(mainActivity, new RegExp(`BRAND = 0xff${brand.slice(1)}`, 'i'),
+    'Android brand must match design.css --brand');
+  assert.ok(!/0xff2563eb/i.test(mainActivity), 'retired blue brand must not return');
 });
 
 test('every page theme-color matches the effective --rail token', () => {

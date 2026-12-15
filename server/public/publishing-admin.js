@@ -4,10 +4,12 @@ const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
 let messageTimer;
 function setMessage(text, isError = false) {
+  // One toast recipe for every admin workspace: visible class + tone class;
+  // the dark surface keeps white text legible for both success and error.
   messageBox.textContent = text;
-  messageBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
+  messageBox.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { messageBox.textContent = ''; }, 4500);
+  messageTimer = setTimeout(() => { messageBox.textContent = ''; messageBox.className = 'message'; }, 4500);
 }
 
 const STATUS_LABELS = { draft: 'مسودة', pending_review: 'بانتظار المراجعة', published: 'منشورة', paused: 'موقوفة', rejected: 'مرفوضة' };
@@ -33,7 +35,7 @@ function fmtValue(offer) {
   if (offer.discountPercent) return `خصم ${offer.discountPercent}%`;
   if (offer.priceMinor !== null && offer.priceMinor !== undefined) {
     const amount = Number(offer.priceMinor) / 100;
-    return new Intl.NumberFormat('ar-YE', { maximumFractionDigits: 2 }).format(amount) + ' ' + (offer.currencyCode ?? '');
+    return new Intl.NumberFormat('ar-YE-u-nu-latn', { maximumFractionDigits: 2 }).format(amount) + ' ' + (offer.currencyCode ?? '');
   }
   return '—';
 }

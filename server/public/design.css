@@ -395,11 +395,11 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
 }
 .view-tabs {
   margin-bottom: 18px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 12px; box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-sm);
 }
 .view-tabs button, .tabs button {
   color: var(--muted); background: none; white-space: nowrap; flex: none;
-  min-height: 42px; padding-inline: 14px; font-size: .85rem; font-weight: 650;
+  min-height: var(--control-h); padding-inline: 14px; font-size: .85rem; font-weight: 650;
 }
 .view-tabs button:hover, .tabs button:hover { background: var(--surface-muted); color: var(--brand-hover); }
 .view-tabs [aria-selected='true'], .view-tabs [aria-selected='true']:hover, .tabs button[aria-pressed='true'] {
@@ -424,10 +424,13 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
    -------------------------------------------------------------------------- */
 .message {
   position: fixed; inset-inline: 16px; bottom: 20px; max-width: 640px; margin-inline: auto;
-  background: var(--ink); color: #fff; border-radius: 12px;
-  padding: 11px 16px; font-size: .86rem; box-shadow: var(--shadow-lg);
+  background: var(--ink); color: #fff; border-radius: var(--radius-control);
+  padding: 12px 18px; font-size: .88rem; font-weight: 600; line-height: 1.6;
+  box-shadow: var(--shadow-lg);
   display: none; z-index: 100; text-align: center;
+  animation: toast-in 0.22s ease-out;
 }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 .message.visible { display: block; }
 .message.error { background: #8d2929; }
 .notice {
@@ -540,47 +543,49 @@ main[aria-busy='true'] .topbar::after {
    Loaded last across staff workspaces; no markup hooks or behavior changes.
    ========================================================================== */
 :root {
-  --brand: #2563eb;
-  --brand-hover: #1d4ed8;
-  --brand-soft: #eff6ff;
-  --brand-line: #bfdbfe;
+  /* Clinical teal identity — the one palette every surface resolves to. */
+  --brand: #007e7d;
+  --brand-hover: #005d64;
+  --brand-soft: #e6f8f5;
+  --brand-line: #a8dfdb;
   --teal: #0f766e;
   --teal-soft: #f0fdfa;
   --teal-line: #99f6e4;
-  --page: #f8fafc;
+  --page: #f4f7fc;
   --surface: #ffffff;
   --surface-muted: #f8fafc;
-  --line: #e2e8f0;
-  --line-strong: #cbd5e1;
-  --ink: #0f172a;
-  --ink-2: #334155;
-  --muted: #64748b;
-  --muted-2: #64748b;
+  --line: #dde6f1;
+  --line-strong: #cad9e9;
+  --ink: #0b2747;
+  --ink-2: #294468;
+  --muted: #516682;
+  --muted-2: #516682;
   --rail: #0f172a;
   --rail-2: #1e293b;
   --rail-line: #334155;
   --rail-text: #f1f5f9;
   --rail-muted: #cbd5e1;
-  --radius-control: 9px;
-  --radius-card: 14px;
-  --shadow-sm: 0 1px 3px rgb(15 23 42 / 6%);
-  --shadow-md: 0 8px 20px rgb(15 23 42 / 8%);
-  --focus-ring: 0 0 0 3px rgb(13 148 136 / 15%);
+  --radius-control: 11px;
+  --radius-card: 16px;
+  --shadow-sm: 0 4px 16px #183b6910;
+  --shadow-md: 0 10px 32px #183b6917;
+  --focus-ring: 0 0 0 3px rgb(0 126 125 / 20%);
   --motion-fast: 150ms ease;
-  /* Control heights — one ladder for every button (UI audit: buttons) */
-  --control-h: 38px;
-  --control-h-sm: 36px;
-  --control-h-xs: 34px;
+  /* Control heights — one ladder for every button (UI audit: buttons).
+     44px matches the touch floor and the primary/secondary controls. */
+  --control-h: 44px;
+  --control-h-sm: 40px;
+  --control-h-xs: 36px;
 }
 body { background: var(--page); color: var(--ink); }
 .sidebar { background: #0f172a; color: #f8fafc; border-inline-end-color: #334155; }
 .sidebar-links a { color: #e2e8f0; }
 .sidebar-links .icon { color: #cbd5e1; }
 .sidebar-links a[aria-current] {
-  color: #fff; background: #134e4a;
-  box-shadow: inset -3px 0 0 #0d9488;
+  color: #fff; background: linear-gradient(100deg, rgb(19 75 91 / 92%), rgb(18 55 79 / 96%));
+  box-shadow: inset -3px 0 0 #25b8ad;
 }
-.sidebar-links a[aria-current] .icon { color: #5eead4; }
+.sidebar-links a[aria-current] .icon { color: #63ded2; }
 .sidebar-links a:hover { background: #1e293b; color: #fff; }
 .sidebar-top .app-brand { color: #fff; }
 .profile { color: #f8fafc; }
@@ -619,14 +624,14 @@ body { background: var(--page); color: var(--ink); }
 
 /* Consistent controls and clear, compact action hierarchy. */
 body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'],[type='radio']), select) {
-  height: 42px;
-  min-height: 42px;
-  border-radius: 8px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-control);
   border-color: var(--line-strong);
   background-color: #fff;
 }
 body :is(.page, .auth-content, dialog) :is(input,select,textarea):focus {
-  border-color: var(--teal);
+  border-color: var(--brand);
   box-shadow: var(--focus-ring);
 }
 button, .btn, .topbar-action {
@@ -656,10 +661,10 @@ tbody tr:hover td { background: #f8fafc; }
   margin: 12px 0 6px;
 }
 .receiving-grid input, .receiving-grid select {
-  height: 42px;
-  min-height: 42px;
+  height: 44px;
+  min-height: 44px;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .receiving-grid .two-fields > div { min-width: 0; }
 .receiving-grid h2 {
@@ -750,10 +755,10 @@ tbody tr:hover td { background: #f8fafc; }
 :root {
   --content-max: 1600px;
   --control-height: 44px;
-  --control-radius: 10px;
+  --control-radius: var(--radius-control);
   --surface-elevated: #fff;
   --surface-hover: #f1f5f9;
-  --ring-accessible: 0 0 0 3px rgb(37 99 235 / 18%);
+  --ring-accessible: 0 0 0 3px rgb(0 126 125 / 22%);
 }
 
 html {
@@ -834,6 +839,11 @@ dialog :where(input, select, textarea, button):focus-visible {
   align-items: center;
 }
 .page :where(.workspace-heading, .dashboard-heading, .heading) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 14px;
+  flex-wrap: wrap;
   margin-block: 0 18px;
 }
 .page :where(.workspace-heading h1, .dashboard-heading h1, .heading h1) {
@@ -856,6 +866,14 @@ dialog :where(input, select, textarea, button):focus-visible {
 .page .toolbar .field {
   flex: 1 1 180px;
   min-width: min(100%, 160px);
+}
+/* A bare select/input placed directly in a toolbar keeps a field-sized width
+   instead of stretching edge-to-edge (operations status filter). */
+.page .toolbar > :is(select, input:not([type='checkbox'], [type='radio'])) {
+  flex: 0 1 260px;
+  width: auto;
+  min-width: min(100%, 180px);
+  max-width: min(100%, 300px);
 }
 .page :where(.form-grid, .settings-grid, .dialog-grid, .two-fields,
              .two, .inventory-actions, .purchasing-grid) {
@@ -880,10 +898,7 @@ dialog :where(input, select, textarea, button):focus-visible {
 }
 .page :where(.tabs, .view-tabs) button {
   flex: 0 0 auto;
-  min-height: 42px;
-}
-@media (pointer: fine) {
-  .page :where(.tabs) button { min-height: var(--control-h); }
+  min-height: var(--control-h);
 }
 .page :where(.table-scroll, .table-wrap, .data-table-wrap, .table-panel,
              .matrix-wrap, .orders-list, .orders-panel, .detail-panel) {

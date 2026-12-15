@@ -299,13 +299,13 @@
     font-size: 12px;
     font-weight: 600;
     line-height: 1.35;
-    color: #4a5f73;
+    color: var(--muted);
   }
   .admin-shell .page.dashboard .kpi-value {
     font-size: 21px;
     font-weight: 700;
     line-height: 1.2;
-    color: #0b2a3d;
+    color: var(--ink);
     font-variant-numeric: tabular-nums;
     letter-spacing: -.01em;
   }

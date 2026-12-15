@@ -6,7 +6,7 @@ const statuses={open:'مفتوحة',in_progress:'قيد المتابعة',waitin
 let tickets=[];let orderNumbers=new Map();
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function element(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
-function formatDate(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
+function formatDate(value){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
  const result=await api.request('/customer/orders');
  const select=$('order-id');select.replaceChildren(new Option('بدون طلب مرتبط',''));

@@ -6,7 +6,7 @@ const labels={pending_review:'بانتظار المراجعة',in_review:'قيد
 const state={items:[],selected:null,objectUrl:null,busy:false,canReview:false,board:null,view:'requests'};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
-function date(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
+function date(value){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 
 /* ------------------------------------------------------------- view tabs */
 function selectView(view){

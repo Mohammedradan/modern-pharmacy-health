@@ -77,7 +77,7 @@ function renderQueue() {
     status.textContent = ({pending:'بانتظار المراجعة',approved:'مقبول',rejected:'مرفوض',cancelled:'ملغى'})[item.status] || item.status;
     heading.append(identity, status);
     const meta = document.createElement('p'); meta.className = 'muted customer-meta';
-    meta.textContent = 'تاريخ الطلب: ' + (item.requestedAt ? new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.requestedAt)) : '—') +
+    meta.textContent = 'تاريخ الطلب: ' + (item.requestedAt ? new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.requestedAt)) : '—') +
       (item.reviewNote ? ' · ملاحظة القرار: ' + item.reviewNote : '');
     card.append(heading, meta);
     const actions = document.createElement('div'); actions.className = 'customer-actions';

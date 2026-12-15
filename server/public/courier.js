@@ -15,7 +15,7 @@ function render(){
    const actions=dispatched?`<div class="assignment-actions"><button type="button" class="primary" data-action="deliver" data-id="${escapeHtml(item.fulfillmentId)}">تأكيد التسليم</button><button type="button" class="danger" data-action="fail" data-id="${escapeHtml(item.fulfillmentId)}">تعذر التسليم</button></div>`:'<p class="muted">تم إسناد المهمة. ستظهر إجراءات التسليم بعد إطلاقها من الفرع.</p>';
    return `<article class="assignment-card">
      <span class="status">${escapeHtml(status)}</span>
-     <h2>طلب #${escapeHtml(item.orderNumber)}</h2>
+     <h2>طلب #<bdi>${escapeHtml(item.orderNumber)}</bdi></h2>
      <dl>
        <dt>اسم العميل</dt><dd>${escapeHtml(item.contactName)}</dd>
        <dt>الهاتف</dt><dd><a href="tel:${escapeHtml(item.contactPhone)}">${escapeHtml(item.contactPhone)}</a></dd>

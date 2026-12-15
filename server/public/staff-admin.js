@@ -4,10 +4,12 @@ const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
 let messageTimer;
 function setMessage(text, isError = false) {
+  // One toast recipe for every admin workspace: visible class + tone class;
+  // the dark surface keeps white text legible for both success and error.
   messageBox.textContent = text;
-  messageBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
+  messageBox.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { messageBox.textContent = ''; }, 4500);
+  messageTimer = setTimeout(() => { messageBox.textContent = ''; messageBox.className = 'message'; }, 4500);
 }
 
 const state = {
@@ -162,8 +164,15 @@ function renderStaff() {
 
     const person = document.createElement('td');
     person.append(element('span', 'cell-main', member.displayName));
-    const contact = [member.email, member.phone].filter(Boolean).join(' · ');
-    if (contact) person.append(element('span', 'cell-sub', contact));
+    const contactParts = [member.email, member.phone].filter(Boolean);
+    if (contactParts.length) {
+      const contact = element('span', 'cell-sub');
+      contactParts.forEach((part, index) => {
+        if (index) contact.append(document.createTextNode(' · '));
+        contact.append(element('bdi', '', part));
+      });
+      person.append(contact);
+    }
     if (member.userId === state.currentUserId) person.append(element('span', 'cell-sub', 'هذا هو حسابك'));
 
     const roles = document.createElement('td');

@@ -171,7 +171,7 @@ async function history(pageOffset = 0, term = $('#number').value.trim()) {
   records.replaceChildren();
   for (const sale of result.sales) {
     const row = button('', () => run(() => openSale(sale.id)), 'record');
-    row.append(node('bdi',sale.saleNumber), node('small',new Date(sale.createdAt).toLocaleString('ar-YE')),
+    row.append(node('bdi',sale.saleNumber), node('small',new Date(sale.createdAt).toLocaleString('ar-YE-u-nu-latn')),
       node('span',statusNames[sale.status], 'state ' + sale.status), node('strong',money(sale.totalMinor,sale.scale,sale.currencyCode)),
       node('bdi',sale.invoiceNumber || 'عرض التفاصيل'), icon('chevron'));
     records.append(row);
@@ -232,7 +232,7 @@ async function openSale(id) {
   $('#document').classList.toggle('issued', Boolean(invoice));
   const amount = value => money(value, doc.currency_minor_scale, doc.currency_code);
   $('#doc-title').textContent = invoice ? 'فاتورة ' + invoice.invoice_number : 'بيع ' + sale.sale_number;
-  $('#meta').textContent = [$('#branch').textContent, new Date(doc.created_at).toLocaleString('ar-YE'), statusNames[sale.status]].join(' · ');
+  $('#meta').textContent = [$('#branch').textContent, new Date(doc.created_at).toLocaleString('ar-YE-u-nu-latn'), statusNames[sale.status]].join(' · ');
   const root = $('#snapshot');
   root.replaceChildren();
   for (const line of doc.lines) {

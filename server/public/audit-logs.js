@@ -4,10 +4,12 @@ const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
 let messageTimer;
 function setMessage(text, isError = false) {
+  // One toast recipe for every admin workspace: visible class + tone class;
+  // the dark surface keeps white text legible for both success and error.
   messageBox.textContent = text;
-  messageBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
+  messageBox.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { messageBox.textContent = ''; }, 4500);
+  messageTimer = setTimeout(() => { messageBox.textContent = ''; messageBox.className = 'message'; }, 4500);
 }
 
 const ACTION_LABELS = {
@@ -81,7 +83,7 @@ function render(append = false) {
     const when = document.createElement('td');
     const time = document.createElement('time');
     time.dateTime = event.occurredAt;
-    time.textContent = new Intl.DateTimeFormat('ar-YE', {
+    time.textContent = new Intl.DateTimeFormat('ar-YE-u-nu-latn', {
       dateStyle: 'short', timeStyle: 'medium'
     }).format(new Date(event.occurredAt));
     when.append(time);
@@ -104,7 +106,7 @@ function render(append = false) {
     row.append(when, actor, action, entity, details);
     body.append(row);
   }
-  $('#audit-count').textContent = `${new Intl.NumberFormat('ar-YE').format(state.events.length)} سجلاً`;
+  $('#audit-count').textContent = `${new Intl.NumberFormat('ar-YE-u-nu-latn').format(state.events.length)} سجلاً`;
   $('#load-more-audit').hidden = !state.nextCursor;
 }
 

@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#0f172a">
   <title>إعدادات النظام - الصيدلية الحديثة</title>
   <link rel="icon" href="/pharmacy.svg">
-  <link rel="stylesheet" href="/storefront.css?v=20261214e">
-  <link rel="stylesheet" href="/platform-shell.css?v=20261214e">
-  <link rel="stylesheet" href="/admin-shell.css?v=20261214e">
-  <link rel="stylesheet" href="/admin-pages.css?v=20261214e">
-  <link rel="stylesheet" href="/design.css?v=20261214e">
+  <link rel="stylesheet" href="/storefront.css?v=20261215a">
+  <link rel="stylesheet" href="/platform-shell.css?v=20261215a">
+  <link rel="stylesheet" href="/admin-shell.css?v=20261215a">
+  <link rel="stylesheet" href="/admin-pages.css?v=20261215a">
+  <link rel="stylesheet" href="/design.css?v=20261215a">
   <script type="module" src="/settings-admin.js"></script>
   <script type="module" src="/navigation.js"></script>
-  <link rel="stylesheet" href="/care.css?v=20261214e">
-  <link rel="stylesheet" href="/admin-mobile.css?v=20261214e">
+  <link rel="stylesheet" href="/care.css?v=20261215a">
+  <link rel="stylesheet" href="/admin-mobile.css?v=20261215a">
 </head>
 <body>
   <main class="page admin-page" hidden>
@@ -48,9 +48,9 @@
               <select id="setting-currency" name="currencyCode"></select>
             </div>
             <div class="field">
-              <label for="setting-tax-rate">نسبة الضريبة (بالبند: 1% = 100)</label>
-              <input id="setting-tax-rate" name="taxRateBp" type="number" min="0" max="10000" step="1">
-              <span class="hint">تُحتسب على طلبات المتجر وتظهر في عرض السلة.</span>
+              <label for="setting-tax-rate">نسبة الضريبة (بنقاط الأساس: 100 = 1%)</label>
+              <input id="setting-tax-rate" name="taxRateBp" type="number" min="0" max="10000" step="1" inputmode="numeric">
+              <span class="hint">تُحتسب على طلبات المتجر وتظهر في عرض السلة (1500 = 15%).</span>
             </div>
             <div class="field full">
               <label for="setting-address">العنوان</label>

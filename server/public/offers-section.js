@@ -12,7 +12,7 @@ function fmtPrice(offer) {
   const currency = offer.currencyCode || 'YER';
   try {
     const amount = Number(offer.priceMinor) / 100;
-    return new Intl.NumberFormat('ar-YE', { maximumFractionDigits: 2 }).format(amount) + ' ' + currency;
+    return new Intl.NumberFormat('ar-YE-u-nu-latn', { maximumFractionDigits: 2 }).format(amount) + ' ' + currency;
   } catch {
     return '—';
   }
@@ -21,7 +21,7 @@ function fmtPrice(offer) {
 function fmtDate(iso) {
   if (!iso) return '';
   try {
-    return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium' }).format(new Date(iso));
+    return new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium' }).format(new Date(iso));
   } catch {
     return iso;
   }
