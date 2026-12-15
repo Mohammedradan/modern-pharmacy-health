@@ -1,21 +1,21 @@
 /* Courier assignments workspace */
 .courier-page { max-width: 980px; }
-.workspace-heading, .header-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.workspace-heading, .header-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); flex-wrap: wrap; }
 .workspace-heading { margin-bottom: 16px; }
 .workspace-heading h1 { margin: 0 0 4px; }
 .header-actions button { width: auto; }
-.notice { background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 12px; padding: 12px 14px; color: var(--warning); margin-bottom: 16px; font-size: .84rem; line-height: 1.65; }
-.assignment-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
-.assignment-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; min-width: 0; box-shadow: var(--shadow-sm); }
+.notice { background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: var(--radius-panel); padding: 12px 14px; color: var(--warning); margin-bottom: 16px; font-size: var(--text-md); line-height: 1.65; }
+.assignment-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap: var(--s-md); }
+.assignment-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 18px; min-width: 0; box-shadow: var(--shadow-sm); }
 .assignment-card h2 { font-size: 1.06rem; margin: 0 0 12px; }
 .assignment-card .status { margin-bottom: 10px; }
-.assignment-card dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; margin: 0; font-size: .88rem; }
+.assignment-card dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--s2); margin: 0; font-size: var(--text-base); }
 .assignment-card dt { color: var(--muted); }
 .assignment-card dd { margin: 0; overflow-wrap: anywhere; }
 .assignment-card a { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
-.assignment-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.assignment-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: 16px; }
 .assignment-actions button { width: auto; }
-.empty-state { padding: 34px 14px; text-align: center; color: var(--muted); background: var(--surface-muted); border: 1px dashed var(--line-strong); border-radius: 14px; }
+.empty-state { padding: 34px 14px; text-align: center; color: var(--muted); background: var(--surface-muted); border: 1px dashed var(--line-strong); border-radius: var(--radius-panel); }
 @media (max-width: 680px) {
   .assignment-list { grid-template-columns: 1fr; }
   .assignment-card dl { grid-template-columns: 84px minmax(0, 1fr); }

@@ -20,7 +20,7 @@
     height: 52px;
     min-height: 52px;
     padding: 0 12px;
-    gap: 8px;
+    gap: var(--s2);
     border-bottom: 1px solid var(--line);
   }
   /* Compact 34px targets override the global 44px touch floor from design.css. */
@@ -31,7 +31,7 @@
     min-height: 34px !important;
     padding: 0 !important;
     gap: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     font-size: 0;
   }
   .mobile-bar .open-nav .icon {
@@ -43,7 +43,7 @@
     width: 34px;
     height: 34px !important;
     min-height: 34px !important;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
   .mobile-bar .workspace-search summary .icon,
   .mobile-bar .alert-link .icon {
@@ -52,8 +52,8 @@
   }
   .mobile-bar .workspace-search { margin-inline-start: auto; }
   .mobile-bar .app-brand {
-    gap: 7px;
-    font-size: .84rem;
+    gap: var(--s2);
+    font-size: var(--text-md);
     max-height: 32px;
     line-height: 1.25;
     min-width: 0;
@@ -85,12 +85,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--s2);
     min-height: 0;
     height: auto;
     padding: 6px 10px;
     margin: 0 8px 8px;
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
   }
   .admin-shell .admin-topbar > * { min-width: 0; }
   .admin-shell .admin-topbar .breadcrumb { display: none; }
@@ -108,11 +108,11 @@
   .admin-shell .admin-topbar .branch-switcher {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--s-xs);
     width: 100%;
     min-height: 36px;
     padding: 0 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     white-space: nowrap;
   }
   .admin-shell .admin-topbar .branch-switcher-label {
@@ -128,7 +128,7 @@
     padding-inline-end: 24px;
     border: 0;
     border-inline-start: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     font-size: 13px !important;
     background-position: left 6px center;
     background-size: 10px;
@@ -168,7 +168,7 @@
     order: 5;
     flex: 1 1 100%;
     width: 100%;
-    gap: 8px;
+    gap: var(--s2);
     flex-wrap: nowrap;
     overflow: visible;
   }
@@ -177,7 +177,7 @@
     min-height: 34px !important;
     height: 34px !important;
     padding: 6px 10px;
-    gap: 6px;
+    gap: var(--s-xs);
     font-size: 12.5px;
     line-height: 1.2;
     white-space: nowrap;
@@ -200,7 +200,7 @@
     width: 34px;
     height: 34px !important;
     min-height: 34px !important;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
   .admin-shell .admin-topbar .workspace-search summary .icon,
   .admin-shell .admin-topbar .alert-link .icon {
@@ -218,7 +218,7 @@
     flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--s-sm);
     min-height: 0;
     height: 32px;
     margin: 0 0 8px;
@@ -233,7 +233,7 @@
   .admin-shell .page.dashboard .dashboard-heading > div { min-width: 0; }
   .admin-shell .page.dashboard .dashboard-heading h1 {
     margin: 0;
-    font-size: .95rem;
+    font-size: var(--text-base);
     font-weight: 800;
     line-height: 1.2;
     letter-spacing: normal;
@@ -263,15 +263,15 @@
    * 4 · Dense KPI tiles: number-first, 28px glyph, straight accent rail
    * ---------------------------------------------------------------- */
   .admin-shell .page.dashboard .kpis {
-    gap: 8px;
+    gap: var(--s2);
     margin-bottom: 12px;
   }
   .admin-shell .page.dashboard .kpi-card {
     position: relative;
     min-height: 0;
     padding: 10px 12px;
-    gap: 2px 8px;
-    border-radius: 13px;
+    gap: var(--s-2xs) var(--s2);
+    border-radius: var(--radius-panel);
     border-inline-start-width: 0;
     border-inline-start: 0;
   }
@@ -292,7 +292,7 @@
     width: 28px;
     height: 28px;
     padding: 6px;
-    border-radius: 9px;
+    border-radius: var(--radius-control);
     box-shadow: none;
   }
   .admin-shell .page.dashboard .kpi-label {
@@ -325,7 +325,7 @@
   }
   .care-dock a,
   .care-dock button {
-    gap: 2px;
+    gap: var(--s-2xs);
     min-height: 44px !important;
     padding: 2px 4px;
     font-size: 10.5px;
