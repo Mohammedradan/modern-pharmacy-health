@@ -1,15 +1,15 @@
 /* Entity approval queue */
-.entities-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.summary-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 17px; display: grid; gap: 3px; box-shadow: var(--shadow-sm); }
-.summary-label { font-size: .77rem; color: var(--muted); font-weight: 650; }
+.entities-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); margin-bottom: 16px; }
+.summary-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 14px 17px; display: grid; gap: var(--s1); box-shadow: var(--shadow-sm); }
+.summary-label { font-size: var(--text-xs); color: var(--muted); font-weight: 650; }
 .summary-value { font-size: 1.55rem; font-weight: 750; color: var(--brand-hover); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .summary-card[data-key='pending'] .summary-value { color: var(--warning); }
 .summary-card[data-key='approved'] .summary-value { color: var(--success); }
 .summary-card[data-key='suspended'] .summary-value, .summary-card[data-key='rejected'] .summary-value { color: var(--danger); }
-.table-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: var(--control-h-sm); }
-.data-table td small.muted { display: block; margin-top: 2px; font-size: .74rem; }
+.table-actions { display: flex; gap: var(--s-xs); flex-wrap: wrap; justify-content: flex-end; }
+.table-actions button { padding: 6px 12px; font-size: var(--text-xs); min-height: var(--control-h-sm); }
+.data-table td small.muted { display: block; margin-top: 2px; font-size: var(--text-xs); }
 .numeric { text-align: center; }
-.featured-star { display: inline-block; margin-inline-start: 8px; font-size: .74rem; color: var(--warning); font-weight: 800; }
+.featured-star { display: inline-block; margin-inline-start: 8px; font-size: var(--text-xs); color: var(--warning); font-weight: 800; }
 .cell-main { font-weight: 700; }
-.cell-sub { display: block; color: var(--muted); font-size: .75rem; margin-top: 2px; }
+.cell-sub { display: block; color: var(--muted); font-size: var(--text-xs); margin-top: 2px; }

@@ -32,7 +32,7 @@ test('every admin page loads the mobile density layer after care.css', () => {
     const mobile_at = html.indexOf('admin-mobile.css');
     assert.ok(mobile_at > 0, `${page} must load admin-mobile.css`);
     assert.ok(html.indexOf('care.css') < mobile_at, `${page} must load admin-mobile.css after care.css`);
-    assert.match(html, /admin-mobile\.css\?v=20261215a/, `${page} must cache-bust admin-mobile.css`);
+    assert.match(html, /admin-mobile\.css\?v=20261215b/, `${page} must cache-bust admin-mobile.css`);
   }
 });
 
@@ -50,7 +50,7 @@ test('compact mobile bar and topbar targets shrink to 34px on phones', () => {
 test('branch selector and quick actions collapse into two compact rows', () => {
   assert.match(mobile, /\.admin-shell \.admin-topbar \.branch-switcher \{[^}]*min-height: 36px;/s);
   assert.match(mobile, /\.admin-shell \.admin-topbar \.branch-switcher select \{[^}]*height: 34px !important;[^}]*font-size: 13px !important;/s);
-  assert.match(mobile, /\.admin-shell \.admin-topbar \.topbar-actions \{[^}]*gap: 8px;[^}]*flex-wrap: nowrap;/s);
+  assert.match(mobile, /\.admin-shell \.admin-topbar \.topbar-actions \{[^}]*gap: var\(--s2\);[^}]*flex-wrap: nowrap;/s);
   assert.match(mobile, /\.topbar-actions \.topbar-action \{[^}]*min-height: 34px !important;[^}]*padding: 6px 10px;[^}]*font-size: 12\.5px;/s);
   assert.match(mobile, /\.admin-shell \.admin-topbar \.topbar-action \.icon \{[^}]*width: 15px;[^}]*height: 15px;/s);
 });
@@ -71,7 +71,7 @@ test('the welcome card becomes a 32px title row with a short date', () => {
 });
 
 test('KPI tiles stay number-first, dense and visually straight on phones', () => {
-  assert.match(mobile, /\.kpis \{[^}]*gap: 8px;[^}]*margin-bottom: 12px;/s);
+  assert.match(mobile, /\.kpis \{[^}]*gap: var\(--s2\);[^}]*margin-bottom: 12px;/s);
   assert.match(mobile, /\.kpi-card \{[^}]*padding: 10px 12px;[^}]*border-inline-start: 0;/s);
   assert.match(mobile, /\.kpi-card::before \{[^}]*width: 3px;[^}]*background: var\(--kpi-accent\);/s);
   assert.match(mobile, /\.kpi-card > \.icon \{[^}]*width: 28px;[^}]*height: 28px;/s);
@@ -115,7 +115,7 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
   for (const page of pages) {
     const html = readFileSync(new URL(page, publicDir), 'utf8');
     for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^"]*)?)"/g)) {
-      assert.match(href, /\?v=20261215a$/, `${page} stylesheet ${href} must be cache-busted`);
+      assert.match(href, /\?v=20261215b$/, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
 });

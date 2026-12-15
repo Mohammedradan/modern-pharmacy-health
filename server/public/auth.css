@@ -25,7 +25,7 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--radius-dialog);
   box-shadow: 0 24px 60px rgb(15 35 58 / 12%);
 }
 .auth-content {
@@ -48,29 +48,29 @@
 .auth-intro {
   color: var(--muted);
   margin: 0 0 22px;
-  font-size: .93rem;
+  font-size: var(--text-base);
   line-height: 1.75;
 }
-.auth-content form { display: grid; gap: 4px; }
+.auth-content form { display: grid; gap: var(--s1); }
 .auth-content label {
   margin: 14px 0 6px;
-  font-size: .84rem;
+  font-size: var(--text-md);
   font-weight: 650;
   color: var(--ink-2);
 }
 .auth-content input,
 .auth-content .auth-input input,
 .auth-content select {
-  font-size: .94rem;
+  font-size: var(--text-base);
   min-height: 48px;
   padding: 10px 14px;
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms cubic-bezier(0.2, 0, 0, 1);
 }
-.auth-content input::placeholder { color: var(--muted-2); font-size: .84rem; }
+.auth-content input::placeholder { color: var(--muted-2); font-size: var(--text-md); }
 .auth-page .auth-content .auth-input input:not([type='checkbox']):not([type='radio']) { min-height: 48px; padding-inline-start: 46px; text-align: start; }
 .auth-content :is(input, select):focus {
   border-color: var(--brand);
@@ -105,7 +105,7 @@
   background: transparent;
   color: inherit;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   min-height: 0;
 }
 #toggle-password:hover { color: var(--brand-hover); background: var(--surface-muted); }
@@ -114,12 +114,12 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
   width: 100%;
   margin-top: 22px;
   border-radius: var(--radius-control);
   min-height: 50px;
-  font-size: .96rem;
+  font-size: var(--text-lg);
   font-weight: 700;
   box-shadow: 0 4px 12px rgb(0 126 125 / 22%);
   transition: background 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms cubic-bezier(0.2, 0, 0, 1);
@@ -131,14 +131,14 @@
   text-align: center;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: .86rem;
+  font-size: var(--text-md);
   padding-top: 18px;
   margin: 22px 0 0;
 }
 .auth-switch a { color: var(--brand); font-weight: 700; margin-inline-start: 4px; text-underline-offset: 3px; }
 .auth-switch a:hover { text-decoration: underline; }
 .auth-switch + .auth-switch { border: 0; margin-top: 4px; padding-top: 0; }
-.auth-error { color: var(--danger); font-size: .86rem; margin: 12px 0 0; font-weight: 600; }
+.auth-error { color: var(--danger); font-size: var(--text-md); margin: 12px 0 0; font-weight: 600; }
 .auth-error:empty { display: none; }
 #retry { margin-top: 12px; }
 .auth-page .demo-note { justify-content: center; margin: 16px 0 0; }
@@ -178,7 +178,7 @@
   padding: 18px 22px;
   background: rgb(11 27 50 / 78%);
   border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   backdrop-filter: blur(8px);
   font-size: clamp(1.35rem, 2.4vw, 2rem);
   font-weight: 750;
@@ -194,26 +194,26 @@
 .enrollment .app-brand { margin-bottom: 20px; }
 .enrollment .auth-intro { margin-bottom: 16px; }
 .enrollment .auth-content label { margin: 12px 0 5px; }
-#token-note { color: var(--muted); font-size: .78rem; margin: 5px 0 0; }
+#token-note { color: var(--muted); font-size: var(--text-sm); margin: 5px 0 0; }
 
 /* ---- Category onboarding ---- */
-.category-step { display: grid; gap: 10px; }
-.category-hint { margin: 0; font-size: .84rem; color: var(--muted); font-weight: 600; }
+.category-step { display: grid; gap: var(--s-sm); }
+.category-hint { margin: 0; font-size: var(--text-md); color: var(--muted); font-weight: 600; }
 .category-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 12px;
+  gap: var(--s3);
   margin: 4px 0 8px;
 }
 .category-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--s2);
   text-align: start;
   background: var(--surface-muted);
   border: 1.5px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   padding: 14px;
   min-height: 118px;
   cursor: pointer;
@@ -236,26 +236,26 @@
   margin: 0;
   cursor: pointer;
 }
-.category-card-head { display: flex; align-items: center; gap: 9px; font-weight: 750; color: var(--ink); }
+.category-card-head { display: flex; align-items: center; gap: var(--s-sm); font-weight: 750; color: var(--ink); }
 .category-card-head .icon { width: 1.35rem; height: 1.35rem; color: var(--brand); }
-.category-card-desc { font-size: .76rem; color: var(--muted); line-height: 1.6; min-height: 2.4em; }
+.category-card-desc { font-size: var(--text-xs); color: var(--muted); line-height: 1.6; min-height: 2.4em; }
 .category-badge {
   align-self: flex-start;
-  font-size: .68rem;
+  font-size: var(--text-2xs);
   font-weight: 700;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--teal-soft);
   color: var(--teal);
 }
 .category-card[data-requires-approval="on"] .category-badge { background: var(--warning-soft); color: var(--warning); }
 
 /* ---- Registration form grid ---- */
-#register-form { display: grid; gap: 14px; }
+#register-form { display: grid; gap: var(--s-md); }
 #register-form label,
 .field > label {
   margin: 0 0 5px;
-  font-size: .82rem;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--ink-2);
 }
@@ -263,36 +263,36 @@
 #dynamic-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 14px;
+  gap: var(--s3) var(--s-md);
 }
 #dynamic-fields > .field {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 6px;
+  gap: var(--s-xs);
   height: auto;
   min-height: 0;
 }
-#dynamic-fields > .form-feedback { grid-column: 1 / -1; margin: 2px 0 0; font-size: .82rem; color: var(--muted); }
+#dynamic-fields > .form-feedback { grid-column: 1 / -1; margin: 2px 0 0; font-size: var(--text-sm); color: var(--muted); }
 #dynamic-fields .field input,
 #dynamic-fields .field select {
   width: 100%;
   min-height: 46px;
 }
-#password-help { margin: 0; font-size: .78rem; color: var(--muted); }
-.back-link { width: 100%; margin-bottom: 6px; border-radius: 10px; min-height: 42px; }
+#password-help { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.back-link { width: 100%; margin-bottom: 6px; border-radius: var(--radius-control); min-height: 42px; }
 @media (max-width: 600px) { #dynamic-fields { grid-template-columns: 1fr; } }
 
 /* ---- Responsive ---- */
 @media (max-width: 820px) {
   .auth-page { padding: 16px 12px; }
   .auth-page main { max-width: 520px; }
-  .auth-card { display: flex; flex-direction: column; border-radius: 18px; }
+  .auth-card { display: flex; flex-direction: column; border-radius: var(--radius-dialog); }
   .auth-content { width: 100%; padding: clamp(22px, 5vw, 36px); }
-  .auth-content .app-brand { font-size: 1.02rem; margin-bottom: 20px; }
-  .auth-intro { font-size: .88rem; margin-bottom: 18px; }
-  .auth-content label { font-size: .82rem; }
-  .auth-content input::placeholder { font-size: .78rem; }
+  .auth-content .app-brand { font-size: var(--text-lg); margin-bottom: 20px; }
+  .auth-intro { font-size: var(--text-base); margin-bottom: 18px; }
+  .auth-content label { font-size: var(--text-sm); }
+  .auth-content input::placeholder { font-size: var(--text-sm); }
   .auth-art { display: flex; align-items: center; order: -1; height: 140px; }
   .auth-art p {
     font-size: clamp(1.05rem, 4.6vw, 1.28rem);
@@ -304,7 +304,7 @@
   }
   .auth-art img { height: 100%; width: 48%; inset-inline-end: 0; inset-inline-start: auto; object-position: center; mask-image: linear-gradient(to left, transparent, black 22%); }
   .auth-switch { padding-top: 14px; margin-top: 18px; }
-  .auth-page .demo-note { font-size: .74rem; margin-top: 14px; }
+  .auth-page .demo-note { font-size: var(--text-xs); margin-top: 14px; }
 }
 /* Short landscape phones: drop the art panel so the form fits without scrolling. */
 @media (max-height: 430px) {

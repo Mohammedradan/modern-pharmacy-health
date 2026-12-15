@@ -1,60 +1,60 @@
 .pos [hidden], .pos .mobile-only { display:none }
 .pos { max-width:1500px; overflow-wrap:anywhere }
 .pos header, .pos .total, .pos footer, .pos nav, .pos form, .pos .unit {
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  display:flex; align-items:center; justify-content:space-between; gap: var(--s-sm);
 }
 .pos h1, .pos h2, .pos header p { margin:0 }
-.pos .muted, .pos small { font-size:.79rem; color:var(--muted); line-height:1.75 }
+.pos .muted, .pos small { font-size:var(--text-sm); color:var(--muted); line-height:1.75 }
 .pos .pos-heading { margin-bottom:18px }
-.pos nav { background:#e9eff6; border-radius:calc(var(--radius-control) + 2px); padding:5px; gap:4px }
+.pos nav { background:#e9eff6; border-radius:calc(var(--radius-control) + 2px); padding:5px; gap: var(--s1)}
 .pos nav button, .pos .product, .pos .record, .pos .unit {
   border:1px solid transparent; background:none; font:inherit; color:var(--ink); cursor:pointer;
-  padding:10px 15px; border-radius:var(--radius-control); text-align:start; min-height:44px; font-size:.86rem;
+  padding:10px 15px; border-radius:var(--radius-control); text-align:start; min-height:44px; font-size:var(--text-md);
 }
-.pos nav button { display:flex; justify-content:center; align-items:center; gap:7px; font-weight:600 }
+.pos nav button { display:flex; justify-content:center; align-items:center; gap: var(--s2); font-weight:600 }
 .pos nav button[aria-pressed=true] { background:var(--brand); color:white; box-shadow:var(--shadow-sm) }
-.pos .counter { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr); gap:var(--care-gap); align-items:start }
+.pos .counter { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr); gap: var(--care-gap); align-items:start }
 .pos .panel { padding:20px; min-width:0; margin:0 }
 .pos .basket { position:sticky; top:96px; border-top:4px solid var(--brand) }
-.pos #count, .pos .state { background:var(--brand-soft); color:var(--brand-hover); border-radius:30px; padding:5px 12px; font-size:.78rem; font-weight:650; width:fit-content }
+.pos #count, .pos .state { background:var(--brand-soft); color:var(--brand-hover); border-radius:var(--radius-pill); padding:5px 12px; font-size:var(--text-sm); font-weight:650; width:fit-content }
 .pos .draft { background:var(--warning-soft); color:var(--warning) }
 .pos .cancelled { background:var(--danger-soft); color:var(--danger) }
 .pos form { margin:14px 0 0; min-width:0 }
 .pos form input { width:100%; margin:0; flex:1; min-height:46px }
 .pos form button { width:auto; min-height:46px }
-.pos #products { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); gap:10px }
-.pos .product, .pos .unit { display:flex; gap:10px; border-color:var(--line); background:#fcfdff; width:100%; padding:14px; align-items:center }
+.pos #products { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); gap: var(--s-sm)}
+.pos .product, .pos .unit { display:flex; gap: var(--s-sm); border-color:var(--line); background:#fcfdff; width:100%; padding:14px; align-items:center }
 .pos .product span { flex:1; min-width:0 }
-.pos .product small { display:block; font-size:.73rem; margin-top:4px }
-.pos .product .icon:first-child { background:var(--brand-soft); color:var(--brand); width:40px; height:40px; padding:9px; border-radius:12px }
+.pos .product small { display:block; font-size:var(--text-xs); margin-top:4px }
+.pos .product .icon:first-child { background:var(--brand-soft); color:var(--brand); width:40px; height:40px; padding:9px; border-radius:var(--radius-panel)}
 .pos .product .icon:last-child, .pos .unit .icon { color:var(--brand) }
 .pos .product:disabled { opacity:.78; cursor:not-allowed; background:var(--surface-muted) }
 .pos .product:disabled .icon { background:var(--warning-soft); color:var(--warning) }
 .pos :is(.product,.unit,.record):enabled:hover { background:var(--brand-soft); border-color:var(--brand-line) }
 .pos #more { width:100%; margin-top:12px }
 .pos #lines { overflow:auto; max-height:40vh; margin:14px 0 }
-.pos article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; align-items:center; border-bottom:1px solid var(--line); padding:12px 0; font-size:.85rem }
-.pos #lines article { grid-template-columns:minmax(0,1fr) 80px auto; gap:6px }
+.pos article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap: var(--s-xs); align-items:center; border-bottom:1px solid var(--line); padding:12px 0; font-size:var(--text-md) }
+.pos #lines article { grid-template-columns:minmax(0,1fr) 80px auto; gap: var(--s-xs)}
 .pos #lines strong { grid-column:1/3 }
-.pos .delete { background:var(--danger-soft); color:var(--danger); border:0; min-height:40px; padding:6px 10px; border-radius:9px; cursor:pointer }
+.pos .delete { background:var(--danger-soft); color:var(--danger); border:0; min-height:40px; padding:6px 10px; border-radius:var(--radius-control); cursor:pointer }
 .pos #lines input { margin:0; text-align:center; width:100%; padding:6px; min-height:44px }
 .pos article b, .pos .unit strong { color:var(--brand-hover) }
-.pos .total { margin:14px 0; padding:16px; border-radius:12px; background:var(--brand-soft); color:var(--brand-hover); font-size:.86rem }
+.pos .total { margin:14px 0; padding:16px; border-radius:var(--radius-panel); background:var(--brand-soft); color:var(--brand-hover); font-size:var(--text-md) }
 .pos .total strong { font-size:1.1rem }
 .pos #draft { width:100%; min-height:48px }
-.pos #feedback:not(:empty) { background:var(--danger-soft); color:var(--danger); padding:12px; border-radius:10px }
+.pos #feedback:not(:empty) { background:var(--danger-soft); color:var(--danger); padding:12px; border-radius:var(--radius-control)}
 .pos .journal header { flex-wrap:wrap; margin-bottom:16px }
 .pos .journal form { margin:0 }
-.pos .record { display:grid; align-items:center; width:100%; grid-template-columns:1fr 1.3fr .8fr 1fr 1fr auto; gap:10px; padding:16px 12px; border-bottom:1px solid var(--line) }
+.pos .record { display:grid; align-items:center; width:100%; grid-template-columns:1fr 1.3fr .8fr 1fr 1fr auto; gap: var(--s-sm); padding:16px 12px; border-bottom:1px solid var(--line) }
 .pos .record:nth-child(odd) { background:var(--surface-muted) }
 .pos .record bdi { font-weight:650; color:var(--brand-hover) }
 .pos footer { margin-top:12px }
 .pos dialog.form-dialog { width:min(560px,94vw); padding:22px; max-height:88vh; max-height:88dvh; overflow:auto }
 .pos dialog header { padding-bottom:14px; border-bottom:1px solid var(--line) }
 .pos #snapshot b { grid-column:2; grid-row:1/3 }
-.pos #doc-note { font-size:.88rem; line-height:1.8; color:var(--ink-2) }
-.pos #actions, .pos #prices { display:grid; gap:12px; margin-top:14px }
-.pos #actions label { display:flex; align-items:center; gap:8px; margin:0; font-size:.84rem }
+.pos #doc-note { font-size:var(--text-base); line-height:1.8; color:var(--ink-2) }
+.pos #actions, .pos #prices { display:grid; gap: var(--s3); margin-top:14px }
+.pos #actions label { display:flex; align-items:center; gap: var(--s2); margin:0; font-size:var(--text-md) }
 .pos #actions input[type=checkbox] { width:20px; height:20px; margin:0 }
 .pos #actions :is(select,button) { min-height:46px }
 .pos[aria-busy=true] :is(button,input,select) { pointer-events:none }
@@ -65,22 +65,22 @@
   .pos #lines article { grid-template-columns:minmax(0,1fr) 62px auto }
 }
 @media (max-width:760px) {
-  .pos .pos-heading { display:grid; gap:8px; margin-bottom:10px }
-  .pos .pos-heading > div { display:flex; align-items:center; gap:10px; justify-content:space-between }
-  .pos nav button { flex:1; padding:6px; font-size:.78rem }
+  .pos .pos-heading { display:grid; gap: var(--s2); margin-bottom:10px }
+  .pos .pos-heading > div { display:flex; align-items:center; gap: var(--s-sm); justify-content:space-between }
+  .pos nav button { flex:1; padding:6px; font-size:var(--text-sm) }
   .pos .counter { display:block; padding-bottom:64px }
   .pos .mobile-only { display:flex; justify-content:center; width:100% }
   .pos .counter:not(.show-cart) .basket, .pos .show-cart :is(.lookup,#cart-link) { display:none }
   .pos #cart-link { position:fixed; z-index:30; bottom:calc(72px + env(safe-area-inset-bottom,0px)); inset-inline:12px; width:calc(100% - 24px); min-height:48px; box-shadow:0 4px 18px #132e4a36 }
   .pos .basket { position:static }
-  .pos .lookup .muted { font-size:.74rem }
+  .pos .lookup .muted { font-size:var(--text-xs) }
   .pos .product, .pos dialog.form-dialog { padding:12px }
   .pos .journal form { width:100% }
-  .pos .record { grid-template-columns:minmax(0,1fr) auto; font-size:.8rem; gap:7px; padding:14px 10px }
-  .pos .record small { grid-row:3; font-size:.69rem }
+  .pos .record { grid-template-columns:minmax(0,1fr) auto; font-size:var(--text-sm); gap: var(--s2); padding:14px 10px }
+  .pos .record small { grid-row:3; font-size:var(--text-2xs) }
   .pos .record .icon { display:none }
   .pos .record strong { grid-column:1; grid-row:2 }
-  .pos .record bdi:last-of-type { font-size:.74rem }
+  .pos .record bdi:last-of-type { font-size:var(--text-xs) }
 }
 
 .pos dialog [data-close] { flex:none; white-space:nowrap; width:auto }
@@ -91,10 +91,10 @@
 }
 @media (max-width:480px) {
   .pos .pos-heading h1 { font-size:1.04rem }
-  .pos .pos-heading p { font-size:.7rem }
+  .pos .pos-heading p { font-size:var(--text-2xs) }
   .pos .panel { padding:12px }
   .pos .lookup .muted { margin:8px 0 }
-  .pos .pos-heading nav button { font-size:.74rem; gap:4px; padding-inline:4px }
+  .pos .pos-heading nav button { font-size:var(--text-xs); gap: var(--s1); padding-inline:4px }
   .pos .basket #lines { max-height:none }
 }
 @media screen { .print-receipt { display:none } }
@@ -103,6 +103,6 @@
   body > :not(.print-receipt), dialog[open] { display:none !important }
   .print-receipt { display:block; padding:18px; color:black }
   .print-receipt h2 { text-align:center }
-  .print-receipt article, .print-receipt .total { display:grid; grid-template-columns:1fr auto; gap:6px; padding:12px 0; border-bottom:1px solid #aaa; break-inside:avoid }
+  .print-receipt article, .print-receipt .total { display:grid; grid-template-columns:1fr auto; gap: var(--s-xs); padding:12px 0; border-bottom:1px solid #aaa; break-inside:avoid }
   .print-receipt article b { grid-row:1/3; grid-column:2 }
 }

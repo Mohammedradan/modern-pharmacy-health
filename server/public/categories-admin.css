@@ -2,10 +2,10 @@
 
 .toolbar-meta { padding-bottom: 12px; }
 
-.module-checks { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 6px; }
-.check-field { display: flex; align-items: center; gap: 9px; font-size: .86rem; margin: 0; }
+.module-checks { display: flex; flex-wrap: wrap; gap: var(--s-md) var(--s6); margin-top: 6px; }
+.check-field { display: flex; align-items: center; gap: var(--s-sm); font-size: var(--text-md); margin: 0; }
 .cell-main { font-weight: 700; }
-.cell-sub { display: block; color: var(--muted); font-size: .75rem; margin-top: 2px; }
-.table-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.table-actions button { padding: 6px 12px; font-size: .76rem; min-height: var(--control-h-sm); }
+.cell-sub { display: block; color: var(--muted); font-size: var(--text-xs); margin-top: 2px; }
+.table-actions { display: flex; gap: var(--s-xs); flex-wrap: wrap; }
+.table-actions button { padding: 6px 12px; font-size: var(--text-xs); min-height: var(--control-h-sm); }
 .badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
