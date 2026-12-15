@@ -6,12 +6,6 @@
 .summary-card[data-key='pending'] .summary-value { color: var(--warning); }
 .summary-card[data-key='approved'] .summary-value { color: var(--success); }
 .summary-card[data-key='suspended'] .summary-value, .summary-card[data-key='rejected'] .summary-value { color: var(--danger); }
-.badge { display: inline-flex; align-items: center; gap: 5px; font-size: .73rem; font-weight: 700; padding: 4px 11px; border-radius: 999px; border: 1px solid transparent; }
-.badge.status-pending { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
-.badge.status-approved { background: var(--success-soft); color: var(--success); border-color: var(--success-line); }
-.badge.status-suspended { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
-.badge.status-rejected { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
-.badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .table-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .table-actions button { padding: 6px 12px; font-size: .76rem; min-height: 36px; }
 .data-table td small.muted { display: block; margin-top: 2px; font-size: .74rem; }

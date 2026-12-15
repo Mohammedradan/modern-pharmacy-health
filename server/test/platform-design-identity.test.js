@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+const read = name => readFileSync(join(publicDir, name), 'utf8');
+const pages = () => readdirSync(publicDir).filter(name => name.endsWith('.html'));
+const styles = () => readdirSync(publicDir).filter(name => name.endsWith('.css'));
+
+test('core design tokens are declared exactly once (one source per token)', () => {
+  const design = read('design.css');
+  for (const token of [
+    '--brand:', '--brand-hover:', '--brand-soft:', '--brand-line:',
+    '--page:', '--rail:', '--teal:', '--ink:', '--muted-2:',
+    '--radius-control:', '--radius-card:', '--focus-ring:', '--motion-fast:'
+  ]) {
+    const count = design.split(token).length - 1;
+    assert.equal(count, 1, `${token} must appear exactly once in design.css (found ${count})`);
+  }
+});
+
+test('no legacy identity hexes survive in styles, pages or the Android shell', () => {
+  // navy/teal/gray values from the pre-unification palette (UI audit),
+  // including the Android shell's former teal set.
+  const legacy = /0f4c81|0b3b66|eaf1f8|c9d9ea|a94442|f5f7fa|0b1b32|f3f6fa|087b68|172b43|073e45|142f32|526766|f5f8f7/i;
+  for (const name of [...styles(), ...pages()]) {
+    const match = legacy.exec(read(name));
+    assert.ok(!match, `${name} still contains legacy identity value ${match?.[0]}`);
+  }
+  const mainActivity = readFileSync(
+    new URL('../../android/src/com/modernpharmacy/app/MainActivity.java', import.meta.url), 'utf8'
+  );
+  assert.ok(!legacy.test(mainActivity), 'MainActivity must use the shared brand palette');
+  assert.match(mainActivity, /BRAND = 0xff2563eb/, 'Android brand must match design.css --brand');
+});
+
+test('every page theme-color matches the effective --rail token', () => {
+  const design = read('design.css');
+  const railCount = design.split('--rail:').length - 1;
+  assert.equal(railCount, 1, '--rail must be declared once');
+  const rail = /--rail:\s*(#[0-9a-f]{6})/i.exec(design)?.[1];
+  assert.ok(rail, 'expected a hex --rail value');
+  for (const name of pages()) {
+    const meta = /theme-color" content="(#[0-9a-f]{6})"/i.exec(read(name))?.[1];
+    assert.equal(meta?.toLowerCase(), rail.toLowerCase(), `${name} theme-color`);
+  }
+});
+
+test('font stacks reference only shipped families', () => {
+  assert.ok(!read('design.css').includes('IBM Plex Sans Arabic'),
+    'design.css must not request the unloaded IBM Plex Sans Arabic');
+  assert.ok(!read('storefront.css').includes('IBM Plex Sans Arabic'),
+    'storefront.css must not request the unloaded IBM Plex Sans Arabic');
+  assert.match(read('storefront.css'), /@font-face\{font-family:Alexandria/,
+    'Alexandria remains the shipped webfont');
+});

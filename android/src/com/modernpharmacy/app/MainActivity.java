@@ -34,11 +34,11 @@ import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
-    private static final int TEAL = 0xff087b68;
-    private static final int DARK = 0xff073e45;
-    private static final int INK = 0xff142f32;
-    private static final int MUTED = 0xff526766;
-    private static final int PAGE = 0xfff5f8f7;
+    private static final int BRAND = 0xff2563eb;
+    private static final int DARK = 0xff0f172a;
+    private static final int INK = 0xff0f172a;
+    private static final int MUTED = 0xff64748b;
+    private static final int PAGE = 0xfff8fafc;
     private static final int PICK_IMAGE = 12;
 
     private FrameLayout body;
@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
 
         TextView logo = text("✚", 32, Color.WHITE);
         logo.setGravity(Gravity.CENTER);
-        logo.setBackground(background(TEAL, 17, null));
+        logo.setBackground(background(BRAND, 17, null));
         sheet.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
         TextView heading = text("اتصل بالصيدلية", 30, INK);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -169,7 +169,7 @@ public final class MainActivity extends Activity {
         open.setTextColor(Color.WHITE);
         open.setAllCaps(false);
         open.setMinHeight(dp(46));
-        open.setBackground(background(TEAL, 11, null));
+        open.setBackground(background(BRAND, 11, null));
         open.setOnClickListener(v -> {
             String value = address.getText().toString().trim();
             Uri uri = validAddress(value);
