@@ -120,9 +120,10 @@ const fields = [
   ['address', 'العنوان', 300],
 ] as const;
 const issued = z.object({
-  userId: z.string().min(1),
+  userId: z.string().min(1).optional(),
   enrollmentToken: z.string().min(1),
   expiresAt: z.iso.datetime(),
+  identifier: z.string().optional(),
 });
 type Props = {
   mode: Mode;
@@ -131,6 +132,7 @@ type Props = {
   branchName: string;
   branches: Branch[];
   manage: boolean;
+  canResetPassword: boolean;
   invoices: boolean;
   close: () => void;
   refresh: (text: string) => void;
@@ -142,6 +144,7 @@ export function RecordDialog({
   branchName,
   branches,
   manage,
+  canResetPassword,
   invoices,
   close,
   refresh,
@@ -156,6 +159,7 @@ export function RecordDialog({
   const [busy, setBusy] = useState(false);
   const [unknown, uncertain] = useState(false);
   const [activation, setActivation] = useState<z.infer<typeof issued>>();
+  const [activationPurpose, setActivationPurpose] = useState<'create' | 'reset' | 'reissue'>('create');
   const [write] = useState(() => writer(branchId));
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -180,7 +184,7 @@ export function RecordDialog({
   const active = supplier?.isActive ?? data?.customer.status !== 'suspended';
   const action = active ? (client ? 'تعليق الحساب' : 'تعطيل المورد') : 'إعادة التفعيل';
   const title = activation
-    ? 'تم إنشاء الحساب'
+    ? activationPurpose === 'create' ? 'تم إنشاء الحساب' : activationPurpose === 'reset' ? 'رابط إعادة تعيين كلمة المرور' : 'رابط تفعيل جديد'
     : view === 'detail'
       ? 'تفاصيل ' + (client ? 'العميل' : 'المورد')
       : view === 'status'
@@ -221,6 +225,7 @@ export function RecordDialog({
         const result = isRecord(envelope.result) ? envelope.result : {};
         if (!customer) {
           setActivation(issued.parse(envelope.result));
+          setActivationPurpose('create');
           return;
         }
         if (status ? result.isActive !== !active : result.customerId !== customer.id) throw new Error();
@@ -256,6 +261,42 @@ export function RecordDialog({
       setBusy(false);
     }
   }
+  async function reissueEnrollment() {
+    if (!customer || !manage || busy) return;
+    setBusy(true);
+    fail('');
+    try {
+      const response: unknown = await api.request(customerPath(branchId, customer.id) + '/credential-enrollment', {
+        method: 'POST',
+        body: {},
+      });
+      const envelope = isRecord(response) && isRecord(response.result) ? response.result : {};
+      setActivation({ ...issued.parse(envelope), identifier: customer.phone ?? undefined });
+      setActivationPurpose('reissue');
+    } catch (cause) {
+      fail(message(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function issuePasswordReset() {
+    if (!customer || !canResetPassword || busy) return;
+    setBusy(true);
+    fail('');
+    try {
+      const response: unknown = await api.request(customerPath(branchId, customer.id) + '/password', {
+        method: 'POST',
+        body: {},
+      });
+      const envelope = isRecord(response) && isRecord(response.result) ? response.result : {};
+      setActivation({ ...issued.parse(envelope), identifier: customer.phone ?? undefined });
+      setActivationPurpose('reset');
+    } catch (cause) {
+      fail(message(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <dialog
       className="ui-dialog dir-dialog"
@@ -265,7 +306,7 @@ export function RecordDialog({
         if (busy) e.preventDefault();
       }}
       onClose={() =>
-        activation ? refresh('تم إنشاء العميل بانتظار التفعيل.') : unknown ? refresh('') : close()
+        activation ? refresh(activationPurpose === 'create' ? 'تم إنشاء العميل بانتظار التفعيل.' : activationPurpose === 'reset' ? 'تم إصدار رابط إعادة التعيين.' : 'تم إصدار رابط تفعيل جديد.') : unknown ? refresh('') : close()
       }
     >
       <div className="ui-title">
@@ -278,7 +319,7 @@ export function RecordDialog({
       <small>{branchName}</small>
       {activation ? (
         <>
-          <p>سلّم رابط التفعيل للعميل المتحقق منه فقط. لن يظهر مجددًا بعد إغلاق النافذة.</p>
+          <p>{activationPurpose === 'create' ? 'سلّم رابط التفعيل للعميل المتحقق منه فقط.' : activationPurpose === 'reset' ? 'سلّم رابط إعادة التعيين للعميل بعد التحقق من هويته؛ سيتم إنهاء جلساته الحالية.' : 'سلّم رابط التفعيل الجديد للعميل بعد التحقق من هويته؛ سيُبطل الرابط السابق.'} لن يظهر مجددًا بعد إغلاق النافذة.</p>
           <label>
             رابط التفعيل لمرة واحدة
             <input
@@ -289,7 +330,7 @@ export function RecordDialog({
                 location.origin +
                 '/app/enroll#' +
                 new URLSearchParams({
-                  userId: activation.userId,
+                  ...(activation.userId ? { userId: activation.userId } : { identifier: activation.identifier ?? '' }),
                   enrollmentToken: activation.enrollmentToken,
                 })
               }
@@ -313,6 +354,16 @@ export function RecordDialog({
               <Button className="quiet" onClick={() => show('status')}>
                 {action}
               </Button>
+              {manage && customer && data?.customer.status === 'pending' && (
+                <Button className="quiet" disabled={busy} onClick={() => void reissueEnrollment()}>
+                  إعادة إصدار رابط التفعيل
+                </Button>
+              )}
+              {canResetPassword && customer && data?.customer.status === 'active' && (
+                <Button className="quiet" disabled={busy} onClick={() => void issuePasswordReset()}>
+                  إصدار رابط إعادة تعيين كلمة المرور
+                </Button>
+              )}
             </div>
           )}
           <small>تاريخ التسجيل: {date(current.createdAt)}</small>
@@ -336,9 +387,6 @@ export function RecordDialog({
           {items && <InvoiceInfo items={items} />}
           {!error && ((client && !data) || (supplier && invoices && !items)) && (
             <Notice kind="loading">تحميل التفاصيل…</Notice>
-          )}
-          {customer && (
-            <a href="/customer-account-admin.html">الربط والتفعيل وإعادة تعيين كلمة المرور</a>
           )}
         </>
       ) : (

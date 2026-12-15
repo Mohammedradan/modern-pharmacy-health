@@ -393,26 +393,35 @@ export function updateEntityProfile(db, { userId, patch, requestId = randomUUID(
 
 // ---------- entity profile governance (administrator) ----------
 
-export function listEntityProfiles(db, { status = 'all', categoryCode = null, limit = 100, offset = 0 } = {}) {
+export function listEntityProfiles(db, { status = 'all', categoryCode = null, query = '', limit = 100, offset = 0 } = {}) {
   if (!['pending', 'approved', 'suspended', 'rejected', 'all'].includes(status)) {
     throw new EntityPlatformError('INVALID_QUERY', 'invalid status filter.');
   }
   const limitValue = Number(limit);
   const offsetValue = Number(offset);
+  const search = typeof query === 'string' ? query.trim() : '';
+  if (search.length > 120) throw new EntityPlatformError('INVALID_QUERY', 'invalid search query.');
   if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 200) throw new EntityPlatformError('INVALID_QUERY', 'invalid limit.');
   if (!Number.isInteger(offsetValue) || offsetValue < 0 || offsetValue > 10000) throw new EntityPlatformError('INVALID_QUERY', 'invalid offset.');
+  const match = `%${search.toLocaleLowerCase()}%`;
   const rows = db.prepare(`SELECT p.*, u.display_name, u.phone, u.email, u.is_active AS user_active, c.name_ar AS category_name
     FROM entity_profiles p JOIN users u ON u.id = p.user_id
     JOIN entity_categories c ON c.code = p.category_code
     WHERE (? = 'all' OR p.status = ?) AND (? IS NULL OR p.category_code = ?)
+      AND (? = '' OR lower(p.business_name || ' ' || coalesce(u.display_name,'') || ' ' || coalesce(u.phone,'')) LIKE ?)
     ORDER BY p.created_at DESC LIMIT ? OFFSET ?`)
-    .all(status, status, categoryCode, categoryCode, limitValue, offsetValue);
+    .all(status, status, categoryCode, categoryCode, search, match, limitValue, offsetValue);
+  const filteredTotal = db.prepare(`SELECT count(*) AS n FROM entity_profiles p
+    JOIN users u ON u.id = p.user_id
+    WHERE (? = 'all' OR p.status = ?) AND (? IS NULL OR p.category_code = ?)
+      AND (? = '' OR lower(p.business_name || ' ' || coalesce(u.display_name,'') || ' ' || coalesce(u.phone,'')) LIKE ?)`)
+    .get(status, status, categoryCode, categoryCode, search, match).n;
   const counts = db.prepare(`SELECT status, count(*) AS n FROM entity_profiles GROUP BY status`).all();
   const byStatus = { pending: 0, approved: 0, suspended: 0, rejected: 0 };
   for (const row of counts) byStatus[row.status] = row.n;
   const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
   return {
-    total, byStatus,
+    total, filteredTotal, byStatus,
     profiles: rows.map(row => ({
       profileId: row.id,
       userId: row.user_id,

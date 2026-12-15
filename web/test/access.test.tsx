@@ -50,7 +50,7 @@ it('accepts only destinations of the session user, including the cart fragment',
     expect(destination(account, path)).toBe('/app/store');
   expect(
     destination({ ...account, user: { ...user, entity: { categoryName: 'صيدلية' } } }, '/app/store'),
-  ).toBe('/entity-portal.html');
+  ).toBe('/app/entity');
   expect(
     destination({ ...account, user: { ...user, roles: ['owner'], permissions: [] } }, '/app/store'),
   ).toBe('/app/dashboard');

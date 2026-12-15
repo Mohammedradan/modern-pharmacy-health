@@ -470,7 +470,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         )}
       </section>
       <footer>
-        <a href="/inventory.html">المخزون الأصلي</a> · <a href="/app/dashboard">لوحة الإدارة</a>
+<a href="/app/dashboard">لوحة الإدارة</a>
       </footer>
       {action && canAdjust && (
         <MovementDialog

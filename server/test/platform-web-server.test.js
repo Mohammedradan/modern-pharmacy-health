@@ -122,11 +122,14 @@ test('platform launcher starts an isolated API and platform-only web origin end 
   if(!ready)await new Promise(resolve=>setTimeout(resolve,200));
  }
  assert.equal(ready,true,'platform launcher failed to become ready: '+(lastError?.message||'child exit '+child.exitCode));
- const login=await fetch(base+'/login.html');
+ const legacyLogin=await fetch(base+'/login.html',{redirect:'manual'});
+ assert.equal(legacyLogin.status,302);
+ assert.equal(legacyLogin.headers.get('location'),'/app/login');
+ const login=await fetch(base+'/app/login');
  assert.equal(login.status,200);
  assert.equal(login.headers.get('cache-control'),'no-store');
  assert.match(login.headers.get('content-security-policy'),/script-src 'self'/);
- assert.match(await login.text(),/id="login-form"/);
+ assert.match(await login.text(),/id="root"/);
  const font=await fetch(base+'/alexandria-arabic.woff2');
  assert.equal(font.headers.get('content-type'),'font/woff2');
  const legacy=await fetch(base+'/api/orders');
@@ -147,7 +150,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
  writeFileSync(join(dashboardDir,'private.js'),'not public');
  symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
- for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register']) {
+ for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register','categories','publishing','entities','entity']) {
   assert.equal(await (await fetch(base+'/app/'+name)).text(),'pilot');
   assert.equal((await fetch(base+'/app/'+name+'/other')).status,404);
  }
@@ -157,7 +160,27 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  const page=await fetch(base+'/app/dashboard?direct=1');
  assert.equal(await page.text(),'pilot');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
- assert.equal(await (await fetch(base+'/')).text(),'store');
+ const rootRedirect=await fetch(base+'/',{redirect:'manual'});
+ assert.equal(rootRedirect.status,302);assert.equal(rootRedirect.headers.get('location'),'/app/store');
+ const legacyRoutes={
+  '/admin.html':'/app/dashboard','/audit-logs.html':'/app/audit','/branches-admin.html':'/app/branches',
+  '/catalog-browser.html':'/app/catalog','/categories-admin.html':'/app/categories','/courier.html':'/app/courier',
+  '/customer-account-admin.html':'/app/customers','/customer-prescriptions.html':'/app/care',
+  '/customer-support.html':'/app/help','/enroll.html':'/app/enroll','/entities-admin.html':'/app/entities',
+  '/entity-portal.html':'/app/entity','/index.html':'/app/store','/inventory.html':'/app/inventory',
+  '/login.html':'/app/login','/operations.html':'/app/orders','/pos.html':'/app/pos',
+  '/prescriptions.html':'/app/review','/publishing-admin.html':'/app/publishing',
+  '/purchasing.html':'/app/purchasing','/receiving.html':'/app/receiving',
+  '/register.html':'/app/register','/reports.html':'/app/reports','/settings-admin.html':'/app/settings',
+  '/staff-admin.html':'/app/staff','/staff-support.html':'/app/support','/storefront.html':'/app/store',
+  '/treatment-request.html':'/app/care'
+ };
+ for(const [legacy,target] of Object.entries(legacyRoutes)){
+  const response=await fetch(base+legacy+'?returnTo=orders',{redirect:'manual'});
+  assert.equal(response.status,302,legacy);
+  assert.equal(response.headers.get('location'),target+'?returnTo=orders',legacy);
+ }
+ assert.equal(await (await fetch(base+'/')).text(),'pilot');
  for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js']){
   assert.equal((await fetch(base+path)).status,404);
  }

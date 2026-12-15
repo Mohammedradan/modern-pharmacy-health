@@ -47,7 +47,7 @@ export function Pos(ctx: Context) {
       {tab === 'sales' && <Journal branch={ctx.branch} open={open} refresh={id} />}
       {tab === 'shift' && <Shifts ctx={ctx} />}
       <footer>
-        <a href="/pos.html">شاشة الكاشير الأصلية</a> · <a href="/app/dashboard">لوحة الإدارة</a>
+<a href="/app/dashboard">لوحة الإدارة</a>
       </footer>
       {id && <Document ctx={ctx} id={id} close={() => open('')} />}
     </div>

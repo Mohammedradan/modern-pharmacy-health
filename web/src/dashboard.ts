@@ -3,7 +3,6 @@ import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client
 import { isApiError, isRecord } from './lib/errors';
 import {
   authPath,
-  dashboard,
   destinationFor,
   accountingPage,
   pagesFor,
@@ -99,6 +98,14 @@ export const directoryRoute =
     : location.pathname === '/app/suppliers'
       ? 'suppliers'
       : null;
+export const managementRoute =
+  location.pathname === '/app/categories'
+    ? 'categories'
+    : location.pathname === '/app/publishing'
+      ? 'publishing'
+      : location.pathname === '/app/entities'
+        ? 'entities'
+        : null;
 export const login = () =>
   location.replace(
     authPath(
@@ -122,50 +129,52 @@ export const login = () =>
     ),
   );
 
+function unifiedPage(page: Page): Page {
+  if (page.path.startsWith('/app/')) return page;
+  const pathname = page.path.split(/[?#]/, 1)[0] ?? page.path;
+  const name = pathname.split('/').pop()?.split('.')[0] ?? '';
+  const routes: Record<string, string> = {
+    admin: '/app/dashboard', 'audit-logs': '/app/audit', 'branches-admin': '/app/branches',
+    'catalog-browser': '/app/catalog', 'categories-admin': '/app/categories', courier: '/app/courier',
+    'customer-account-admin': '/app/customers', 'customer-prescriptions': '/app/care',
+    'customer-support': '/app/help', enroll: '/app/enroll', 'entities-admin': '/app/entities',
+    'entity-portal': '/app/entity', index: '/app/store', inventory: '/app/inventory',
+    login: '/app/login', operations: '/app/orders', pos: '/app/pos', prescriptions: '/app/review',
+    'publishing-admin': '/app/publishing', purchasing: '/app/purchasing', receiving: '/app/receiving',
+    register: '/app/register', reports: '/app/reports', 'settings-admin': '/app/settings',
+    'staff-admin': '/app/staff', 'staff-support': '/app/support', storefront: '/app/store',
+    'treatment-request': '/app/care',
+  };
+  return { ...page, path: (routes[name] ?? pathname) + page.path.slice(pathname.length) };
+}
+
 export async function loadWorkspace(): Promise<Workspace | void> {
   const user = await sessionUser(api);
   if (!user) return login();
-  const pages: Page[] = pagesFor(user).filter((page) => page !== undefined);
-  if (!pages.includes(dashboard)) return location.replace(destinationFor(user));
+  const pages: Page[] = pagesFor(user).filter((page) => page !== undefined).map(unifiedPage);
+  if (!pages.some((page) => page.path === '/app/dashboard')) return location.replace(unifiedPage({ path: destinationFor(user), label: '', icon: '' }).path);
   if (user.permissions?.includes('purchasing.supplier.read'))
     pages.push({ path: '/app/suppliers', icon: 'building', label: 'الموردون' });
-  if (
-    directoryRoute &&
-    !pages.some(
-      (p) => p.path === (directoryRoute === 'customers' ? '/customer-account-admin.html' : '/app/suppliers'),
-    )
-  )
-    return location.replace('/app/dashboard');
-  if (
-    dispatchRoute &&
-    !pages.some((p) => p.path === (dispatchRoute === 'orders' ? '/operations.html' : '/courier.html'))
-  )
-    return location.replace('/app/dashboard');
+  const requiredPath = directoryRoute === 'customers' ? '/app/customers' : directoryRoute === 'suppliers' ? '/app/suppliers' : null;
+  if (requiredPath && !pages.some((page) => page.path === requiredPath)) return location.replace('/app/dashboard');
+  const dispatchPath = dispatchRoute === 'orders' ? '/app/orders' : dispatchRoute === 'courier' ? '/app/courier' : null;
+  if (dispatchPath && !pages.some((page) => page.path === dispatchPath)) return location.replace('/app/dashboard');
   const accounting = accountingPage(user);
   if (accounting) pages.push(accounting);
-  if (
-    booksRoute &&
-    !pages.some((p) => p.path === (booksRoute === 'reports' ? '/reports.html' : '/app/accounting'))
-  )
-    return location.replace('/app/dashboard');
-  if (
-    adminRoute &&
-    !pages.some((p) => p.path === (adminRoute === 'settings' ? '/settings-admin.html' : '/audit-logs.html'))
-  )
-    return location.replace('/app/dashboard');
-  if (supportRoute && !pages.some((p) => p.path === '/staff-support.html'))
-    return location.replace('/app/dashboard');
-  if (reviewRoute && !pages.some((p) => p.path === '/prescriptions.html'))
-    return location.replace('/app/dashboard');
-  if (posRoute && !pages.some((p) => p.path === '/pos.html')) return location.replace('/app/dashboard');
-  if (supplyRoute && !pages.some((p) => p.path === '/' + supplyRoute + '.html'))
-    return location.replace('/app/dashboard');
-  if (teamRoute && !pages.some((p) => p.path === '/' + teamRoute + '-admin.html'))
-    return location.replace('/app/dashboard');
-  if (inventoryRoute && !pages.some((p) => p.path === '/inventory.html'))
-    return location.replace('/app/dashboard');
-  if (catalogRoute && !pages.some((p) => p.path === '/catalog-browser.html'))
-    return location.replace('/app/dashboard');
+  const booksPath = booksRoute === 'reports' ? '/app/reports' : booksRoute === 'accounting' ? '/app/accounting' : null;
+  if (booksPath && !pages.some((page) => page.path === booksPath)) return location.replace('/app/dashboard');
+  const adminPath = adminRoute === 'settings' ? '/app/settings' : adminRoute === 'audit' ? '/app/audit' : null;
+  if (adminPath && !pages.some((page) => page.path === adminPath)) return location.replace('/app/dashboard');
+  if (supportRoute && !pages.some((page) => page.path === '/app/support')) return location.replace('/app/dashboard');
+  if (reviewRoute && !pages.some((page) => page.path === '/app/review')) return location.replace('/app/dashboard');
+  if (posRoute && !pages.some((page) => page.path === '/app/pos')) return location.replace('/app/dashboard');
+  const supplyPath = supplyRoute === 'purchasing' ? '/app/purchasing' : supplyRoute === 'receiving' ? '/app/receiving' : null;
+  if (supplyPath && !pages.some((page) => page.path === supplyPath)) return location.replace('/app/dashboard');
+  const teamPath = teamRoute === 'staff' ? '/app/staff' : teamRoute === 'branches' ? '/app/branches' : null;
+  if (teamPath && !pages.some((page) => page.path === teamPath)) return location.replace('/app/dashboard');
+  if (inventoryRoute && !pages.some((page) => page.path === '/app/inventory')) return location.replace('/app/dashboard');
+  if (catalogRoute && !pages.some((page) => page.path === '/app/catalog')) return location.replace('/app/dashboard');
+  if (managementRoute && !pages.some((page) => page.path === '/app/' + managementRoute)) return location.replace('/app/dashboard');
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     const data =
@@ -180,6 +189,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       !directoryRoute &&
       !inventoryRoute &&
       !catalogRoute &&
+      !managementRoute &&
       branch.activeBranchId
         ? summary.parse(await api.request('/dashboard'))
         : null;
@@ -195,24 +205,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       data,
       viewerId: user.id,
       permissions: user.permissions,
-      pages: pages.map((p) => {
-        if (p.path === '/settings-admin.html') return { ...p, path: '/app/settings' };
-        if (p.path === '/audit-logs.html') return { ...p, path: '/app/audit' };
-        if (p.path === '/staff-support.html') return { ...p, path: '/app/support' };
-        if (p.path === '/prescriptions.html') return { ...p, path: '/app/review' };
-        if (p.path === '/reports.html') return { ...p, path: '/app/reports' };
-        if (p.path === '/pos.html') return { ...p, path: '/app/pos' };
-        if (p.path === '/receiving.html') return { ...p, path: '/app/receiving' };
-        if (p.path === '/purchasing.html') return { ...p, path: '/app/purchasing' };
-        if (p.path === '/operations.html') return { ...p, path: '/app/orders' };
-        if (p.path === '/courier.html') return { ...p, path: '/app/courier' };
-        if (p.path === '/staff-admin.html') return { ...p, path: '/app/staff' };
-        if (p.path === '/branches-admin.html') return { ...p, path: '/app/branches' };
-        if (p.path === '/customer-account-admin.html') return { ...p, path: '/app/customers' };
-        if (p.path === '/inventory.html') return { ...p, path: '/app/inventory' };
-        if (p.path === '/catalog-browser.html') return { ...p, path: '/app/catalog' };
-        return p;
-      }),
+      pages,
       canAdjust: user.permissions?.includes('inventory.adjust') === true,
       canPrice: user.permissions?.includes('catalog.price.change') === true,
       canPublish: user.permissions?.includes('storefront.manage') === true,

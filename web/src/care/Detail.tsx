@@ -203,9 +203,6 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
               {null}
             </Submit>
           )}
-          <a href={'/prescriptions.html#' + encodeURIComponent(r.id)}>
-            متابعة المطابقة والتسعير والبدائل في الشاشة الأصلية ←
-          </a>
           <Submit label="إرسال طلب توضيح" send={(d) => act('request-info', d)}>
             <label>
               التفاصيل الناقصة
@@ -213,11 +210,6 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
             </label>
           </Submit>
         </>
-      )}
-      {!staff && (r.status === 'quoted' || r.status === 'approved') && (
-        <a href={'/treatment-request.html#' + encodeURIComponent(r.id)}>
-          مراجعة التسعيرة ومتابعة الاعتماد في الشاشة الأصلية ←
-        </a>
       )}
       {!staff && r.orderId && <a href="/app/store#orders">عرض طلبات الشراء</a>}
       <Conversation call={call} path={path + '/messages'} editable={active && can} done={done} />

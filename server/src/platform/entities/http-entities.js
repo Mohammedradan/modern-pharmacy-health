@@ -370,6 +370,7 @@ export function createEntityHttpHandlers(db, {
         const list = listEntityProfiles(db, {
           status: typeof query.status === 'string' ? query.status : 'all',
           categoryCode: typeof query.category === 'string' && query.category.trim() ? query.category.trim() : null,
+          query: typeof query.q === 'string' ? query.q : '',
           limit: query.limit === undefined ? 100 : Number(query.limit),
           offset: query.offset === undefined ? 0 : Number(query.offset)
         });

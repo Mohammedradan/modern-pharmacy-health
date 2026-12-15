@@ -141,6 +141,12 @@ test('entity self-registration, admin approval and public publishing end-to-end'
   assert.equal(pendingList.status, 200);
   const pendingProfile = pendingList.body.profiles.find(p => p.businessName === 'Pending Pharmacy');
   assert.ok(pendingProfile);
+  const searchedEntities = await call(handler, {
+    path: '/api/v1/admin/entities', headers: ownerHeaders,
+    query: { status: 'pending', q: 'Pending Owner', limit: 25, offset: 0 }
+  });
+  assert.equal(searchedEntities.status, 200);
+  assert.deepEqual(searchedEntities.body.profiles.map(p => p.profileId), [pendingProfile.profileId]);
 
   const approved = await call(handler, {
     method: 'PATCH', path: `/api/v1/admin/entities/${pendingProfile.profileId}`, headers: ownerHeaders,
