@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
+import { isRecord } from '../lib/errors';
 import { base, count, formatter, minor, text, type Sheet, type Tab, type Range } from './model';
 const status: Record<string, string> = {
   submitted: 'جديد',
@@ -65,7 +66,8 @@ export async function operational(branch: string, tab: Tab, range: Range): Promi
     tab,
     ...(tab === 'inventory' ? {} : range),
   });
-  const { report: raw } = await api.request('/admin/reports?' + query);
+  const response = await api.request('/admin/reports?' + query);
+  const raw = isRecord(response) ? response.report : undefined;
   const meta = z
     .object({
       branchId: z.literal(branch),

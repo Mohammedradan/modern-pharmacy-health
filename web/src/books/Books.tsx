@@ -121,7 +121,8 @@ function View({
         if (!list.length) throw Error();
         setAccounts(list);
         if (!list.some((a) => a.id === id)) {
-          setId(list[0].id);
+          const first = list[0];
+          if (first) setId(first.id);
           return;
         }
       }
@@ -260,7 +261,7 @@ function View({
                   <strong>
                     <bdi>{value}</bdi>
                   </strong>
-                  <Icon name={['reports', 'clipboard', 'bank', 'orders'][i]} />
+                  <Icon name={['reports', 'clipboard', 'bank', 'orders'][i] ?? 'reports'} />
                 </div>
               ))}
             </div>

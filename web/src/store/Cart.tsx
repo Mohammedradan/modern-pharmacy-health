@@ -108,7 +108,9 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
   }
   function adjust(i: number, n: number) {
     try {
-      change(i, step(items[i].quantity, n));
+      const item = items[i];
+      if (!item) throw Error();
+      change(i, step(item.quantity, n));
     } catch {
       change(i, '1');
     }
@@ -319,7 +321,7 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
             {q.lines.map((l, i) => (
               <div className="shop-between" key={l.productUnitId}>
                 <span>
-                  {l.productName} · {items[i].quantity} {l.unitName}
+                  {l.productName} · {items[i]?.quantity ?? ''} {l.unitName}
                 </span>
                 <bdi>{fmt(l.lineTotalMinor)}</bdi>
               </div>

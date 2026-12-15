@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 
 export const policies = {
   batch_expiry_required: 'دفعة وصلاحية',
@@ -77,12 +77,12 @@ async function readOptions<T extends { code: string }>(
     const q = new URLSearchParams({ includeInactive: 'true' });
     if (afterCode) q.set('afterCode', afterCode);
     const data = await api.request('/catalog/' + kind + '?' + q);
-    const page = z.array(schema).parse(data[kind]);
+    const page = z.array(schema).parse(isRecord(data) ? data[kind] : undefined);
     result.push(...page);
     if (page.length < 100) return result;
-    const next = page[page.length - 1].code;
-    if (next === afterCode) throw new Error('تعذّر متابعة تحميل بيانات الدليل.');
-    afterCode = next;
+    const last = page[page.length - 1];
+    if (last === undefined || last.code === afterCode) throw new Error('تعذّر متابعة تحميل بيانات الدليل.');
+    afterCode = last.code;
   }
 }
 export async function taxonomy(): Promise<Taxonomy> {
@@ -99,7 +99,7 @@ export async function readProduct(id: string, branchId: string) {
   return result;
 }
 export function message(error: unknown) {
-  if (error instanceof PlatformApiError) {
+  if (isApiError(error)) {
     if (error.status === 401 || error.code === 'CSRF_TOKEN_MISSING') {
       location.replace('/app/login?returnTo=%2Fapp%2Fcatalog');
       return 'انتهت الجلسة.';
@@ -111,9 +111,7 @@ export function message(error: unknown) {
     if (error.status === 409 && !/[ء-ي]/.test(error.message))
       return 'التغيير يتعارض مع سجل مرتبط أو بيانات موجودة.';
   }
-  return error instanceof Error && /[ء-ي]/.test(error.message)
-    ? error.message
-    : 'تعذّر إتمام الطلب. تحقق من الاتصال والبيانات ثم أعد المحاولة.';
+  return getErrorMessage(error, 'تعذّر إتمام الطلب. تحقق من الاتصال والبيانات ثم أعد المحاولة.');
 }
 export function toMinor(input: string, scale: number) {
   const value = input

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
 import { Icon } from '../ui/controls';
-import { sessionUser, authPath } from '../../../server/public/platform-session.js';
+import { isRecord } from '../lib/errors';
+import { sessionUser, authPath } from '../lib/session';
 import {
   client,
   statuses,
@@ -30,8 +31,11 @@ export default function Care({ staff }: { staff?: Workspace }) {
         if (!user) return location.replace(authPath('/app/login', location.pathname + location.hash));
         if (viewer && viewer !== user.id) return location.reload();
         if (!staff && !user.permissions.includes('customer.self.read')) return location.replace('/app/store');
-        if (staff && (await api.request('/admin/branch-context')).activeBranchId !== staff.activeBranchId)
-          return location.reload();
+        if (staff) {
+          const ctx = await api.request('/admin/branch-context');
+          if (!isRecord(ctx)) throw Error();
+          if (ctx.activeBranchId !== staff.activeBranchId) return location.reload();
+        }
         set(user.id);
       } catch (e) {
         fail(errorText(e));
@@ -101,8 +105,8 @@ const filters = {
   needs_info: 'تحتاج توضيحًا',
   completed: 'المكتملة',
 };
-type Data = { entries: Entry[]; orders: Orders; pharmacist: boolean; detail?: Entry };
-function Board({ staff, viewer, rx }: { staff?: Workspace; viewer: string; rx: boolean }) {
+type Data = { entries: Entry[]; orders: Orders; pharmacist: boolean; detail?: Entry | undefined };
+function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: string; rx: boolean }) {
   const branch = staff?.activeBranchId ?? undefined,
     call = useMemo(() => client(viewer, branch), [branch, viewer]);
   const path = (staff ? '' : '/customer') + (rx ? '/prescriptions' : '/treatment-requests');
@@ -122,7 +126,10 @@ function Board({ staff, viewer, rx }: { staff?: Workspace; viewer: string; rx: b
   useEffect(() => {
     let live = true;
     async function read() {
-      const list = await call(path + '?limit=100' + (filter ? (rx ? '&status=' : '&filter=') + filter : ''));
+      const payload = await call(
+        path + '?limit=100' + (filter ? (rx ? '&status=' : '&filter=') + filter : ''),
+      );
+      const list = isRecord(payload) ? payload : {};
       const entries: Entry[] = rx
         ? z.array(prescription).parse(list.prescriptions)
         : z.array(treatment).parse(list.requests);
@@ -137,7 +144,8 @@ function Board({ staff, viewer, rx }: { staff?: Workspace; viewer: string; rx: b
       if (selected) {
         if (rx && !staff) detail = entries.find((r) => r.id === selected);
         else {
-          const result = await call(path + '/' + encodeURIComponent(selected));
+          const payload = await call(path + '/' + encodeURIComponent(selected));
+          const result = isRecord(payload) ? payload : {};
           detail = rx ? prescription.parse(result.prescription) : treatment.parse(result.request);
         }
         if (detail?.id !== selected || (branch && detail.branchId !== branch)) throw Error();

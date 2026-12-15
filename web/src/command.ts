@@ -9,7 +9,7 @@ export type Change = {
 // Retain both timestamp and key for explicit retries of the same operation.
 export function writer(branchId: string) {
   let last: string | undefined;
-  let options: { method: string; body: Record<string, unknown>; idempotencyKey: string };
+  let options: { method: 'POST' | 'PATCH'; body: Record<string, unknown>; idempotencyKey: string };
   return async (change: Change, validate?: (value: unknown) => void) => {
     const signature = JSON.stringify(change);
     if (last !== signature) {

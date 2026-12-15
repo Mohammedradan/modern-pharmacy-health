@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError } from '../lib/errors';
 import { amount, invoices, supplierList } from '../directory/model';
 import { list, toMinor, type Product } from '../catalog/model';
 import { convertToBase } from '../../../server/src/platform/catalog/quantity.js';
@@ -144,13 +144,13 @@ export function totals(
   }
   return (
     Array.from(groups, ([key, n]) => {
-      const [code, s] = key.split(':');
+      const [code = '', s = '0'] = key.split(':');
       return amount(String(n), Number(s), code);
     }).join(' · ') || '—'
   );
 }
 export function message(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';
     if (e.code === 'RECEIPT_CHANGED') return 'تغيّرت بنود السند. حدّث القائمة وراجعها مجددًا.';
@@ -159,9 +159,7 @@ export function message(e: unknown) {
       return 'تعارضت العملية مع السجلات الحالية. راجع الرقم والرصيد وحالة المستند ثم حدّث القائمة.';
     if (e.status === 400) return 'تحقق من الحقول والتواريخ والوحدة والمرجع.';
   }
-  return e instanceof Error && /^[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر التحقق من النتيجة. راجع السجل قبل إجراء عملية جديدة.';
+  return getErrorMessage(e, 'تعذّر التحقق من النتيجة. راجع السجل قبل إجراء عملية جديدة.');
 }
 async function read<T extends { branchId: string }>(branch: string, path: string, schema: z.ZodType<T>) {
   const result = schema.parse(await api.request(path + '?workspace=1'));
@@ -245,7 +243,7 @@ export function calculateLine(
     throw new Error('لا يجوز أن يكون الإنتاج بعد الاستلام.');
   const n = BigInt(u.toBaseNumerator),
     d = BigInt(u.toBaseDenominator);
-  let q = BigInt(toMinor(f.quantity, 6)),
+  let q = BigInt(toMinor(f.quantity ?? '', 6)),
     den = 1000000n;
   while (den > 1n && q % 10n === 0n) {
     q /= 10n;
@@ -266,7 +264,7 @@ export function calculateLine(
   const rejected = BigInt(toMinor(f.rejected || '0', 0));
   if (rejected > base || (!stock.quarantine && rejected))
     throw new Error('تحقق من المرفوض ووجود موقع حجر نشط.');
-  const cost = (2n * BigInt(toMinor(f.cost, 6)) * d + n) / (2n * n);
+  const cost = (2n * BigInt(toMinor(f.cost ?? '', 6)) * d + n) / (2n * n);
   if (!cost || base * cost > 9223372036854775807n)
     throw new Error('التكلفة بعد التحويل صفر أو تتجاوز الحد المدعوم.');
   return {

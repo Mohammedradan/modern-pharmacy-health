@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button, Notice } from '../ui/controls';
 import { writer } from '../command';
+import { isRecord } from '../lib/errors';
 import { amount } from '../directory/model';
 import {
   format,
@@ -31,11 +32,11 @@ const titles = {
 type Props = {
   branch: string;
   name: string;
-  stock?: Receiving | null;
+  stock?: Receiving | null | undefined;
   task: Task;
   can: (p: string) => boolean;
   close: () => void;
-  saved: (text: string, id?: string) => void;
+  saved: (text: string, id?: string | undefined) => void;
 };
 const resultNames = {
   new: 'receipt',
@@ -81,7 +82,8 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       const key = resultNames[kind];
       const schema = z.object({ [key]: z.object({ id: z.string().min(1) }) });
       const result = await write(plan.change, (value) => schema.parse(value));
-      const id = result[key].id;
+      const entry = isRecord(result) && isRecord(result[key]) ? result[key] : {};
+      const id = z.string().min(1).parse(entry.id);
       saved(verbs[kind], kind === 'new' ? id : kind === 'line' ? r?.id : undefined);
     } catch (e) {
       fail(message(e));
@@ -102,7 +104,7 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
               sourceReference: f.reference || null,
               receivedAt: new Date().toISOString(),
             },
-            `سند ${f.number} · ${sources[f.source]} · ${f.reference || 'بلا مرجع'}`,
+            `سند ${f.number} · ${sources[f.source ?? '']} · ${f.reference || 'بلا مرجع'}`,
             'إنشاء مسودة فقط. أضف البنود ثم رحّل المستند بعد المراجعة.',
           )
         }

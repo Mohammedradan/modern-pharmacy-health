@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
-import { convertToBase } from '../../../server/src/platform/catalog/quantity.js';
-import { authPath, sessionUser, destinationFor } from '../../../server/public/platform-session.js';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { convertToBase } from '../lib/quantity';
+import { authPath, sessionUser, destinationFor } from '../lib/session';
+import { isApiError, isRecord } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
 const text = z.string(),
   id = text.min(1).max(128),
   flag = z.boolean(),
@@ -79,8 +80,8 @@ export async function start() {
     customer = { ...me.customer, viewerId: me.viewerId, canOrder: me.canOrder };
   }
   return {
-    branches: z.array(branch).parse(list.branches),
-    settings: settings.parse(pub.settings),
+    branches: z.array(branch).parse(isRecord(list) ? list.branches : undefined),
+    settings: settings.parse(isRecord(pub) ? pub.settings : undefined),
     customer,
   };
 }
@@ -95,7 +96,7 @@ export async function catalog(
   const q = new URLSearchParams({ workspace: '1', search, limit: '20' });
   if (categoryId) q.set('categoryId', categoryId);
   if (cursor) q.set('afterSku', cursor);
-  const options = { method: 'GET', signal };
+  const options: PlatformRequestOptions = { method: 'GET', signal };
   const data = z
     .object({
       branch,
@@ -152,7 +153,7 @@ export function rational(value: string) {
 export function step(value: string, direction: number) {
   const s = digits(value);
   rational(s);
-  const [whole, f = ''] = s.split('.');
+  const [whole = '0', f = ''] = s.split('.');
   const n = BigInt(whole) + BigInt(direction);
   return n < 0n || (!n && !BigInt(f)) ? '1' : String(n) + (f ? '.' + f : '');
 }
@@ -180,7 +181,7 @@ export function add(items: Item[], p: Product, u: Unit) {
 }
 // This tab only. Never store a quote, address, note, order or customer profile.
 const cartKey = 'store.cart.v1';
-export function save(branchId: string, items: Item[], owner: string | null) {
+export function save(branchId: string | undefined, items: Item[], owner: string | null) {
   try {
     sessionStorage.setItem(cartKey, JSON.stringify({ branchId, items, owner }));
     return true;
@@ -240,7 +241,7 @@ const quote = z.object({
 export type Quote = z.infer<typeof quote>;
 export async function price(b: Branch, items: Item[], viewerId: string) {
   const requested = lines(items);
-  const options = { method: 'POST', body: { branchId: b.id, lines: requested } };
+  const options: PlatformRequestOptions = { method: 'POST', body: { branchId: b.id, lines: requested } };
   const result = await api.request('/storefront/quote?workspace=1', options);
   const { quote: q } = z.object({ viewerId: z.literal(viewerId), quote }).parse(result);
   if (
@@ -251,6 +252,7 @@ export async function price(b: Branch, items: Item[], viewerId: string) {
     q.lines.some((l, i) => {
       const r = requested[i];
       return (
+        !r ||
         l.currencyCode !== q.currencyCode ||
         r.productId !== l.productId ||
         r.productUnitId !== l.productUnitId ||
@@ -335,7 +337,7 @@ export function checkout() {
       ).join('');
       last = signature;
     }
-    const options = { method: 'POST', body, idempotencyKey: key };
+    const options: PlatformRequestOptions = { method: 'POST', body, idempotencyKey: key };
     const result = await api.request('/storefront/orders', options);
     const order = z
       .object({
@@ -345,13 +347,13 @@ export function checkout() {
         status: z.literal('submitted'),
         deliveryMethod: z.literal(body.deliveryMethod),
       })
-      .parse(result.order);
+      .parse(isRecord(result) ? result.order : undefined);
     last = '';
     return order.orderNumber;
   };
 }
 export function problem(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING')
       return 'انتهت الجلسة. أعد تحميل الصفحة وسجّل الدخول.';
     if (e.status === 403) return 'هذا الحساب غير مخوّل لهذا الإجراء.';

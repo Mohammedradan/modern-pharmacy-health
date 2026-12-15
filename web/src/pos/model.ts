@@ -1,7 +1,7 @@
 import type { SaleLineInput } from '../../../server/contracts/sales';
 import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import { displayMinor, list, toMinor } from '../catalog/model';
 import type { Change } from '../command';
 const text = z.string(),
@@ -97,7 +97,7 @@ export type Context = { branch: string; name: string; permissions: string[] };
 export const date = (s: string) =>
   new Date(s).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
 export const money = (value: string, precision: number, code: string) => {
-  const [whole, part] = displayMinor(value.replace(/^-/, ''), precision).split('.');
+  const [whole = '0', part] = displayMinor(value.replace(/^-/, ''), precision).split('.');
   return (
     (value.startsWith('-') ? '-' : '') +
     BigInt(whole).toLocaleString('en-US') +
@@ -108,7 +108,7 @@ export const money = (value: string, precision: number, code: string) => {
 };
 export const format = (item: Box, value: string) => money(value, item.scale, item.currency);
 export function message(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';
     if (e.code === 'INSUFFICIENT_STOCK') return 'لا يتوفر مخزون صالح يكفي لترحيل البيع.';
@@ -120,9 +120,7 @@ export function message(e: unknown) {
       return 'تعارضت العملية مع السجلات الحالية. حدّث البيانات وتحقق من الحالة والسعر.';
     if (e.status === 400) return 'تحقق من بيانات الطلب والكميات.';
   }
-  return e instanceof Error && /^[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر التحقق من النتيجة. راجع السجل قبل بدء عملية أخرى.';
+  return getErrorMessage(e, 'تعذّر التحقق من النتيجة. راجع السجل قبل بدء عملية أخرى.');
 }
 function verify(branch: string, actual: string) {
   if (branch !== actual) throw new Error('تغيّر الفرع. أعد تحميل الصفحة.');
@@ -168,7 +166,7 @@ export async function barcode(term: string) {
       })
       .parse(await api.request('/catalog/barcodes/' + encodeURIComponent(term))).barcode;
   } catch (e) {
-    if (e instanceof PlatformApiError && [400, 404].includes(e.status)) return null;
+    if (isApiError(e) && [400, 404].includes(e.status)) return null;
     throw e;
   }
 }
@@ -190,13 +188,15 @@ export async function choose(branch: string, id: string, scanned?: string) {
   return rows.map((p) => ({ ...p, name: data.product.name, productId: id, quantity: '1' }));
 }
 export async function readDoc(branch: string, id: string) {
-  const s = sale.parse((await api.request('/sales/' + encodeURIComponent(id) + '?workspace=1'))?.sale);
+  const doc = await api.request('/sales/' + encodeURIComponent(id) + '?workspace=1');
+  const s = sale.parse(isRecord(doc) ? doc.sale : undefined);
   verify(branch, s.branch_id);
   if (s.id !== id || (s.creditCustomer && s.creditCustomer.id !== s.customer_id))
     throw new Error('بيانات البيع غير متطابقة.');
   let i: Invoice | null = null;
   if (s.invoiceId) {
-    i = invoice.parse((await api.request('/invoices/' + encodeURIComponent(s.invoiceId)))?.invoice);
+    const record = await api.request('/invoices/' + encodeURIComponent(s.invoiceId));
+    i = invoice.parse(isRecord(record) ? record.invoice : undefined);
     verify(branch, i.branch_id);
     if (
       i.sale_id !== id ||
@@ -217,12 +217,13 @@ export const post = (path: string, body: Change['body'] = {}): Change => ({
 export const quantity = (q: string) => toMinor(q, 0);
 export function cartTotal(rows: Row[]) {
   let total = 0n;
+  const first = rows[0];
   for (const r of rows) {
     const n = BigInt(quantity(r.quantity));
     if (
       !n ||
       n > BigInt(Number.MAX_SAFE_INTEGER) ||
-      r.minorUnitScale !== rows[0].minorUnitScale ||
+      r.minorUnitScale !== first?.minorUnitScale ||
       r.currencyCode !== 'YER'
     )
       throw new Error('تحقق من الكميات والعملة.');

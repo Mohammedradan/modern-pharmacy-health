@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { csvCell } from '../directory/model';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { isApiError } from '../lib/errors';
 export const labels = {
   sales: 'المبيعات',
   purchasing: 'المشتريات',
@@ -82,7 +82,7 @@ export function csv(sheet: Sheet, caption: string) {
   return '\uFEFF' + lines.map((line) => line.map(csvCell).join(',')).join('\r\n');
 }
 export function problem(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401) login();
     if (e.status === 403) return 'لا تملك صلاحية هذا الإجراء.';
     if (e.code === 'MIXED_CURRENCY') return 'يتضمن التقرير عملات مختلفة. لا يمكن جمعها في رصيد واحد.';

@@ -28,8 +28,8 @@ export function Contact({
 }: {
   name: string;
   phone: string | null;
-  address?: string | null;
-  notes?: string | null;
+  address?: string | null | undefined;
+  notes?: string | null | undefined;
 }) {
   const number = phone?.replace(/[^0-9+]/g, '');
   return (

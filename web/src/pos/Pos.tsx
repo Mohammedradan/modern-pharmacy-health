@@ -10,7 +10,7 @@ const tabs = {
   sell: ['بيع جديد', 'cart'],
   sales: ['سجل المبيعات', 'clipboard'],
   shift: ['وردياتي', 'bank'],
-};
+} as const;
 export function Pos(ctx: Context) {
   const can = (p: string) => ctx.permissions.includes(p),
     sell = can('sales.sale.create') && can('catalog.product.read');

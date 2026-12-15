@@ -76,7 +76,7 @@ export function Dispatch({ mode, branchName, branchId }: Props) {
     say(text);
     reload((n) => n + 1);
   }
-  const cards = courier
+  const cards: [string, string, string][] = courier
     ? [
         ['', 'مهامي', 'courier'],
         ['dispatched', 'في الطريق', 'courier'],

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError } from '../lib/errors';
 import { displayMinor } from '../catalog/model';
 const text = z.string(),
   optional = text.nullable(),
@@ -161,14 +161,14 @@ export function totals(rows: Invoice[]) {
     sums.set(key, (sums.get(key) ?? 0n) + BigInt(row.outstanding_minor));
   }
   return [...sums].map(([key, v]) => {
-    const [currency, scale] = key.split(':');
+    const [currency = '', scale = '0'] = key.split(':');
     return amount(String(v), Number(scale), currency);
   });
 }
 export const date = (v: string | null) =>
   v ? new Date(v).toLocaleDateString('ar-YE', { dateStyle: 'medium' }) : '—';
 export function message(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.status === 403) return 'لا تتوفر صلاحية هذه العملية في الفرع.';
     if (e.code === 'PHONE_IN_USE') return 'رقم الهاتف مرتبط بحساب آخر.';
@@ -176,9 +176,7 @@ export function message(e: unknown) {
     if (e.status === 409) return 'تعارض مع سجل موجود. تحقق من البيانات وحدّث القائمة.';
     if (e.status === 400) return 'تحقق من صحة الحقول المطلوبة.';
   }
-  return e instanceof Error && /^[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر تأكيد النتيجة. راجع القائمة قبل تكرار العملية.';
+  return getErrorMessage(e, 'تعذّر تأكيد النتيجة. راجع القائمة قبل تكرار العملية.');
 }
 export function csvCell(value: unknown) {
   const raw = String(value ?? '');

@@ -25,18 +25,20 @@ export interface SalesResponse {
 }
 
 // POS sends positive safe integers. The server validates range and conversion.
+// Optionals carry `| undefined` so the Zod schemas in web/src/contracts/ bind
+// them exactly under `exactOptionalPropertyTypes`.
 export interface SaleLineInput {
   productId: string;
   productUnitId: string;
   quantityNumerator: number;
-  quantityDenominator?: number;
+  quantityDenominator?: number | undefined;
 }
 
 // POST /api/v1/sales — Idempotency-Key is a header, not a body field.
 export interface CreateSaleBody {
-  expectedBranchId?: string;
-  currencyCode?: string;
-  customerId?: string | null;
+  expectedBranchId?: string | undefined;
+  currencyCode?: string | undefined;
+  customerId?: string | null | undefined;
   lines: [SaleLineInput, ...SaleLineInput[]];
 }
 

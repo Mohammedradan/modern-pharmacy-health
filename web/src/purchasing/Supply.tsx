@@ -73,7 +73,11 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
     : (['bills', 'payments', 'returns'] as const).filter((_, i) =>
         can('purchasing.' + ['invoice', 'payment', 'return'][i] + '.read'),
       );
-  const [tab, select] = useState<Tab>(tabs[0]),
+  const [tab, select] = useState<Tab>(() => {
+    const first = tabs[0];
+    if (!first) throw new Error('لا تتوفر أقسام للمشتريات لهذا الحساب.');
+    return first;
+  }),
     [query, search] = useState(''),
     [filter, setFilter] = useState(''),
     [data, show] = useState<Data>(),

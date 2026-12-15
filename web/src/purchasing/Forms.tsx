@@ -154,7 +154,8 @@ export function LineForm({
       .then((data) => {
         if (live) {
           list(data);
-          if (data.length === 1) choose(data[0].id);
+          const only = data[0];
+          if (data.length === 1 && only) choose(only.id);
         }
       })
       .catch((e) => {
@@ -344,7 +345,7 @@ export function FinanceForm({
             <Entry
               review={review}
               build={(f) => {
-                if (f.due && f.due < f.date) throw new Error('الاستحقاق يسبق الفاتورة.');
+                if (f.due && f.due < (f.date ?? '')) throw new Error('الاستحقاق يسبق الفاتورة.');
                 return post(
                   '/purchase-invoices',
                   {
@@ -392,7 +393,7 @@ export function FinanceForm({
               key={id}
               review={review}
               build={(f) => {
-                const pay = payment(b, f.amount);
+                const pay = payment(b, f.amount ?? '');
                 return post(
                   '/supplier-payments',
                   {
@@ -450,7 +451,7 @@ export function FinanceForm({
             key={id}
             review={review}
             build={(f) => {
-              const c = credit(b, line, f.quantity);
+              const c = credit(b, line, f.quantity ?? '');
               return post(
                 '/supplier-returns',
                 {

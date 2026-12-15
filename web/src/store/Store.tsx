@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { api } from '../dashboard';
+import { isRecord } from '../lib/errors';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { CustomerLayout } from '../ui/layouts';
-import { normalizeYemeniPhone } from '../../../server/public/customer-phone.js';
+import { normalizeYemeniPhone } from '../lib/phone';
 import { add, checkout, login, problem, restore, save, start, type Shop } from './model';
 import { Catalog } from './Catalog';
 import { Cart } from './Cart';
 import { Guest, History, Offers, Profile } from './Customer';
 import './store.css';
-const pages = [
+const pages: [string, string, string][] = [
   ['shop', 'store', 'المتجر'],
   ['offers', 'gift', 'العروض'],
   ['cart', 'cart', 'السلة'],
@@ -80,8 +81,10 @@ export function Market({ shop }: { shop: Shop }) {
     // Recheck identity when returning from another tab; never reuse a different viewer’s cart.
     async function resume() {
       try {
-        const s = await api.session();
-        if ((s.authenticated ? s.user?.id : undefined) !== customer?.viewerId) location.reload();
+        const payload = await api.session();
+        const s = isRecord(payload) ? payload : {};
+        const viewer = s.authenticated && isRecord(s.user) ? s.user.id : undefined;
+        if (viewer !== customer?.viewerId) location.reload();
       } catch {
         /* Network errors are surfaced on the next request. */
       }
