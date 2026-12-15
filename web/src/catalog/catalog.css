@@ -13,7 +13,7 @@
 .cat-summary > div,
 .cat-dialog .check {
   display: flex;
-  gap: 10px;
+  gap: var(--s-sm);
   align-items: center;
 }
 .cat-title,
@@ -24,46 +24,46 @@
   font-size: 26px;
 }
 .cat-title small {
-  font-size: 12px;
-  gap: 5px;
+  font-size: var(--text-xs);
+  gap: var(--s-xs);
 }
 .cat-title small svg {
   width: 16px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .cat-tabs {
   padding: 12px 18px 0;
   border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--s-xs);
 }
 .cat-tabs button {
   padding: 10px 16px;
   border-bottom: 3px solid transparent;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
-  gap: 7px;
+  gap: var(--s-xs);
 }
 .cat-tabs button[aria-pressed='true'] {
-  border-color: var(--teal);
-  color: var(--teal);
-  background: #edf9f7;
-  border-radius: 10px 10px 0 0;
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .cat-tools {
   padding: 18px;
   display: grid;
   grid-template-columns: minmax(190px, 2fr) minmax(120px, 1fr) minmax(115px, 0.7fr) minmax(150px, 1.1fr);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .cat-tools .ui-select {
   max-width: 100%;
   width: 100%;
 }
 .cat-tools form {
-  border: 1px solid #ccdae5;
-  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
   padding-inline-start: 10px;
   gap: 0;
 }
@@ -76,51 +76,51 @@
   min-height: 42px;
 }
 .cat-item {
-  color: var(--navy);
+  color: var(--ink);
   text-align: right;
   padding: 0;
   min-height: 55px;
 }
 .cat-item span {
-  background: #e0f6f1;
-  color: var(--teal);
+  background: var(--brand-soft);
+  color: var(--brand);
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   flex: none;
 }
 .catalog tr:nth-child(3n + 2) .cat-item span {
-  background: #e9f2ff;
-  color: #316bc1;
+  background: var(--info-soft);
+  color: var(--info);
 }
 .catalog tr:nth-child(3n) .cat-item span {
-  background: #f1ecff;
-  color: #8053c8;
+  background: var(--violet-soft);
+  color: var(--violet);
 }
 .cat-item:hover {
-  color: var(--teal);
+  color: var(--brand);
 }
 .catalog td:last-child {
   padding-inline-end: 18px;
 }
 .catalog td button.quiet {
   padding: 0 12px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .cat-badge {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   padding: 5px 10px;
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
 }
 .cat-badge.live {
-  color: #066d58;
-  background: #e0f8ec;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .cat-badge.paused {
-  color: #963244;
-  background: #fff0f2;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .cat-dialog {
   width: min(680px, 94vw);
@@ -136,7 +136,7 @@
 }
 .cat-dialog .cat-tabs button {
   padding: 7px 10px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .cat-dialog form,
 .cat-summary {
@@ -148,11 +148,11 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--s-md);
   margin: 0 0 18px;
 }
 .cat-dialog label {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 .cat-dialog input:not([type='checkbox']),
@@ -161,14 +161,14 @@
   padding: 9px;
   width: 100%;
   min-height: 44px;
-  border: 1px solid #cddbe6;
-  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
   background: white;
-  color: var(--navy);
+  color: var(--ink);
   font: inherit;
 }
 .cat-dialog :is(input, select):disabled {
-  background: #f5f7fa;
+  background: var(--surface-muted);
   color: var(--muted);
 }
 .cat-dialog .check {
@@ -178,7 +178,7 @@
 .cat-dialog input[type='checkbox'] {
   width: 18px;
   height: 18px;
-  accent-color: var(--teal);
+  accent-color: var(--brand);
   flex: none;
 }
 .cat-dialog fieldset small,
@@ -186,20 +186,20 @@
   grid-column: 1/-1;
 }
 .cat-summary h3 {
-  font-size: 14px;
+  font-size: var(--text-md);
   margin: 16px 0 6px;
 }
 .cat-summary > div {
-  font-size: 13px;
+  font-size: var(--text-sm);
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
 }
 .cat-summary .cat-meta {
   display:block;
-  background: #eef8fa;
-  color: #195565;
+  background: var(--info-soft);
+  color: var(--info);
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .cat-summary bdi {
   direction: ltr;
@@ -222,14 +222,14 @@
   }
   .cat-tabs {
     padding: 8px 8px 0;
-    gap: 3px;
+    gap: var(--s1);
   }
   .cat-tabs button {
     flex: 1;
     justify-content: center;
     padding: 8px 3px;
-    font-size: 11px;
-    gap: 4px;
+    font-size: var(--text-2xs);
+    gap: var(--s1);
     white-space: nowrap;
   }
   .cat-tabs svg {
@@ -237,7 +237,7 @@
   }
   .cat-tools {
     padding: 12px;
-    gap: 8px;
+    gap: var(--s2);
   }
   .cat-tools .ui-search,
   .cat-tools form {
@@ -248,7 +248,7 @@
   }
   .catalog .ui-table tr {
     padding: 10px 15px;
-    gap: 10px;
+    gap: var(--s-sm);
   }
   .catalog .ui-table td {
     padding: 0;
@@ -261,16 +261,16 @@
     text-align: left;
   }
   .catalog .ui-table td:first-child {
-    background: #f7fafc;
+    background: var(--surface-muted);
     padding: 6px 10px;
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
   }
   .cat-item {
     min-height: 44px;
   }
   .cat-dialog fieldset {
     grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
+    gap: var(--s2);
   }
   .cat-dialog form,
   .cat-summary {
@@ -280,7 +280,7 @@
     width: 100%;
   }
   .cat-dialog .cat-tabs button {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     padding: 7px;
   }
   .cat-dialog .ui-title {

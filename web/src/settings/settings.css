@@ -8,7 +8,7 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   align-content: start;
-  gap: 16px;
+  gap: var(--s4);
 }
 .pref-header,
 .pref-top,
@@ -18,7 +18,7 @@
 .prefs label.pref-toggle {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s3);
   flex-wrap: wrap;
 }
 .pref-header div,
@@ -33,23 +33,23 @@
 }
 .pref-header a,
 .pref-header small {
-  color: #056b62;
+  color: var(--brand-hover);
   font-weight: 550;
 }
 .pref-header a {
   min-height: 44px;
-  font-size: 13px;
-  gap: 6px;
+  font-size: var(--text-sm);
+  gap: var(--s-xs);
 }
 .pref-grid {
   display: grid;
   grid-template-columns: minmax(205px, 1fr) minmax(0, 3.5fr);
-  gap: 18px;
+  gap: var(--s-lg);
   align-items: start;
 }
 .pref-card,
 .pref-tabs {
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: white;
   border: 1px solid var(--line);
   padding: clamp(15px, 2vw, 26px);
@@ -57,34 +57,34 @@
 }
 .pref-tabs {
   padding: 10px;
-  gap: 6px;
+  gap: var(--s-xs);
 }
 .pref-tabs button {
   padding: 12px;
-  border-radius: 11px;
-  font-size: 13px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
   min-height: 48px;
   text-align: start;
   flex-wrap: nowrap;
 }
 .pref-tabs button:hover {
-  background: #eef7f6;
+  background: var(--brand-soft);
 }
 .pref-tabs button[aria-pressed='true'] {
   color: white;
-  background: #0a746c;
+  background: var(--brand-hover);
 }
 .pref-card p,
 .prefs small {
-  font-size: 13px;
-  color: #55677d;
+  font-size: var(--text-sm);
+  color: var(--muted);
   white-space: pre-wrap;
 }
 .pref-top span {
-  color: #07685e;
-  background: #e3f5ef;
-  font-size: 12px;
-  border-radius: 15px;
+  color: var(--brand-hover);
+  background: var(--brand-soft);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-card);
   padding: 5px 12px;
 }
 .pref-fields {
@@ -99,7 +99,7 @@
   align-items: end;
 }
 .prefs label {
-  gap: 6px;
+  gap: var(--s-xs);
   font-weight: 550;
 }
 .prefs :is(input:not([type='checkbox']), select, textarea) {
@@ -107,10 +107,10 @@
   min-width: 0;
   min-height: 47px;
   padding: 10px;
-  border-radius: 10px;
-  border: 1px solid #cbd9e1;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
   font: inherit;
-  color: var(--navy);
+  color: var(--ink);
   font-weight: 400;
   background: white;
 }
@@ -120,11 +120,11 @@
 .prefs input[type='checkbox'] {
   width: 20px;
   height: 20px;
-  accent-color: var(--teal);
+  accent-color: var(--brand);
 }
 .prefs label.pref-toggle {
-  background: #f3f8fa;
-  border-radius: 12px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-panel);
   min-height: 55px;
   padding: 10px;
   cursor: pointer;
@@ -132,7 +132,7 @@
 .prefs small {
   display: block;
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .prefs form > .pref-actions {
   border-top: 1px solid var(--line);
@@ -140,16 +140,16 @@
 }
 .pref-change,
 .audit-data {
-  background: #f1f7fa;
+  background: var(--surface-muted);
   padding: 13px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   margin-block: 10px;
 }
 .pref-change p {
   margin-top: 6px;
 }
 .pref-change p:last-child {
-  color: #046a61;
+  color: var(--brand-hover);
 }
 .prefs .ui-dialog {
   overflow-wrap: anywhere;
@@ -159,30 +159,30 @@
 }
 .audit-item {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .audit-item summary {
   display: grid;
   grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--s3);
   padding: 14px;
   cursor: pointer;
 }
 .audit-item summary::after {
   content: '+';
   font-size: 20px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .audit-item[open] summary::after {
   content: '−';
 }
 .audit-item svg {
-  color: var(--teal);
+  color: var(--brand);
 }
 .audit-item time {
-  font-size: 12px;
-  color: #51637c;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 .audit-data {
   margin: 12px;
@@ -209,10 +209,10 @@
     width: 100%;
   }
   .pref-header {
-    gap: 4px 12px;
+    gap: var(--s1) var(--s3);
   }
   .pref-header a {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .pref-fields,
   .pref-fields.audit-filters {
@@ -224,11 +224,11 @@
   }
   .pref-tabs button {
     padding: 8px;
-    font-size: 12px;
-    gap: 6px;
+    font-size: var(--text-xs);
+    gap: var(--s-xs);
   }
   .prefs label {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
   .pref-top h2 {
     width: 100%;
@@ -238,7 +238,7 @@
   }
   .audit-item summary {
     grid-template-columns: 1fr auto;
-    gap: 6px;
+    gap: var(--s-xs);
   }
   .audit-item summary > * {
     grid-column: 1;
@@ -251,7 +251,7 @@
     grid-row: 1;
   }
   .pref-card {
-    gap: 12px;
+    gap: var(--s3);
   }
 }
 @media print {

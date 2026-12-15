@@ -1,7 +1,7 @@
 .desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--s-lg);
   min-width: 0;
   align-content: start;
 }
@@ -16,7 +16,7 @@
 .desk-status {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s3);
   flex-wrap: wrap;
 }
 .desk-head div {
@@ -30,20 +30,20 @@
 }
 .desk a,
 .desk-head small {
-  color: #066e68;
+  color: var(--brand-hover);
   font-weight: 600;
 }
 .desk-bar {
   padding: 14px;
-  border-radius: 16px;
-  background: #12334a;
+  border-radius: var(--radius-card);
+  background: var(--ink);
   color: white;
 }
 .desk-bar > a,
 .desk-bar > button:not(.ui-button) {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
   color: white;
   font-weight: 500;
   min-height: 44px;
@@ -51,9 +51,9 @@
 }
 .desk-bar b {
   padding: 4px 10px;
-  border-radius: 9px;
-  background: #205269;
-  color: #c2fff1;
+  border-radius: var(--radius-sm);
+  background: var(--ink-2);
+  color: var(--rail-accent);
 }
 .desk-bar .quiet {
   margin-inline-start: auto;
@@ -61,7 +61,7 @@
 .desk-grid {
   display: grid;
   grid-template-columns: minmax(310px, 2fr) minmax(0, 3fr);
-  gap: 18px;
+  gap: var(--s-lg);
   align-items: start;
 }
 .desk-card,
@@ -69,20 +69,20 @@
 .desk fieldset,
 .desk label:not(.ui-search) {
   display: grid;
-  gap: 14px;
+  gap: var(--s-md);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 .desk-card {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-radius: var(--radius-card);
   padding: clamp(15px, 2vw, 25px);
   box-shadow: 0 6px 16px #0b405206;
   scroll-margin: 100px;
 }
 .desk-card:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--brand);
 }
 .desk-list {
   max-height: 80vh;
@@ -94,18 +94,18 @@
   border: 0;
 }
 .desk label:not(.ui-search) {
-  gap: 6px;
+  gap: var(--s-xs);
   font-weight: 550;
 }
 .desk :is(textarea, select, input:not([type='search'])) {
   background: white;
-  color: var(--navy);
+  color: var(--ink);
   font: inherit;
   font-weight: 400;
   min-width: 0;
   width: 100%;
-  border: 1px solid #cddce5;
-  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
   min-height: 45px;
   padding: 10px 12px;
 }
@@ -115,26 +115,26 @@
 .desk-filters {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 7px;
+  gap: var(--s-xs);
 }
 .desk-row {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   text-align: start;
   padding: 15px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--radius-panel);
   min-width: 0;
 }
 .desk-row:hover,
 .desk-row[aria-pressed='true'] {
-  border-color: var(--teal);
-  background: #f0faf8;
+  border-color: var(--brand);
+  background: var(--brand-soft);
 }
 .desk-row em {
   font-style: normal;
-  color: #086f66;
-  font-size: 12px;
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
   margin-inline-end: 8px;
 }
 .desk-line {
@@ -142,26 +142,26 @@
 }
 .desk-badge {
   padding: 4px 10px;
-  border-radius: 14px;
-  font-size: 12px;
-  background: #eef2f7;
-  color: #435774;
+  border-radius: var(--radius-panel);
+  font-size: var(--text-xs);
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .desk-badge.open,
 .desk-badge.in_progress {
-  background: #def5ef;
-  color: #07594f;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 .desk-badge.waiting_customer {
-  background: #fff2d9;
-  color: #874e06;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .desk-card small,
 .desk-card > p,
 .desk fieldset p,
 .desk-empty p {
-  color: #566b80;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .desk-empty {
   text-align: center;
@@ -170,42 +170,42 @@
 .desk-empty svg {
   width: 55px;
   height: 55px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .desk-stream {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--s-md);
   padding: 16px;
   max-height: 48vh;
   min-height: 155px;
-  background: #f2f6f9;
-  border-radius: 14px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-panel);
   overflow: auto;
 }
 .desk-bubble {
   background: white;
   box-shadow: 0 2px 5px #10395508;
-  border-radius: 15px 15px 15px 3px;
+  border-radius: var(--radius-panel) var(--radius-panel) var(--radius-panel) var(--radius-dot);
   align-self: flex-end;
   max-width: 90%;
   padding: 12px 15px;
 }
 .desk-bubble.mine {
   align-self: flex-start;
-  background: #d9f3ed;
-  border-radius: 15px 15px 3px 15px;
+  background: var(--brand-soft);
+  border-radius: var(--radius-panel) var(--radius-panel) var(--radius-dot) var(--radius-panel);
 }
 .desk-bubble strong {
-  font-size: 12px;
-  color: #056861;
+  font-size: var(--text-xs);
+  color: var(--brand-hover);
 }
 .desk-bubble p {
   white-space: pre-wrap;
   margin-block: 5px;
 }
 .desk-bubble small {
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .desk form.desk-status {
   display: flex;
@@ -239,7 +239,7 @@
     width: 100%;
   }
   .desk-bar {
-    gap: 8px;
+    gap: var(--s2);
   }
   .desk-bar .quiet {
     margin-inline-start: 0;
@@ -257,7 +257,7 @@
     white-space: nowrap;
   }
   .desk :is(textarea, select, input) {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
   .desk-stream {
     min-height: 170px;

@@ -8,7 +8,7 @@
 .ui-dialog dl div {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
 }
 .ui-button {
   display: inline-flex;
@@ -16,33 +16,33 @@
 }
 .ui-button.quiet,
 .ui-title button {
-  background: #eaf7f5;
-  color: var(--teal);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .ui-button.quiet:hover,
 .ui-title button:hover {
-  background: #d1eeeb;
+  background: var(--brand-line);
 }
 .ui-button:disabled {
-  background: #f3f6fa;
+  background: var(--surface-muted);
   color: var(--muted);
   cursor: not-allowed;
 }
 .ui-filters,
 .ui-pages {
   padding: 0 18px 12px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .ui-search,
 .ui-select {
   background: var(--surface);
-  border: 1px solid #ccdae5;
-  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
   padding: 0 12px;
   min-height: var(--touch);
   min-width: 0;
   font: inherit;
-  color: var(--navy);
+  color: var(--ink);
 }
 .ui-search {
   flex: 1;
@@ -52,13 +52,13 @@
   width: 100%;
   min-width: 0;
   height: 42px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .ui-search input:focus {
   outline: none;
 }
 .ui-search:focus-within {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--brand);
 }
 .ui-pages,
 .ui-title,
@@ -85,14 +85,14 @@
 .ui-dialog {
   border: none;
   width: min(92vw, 420px);
-  border-radius: 18px;
+  border-radius: var(--radius-dialog);
   padding: 20px;
-  color: var(--navy);
+  color: var(--ink);
   max-height: 90vh;
   overflow: auto;
   text-align: start;
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .ui-dialog::backdrop {
   background: #07182e88;
@@ -114,17 +114,17 @@
 .ui-notice {
   padding: 14px;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
-  border-radius: var(--radius);
+  border-radius: var(--radius-panel);
 }
 .ui-notice.success {
-  color: #086858;
-  background: #ddf8ee;
+  color: var(--brand-hover);
+  background: var(--success-soft);
 }
 .ui-notice.error {
-  color: #a62b45;
-  background: #ffeff2;
+  color: var(--danger);
+  background: var(--danger-soft);
   margin-bottom: 12px;
 }
 .message .ui-notice p {
@@ -159,12 +159,12 @@
   .ui-filters,
   .ui-pages {
     padding-inline: 12px;
-    gap: 6px;
+    gap: var(--s-xs);
   }
   .ui-search,
   .ui-select {
     padding-inline: 6px;
-    gap: 3px;
+    gap: var(--s1);
   }
   .ui-select {
     max-width: 40%;
@@ -186,7 +186,7 @@
   .ui-table tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
+    gap: var(--s-xs);
     padding: 10px 14px;
     border-top: 1px solid var(--line);
   }
@@ -199,7 +199,7 @@
   .cell-label {
     display: block;
     color: var(--muted);
-    font-size: 10px;
+    font-size: var(--text-2xs);
   }
   .ui-table td:first-child {
     grid-column: 1/-1;

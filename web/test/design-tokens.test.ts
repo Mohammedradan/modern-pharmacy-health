@@ -1,0 +1,86 @@
+/**
+ * The React dashboard shares one visual identity with the platform UI.
+ * `server/public/design.css` owns the palette and the radius / spacing / type
+ * ladders; `web/src/style.css` mirrors them so the optional dashboard matches
+ * the staff screens instead of carrying a second theme.
+ */
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Vitest runs from `web/`; fall back to `web/` under the repo root when invoked
+// from the repository top level. Shared tokens live in server/public/design.css.
+const cwd = process.cwd();
+const webRoot = existsSync(join(cwd, 'src', 'style.css')) ? cwd : resolve(cwd, 'web');
+const srcDir = join(webRoot, 'src');
+const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
+const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
+
+const tokens = (source: string): Record<string, string> => {
+  const map: Record<string, string> = {};
+  for (const match of source.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    const [, name, value] = match;
+    if (!name || !value) continue;
+    map[name] = value.trim();
+  }
+  return map;
+};
+
+const cssFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) return cssFiles(full);
+    return entry.name.endsWith('.css') ? [full] : [];
+  });
+
+describe('shared design identity', () => {
+  it('mirrors the server/public/design.css palette and ladders', () => {
+    const shared = tokens(design);
+    const own = tokens(style);
+    const names = [
+      '--brand', '--brand-hover', '--brand-soft', '--brand-line',
+      '--teal', '--teal-soft', '--teal-line',
+      '--ink', '--ink-2', '--page', '--surface', '--surface-muted',
+      '--muted', '--line', '--line-strong',
+      '--danger', '--danger-soft', '--danger-line',
+      '--success', '--success-soft', '--warning', '--warning-soft',
+      '--info', '--info-soft',
+      '--radius-dot', '--radius-sm', '--radius-control', '--radius-panel',
+      '--radius-card', '--radius-dialog', '--radius-pill',
+      '--s-2xs', '--s1', '--s-xs', '--s2', '--s-sm', '--s3', '--s-md',
+      '--s4', '--s-lg', '--s5', '--s6', '--s8',
+      '--text-2xs', '--text-xs', '--text-sm', '--text-md', '--text-base', '--text-lg',
+    ];
+    for (const name of names) {
+      expect(own[name], name).toBe(shared[name]);
+    }
+  });
+
+  it('retires the old dashboard palette and rails color', () => {
+    const legacy = /#047b72|#10263f|#63748a|#e3ebf1|#f3f7fa|#102841/i;
+    for (const file of [...cssFiles(srcDir), join(webRoot, 'index.html')]) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(legacy);
+    }
+    // The dashboard body background and the page token stay in sync.
+    expect(style).toMatch(/background:\s*var\(--page\)/);
+    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#0f172a"');
+  });
+
+  it('maps radii, gaps and readable font sizes onto the shared ladders', () => {
+    for (const file of cssFiles(srcDir)) {
+      const source = readFileSync(file, 'utf8');
+      const rawRadius = [...source.matchAll(/border-radius\s*:\s*([^;}]+)/g)].find(([, value]) => {
+        const v = value.trim();
+        if (v === '0' || v.startsWith('50%') || v.includes('var(--radius-')) return false;
+        return /\d+px/.test(v);
+      });
+      expect(rawRadius?.[0], file).toBeUndefined();
+      const rawGap = /(?<![-\w])gap\s*:\s*(?!var\()([^;}]*\d+px)/.exec(source);
+      expect(rawGap?.[0], file).toBeUndefined();
+      for (const match of source.matchAll(/font-size\s*:\s*([0-9]*\.?[0-9]+)px/g)) {
+        expect(Number(match[1]), `${file}: ${match[0]}`).toBeGreaterThan(16);
+      }
+    }
+  });
+});

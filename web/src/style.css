@@ -8,22 +8,82 @@
   box-sizing: border-box;
 }
 :root {
-  --teal: #047b72;
-  --navy: #10263f;
-  --muted: #63748a;
-  --line: #e3ebf1;
-  --rail: 244px;
-  --gap: 18px;
-  --radius:12px;
-  --touch:44px;
-  --surface:#fff;
-  font:
-    14px/1.7 Alexandria,
-    Arial,
-    sans-serif;
-  color: var(--navy);
-  background: #f3f7fa;
+  /* Shared palette and ladders — mirror server/public/design.css (UI audit). */
+  --brand: #007e7d;
+  --brand-hover: #005d64;
+  --brand-soft: #e6f8f5;
+  --brand-line: #a8dfdb;
+  --teal: #0f766e;
+  --teal-soft: #f0fdfa;
+  --teal-line: #99f6e4;
+  --ink: #0b2747;
+  --ink-2: #294468;
+  --page: #f4f7fc;
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --muted: #516682;
+  --line: #dde6f1;
+  --line-strong: #cad9e9;
+  --danger: #ba3434;
+  --danger-soft: #fdeeee;
+  --danger-line: #f2c8c4;
+  --success: #18794a;
+  --success-soft: #e8f6ee;
+  --warning: #96630d;
+  --warning-soft: #fdf3e0;
+  --info: #2c5f8e;
+  --info-soft: #ecf2fa;
+  --violet: #6d28d9;
+  --violet-soft: #f5f3ff;
+  /* Radius ladder: 3 (decorative) → 8 (sm) → 11 (control) → 14 (panel) → 16 (card) → 18 (dialog) → pill */
+  --radius-dot: 3px;
+  --radius-sm: 8px;
+  --radius-control: 11px;
+  --radius-panel: 14px;
+  --radius-card: 16px;
+  --radius-dialog: 18px;
+  --radius-pill: 999px;
+  /* Spacing ladder (4px base with half-steps) */
+  --s-2xs: 2px;
+  --s1: 4px;
+  --s-xs: 6px;
+  --s2: 8px;
+  --s-sm: 10px;
+  --s3: 12px;
+  --s-md: 14px;
+  --s4: 16px;
+  --s-lg: 18px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  /* Type scale (sizes above 1.03rem stay display-only) */
+  --text-2xs: .7rem;
+  --text-xs: .75rem;
+  --text-sm: .8rem;
+  --text-md: .85rem;
+  --text-base: .9rem;
+  --text-lg: 1rem;
+  --font-sans: Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --shadow-sm: 0 4px 16px #183b6910;
+  --shadow-md: 0 10px 32px #183b6917;
+  --focus-ring: 0 0 0 3px rgb(0 126 125 / 20%);
+  --control-h: 44px;
+  --rail: 244px; /* sidebar width — the rail colour is --rail-color */
+  --rail-color: #0f172a;
+  --rail-2: #1e293b;
+  --rail-line: #334155;
+  --rail-text: #f1f5f9;
+  --rail-muted: #cbd5e1;
+  --rail-accent: #a8efd5;
+  --gap: var(--s-lg);
+  --touch: 44px;
+  font: 16px/1.7 var(--font-sans);
+  color: var(--ink);
+  background: var(--page);
   overflow-wrap: anywhere;
+}
+body {
+  font-size: var(--text-base);
 }
 body,
 h1,
@@ -59,12 +119,12 @@ button {
   padding: 0 12px;
 }
 :focus-visible {
-  outline: 3px solid #1a9aca;
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 small {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--muted);
   font-weight: 400;
 }
@@ -75,10 +135,10 @@ aside,
   width: var(--rail);
   height: 100%;
   overflow: auto;
-  background: var(--navy);
-  color: white;
+  background: var(--rail-color);
+  color: var(--rail-text);
   scrollbar-width: thin;
-  scrollbar-color: #37506a transparent;
+  scrollbar-color: var(--rail-line) transparent;
 }
 nav {
   padding: 0 14px 24px;
@@ -102,7 +162,7 @@ h2,
 .shortcuts a {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
 }
 .brand {
   font-size: 17px;
@@ -114,27 +174,27 @@ h2,
 }
 nav a {
   padding: 11px 15px;
-  border-radius: 11px;
-  color: #d5e1ee;
-  font-size: 13px;
+  border-radius: var(--radius-control);
+  color: var(--rail-text);
+  font-size: var(--text-sm);
   margin: 2px 0;
-  gap: 13px;
+  gap: var(--s3);
 }
 nav a:hover {
   background: #ffffff10;
 }
 nav a.current {
   color: white;
-  background: #09857c;
+  background: var(--brand);
   font-weight: 600;
 }
 nav h3 {
-  font-size: 11px;
-  color: #94adc6;
+  font-size: var(--text-2xs);
+  color: var(--rail-muted);
   margin: 20px 16px 8px;
 }
 nav .legacy {
-  color: #71e1cf;
+  color: var(--rail-accent);
 }
 header,
 main {
@@ -145,14 +205,14 @@ header {
   padding: 15px 3%;
   min-height: 80px;
   border-bottom: 1px solid var(--line);
-  gap: 22px;
+  gap: var(--s5);
 }
 .search {
   position: relative;
-  background: #f5f8fb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
   padding: 0 15px;
-  border-radius: 13px;
+  border-radius: var(--radius-panel);
   flex: 1;
   max-width: 430px;
   color: var(--muted);
@@ -163,10 +223,10 @@ header {
   min-width: 0;
   width: 100%;
   height: 44px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .search:focus-within {
-  border-color: var(--teal);
+  border-color: var(--brand);
 }
 .search input:focus {
   outline: none;
@@ -178,23 +238,23 @@ header {
   max-height: 50vh;
   overflow: auto;
   padding: 10px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: 0 10px 32px #112b4626;
 }
 .matches a {
   padding: 10px;
-  color: var(--navy);
+  color: var(--ink);
 }
 .matches a:hover,
 .shortcuts a:hover,
 .tasks a:hover {
-  background: #effbf8;
-  color: var(--teal);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .branch,
 .account {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   max-width: 24%;
 }
@@ -202,7 +262,7 @@ header {
 h2 svg,
 .tasks svg,
 .shortcuts svg {
-  color: var(--teal);
+  color: var(--brand);
 }
 .bell,
 .account span,
@@ -213,7 +273,7 @@ h2 svg,
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
 }
 .bell {
   border: 1px solid var(--line);
@@ -224,8 +284,8 @@ h2 svg,
 }
 .account span,
 .green {
-  background: #dcf7ef;
-  color: var(--teal);
+  background: var(--success-soft);
+  color: var(--brand);
 }
 .account span {
   border-radius: 50%;
@@ -239,15 +299,15 @@ main {
 }
 .hero {
   background:
-    linear-gradient(90deg, transparent 24%, #def6ff 58%),
-    url('/care.jpg') left 8% / min(82%, 820px) auto no-repeat #def6ff;
+    linear-gradient(90deg, transparent 24%, var(--brand-soft) 58%),
+    url('/care.jpg') left 8% / min(82%, 820px) auto no-repeat var(--brand-soft);
   padding: 22px 3.5%;
-  border-radius: 22px;
-  border: 1px solid #cce8f3;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--brand-line);
 }
 .hero span {
-  color: #146475;
-  font-size: 12px;
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
 }
 .hero h1 {
   font-size: 30px;
@@ -255,16 +315,16 @@ main {
   margin: 6px 0 0;
 }
 .hero p {
-  color: #39546e;
-  font-size: 13px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
   max-width: 58%;
 }
 .ui-button {
-  background: var(--teal);
+  background: var(--brand);
   color: white;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   padding: 0 18px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .hero button {
@@ -273,35 +333,35 @@ main {
 }
 .hero small {
   display: inline;
-  color: #38576a;
+  color: var(--ink-2);
 }
 .ui-button:hover {
-  background: #05665e;
+  background: var(--brand-hover);
 }
 .metrics,
 .shortcuts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
-  gap: 14px;
+  gap: var(--s-md);
 }
 .metrics a,
 .panel,
 .tasks,
 .shortcuts a {
-  border-radius: 17px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--line);
   background: var(--surface);
   box-shadow: 0 3px 9px #0b375006;
 }
 .metrics a {
   padding: 20px 16px;
-  font-size: 12px;
-  color: #4c6078;
-  gap: 14px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  gap: var(--s-md);
 }
 .metrics a:hover,
 .shortcuts a:hover {
-  border-color: #7acbc2;
+  border-color: var(--brand-line);
 }
 .metrics span {
   width: 50px;
@@ -313,29 +373,27 @@ main {
 }
 .metrics strong {
   display: block;
-  font:
-    700 26px/1.4 Arial,
-    sans-serif;
-  color: var(--navy);
+  font: 700 26px/1.4 var(--font-sans);
+  color: var(--ink);
   direction: ltr;
   text-align: right;
 }
 .blue {
-  color: #256bcc;
-  background: #e6f1ff;
+  color: var(--info);
+  background: var(--info-soft);
 }
 .violet {
-  color: #8056d6;
-  background: #f0eafe;
+  color: var(--violet);
+  background: var(--violet-soft);
 }
 .orange,
 .nearExpiry {
-  color: #b65d06;
-  background: #fff1da;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .lowStock {
-  color: #bc4155;
-  background: #ffeaef;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .tasks {
   display: flex;
@@ -345,16 +403,16 @@ main {
   justify-content: center;
   flex: 1;
   padding: 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .tasks a + a {
   border-right: 1px solid var(--line);
 }
 .tasks strong {
-  background: #e4f7f2;
-  color: var(--teal);
+  background: var(--brand-soft);
+  color: var(--brand);
   padding: 1px 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .columns {
   display: grid;
@@ -379,13 +437,13 @@ main {
   justify-content: space-between;
 }
 h2 {
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 .heading a,
 footer a,
 .message a {
-  font-size: 12px;
-  color: var(--teal);
+  font-size: var(--text-xs);
+  color: var(--brand);
   font-weight: 600;
 }
 .heading a svg {
@@ -399,17 +457,17 @@ table {
   border-collapse: collapse;
   width: 100%;
   text-align: right;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 th,
 td {
   padding: 14px 10px;
 }
 th {
-  background: #f5f8fb;
+  background: var(--surface-muted);
   color: var(--muted);
   font-weight: 500;
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 td {
   border-top: 1px solid var(--line);
@@ -418,57 +476,57 @@ tr > :first-child {
   padding-right: 18px;
 }
 td:first-child {
-  color: var(--teal);
+  color: var(--brand);
   font-weight: 600;
 }
 .status {
   display: inline-block;
-  border-radius: 8px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
   padding: 4px 8px;
-  background: #eef3fa;
-  color: #405770;
+  background: var(--surface-muted);
+  color: var(--muted);
 }
 .submitted,
 .dispatched {
-  background: #e9f3ff;
-  color: #2165ba;
+  background: var(--info-soft);
+  color: var(--info);
 }
 .under_review,
 .preparing {
-  background: #fff2da;
-  color: #955309;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .delivered,
 .accepted,
 .ready {
-  color: #087366;
-  background: #ddf8ee;
+  color: var(--brand-hover);
+  background: var(--success-soft);
 }
 .totals {
   padding: 0 16px 8px;
 }
 .totals a {
   flex: 1;
-  color: #ab3750;
-  background: #fff2f4;
-  border-radius: var(--radius);
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius-panel);
   padding: 9px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .totals a + a {
-  color: #96520a;
-  background: #fff6e7;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .totals strong {
-  font-size: 16px;
+  font-size: var(--text-lg);
   margin-right: 5px;
 }
 .alert {
   margin: 0 16px;
   padding: 12px 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .alert + .alert {
   border-top: 1px solid var(--line);
@@ -476,15 +534,15 @@ td:first-child {
 .alert span {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
 }
 .shortcuts a {
   padding: 12px 16px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 footer {
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .message {
@@ -498,15 +556,15 @@ footer {
 @media (max-width: 1220px) {
   :root {
     --rail: 218px;
-    --gap: 14px;
+    --gap: var(--s-md);
   }
   .metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--s-sm);
   }
   .metrics a {
     padding: 14px 10px;
-    gap: 8px;
+    gap: var(--s2);
   }
   .metrics span {
     width: 40px;
@@ -519,7 +577,7 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
   .brand {
-    font-size: 15px;
+    font-size: var(--text-base);
   }
 }
 @media (max-width: 1000px) {
@@ -553,7 +611,7 @@ footer {
     margin-top: 16px;
   }
   header {
-    gap: 12px;
+    gap: var(--s3);
     padding: 10px 2%;
   }
   .account {
@@ -581,12 +639,12 @@ footer {
 }
 @media (max-width: 740px) {
   :root {
-    --gap: 12px;
+    --gap: var(--s3);
   }
   .metrics,
   .shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--s-sm);
   }
   .account div,
   .hero small {
@@ -603,49 +661,49 @@ footer {
   }
   header {
     min-height: 66px;
-    gap: 7px;
+    gap: var(--s-xs);
   }
   .search {
     position: static;
     padding: 0 9px;
     margin: 0;
     max-width: none;
-    gap: 5px;
+    gap: var(--s-xs);
   }
   .matches {
     inset: 65px 3% auto;
   }
   .search input {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   main {
     padding: 14px 3% 100px;
   }
   .hero {
     background:
-      linear-gradient(90deg, transparent 14%, #def6ff 47%),
-      url('/care.jpg') 18% center / cover no-repeat;
+      linear-gradient(90deg, transparent 14%, var(--brand-soft) 47%),
+      url('/care.jpg') 18% center / cover no-repeat var(--brand-soft);
     padding: 16px;
-    border-radius: 18px;
+    border-radius: var(--radius-dialog);
   }
   .hero h1 {
     font-size: 23px;
   }
   .hero p {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     max-width: 62%;
   }
   .hero span {
-    font-size: 10px;
-    gap: 5px;
+    font-size: var(--text-2xs);
+    gap: var(--s-xs);
   }
   .hero button {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     padding: 0 12px;
     margin-top: 10px;
   }
   .metrics a {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     align-items: start;
     flex-direction: column;
     padding: 12px;
@@ -653,7 +711,7 @@ footer {
   .metrics span {
     width: 35px;
     height: 35px;
-    border-radius: 11px;
+    border-radius: var(--radius-control);
   }
   .metrics svg {
     width: 20px;
@@ -662,8 +720,8 @@ footer {
   .tasks a {
     min-height: var(--touch);
     flex-wrap: wrap;
-    gap: 5px;
-    font-size: 11px;
+    gap: var(--s-xs);
+    font-size: var(--text-2xs);
     padding: 10px 4px;
     text-align: center;
   }
@@ -674,10 +732,10 @@ footer {
     padding: 14px;
   }
   h2 {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
   .heading a {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .dock {
     display: flex;
@@ -692,17 +750,17 @@ footer {
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 4px;
+    gap: var(--s1);
     flex: 1;
     text-align: center;
-    font-size: 10px;
+    font-size: var(--text-2xs);
     padding: 2px;
   }
   .dock a[aria-current='page'] {
-    color: var(--teal);
+    color: var(--brand);
   }
   .shortcuts a {
     padding: 10px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 }

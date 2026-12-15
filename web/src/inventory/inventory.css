@@ -11,7 +11,7 @@
 .stock-filters,
 .stock-product {
   display: flex;
-  gap: 10px;
+  gap: var(--s-sm);
   align-items: center;
 }
 .stock-top {
@@ -22,87 +22,85 @@
   font-size: 26px;
 }
 .stock-top small {
-  font-size: 12px;
-  gap: 5px;
+  font-size: var(--text-xs);
+  gap: var(--s-xs);
 }
 .stock-top small svg {
   width: 16px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .stock-tools .quiet {
   background: white;
-  border: 1px solid #cddfe0;
+  border: 1px solid var(--line-strong);
 }
 .stock-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--s-md);
 }
 .stock-cards button {
   background: white;
-  border-radius: 17px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--line);
   padding: 18px 14px;
   text-align: right;
-  color: #516780;
+  color: var(--muted);
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--text-xs);
   box-shadow: 0 3px 9px #0b375006;
 }
 .stock-cards button:hover {
-  border-color: #69b5ac;
+  border-color: var(--brand-line);
 }
 .stock-cards span,
 .stock-product > svg {
   flex: none;
-  color: var(--teal);
-  background: #e1f7f2;
-  border-radius: 14px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: var(--radius-panel);
   display: grid;
   place-items: center;
   width: 48px;
   height: 48px;
 }
 .stock-cards button:nth-child(2) span {
-  background: #fff1dc;
-  color: #ac5804;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .stock-cards button:nth-child(3) span {
-  background: #efeafd;
-  color: #7550cd;
+  background: var(--violet-soft);
+  color: var(--violet);
 }
 .stock-cards button:nth-child(4) span {
-  background: #ffe9ee;
-  color: #b03752;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .stock-cards strong {
   display: block;
-  font:
-    bold 26px/1.3 Arial,
-    sans-serif;
-  color: var(--navy);
+  font: bold 26px/1.3 var(--font-sans);
+  color: var(--ink);
 }
 .stock-tabs {
   padding: 12px 18px 0;
-  gap: 4px;
+  gap: var(--s1);
   border-bottom: 1px solid var(--line);
 }
 .stock-tabs button {
   padding: 10px 19px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   border-bottom: 3px solid transparent;
 }
 .stock-tabs [aria-pressed='true'] {
-  color: var(--teal);
-  background: #ebf9f6;
-  border-color: var(--teal);
-  border-radius: 10px 10px 0 0;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .stock-filters {
   padding: 18px 18px 10px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .stock-filters select {
   width: 22%;
@@ -112,34 +110,34 @@
   padding: 0 18px 14px;
 }
 .stock-product {
-  color: var(--navy);
+  color: var(--ink);
   max-width: 220px;
 }
 .stock-product > svg {
   width: 36px;
   height: 36px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .stock-count {
-  color: var(--teal);
-  font-size: 14px;
+  color: var(--brand);
+  font-size: var(--text-md);
 }
 .stock-status {
-  background: #e2f7f1;
-  color: #086556;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   padding: 5px 10px;
-  border-radius: 20px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
 }
 .stock-status.expired,
 .stock-status.blocked {
-  color: #a62b45;
-  background: #fff0f2;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .stock-status.quarantine {
-  color: #96520a;
-  background: #fff6e7;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .stock-page .ui-table td {
   padding-block: 10px;
@@ -150,7 +148,7 @@
 .stock-page summary,
 .stock-link {
   font-weight: 600;
-  color: var(--teal);
+  color: var(--brand);
   cursor: pointer;
   padding: 0;
   min-height: 44px;
@@ -158,7 +156,7 @@
   align-items: center;
 }
 .stock-link:disabled {
-  color: #79899c;
+  color: var(--muted);
   cursor: not-allowed;
 }
 .stock-page details {
@@ -172,10 +170,10 @@
 }
 .stock-dialog form {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
 }
 .stock-dialog label {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   min-width: 0;
 }
@@ -184,22 +182,22 @@
   display: block;
   width: 100%;
   height: 46px;
-  border-radius: 10px;
-  border: 1px solid #cddbe6;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
   font: inherit;
-  color: var(--navy);
+  color: var(--ink);
   background: white;
   padding: 0 10px;
   margin-top: 5px;
 }
 .stock-review h3 {
-  color: var(--teal);
-  font-size: 15px;
+  color: var(--brand);
+  font-size: var(--text-base);
 }
 .stock-review p {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .stock-review small {
   margin-top: 10px;
@@ -207,8 +205,8 @@
 @media (max-width: 1200px) {
   .stock-cards button {
     padding: 12px;
-    gap: 6px;
-    font-size: 11px;
+    gap: var(--s-xs);
+    font-size: var(--text-2xs);
   }
   .stock-cards span {
     width: 36px;
@@ -228,10 +226,10 @@
   }
   .stock-tools {
     width: 100%;
-    gap: 6px;
+    gap: var(--s-xs);
   }
   .stock-tools button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 0 9px;
   }
   .stock-tools button:not(:first-child) {
@@ -239,7 +237,7 @@
   }
   .stock-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
+    gap: var(--s2);
   }
   .stock-cards button {
     padding: 12px 10px;
@@ -253,12 +251,12 @@
   .stock-tabs button {
     flex: 1;
     padding: 8px 0;
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .stock-filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--s2);
     padding: 12px;
   }
   .stock-filters .ui-search {
@@ -279,22 +277,22 @@
   .stock-product {
     max-width: none;
     padding: 8px;
-    background: #f5f9fb;
-    border-radius: 10px;
+    background: var(--surface-muted);
+    border-radius: var(--radius-control);
   }
   .stock-product > svg {
     display: block;
   }
   .stock-page .stock-link {
-    background: #edf9f6;
+    background: var(--brand-soft);
     padding: 0 14px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
   .stock-page td:has(.stock-link) .cell-label {
     display: none;
   }
   .stock-page .ui-table tr {
-    gap: 10px;
+    gap: var(--s-sm);
   }
   .stock-dialog {
     padding: 16px;

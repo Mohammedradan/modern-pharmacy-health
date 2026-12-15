@@ -13,7 +13,7 @@
 .dir-balance {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
 }
 .dir-head {
   justify-content: space-between;
@@ -23,23 +23,23 @@
   font-size: 26px;
 }
 .dir-head small {
-  gap: 5px;
-  font-size: 12px;
+  gap: var(--s-xs);
+  font-size: var(--text-xs);
 }
 .dir-head small svg,
 .dir-line svg {
   width: 17px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .dir-head .quiet,
 .dir-tools .quiet {
   background: white;
-  border: 1px solid #ccdfdf;
+  border: 1px solid var(--line-strong);
 }
 .dir-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--s3);
 }
 .dir-metrics.suppliers {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -47,23 +47,23 @@
 .dir-metrics button {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 17px;
+  border-radius: var(--radius-card);
   padding: 16px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
-  color: #55697d;
+  color: var(--muted);
   text-align: start;
-  gap: 14px;
+  gap: var(--s-md);
 }
 .dir-metrics button:hover,
 .dir-metrics [aria-pressed='true'] {
-  border-color: #58b7ab;
+  border-color: var(--brand-line);
   box-shadow: 0 3px 14px #16484609;
 }
 .dir-metrics strong {
   display: block;
-  font: bold 26px/1.25 Arial;
-  color: var(--navy);
+  font: bold 26px/1.25 var(--font-sans);
+  color: var(--ink);
 }
 .dir-metrics span,
 .dir-person span {
@@ -71,29 +71,29 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  background: #e6f0ff;
-  color: #326cb1;
+  border-radius: var(--radius-panel);
+  background: var(--info-soft);
+  color: var(--info);
   flex: none;
 }
 .dir-metrics button:nth-child(2) span,
 .dir-person span {
-  background: #def6ef;
-  color: #04776a;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 .dir-metrics.customers button:nth-child(3) span,
 .dir-tag.pending {
-  background: #fff2dc;
-  color: #9d5600;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .dir-metrics button:last-child span,
 .dir-tag.suspended {
-  background: #ffebee;
-  color: #ac3250;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .dir-tools {
   padding: 18px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .dir-tools .ui-select {
   width: 22%;
@@ -103,29 +103,29 @@
 }
 .dir-tag {
   font-weight: 500;
-  font-size: 11px;
-  border-radius: 20px;
-  color: #076858;
-  background: #def6ef;
+  font-size: var(--text-2xs);
+  border-radius: var(--radius-pill);
+  color: var(--brand-hover);
+  background: var(--brand-soft);
   padding: 5px 10px;
 }
 .dir-person {
   font-weight: 600;
-  color: var(--navy);
+  color: var(--ink);
 }
 .dir-person span {
   border-radius: 50%;
   width: 37px;
   height: 37px;
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 .directory tr:nth-child(3n + 2) .dir-person span {
-  background: #f0ebff;
-  color: #6d49bd;
+  background: var(--violet-soft);
+  color: var(--violet);
 }
 .directory tr:nth-child(3n) .dir-person span {
-  background: #e6f0ff;
-  color: #326cb1;
+  background: var(--info-soft);
+  color: var(--info);
 }
 .directory .ui-table td {
   padding-block: 12px;
@@ -136,34 +136,34 @@
 }
 .directory td .ui-button,
 .dir-line .ui-button {
-  font-size: 12px;
+  font-size: var(--text-xs);
   min-height: 44px;
 }
 .dir-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
-  gap: 14px;
+  gap: var(--s-md);
   padding: 0 18px 10px;
 }
 .dir-grid article {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   padding: 16px;
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--s-sm);
+  font-size: var(--text-xs);
   color: var(--muted);
-  background: linear-gradient(#f7fbfc, #fff 55%);
+  background: linear-gradient(var(--surface-muted), var(--surface) 55%);
 }
 .dir-grid .dir-person {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .dir-grid .dir-person span {
   width: 46px;
   height: 46px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
 }
 .dir-line:last-child {
   margin-top: auto;
@@ -174,10 +174,10 @@
 }
 .dir-dialog {
   width: min(94vw, 520px);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .dir-dialog h3 {
-  font-size: 14px;
+  font-size: var(--text-md);
   margin: 16px 0 8px;
 }
 .dir-dialog p,
@@ -186,21 +186,21 @@
   margin: 10px 0;
 }
 .dir-dialog a {
-  color: var(--teal);
+  color: var(--brand);
   display: block;
   margin-top: 18px;
   font-weight: 500;
 }
 .dir-dialog form {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
 }
 .dir-dialog input,
 .dir-dialog select {
   display: block;
   width: 100%;
-  border-radius: 10px;
-  border: 1px solid #cddbe6;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
   font: inherit;
   color: inherit;
   padding: 0 10px;
@@ -218,15 +218,15 @@
 .dir-dialog article,
 .dir-summary,
 .dir-balance {
-  background: #f3f7fb;
-  border-radius: 12px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-panel);
   padding: 11px 14px;
   margin: 8px 0;
 }
 .dir-summary,
 .dir-balance {
-  background: #e8f8f5;
-  color: #04655e;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 .dir-summary strong {
   display: block;
@@ -240,8 +240,8 @@
 @media (max-width: 1100px) {
   .dir-metrics button {
     padding: 12px;
-    gap: 7px;
-    font-size: 11px;
+    gap: var(--s-xs);
+    font-size: var(--text-2xs);
   }
   .dir-metrics span {
     width: 36px;
@@ -254,10 +254,10 @@
   }
   .dir-actions {
     width: 100%;
-    gap: 7px;
+    gap: var(--s-xs);
   }
   .dir-actions .ui-button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 0 10px;
   }
   .dir-actions button:not(:first-child) {
@@ -265,7 +265,7 @@
   }
   .dir-metrics {
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--s2);
   }
   .dir-metrics button {
     padding: 11px 9px;
@@ -281,7 +281,7 @@
   .dir-metrics.suppliers span {
     height: 30px;
     width: 30px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
   .dir-metrics.suppliers svg {
     width: 18px;
@@ -289,7 +289,7 @@
   .dir-tools {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 8px;
+    gap: var(--s2);
     padding: 12px;
   }
   .dir-tools .ui-search {
@@ -310,7 +310,7 @@
     display: none;
   }
   .dir-person {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
   .directory td:last-child button {
     width: 100%;
