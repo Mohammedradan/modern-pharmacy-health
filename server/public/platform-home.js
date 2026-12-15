@@ -2,9 +2,9 @@ import { api, icon, startWorkspace } from './platform-shell.js';
 import { dashboard } from './platform-session.js';
 
 const $ = selector => document.querySelector(selector);
-const fmt = n => new Intl.NumberFormat('ar-YE').format(Number(n || 0));
+const fmt = n => new Intl.NumberFormat('ar-YE-u-nu-latn').format(Number(n || 0));
 const fmtMoney = minor =>
-  new Intl.NumberFormat('ar-YE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  new Intl.NumberFormat('ar-YE-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     .format(Number(minor || 0) / 100);
 
 const ORDER_LABELS = {
@@ -223,10 +223,10 @@ startWorkspace(async (user, pages) => {
   // Full date for desktop, and a one-line short date that the mobile density
   // layer shows in the compact title row (both come from the same clock).
   const now = new Date();
-  $('#today .today-full').textContent = new Intl.DateTimeFormat('ar-YE', {
+  $('#today .today-full').textContent = new Intl.DateTimeFormat('ar-YE-u-nu-latn', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   }).format(now);
-  $('#today .today-short').textContent = new Intl.DateTimeFormat('ar-YE', {
+  $('#today .today-short').textContent = new Intl.DateTimeFormat('ar-YE-u-nu-latn', {
     day: 'numeric', month: 'short', year: 'numeric'
   }).format(now);
 

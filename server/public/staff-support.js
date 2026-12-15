@@ -7,7 +7,7 @@ const statusOptions=Object.entries(statuses);
 const state={tickets:[],selected:null,permissions:[],busy:false};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
-function date(v){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v));}catch{return v||'—';}}
+function date(v){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v));}catch{return v||'—';}}
 async function loadQueue(){
  const general = state.permissions.includes('support.manage');
  const result = general ? await api.request('/support/tickets') : await api.request('/support/clinical-tickets');

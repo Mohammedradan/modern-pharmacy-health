@@ -2,10 +2,8 @@
 .care-dock { display:none }
 @media screen {
   :root {
-    --brand:#007e7d; --brand-hover:#005d64; --brand-line:#a8dfdb; --brand-soft:#e6f8f5;
-    --page:#f4f7fc; --ink:#0b2747; --ink-2:#294468; --muted:#516682;
-    --line:#dde6f1; --line-strong:#cad9e9; --radius-card:16px; --radius-control:11px;
-    --shadow-sm:0 4px 16px #183b6910; --shadow-md:0 10px 32px #183b6917;
+    /* Palette tokens are declared once in design.css; care.css only owns the
+       layout rhythm for the clinical workspace layer. */
     --care-gap:clamp(12px,1.3vw,20px); --care-title:clamp(1.18rem,1.7vw,1.65rem);
     scroll-padding-block:90px;
   }
@@ -13,7 +11,7 @@
   .page h2 { font-size:1.04rem; line-height:1.55 }
   .page .panel, .page .toolbar, .page .product-card, .auth-card { border-radius:var(--radius-card); box-shadow:var(--shadow-sm) }
   .page .primary, .auth-page .primary, dialog .primary, .shop .store-header .treatment-entry {
-    color:white; background:linear-gradient(115deg,#007778,#009887); border-color:transparent; box-shadow:0 3px 8px #007d761a;
+    color:white; background:linear-gradient(115deg,#007d7d,#00696b); border-color:transparent; box-shadow:0 3px 8px #007d761a;
   }
   .page .primary:hover, .auth-page .primary:hover { background:var(--brand-hover) }
   .page :is(input:not([type=checkbox],[type=radio]),select,textarea), dialog input {
@@ -23,11 +21,10 @@
   .page .empty, .page .empty-state { background:#f6faff; border:1px dashed var(--line-strong); border-radius:12px; color:var(--muted); padding:20px }
   [aria-busy=true] { cursor:progress; opacity:.78 }
   .page .page-error, .form-feedback.error { border-inline-start:3px solid var(--danger); padding-inline:14px }
-  .page .message.success { background:var(--success-soft); color:var(--success) }
   dialog:not(.nav-drawer) { border-radius:20px; box-shadow:var(--shadow-md); max-width:96vw }
   dialog::backdrop { background:#081f3d70; backdrop-filter:blur(3px) }
-  .page .view-tabs:not([hidden]), .page .tabs { display:flex; flex-wrap:wrap; gap:5px; max-width:100%; width:fit-content; background:#e6edf7; padding:5px; border-radius:13px }
-  .page .view-tabs button, .page .tabs button { border-radius:9px; white-space:normal; min-width:0 }
+  .page .view-tabs:not([hidden]), .page .tabs { display:flex; flex-wrap:wrap; gap:5px; max-width:100%; width:fit-content; background:#e9eff6; padding:5px; border-radius:calc(var(--radius-control) + 2px) }
+  .page .view-tabs button, .page .tabs button { border-radius:var(--radius-control); white-space:normal; min-width:0 }
   .page .view-tabs [aria-selected=true], .page .tabs [aria-pressed=true], .tr-page .tr-mode[aria-selected=true] { background:var(--brand); color:white; border-color:var(--brand) }
   .page .view-tabs [aria-selected=true] .icon, .tr-page .tr-mode[aria-selected=true] :is(small,.icon) { color:white }
   .page table thead th { background:#edf4fb; color:#294c72; font-size:.8rem }
@@ -41,7 +38,7 @@
   .operations-page .order-row[aria-current=true], .operations-page .order-row:hover { border-color:var(--brand); background:var(--brand-soft) }
   .orders-list { max-height:64vh; overflow:auto }
   .sidebar { background:linear-gradient(165deg,#0e2c4e,#081b34 85%) }
-  .sidebar .sidebar-links a[aria-current] { background:linear-gradient(115deg,#007779,#009589); box-shadow:none }
+  .sidebar .sidebar-links a[aria-current] { background:linear-gradient(115deg,#007672,#00696b); box-shadow:none }
   .sidebar .sidebar-links a[aria-current] .icon { color:white }
   .sidebar .nav-group-title { color:#89b2cd }
   .admin-shell .alert-link, .workspace-search summary { cursor:pointer; display:grid; list-style:none; place-items:center; width:44px; height:44px; color:var(--ink); background:#f4f8fc; border-radius:12px }
@@ -78,7 +75,7 @@
   .shop-services { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:var(--gap) }
   .shop-services a { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid var(--line); background:white; box-shadow:var(--shadow-sm); border-radius:14px; text-decoration:none; color:var(--ink); font-weight:650; font-size:.92rem }
   .shop-services .icon { width:44px; height:44px; padding:9px; color:var(--brand); background:var(--brand-soft); border-radius:14px }
-  .shop-services a:nth-child(even) .icon { background:#ebf4ff; color:#1679be }
+  .shop-services a:nth-child(even) .icon { background:#e4f1f5; color:#0e6270 }
   .shop-services a:hover { border-color:var(--brand); background:var(--brand-soft) }
   .shop-services small { display:block; font-weight:400; color:var(--muted); margin-top:4px }
   .shop .store-filters { grid-template-columns:1.3fr 1fr; align-items:end }
@@ -127,15 +124,17 @@
   .record-table td > * { max-width:100% }
   .page .record-table :is(.row-actions,.table-actions) { min-width:0; flex-wrap:wrap }
   .page .record-table button { min-height:44px }
-  .page .view-tabs:not([hidden]), .page .tabs { width:100% }
-  .page :is(.view-tabs,.tabs) button { flex:1 1 92px; padding:6px; min-height:44px; font-size:.76rem }
+  .page .view-tabs:not([hidden]), .page .tabs { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:visible }
+  .page :is(.view-tabs,.tabs) button { width:100%; padding:6px; min-height:44px; font-size:.76rem }
+  .page :is(.view-tabs,.tabs) > :last-child:nth-child(odd) { grid-column:1/-1 }
   .page :is(.stat-strip,.summary-grid,.stat-grid,.kpis) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
   .page .kpi-card { padding:11px 9px; gap:4px 6px }
   .dashboard .kpi-card > .icon { width:32px; height:32px; padding:6px; border-radius:10px }
   .dashboard .kpi-value { font-size:1.24rem }
   .dashboard .kpi-label { font-size:.69rem }
   .page .toolbar { gap:8px }
-  .operations-page .toolbar select { flex:1; width:0 }
+  .page .toolbar > :is(select, input:not([type=checkbox],[type=radio])) { flex:1 1 100%; width:100%; max-width:none; min-width:0 }
+  .operations-page .toolbar select { flex:1 1 100%; width:100% }
   .operations-page .toolbar button { padding-inline:10px }
   .operations-page .orders-list { max-height:38vh }
   .tr-page .tr-modes { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
@@ -156,7 +155,7 @@
   .shop-services { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
   .shop-services a { font-size:.81rem; gap:8px; padding:12px }
   .shop-services .icon { width:38px; height:38px; padding:7px }
-  .shop .store-filters { gap:8px }
+  .shop .store-filters { gap:8px; grid-template-columns:1fr }
   .shop .store-filters label { font-size:.74rem }
   .shop .product-card { padding:9px; gap:6px }
   .shop .product-card h3 { font-size:.86rem }
@@ -245,18 +244,17 @@
   .shop .cart-line .quantity, .shop .cart-line .quantity-input { min-width:0; width:100% }
   .shop .cart-line > span { font-weight:700; color:var(--brand) }
   .entity-portal .entity-hero { background:linear-gradient(120deg,#e2f6f4,white); border-color:var(--brand-line) }
-  .review-page .tr-tab[aria-selected=true] { background:var(--brand-soft); border-radius:10px 10px 0 0 }
 }
 @media screen and (min-width:1025px) and (max-width:1550px) {
   .admin-topbar .branch-switcher-label { display:none }
   .admin-topbar .branch-switcher select { max-width:192px; border:0 }
-  .admin-topbar .breadcrumb .crumb.current { max-width:145px }
-  .admin-topbar .breadcrumb { flex:1 1 130px }
+  .admin-topbar .breadcrumb .crumb.current { max-width:min(30vw, 300px) }
+  .admin-topbar .breadcrumb { flex:0 1 auto }
 }
 @media screen and (max-width:900px) {
   .review-page .support-heading { display:grid; grid-template-columns:minmax(0,1fr) }
   .review-page .tr-tabs { display:grid; grid-template-columns:1.2fr 1fr }
-  .review-page .tr-tab { justify-content:center; font-size:.8rem; padding:10px 4px; min-height:48px }
+  .review-page .tr-tab { justify-content:center; font-size:.8rem; padding:8px 6px; min-height:44px }
   .entity-portal .stats-grid:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
 @media screen and (max-width:760px) {
@@ -289,12 +287,12 @@
   box-shadow: 0 8px 24px rgb(15 41 58 / 6%);
 }
 .admin-shell .topbar-actions .topbar-action:first-of-type {
-  background: linear-gradient(135deg, #087f83, #0b9c98);
-  border-color: #0b8f8c;
+  background: linear-gradient(135deg, #007d7d, #00696b);
+  border-color: #00696b;
 }
 .admin-shell .topbar-actions .topbar-action:first-of-type:hover {
-  background: #086f73;
-  border-color: #086f73;
+  background: #005d64;
+  border-color: #005d64;
 }
 
 .admin-shell .page.dashboard {
@@ -332,11 +330,11 @@
 }
 .admin-shell .page.dashboard .dashboard-heading p {
   margin-top: 7px;
-  color: #647889;
+  color: var(--muted);
   line-height: 1.8;
 }
 .admin-shell .page.dashboard .dashboard-heading #branch-context {
-  color: #087f83;
+  color: var(--brand-hover);
 }
 .admin-shell .page.dashboard .today {
   background: rgb(255 255 255 / 78%);
@@ -382,12 +380,12 @@
 .admin-shell .page.dashboard .kpi-label {
   font-size: .8rem;
   font-weight: 650;
-  color: #65798b;
+  color: var(--muted);
 }
 .admin-shell .page.dashboard .kpi-value {
   position: relative;
   z-index: 1;
-  color: #17364c;
+  color: var(--kpi-text, var(--ink));
   font-size: clamp(1.35rem, 1.8vw, 1.8rem);
   letter-spacing: -.02em;
 }
@@ -408,12 +406,12 @@
   box-shadow: 0 8px 24px rgb(16 44 64 / 5%);
 }
 .admin-shell .page.dashboard .section-heading h2 {
-  color: #17364c;
+  color: var(--ink);
   font-size: 1.02rem;
   font-weight: 800;
 }
 .admin-shell .page.dashboard .section-heading .muted {
-  color: #75899a;
+  color: var(--muted);
   font-size: .8rem;
 }
 .admin-shell .page.dashboard .stock-alerts li {
@@ -426,7 +424,7 @@
   border-radius: 13px;
   background: #fbfdfe;
 }
-.admin-shell .page.dashboard .summary-chip strong { color: #087f83; }
+.admin-shell .page.dashboard .summary-chip strong { color: var(--brand-hover); }
 .admin-shell .page.dashboard .shortcut-heading { margin-top: 26px; }
 .admin-shell .page.dashboard .shortcuts {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -459,14 +457,24 @@
   border-color: #d8e7eb;
 }
 .admin-shell .page.dashboard .quick-actions a:hover {
-  color: #086f73;
-  background: #eaf7f6;
+  color: var(--brand-hover);
+  background: var(--brand-soft);
 }
 .admin-shell .page.dashboard .demo-note {
-  color: #7a8c9a;
+  color: var(--muted);
   font-size: .78rem;
 }
 
+@media (min-width: 1025px) {
+  /* No lone trailing tile: 9 cards settle into 3x3, 7 cards into 4 + a
+     balanced row where the last tile spans the remaining two columns. */
+  .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(7):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(7):last-child) > .kpi-card:last-child { grid-column: span 2; }
+}
+@media (max-width: 1024px) {
+  .admin-shell .page.dashboard .kpis > .kpi-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (min-width: 1440px) {
   .admin-shell .page.dashboard .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .admin-shell .page.dashboard .dashboard-columns { grid-template-columns: minmax(0, 1.65fr) minmax(320px, .9fr); }

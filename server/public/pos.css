@@ -6,10 +6,10 @@
 .pos h1, .pos h2, .pos header p { margin:0 }
 .pos .muted, .pos small { font-size:.79rem; color:var(--muted); line-height:1.75 }
 .pos .pos-heading { margin-bottom:18px }
-.pos nav { background:#e6edf7; border-radius:14px; padding:5px; gap:4px }
+.pos nav { background:#e9eff6; border-radius:calc(var(--radius-control) + 2px); padding:5px; gap:4px }
 .pos nav button, .pos .product, .pos .record, .pos .unit {
   border:1px solid transparent; background:none; font:inherit; color:var(--ink); cursor:pointer;
-  padding:10px 15px; border-radius:11px; text-align:start; min-height:44px; font-size:.86rem;
+  padding:10px 15px; border-radius:var(--radius-control); text-align:start; min-height:44px; font-size:.86rem;
 }
 .pos nav button { display:flex; justify-content:center; align-items:center; gap:7px; font-weight:600 }
 .pos nav button[aria-pressed=true] { background:var(--brand); color:white; box-shadow:var(--shadow-sm) }

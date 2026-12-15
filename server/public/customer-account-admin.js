@@ -43,7 +43,7 @@ function showMessage(text, error = false) {
 function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 function currentBranch() { return state.branches.find(branch => branch.id === state.branchId) || {}; }
 function applyBranchPermissions() {
@@ -56,10 +56,10 @@ function setLoading(loading) {
   $('#ca-list-state').textContent = loading ? 'جارٍ التحديث…' : '';
 }
 function updateStats(stats = {}) {
-  $('#kpi-total').textContent = Number(stats.total || 0).toLocaleString('ar-YE');
-  $('#kpi-active').textContent = Number(stats.active || 0).toLocaleString('ar-YE');
-  $('#kpi-attention').textContent = (Number(stats.suspended || 0) + Number(stats.pending || 0)).toLocaleString('ar-YE');
-  $('#kpi-new').textContent = Number(stats.newLast30Days || 0).toLocaleString('ar-YE');
+  $('#kpi-total').textContent = Number(stats.total || 0).toLocaleString('ar-YE-u-nu-latn');
+  $('#kpi-active').textContent = Number(stats.active || 0).toLocaleString('ar-YE-u-nu-latn');
+  $('#kpi-attention').textContent = (Number(stats.suspended || 0) + Number(stats.pending || 0)).toLocaleString('ar-YE-u-nu-latn');
+  $('#kpi-new').textContent = Number(stats.newLast30Days || 0).toLocaleString('ar-YE-u-nu-latn');
 }
 async function loadBranches() {
   const result = await api.request('/branches');
@@ -96,9 +96,9 @@ async function loadCustomers({ reset = false } = {}) {
     state.nextCursor = result.nextCursor || null;
     updateStats(result.stats || {});
     renderCustomers();
-    $('#ca-result-count').textContent = `${state.customers.length.toLocaleString('ar-YE')} عميل في هذه الصفحة`;
-    $('#ca-updated-at').textContent = 'آخر تحديث: ' + new Intl.DateTimeFormat('ar-YE', { timeStyle: 'short' }).format(new Date());
-    $('#customers-page-label').textContent = 'الصفحة ' + (state.pageIndex + 1).toLocaleString('ar-YE');
+    $('#ca-result-count').textContent = `${state.customers.length.toLocaleString('ar-YE-u-nu-latn')} عميل في هذه الصفحة`;
+    $('#ca-updated-at').textContent = 'آخر تحديث: ' + new Intl.DateTimeFormat('ar-YE-u-nu-latn', { timeStyle: 'short' }).format(new Date());
+    $('#customers-page-label').textContent = 'الصفحة ' + (state.pageIndex + 1).toLocaleString('ar-YE-u-nu-latn');
     $('#customers-prev').disabled = state.pageIndex === 0;
     $('#customers-next').disabled = !state.nextCursor;
   } finally { setLoading(false); }
@@ -138,7 +138,7 @@ function renderCustomers() {
     if (customer.email) { const email = document.createElement('bdi'); email.className = 'ca-email'; email.dir = 'ltr'; email.textContent = customer.email; identity.append(email); }
     const status = document.createElement('td'); status.dataset.label = 'الحالة'; const badge = document.createElement('span');
     badge.className = 'ca-badge ca-badge-' + (customer.status || 'pending'); badge.textContent = statusLabel(customer.status); status.append(badge);
-    const orders = document.createElement('td'); orders.dataset.label = 'الطلبات / آخر طلب'; const count = document.createElement('strong'); count.textContent = Number(customer.orderCount || 0).toLocaleString('ar-YE') + ' طلب';
+    const orders = document.createElement('td'); orders.dataset.label = 'الطلبات / آخر طلب'; const count = document.createElement('strong'); count.textContent = Number(customer.orderCount || 0).toLocaleString('ar-YE-u-nu-latn') + ' طلب';
     const last = document.createElement('small'); last.textContent = 'آخر طلب: ' + formatDate(customer.lastOrderAt); orders.append(count, last);
     const created = document.createElement('td'); created.dataset.label = 'تاريخ التسجيل'; created.textContent = formatDate(customer.createdAt);
     const actions = document.createElement('td'); actions.className = 'ca-actions'; actions.dataset.label = 'الإجراءات';
@@ -415,7 +415,7 @@ async function exportCustomers() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a'); link.href = url; link.download = 'customer-accounts.csv';
     document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-    showMessage(`تم تصدير ${all.length.toLocaleString('ar-YE')} حساباً إلى ملف CSV.`);
+    showMessage(`تم تصدير ${all.length.toLocaleString('ar-YE-u-nu-latn')} حساباً إلى ملف CSV.`);
   } catch (error) { showMessage(errorMessage(error, 'تعذر تصدير بيانات العملاء.'), true); }
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }

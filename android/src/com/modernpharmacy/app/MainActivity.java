@@ -34,11 +34,11 @@ import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
-    private static final int BRAND = 0xff2563eb;
+    private static final int BRAND = 0xff007e7d;
     private static final int DARK = 0xff0f172a;
-    private static final int INK = 0xff0f172a;
-    private static final int MUTED = 0xff64748b;
-    private static final int PAGE = 0xfff8fafc;
+    private static final int INK = 0xff0b2747;
+    private static final int MUTED = 0xff516682;
+    private static final int PAGE = 0xfff4f7fc;
     private static final int PICK_IMAGE = 12;
 
     private FrameLayout body;

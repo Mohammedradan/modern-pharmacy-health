@@ -71,7 +71,7 @@ function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) :
-    new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 function rationalize(value) {
@@ -350,7 +350,7 @@ function renderQuoteSummary() {
       const taxRow = document.createElement('div');
       taxRow.className = 'quote-line';
       const taxLabel = document.createElement('span');
-      taxLabel.textContent = `الضريبة (${(Number(quote.taxRateBp || 0) / 100).toLocaleString('ar-YE')}%)`;
+      taxLabel.textContent = `الضريبة (${(Number(quote.taxRateBp || 0) / 100).toLocaleString('ar-YE-u-nu-latn')}%)`;
       const taxValue = document.createElement('strong');
       taxValue.textContent = formatMinor(taxMinor, quote.minorUnitScale, quote.currencyCode);
       taxRow.append(taxLabel, taxValue);

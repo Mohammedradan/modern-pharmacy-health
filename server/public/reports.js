@@ -4,15 +4,17 @@ const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
 let messageTimer;
 function setMessage(text, isError = false) {
+  // One toast recipe for every admin workspace: visible class + tone class;
+  // the dark surface keeps white text legible for both success and error.
   messageBox.textContent = text;
-  messageBox.style.color = isError ? 'var(--danger)' : 'var(--success)';
+  messageBox.className = 'message visible' + (isError ? ' error' : '');
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { messageBox.textContent = ''; }, 5000);
+  messageTimer = setTimeout(() => { messageBox.textContent = ''; messageBox.className = 'message'; }, 5000);
 }
 
-const fmt = n => new Intl.NumberFormat('ar-YE').format(Number(n || 0));
+const fmt = n => new Intl.NumberFormat('ar-YE-u-nu-latn').format(Number(n || 0));
 const fmtMoney = minor =>
-  new Intl.NumberFormat('ar-YE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  new Intl.NumberFormat('ar-YE-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     .format(Number(minor || 0) / 100);
 
 const STATUS_LABELS = {
@@ -215,7 +217,8 @@ async function loadReports() {
   for (const [index, tab] of tabs.entries()) {
     RENDERERS[tab](results[index].report);
   }
-  $('#report-range-label').textContent = `من ${$('#report-from').value} إلى ${$('#report-to').value}`;
+  const fmtDay = value => value ? new Intl.DateTimeFormat('ar-YE-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value + 'T00:00:00')) : '—';
+  $('#report-range-label').textContent = `من ${fmtDay($('#report-from').value)} إلى ${fmtDay($('#report-to').value)}`;
 }
 
 async function exportCsv() {

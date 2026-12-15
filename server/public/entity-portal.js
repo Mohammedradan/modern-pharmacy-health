@@ -22,7 +22,7 @@ function fmtMoney(minor, currencyCode) {
   if (minor === null || minor === undefined) return '—';
   const amount = Number(minor) / 100;
   try {
-    return new Intl.NumberFormat('ar-YE', { maximumFractionDigits: 2 }).format(amount) + ' ' + (currencyCode ?? '');
+    return new Intl.NumberFormat('ar-YE-u-nu-latn', { maximumFractionDigits: 2 }).format(amount) + ' ' + (currencyCode ?? '');
   } catch {
     return amount + ' ' + (currencyCode ?? '');
   }
@@ -33,7 +33,7 @@ function fmtDate(value) {
   const stamp = Date.parse(value);
   if (!Number.isFinite(stamp)) return value;
   try {
-    return new Intl.DateTimeFormat('ar-YE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(stamp));
+    return new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(stamp));
   } catch {
     return value;
   }

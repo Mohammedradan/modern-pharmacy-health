@@ -194,14 +194,14 @@
 .admin-shell-message {
   position: fixed; bottom: 24px; left: 0; right: 0; margin-inline: auto;
   width: max-content; max-width: min(92vw, 560px);
-  z-index: var(--z-notice);
-  background: var(--danger-soft); color: var(--danger);
-  border: 1px solid var(--danger-line); border-inline-start: 4px solid var(--danger);
-  border-radius: 12px; padding: 11px 16px; font-size: .86rem; font-weight: 650;
+  z-index: var(--z-toast);
+  background: var(--ink); color: #fff;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: var(--radius-control); padding: 12px 18px; font-size: .88rem; font-weight: 600;
+  line-height: 1.6;
   box-shadow: var(--shadow-lg); text-align: center;
   animation: toast-in 0.22s ease-out;
 }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {

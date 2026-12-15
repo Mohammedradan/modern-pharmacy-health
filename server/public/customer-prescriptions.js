@@ -5,7 +5,7 @@ const labels={pending_review:'بانتظار مراجعة الصيدلي',in_rev
 const state={items:[],objectUrl:null};
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
-function date(value){try{return new Intl.DateTimeFormat('ar-YE',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
+function date(value){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
  const result=await api.request('/customer/orders'),select=$('order-id');select.replaceChildren(new Option('بدون طلب مرتبط',''));
  for(const order of result.orders||[])select.add(new Option(order.orderNumber+' · '+order.status,order.id));

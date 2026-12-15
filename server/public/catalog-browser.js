@@ -126,8 +126,10 @@ function render(){
    <div class="product-meta"><span>الاسم العلمي</span><span>${esc(p.genericName||'—')}</span><span>التصنيف</span><span>${esc(category)}</span>
    <span>الوحدة الأساسية</span><span>${esc(unit)}</span><span>تتبع المخزون</span><span>${esc(tracking[p.trackingPolicy]||p.trackingPolicy)}</span><span>الوصفة الطبية</span><span>${p.requiresPrescription?'مطلوبة':'غير مطلوبة'}</span>
    <span>الحالة</span><span><i class="pill ${p.isActive?'':'off'}">${p.isActive?'نشط':'موقوف'}</i></span></div>
+   <div class="card-actions">
    ${canEdit?`<button class="secondary edit-button" type="button" data-edit-product-id="${esc(p.id)}">تعديل</button>`:''}
    ${canArchive?`<button class="${p.isActive?'danger':'secondary'} status-button" type="button" data-status-product-id="${esc(p.id)}" data-status-active="${p.isActive?'1':'0'}">${p.isActive?'أرشفة الصنف':'تفعيل الصنف'}</button>`:''}
+   </div>
    <button class="secondary detail-button" type="button" data-product-id="${esc(p.id)}">عرض الباركود والأسعار والتفاصيل</button></article>`;
  }).join(''):'<div class="empty with-icon">لا توجد أصناف مطابقة</div>';
  $('#more').hidden=!state.hasMore;
