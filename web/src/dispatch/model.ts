@@ -1,81 +1,22 @@
-import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
-import { statuses } from '../orders';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
+import {
+  courierRosterSchema,
+  orderDetailSchema,
+  orderQueueSchema,
+} from '../contracts/orders';
+import type {
+  Courier,
+  OrderDetail,
+  OrderQueueResponse,
+  OrderQueueRow,
+} from '../../../server/contracts/orders.js';
 import type { Change } from '../command';
-const text = z.string(),
-  optional = text.nullable(),
-  integer = text.regex(/^\d+$/),
-  method = z.enum(['delivery', 'pickup']);
-const status = z.enum(Object.keys(statuses) as [string, ...string[]]);
-const row = z.object({
-  id: text,
-  orderNumber: text,
-  status,
-  contactName: text,
-  contactPhone: optional,
-  deliveryMethod: method,
-  sortAt: text,
-  address: optional.optional(),
-  notes: optional.optional(),
-});
-const queue = z.object({
-  branchId: text,
-  pageSize: z.int().positive(),
-  rows: z.array(row),
-  counts: z.record(text, z.int().nonnegative()),
-  total: z.int().nonnegative(),
-  review: z.boolean(),
-  dispatch: z.boolean(),
-});
-const detail = z.object({
-  id: text,
-  order_number: text,
-  status,
-  branch_id: text,
-  contact_name: text,
-  contact_phone: optional,
-  delivery_method: method,
-  submitted_at: text,
-  delivery_address: optional,
-  delivery_notes: optional,
-  scale: z.int().min(0).max(6),
-  handoverReady: z.boolean(),
-  hold: z
-    .object({ status: z.enum(['active', 'consumed', 'expired', 'released']), expiresAt: text })
-    .nullable(),
-  lines: z.array(
-    z.object({
-      id: text,
-      name: text,
-      sku: text,
-      unit: text,
-      enteredQuantityNumerator: integer,
-      enteredQuantityDenominator: integer,
-      quotedUnitPriceMinor: integer.nullable(),
-      currencyCode: text,
-      requiresPrescription: z.boolean(),
-    }),
-  ),
-  events: z.array(z.object({ eventType: text, toStatus: optional, reason: optional, occurredAt: text })),
-  fulfillment: z
-    .object({
-      id: text,
-      status: text,
-      deliveryMethod: method,
-      courierUserId: optional,
-      courierName: optional,
-    })
-    .nullable(),
-});
-const roster = z.object({
-  branchId: text,
-  couriers: z.array(z.object({ id: text, displayName: text, phone: optional })),
-});
-export type Row = z.infer<typeof row>;
-export type Queue = z.infer<typeof queue>;
-export type Order = z.infer<typeof detail>;
-export type Courier = z.infer<typeof roster>['couriers'][number];
+
+export type Row = OrderQueueRow;
+export type Queue = OrderQueueResponse;
+export type Order = OrderDetail;
+export type { Courier };
 export type Filter = { search: string; status: string; method: string; page: number };
 export const tasks: Record<string, string> = { dispatched: 'في الطريق', ready: 'بانتظار الإطلاق' };
 export const actions = {
@@ -97,7 +38,7 @@ export const date = (v: string) =>
 export const methodName = (v: string) => (v === 'delivery' ? 'توصيل' : 'استلام من الفرع');
 export const quantity = (n: string, d: string) => (d === '1' ? n : n + '/' + d);
 export function message(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.status === 403) return 'ليست لديك الصلاحية في هذا الفرع.';
     if (e.status === 404) return 'لم يعد الطلب أو التكليف متاحًا. حدّث القائمة.';
@@ -108,9 +49,7 @@ export function message(e: unknown) {
     if (e.status === 409) return 'تعارضت العملية مع حالة الطلب. حدّث البيانات قبل المتابعة.';
     if (e.status === 400) return 'تحقق من البيانات المطلوبة.';
   }
-  return e instanceof Error && /^[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر تأكيد النتيجة. حدّث القائمة وراجع حالة الطلب.';
+  return getErrorMessage(e, 'تعذّر تأكيد النتيجة. حدّث القائمة وراجع حالة الطلب.');
 }
 function verify(actual: string, expected: string) {
   if (expected !== actual) throw new Error('تغيّر الفرع. أعد تحميل الصفحة.');
@@ -123,7 +62,7 @@ export async function readQueue(branchId: string, courier: boolean, f: Filter) {
     method: f.method,
     page: String(f.page),
   });
-  const data = queue.parse(
+  const data = orderQueueSchema.parse(
     await api.request((courier ? '/courier/assignments' : '/orders') + '?' + params),
   );
   verify(data.branchId, branchId);
@@ -131,13 +70,13 @@ export async function readQueue(branchId: string, courier: boolean, f: Filter) {
 }
 export async function readOrder(branchId: string, id: string) {
   const result = await api.request('/orders/' + encodeURIComponent(id) + '?workspace=1');
-  const data = detail.parse(result?.order);
+  const data = orderDetailSchema.parse(isRecord(result) ? result.order : undefined);
   verify(data.branch_id, branchId);
   if (data.id !== id) throw new Error();
   return data;
 }
 export async function readRoster(branchId: string) {
-  const data = roster.parse(await api.request('/couriers?workspace=1'));
+  const data = courierRosterSchema.parse(await api.request('/couriers?workspace=1'));
   verify(data.branchId, branchId);
   return data.couriers;
 }

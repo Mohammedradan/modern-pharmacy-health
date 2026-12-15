@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import { writer } from '../command';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { isApiError, isRecord } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
 import { Button, Icon, Notice } from '../ui/controls';
 import { statusLabel } from '../orders';
 import {
@@ -125,7 +126,7 @@ const issued = z.object({
 });
 type Props = {
   mode: Mode;
-  row?: RecordRow;
+  row?: RecordRow | undefined;
   branchId: string;
   branchName: string;
   branches: Branch[];
@@ -208,25 +209,26 @@ export function RecordDialog({
                 ? { targetBranchId: get('targetBranchId') }
                 : { verificationNote: get('verificationNote') }),
             };
-        const options = {
+        const options: PlatformRequestOptions = {
           method: customer ? 'PATCH' : 'POST',
           body: { ...body, expectedBranchId: branchId },
         };
-        const result = await api.request(
+        const response = await api.request(
           customerPath(branchId, customer?.id) + (status ? '/status' : ''),
           options,
         );
+        const envelope = isRecord(response) ? response : {};
+        const result = isRecord(envelope.result) ? envelope.result : {};
         if (!customer) {
-          setActivation(issued.parse(result?.result));
+          setActivation(issued.parse(envelope.result));
           return;
         }
-        if (status ? result?.result?.isActive !== !active : result?.result?.customerId !== customer.id)
-          throw new Error();
+        if (status ? result.isActive !== !active : result.customerId !== customer.id) throw new Error();
       } else {
         const body = status
           ? { isActive: !active }
           : Object.fromEntries(fields.map(([key]) => [key, get(key) || null]));
-        const response = await write({
+        const payload = await write({
           path:
             '/suppliers' +
             (supplier ? '/' + encodeURIComponent(supplier.id) : '') +
@@ -234,17 +236,21 @@ export function RecordDialog({
           method: supplier ? 'PATCH' : 'POST',
           body,
         });
-        const record = status ? response?.result : response?.supplier;
+        const response = isRecord(payload) ? payload : {};
+        const record = status
+          ? isRecord(response.result)
+            ? response.result
+            : undefined
+          : isRecord(response.supplier)
+            ? response.supplier
+            : undefined;
         if (!record?.id || (supplier && record.id !== supplier.id)) throw new Error();
       }
       refresh(status ? 'تم تحديث الحالة.' : 'تم حفظ البيانات.');
     } catch (err) {
       fail(message(err));
       uncertain(
-        !(err instanceof PlatformApiError) ||
-          !err.status ||
-          err.status >= 500 ||
-          err.code === 'BRANCH_CHANGED',
+        !isApiError(err) || !err.status || err.status >= 500 || err.code === 'BRANCH_CHANGED',
       );
     } finally {
       setBusy(false);

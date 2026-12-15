@@ -65,7 +65,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
         if (query.trim()) q.set('search', query.trim());
         if (category) q.set('categoryId', category);
         if (active) q.set('active', active);
-        if (cursors.length) q.set('afterSku', cursors[cursors.length - 1]);
+        if (cursors.length) q.set('afterSku', cursors[cursors.length - 1] ?? '');
         const result = list.parse(await api.request('/catalog/products?' + q));
         if (result.branchId !== branchId) throw new Error('تغيّر الفرع. أعد تحميل الصفحة.');
         if (current) {
@@ -104,7 +104,9 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
     setMissing('');
     try {
       const result = await api.request('/catalog/barcodes/' + encodeURIComponent(barcode.trim()));
-      const id = z.string().parse(result.barcode.product.id);
+      const id = z
+        .object({ barcode: z.object({ product: z.object({ id: z.string() }) }) })
+        .parse(result).barcode.product.id;
       setTarget((current) => current ?? { kind: 'products', id });
       setBarcode('');
     } catch (e) {
@@ -299,7 +301,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
                 <Button
                   className="quiet"
                   disabled={!more}
-                  onClick={() => setCursors([...cursors, rows[rows.length - 1].sku])}
+                  onClick={() => setCursors([...cursors, rows[rows.length - 1]?.sku ?? ''])}
                 >
                   التالي
                 </Button>

@@ -106,7 +106,7 @@ export function Audit({ service }: { service: Service }) {
     };
   }, [filters, cursor, service, attempt]);
   function apply(values: Record<string, string>) {
-    if (values.to && values.from > values.to) {
+    if (values.to && (values.from ?? '') > values.to) {
       warn(true);
       return;
     }

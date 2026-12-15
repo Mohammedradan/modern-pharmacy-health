@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
 import { digits, money } from '../store/model';
 const text = z.string(),
   id = text.min(1),
@@ -124,12 +125,16 @@ export const sections: Section[] = [
     fields: [{ key: 'mode', label: 'سياسة التسجيل' }],
   },
 ];
-export function available(permissions: string[]) {
-  return sections.filter((s) =>
+/** Always returns at least the global section — the settings editor anchors on the first tab. */
+export function available(permissions: string[]): [Section, ...Section[]] {
+  const visible = sections.filter((s) =>
     s.scope === 'global'
       ? permissions.includes('settings.manage')
       : permissions.includes(s.scope === 'store' ? 'storefront.manage' : 'branches.manage'),
   );
+  const first = visible[0];
+  if (!first) throw new Error('لا تتوفر أقسام إعدادات لهذا الحساب.');
+  return [first, ...visible.slice(1)];
 }
 export function readPatch(section: Section, before: Values, form: FormData) {
   const patch: Values = {};
@@ -154,7 +159,7 @@ export function readPatch(section: Section, before: Values, form: FormData) {
 export function display(key: string, values: Values, config?: Config) {
   const value = values[key];
   if (typeof value === 'boolean') return value ? 'مفعّل' : 'متوقف';
-  if (key === 'mode') return modes[value];
+  if (key === 'mode') return modes[String(value)];
   if (key === 'taxRateBp') return `${value} (${money(String(value), 2, '%')})`;
   if (key === 'deliveryFeeMinor' || key === 'minimumOrderMinor') {
     const currency = config?.currencies.find((c) => c.code === values.currencyCode);
@@ -171,11 +176,12 @@ export function payload(scope: Scope, before: Values, patch: Values) {
   return { ...patch, expectedSettings: before };
 }
 export function problem(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.code === 'SETTINGS_CHANGED') return 'سبق تعديل هذه الإعدادات. حدّث البيانات وراجع القيم قبل الحفظ.';
     if (e.status === 403) return 'لا تملك صلاحية هذا الإجراء.';
     if (e.status === 400) return 'تحقق من القيم والحدود المسموحة.';
-    if (/[ء-ي]/.test(e.message)) return e.message;
+    const shown = getErrorMessage(e, '');
+    if (shown) return shown;
   }
   return 'تعذّر إتمام العملية. حدّث البيانات وتحقق من السجل قبل إعادة المحاولة.';
 }
@@ -213,7 +219,7 @@ export function connect(workspace: Workspace) {
     registration: '/identity/customer-registration-settings',
   };
   async function request(path: string, body?: object) {
-    const opts = {
+    const opts: PlatformRequestOptions = {
       method: body ? 'PATCH' : 'GET',
       body,
       expectedViewer: workspace.viewerId,
@@ -222,8 +228,7 @@ export function connect(workspace: Workspace) {
     try {
       return await api.request(path, opts);
     } catch (e) {
-      if (e instanceof PlatformApiError && (e.status === 401 || e.code === 'CONTEXT_CHANGED'))
-        location.reload();
+      if (isApiError(e) && (e.status === 401 || e.code === 'CONTEXT_CHANGED')) location.reload();
       throw e;
     }
   }
@@ -233,15 +238,17 @@ export function connect(workspace: Workspace) {
     },
     async extra(scope: 'store' | 'registration') {
       const res = await request(paths[scope]);
-      return scope === 'store' ? storefront.parse(res.settings) : mode.parse(res);
+      return scope === 'store'
+        ? storefront.parse(isRecord(res) ? res.settings : undefined)
+        : mode.parse(res);
     },
     async save(scope: Scope, before: Values, patch: Values) {
       const result = await request(paths[scope], payload(scope, before, patch));
       return scope === 'registration'
-        ? mode.parse(result.result)
+        ? mode.parse(isRecord(result) ? result.result : undefined)
         : scope === 'store'
-          ? storefront.parse(result.settings)
-          : globalSettings.parse(result.settings);
+          ? storefront.parse(isRecord(result) ? result.settings : undefined)
+          : globalSettings.parse(isRecord(result) ? result.settings : undefined);
     },
     async logs(filters: Record<string, string>, cursor?: string) {
       const q = new URLSearchParams({ limit: '25' });

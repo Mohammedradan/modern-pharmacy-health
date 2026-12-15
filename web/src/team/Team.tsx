@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
 import type { Workspace } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { isApiError } from '../lib/errors';
 import {
   branchChange,
   branchEditor,
@@ -108,7 +108,7 @@ function TeamDialog({
                 wait(false);
                 fail(message(e));
                 lock(
-                  e instanceof PlatformApiError &&
+                  isApiError(e) &&
                     (!e.status || e.status >= 500 || e.code === 'ROLE_CHANGED'),
                 );
               }
@@ -181,12 +181,12 @@ function BranchCard({
           {row.isDefault ? 'افتراضي' : row.isActive ? 'مفعّل' : 'معطّل'}
         </span>
       </div>
-      {[
+      {([
         ['pin', row.addressText || 'العنوان غير محدد'],
         ['user', row.phone || 'لا يوجد هاتف'],
         ['calendar', row.hoursText || 'ساعات العمل غير محددة'],
         ['staff', 'الأعضاء النشطون: ' + row.memberCount],
-      ].map(([icon, v]) => (
+      ] as [string, string][]).map(([icon, v]) => (
         <div className="team-line" key={icon}>
           <Icon name={icon} />
           <bdi>{v}</bdi>

@@ -14,8 +14,10 @@ type Props = { branch: Branch; items: Item[]; add: (p: Product, u: Unit) => void
 function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product }) {
   const [choice, set] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
-  const u =
+  const picked =
     p.units.find((v) => v.productUnitId === choice) ?? p.units.find((v) => v.isAvailable) ?? p.units[0];
+  if (!picked) return null;
+  const u = picked;
   const inCart = items.find((i) => i.unit.productUnitId === u.productUnitId);
   const src = picture(p.name, p.categoryName ?? '');
   const badge = p.requiresPrescription ? <span className="shop-rx">يتطلب وصفة</span> : null;

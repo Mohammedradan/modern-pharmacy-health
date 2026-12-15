@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button } from '../ui/controls';
 import { writer, type Change } from '../command';
+import { isRecord } from '../lib/errors';
 import { message } from './model';
 export function Modal({
   title,
@@ -52,7 +53,8 @@ export function useCommand(branch: string) {
       const result = await write(build(), (v) =>
         z.object({ [key]: z.object({ id: z.string().min(1) }) }).parse(v),
       );
-      done(result[key].id);
+      const entry = isRecord(result) && isRecord(result[key]) ? result[key] : {};
+      done(z.string().min(1).parse(entry.id));
     } catch (e) {
       fail(message(e));
     } finally {

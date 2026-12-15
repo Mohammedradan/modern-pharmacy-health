@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { z } from 'zod';
 import { Button, Icon, Notice } from '../ui/controls';
+import { isRecord } from '../lib/errors';
 import {
   type Access,
   type Change,
@@ -17,9 +19,9 @@ import {
 } from './model';
 
 export type Target =
-  | { kind: 'products'; id?: string }
-  | { kind: 'categories'; row?: Category }
-  | { kind: 'units'; row?: Unit };
+  | { kind: 'products'; id?: string | undefined }
+  | { kind: 'categories'; row?: Category | undefined }
+  | { kind: 'units'; row?: Unit | undefined };
 type Props = { access: Access; tax: Taxonomy; target: Target; close: () => void; saved: () => void };
 const tabs = {
   view: 'التفاصيل',
@@ -30,7 +32,7 @@ const tabs = {
   status: 'الحالة',
 };
 type Tab = keyof typeof tabs;
-function Tracking({ value, locked = false }: { value?: string; locked?: boolean }) {
+function Tracking({ value, locked = false }: { value?: string | undefined; locked?: boolean | undefined }) {
   return (
     <label>
       سياسة التتبع
@@ -53,7 +55,7 @@ function choices(items: { id: string; name: string; code: string; isActive: bool
       </option>
     ));
 }
-function MasterFields({ target, tax, detail }: Pick<Props, 'target' | 'tax'> & { detail?: Detail }) {
+function MasterFields({ target, tax, detail }: Pick<Props, 'target' | 'tax'> & { detail?: Detail | undefined }) {
   if (target.kind !== 'products')
     return (
       <>
@@ -307,13 +309,15 @@ export function Editor({ access, tax, target, close, saved }: Props) {
     setBusy(true);
     setError('');
     try {
-      const result = await write(build(new FormData(e.currentTarget)));
+      const payload = await write(build(new FormData(e.currentTarget)));
+      const result = isRecord(payload) ? payload : {};
       saved();
       if (target.kind !== 'products') {
         ref.current?.close();
         return;
       }
-      setId(id ?? result.product.id);
+      const created = isRecord(result.product) ? result.product : {};
+      setId(id ?? z.string().parse(created.id));
       setTab('view');
       setSuccess(true);
       setDetail(undefined);

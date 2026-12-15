@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
-import { normalizeYemeniPhone } from '../../../server/public/customer-phone.js';
-import { destinationFor, safeReturnTo } from '../../../server/public/platform-session.js';
+import { isApiError, isRecord } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
+import { normalizeYemeniPhone } from '../lib/phone';
+import { destinationFor, safeReturnTo } from '../lib/session';
+import { registrationOutcomeViewSchema, sessionIdentitySchema } from '../contracts/auth';
 
 export type Mode = 'login' | 'register' | 'enroll';
 const id = z.string().min(1);
@@ -33,19 +35,9 @@ export function choices(raw: unknown) {
     .categories.filter((c) => c.allowSelfRegistration)
     .sort((a, b) => Number(b.kind === 'customer') - Number(a.kind === 'customer'));
 }
-const user = z.object({
-  id,
-  roles: z.array(id),
-  permissions: z.array(id),
-  entity: z.object({ categoryName: id }).nullish(),
-});
-const session = z.discriminatedUnion('authenticated', [
-  z.object({ authenticated: z.literal(false) }),
-  z.object({ authenticated: z.literal(true), user }),
-]);
 // Only the session endpoint determines access; neither category metadata nor a POST selects a route.
 export function destination(raw: unknown, target: string) {
-  const result = session.parse(raw);
+  const result = sessionIdentitySchema.parse(raw);
   if (!result.authenticated) return null;
   const path = destinationFor(result.user, safeReturnTo(target));
   if (path === '/admin.html') return '/app/dashboard';
@@ -115,7 +107,7 @@ export function command(mode: Mode, data: FormData, selected?: Category) {
 }
 export function issue(error: unknown, mode: Mode) {
   if (error instanceof Invalid) return error.message;
-  if (error instanceof PlatformApiError) {
+  if (isApiError(error)) {
     if (error.status === 429) return 'محاولات كثيرة. انتظر قليلًا ثم حاول مجددًا.';
     if (error.code === 'REGISTRATION_DISABLED' || error.code === 'CATEGORY_DISABLED')
       return 'التسجيل متوقف حاليًا لهذه الفئة.';
@@ -133,18 +125,13 @@ export function issue(error: unknown, mode: Mode) {
 export async function submit(mode: Mode, data: FormData, selected?: Category) {
   const { path, body } = command(mode, data, selected);
   try {
-    const opts = { method: 'POST', body };
+    const opts: PlatformRequestOptions = { method: 'POST', body };
     const result = await api.request(path, opts);
-    if (
-      mode === 'register' &&
-      result?.authenticated === false &&
-      result?.approvalRequired === true &&
-      result?.registrationStatus === 'pending'
-    )
-      return 'pending';
-    return result?.authenticated === true ? 'verify' : 'uncertain';
+    const outcome = registrationOutcomeViewSchema.safeParse(result);
+    if (mode === 'register' && outcome.success && !outcome.data.authenticated) return 'pending';
+    return outcome.success && outcome.data.authenticated ? 'verify' : 'uncertain';
   } catch (e) {
-    if (e instanceof PlatformApiError && e.status >= 400 && e.status < 500) throw e;
+    if (isApiError(e) && e.status >= 400 && e.status < 500) throw e;
     // A lost response is not proof of failure. Do not retry a creation or one-time enrollment.
     return 'uncertain';
   }

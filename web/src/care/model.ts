@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
+import {
+  treatmentAgeGroup,
+  treatmentRequestStatus,
+  treatmentRequestType,
+} from '../contracts/treatment-requests';
 export const types = {
   medicine_name: 'طلب دواء بالاسم',
   symptom_consultation: 'استشارة صيدلانية',
@@ -47,18 +53,9 @@ export const prescription = common.extend({
 });
 export const treatment = common.extend({
   createdAt: id,
-  requestType: z.enum(typesKeys()),
-  status: z.enum([
-    'submitted',
-    'under_review',
-    'needs_info',
-    'quoted',
-    'approved',
-    'converted_to_order',
-    'rejected',
-    'cancelled',
-  ]),
-  ageGroup: z.enum(['child', 'teen', 'adult', 'elderly']).nullish(),
+  requestType: treatmentRequestType,
+  status: treatmentRequestStatus,
+  ageGroup: treatmentAgeGroup.nullish(),
   branchName: optional,
   medicineName: optional,
   dosageQuantity: optional,
@@ -87,9 +84,6 @@ export const treatment = common.extend({
     )
     .optional(),
 });
-function typesKeys() {
-  return Object.keys(types) as (keyof typeof types)[];
-}
 export type Entry = z.infer<typeof prescription> | z.infer<typeof treatment>;
 export const messages = z.object({
   messages: z.array(
@@ -105,26 +99,30 @@ export const messages = z.object({
 export const orders = z.array(z.object({ id, orderNumber: id, branchName: text }));
 export type Orders = z.infer<typeof orders>;
 export function errorText(e: unknown) {
-  return e instanceof PlatformApiError && /[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر إتمام العملية. حدّث السجل للتحقق قبل إعادة المحاولة.';
+  return getErrorMessage(e, 'تعذّر إتمام العملية. حدّث السجل للتحقق قبل إعادة المحاولة.');
 }
 export function client(viewer: string, branch?: string) {
   if (!viewer) throw Error();
   return async (path: string, body?: object, key?: string, blob = false) => {
-    const opts = {
+    const options: PlatformRequestOptions = {
       method: body ? 'POST' : 'GET',
       expectedViewer: viewer,
       expectedBranch: branch,
       idempotencyKey: key,
       responseType: blob ? 'blob' : 'json',
-      ...(body instanceof File ? { rawBody: body, contentType: body.type } : { body }),
     };
+    if (body instanceof File) {
+      if (body.type !== 'image/jpeg' && body.type !== 'image/png')
+        throw new TypeError('A JPEG or PNG binary body is required.');
+      options.rawBody = body;
+      options.contentType = body.type;
+    } else if (body !== undefined) {
+      options.body = body;
+    }
     try {
-      return await api.request(path, opts);
+      return await api.request(path, options);
     } catch (e) {
-      if (e instanceof PlatformApiError && (e.status === 401 || e.code === 'CONTEXT_CHANGED'))
-        location.reload();
+      if (isApiError(e) && (e.status === 401 || e.code === 'CONTEXT_CHANGED')) location.reload();
       throw e;
     }
   };

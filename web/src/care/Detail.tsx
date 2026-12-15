@@ -128,7 +128,7 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
           ) : (
             <Submit
               label="تسجيل القرار النهائي"
-              send={(body) => act('review/decision', { ...body, note: body.note.trim() || null })}
+              send={(body) => act('review/decision', { ...body, note: body.note?.trim() || null })}
             >
               <label>
                 نتيجة المراجعة
@@ -193,7 +193,7 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
               · {money(l.lineTotalMinor, l.scale, r.currencyCode!)} {l.dosageNote}
             </p>
           ))}
-          <b>{money(r.quotedTotalMinor, r.items[0].scale, r.currencyCode)}</b> قبل الرسوم والضريبة
+          <b>{money(r.quotedTotalMinor, r.items[0]?.scale ?? 0, r.currencyCode)}</b> قبل الرسوم والضريبة
         </div>
       ) : null}
       {staff && can && active && (

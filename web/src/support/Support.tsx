@@ -1,8 +1,8 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { z } from 'zod';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { isApiError } from '../lib/errors';
 import { api, type Workspace } from '../dashboard';
-import { authPath, sessionUser, pagesFor } from '../../../server/public/platform-session.js';
+import { authPath, sessionUser, pagesFor } from '../lib/session';
 import { client, date, orders, type Orders } from '../care/model';
 import { Button, Icon, SearchField, Notice } from '../ui/controls';
 import {
@@ -109,7 +109,7 @@ function useInbox(ctx: Context) {
         if (live) {
           readFailed(problem(e));
           if (
-            e instanceof PlatformApiError &&
+            isApiError(e) &&
             (e.status === 403 || e.status === 401 || e.code === 'CUSTOMER_PROFILE_NOT_FOUND')
           )
             set(undefined);

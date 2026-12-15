@@ -1,60 +1,24 @@
-import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError } from '../lib/errors';
+import {
+  inventoryOverviewSchema,
+  stockMovementHistorySchema,
+} from '../contracts/inventory';
+import type {
+  BatchStatus,
+  InventoryOverview,
+  StockBalance,
+  StockBatch,
+  StockMovementHistory,
+  StockMovementType,
+} from '../../../server/contracts/inventory.js';
 import type { Change } from '../command';
 
-const text = z.string();
-const quantity = text.regex(/^\d+$/);
-const stock = z.object({
-  product_id: text,
-  sku: text,
-  product_name: text,
-  batch_number: text.nullable(),
-  expiry_date: text.nullable(),
-  is_expired: z.boolean(),
-  on_hand_base: quantity,
-  reserved_base: quantity,
-  available_base: quantity,
-});
-const status = z.enum(['active', 'blocked', 'quarantine', 'expired']);
-const balance = stock.extend({
-  batch_id: text,
-  location_id: text,
-  location_name: text,
-  location_code: text,
-  batch_status: status,
-});
-const batch = stock.extend({ id: text, status, received_at: text, unit: text });
-const overview = z.object({
-  branchId: text,
-  asOf: text,
-  balances: z.array(balance),
-  batches: z.array(batch),
-  locations: z.array(
-    z.object({ id: text, name: text, code: text, type: z.enum(['saleable', 'quarantine']) }),
-  ),
-  alerts: z.object({
-    lowStockBase: z.int(),
-    expiryDays: z.int(),
-    lowStock: z.int(),
-    nearExpiry: z.int(),
-    alerts: z.array(
-      z.object({
-        kind: z.enum(['lowStock', 'nearExpiry']),
-        sku: text,
-        name: text,
-        unit: text,
-        quantity,
-        expiryDate: text.nullable(),
-        batchId: text.nullable(),
-      }),
-    ),
-  }),
-});
-export type Stock = z.infer<typeof overview>;
-export type Balance = z.infer<typeof balance>;
-export type Batch = z.infer<typeof batch>;
-export const types = {
+export type Stock = InventoryOverview;
+export type Balance = StockBalance;
+export type Batch = StockBatch;
+export type History = StockMovementHistory;
+export const types: Record<StockMovementType, string> = {
   receipt: 'استلام',
   transfer: 'تحويل',
   adjustment_gain: 'تسوية زيادة',
@@ -64,33 +28,12 @@ export const types = {
   return_out: 'مرتجع صادر',
   reversal: 'عكس حركة',
 };
-const history = z.object({
-  branchId: text,
-  hasMore: z.boolean(),
-  rows: z.array(
-    z.object({
-      id: text,
-      movementId: text,
-      type: z.enum(Object.keys(types) as (keyof typeof types)[]),
-      postedAt: text,
-      reason: text.nullable(),
-      name: text,
-      sku: text,
-      batchNumber: text.nullable(),
-      unit: text,
-      origin: text.nullable(),
-      destination: text.nullable(),
-      quantity,
-    }),
-  ),
-});
-export type History = z.infer<typeof history>;
 function verify<T extends { branchId: string }>(data: T, branchId: string) {
   if (data.branchId !== branchId) throw new Error('تغيّر الفرع النشط. أعد تحميل الصفحة.');
   return data;
 }
 export async function readStock(branchId: string) {
-  return verify(overview.parse(await api.request('/inventory/overview')), branchId);
+  return verify(inventoryOverviewSchema.parse(await api.request('/inventory/overview')), branchId);
 }
 export async function movements(
   branchId: string,
@@ -105,10 +48,13 @@ export async function movements(
     type,
     offset: String((page - 1) * 12),
   });
-  return verify(history.parse(await api.request('/inventory/movements?' + query)), branchId);
+  return verify(
+    stockMovementHistorySchema.parse(await api.request('/inventory/movements?' + query)),
+    branchId,
+  );
 }
 export function message(error: unknown) {
-  if (error instanceof PlatformApiError) {
+  if (isApiError(error)) {
     if (error.status === 401 || error.code === 'CSRF_TOKEN_MISSING') {
       login();
       return 'انتهت الجلسة.';
@@ -116,9 +62,7 @@ export function message(error: unknown) {
     if (error.status === 403) return 'ليست لديك صلاحية لتنفيذ هذا الطلب في الفرع.';
     if (error.code === 'IDEMPOTENCY_CONFLICT') return 'تعارض في طلب الحركة. راجع السجل قبل المتابعة.';
   }
-  return error instanceof Error && /[ء-ي]/.test(error.message)
-    ? error.message
-    : 'تعذّر تأكيد النتيجة. تحقق من الاتصال وراجع سجل الفرع.';
+  return getErrorMessage(error, 'تعذّر تأكيد النتيجة. تحقق من الاتصال وراجع سجل الفرع.');
 }
 export const fmt = (v: string) => BigInt(v).toLocaleString('en-US');
 export type Operation = 'transfer' | 'gain' | 'loss' | 'block' | 'unblock';

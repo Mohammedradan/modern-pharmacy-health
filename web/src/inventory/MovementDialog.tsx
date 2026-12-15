@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice } from '../ui/controls';
 import { writer } from '../command';
+import { isApiError, isRecord } from '../lib/errors';
 import { type Stock, type Draft, type Operation, fmt, message, prepare } from './model';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
 
 const titles = {
   transfer: 'تحويل بين المواقع',
@@ -54,14 +54,14 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
     setBusy(true);
     setError('');
     try {
-      const response = await write(review.change);
-      const result = status ? response?.batch : response?.movement;
+      const payload = await write(review.change);
+      const envelope = isRecord(payload) ? payload : {};
+      const record = status ? envelope.batch : envelope.movement;
+      const result = isRecord(record) ? record : undefined;
       if (!result?.id) throw new Error('تعذّر تأكيد النتيجة. راجع السجل قبل تكرار العملية.');
       refresh(status ? 'تم تحديث حالة الدفعة.' : 'تم تسجيل الحركة بنجاح.');
     } catch (e) {
-      setUncertain(
-        !(e instanceof PlatformApiError) || !e.status || e.status >= 500 || e.code === 'BRANCH_CHANGED',
-      );
+      setUncertain(!isApiError(e) || !e.status || e.status >= 500 || e.code === 'BRANCH_CHANGED');
       setError(message(e));
       setBusy(false);
     }

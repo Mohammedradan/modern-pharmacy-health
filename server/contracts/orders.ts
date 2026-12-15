@@ -1,0 +1,120 @@
+/**
+ * Order and fulfillment contracts for the versioned platform API.
+ *
+ * Field names and response shapes mirror the live endpoints exactly
+ * (`GET /api/v1/orders`, `GET /api/v1/orders/:id`, `GET /api/v1/couriers`)
+ * as parsed by `web/src/dispatch/model.ts` — including the snake_case fields
+ * of the order detail payload. Pure types plus dependency-free vocabularies.
+ */
+
+export const ORDER_STATUSES = [
+  'submitted',
+  'under_review',
+  'accepted',
+  'preparing',
+  'ready',
+  'dispatched',
+  'delivered',
+  'rejected',
+  'cancelled',
+  'delivery_failed',
+  'needs_revalidation',
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_DELIVERY_METHODS = ['delivery', 'pickup'] as const;
+
+export type OrderDeliveryMethod = (typeof ORDER_DELIVERY_METHODS)[number];
+
+export const ORDER_HOLD_STATUSES = ['active', 'consumed', 'expired', 'released'] as const;
+
+export type OrderHoldStatus = (typeof ORDER_HOLD_STATUSES)[number];
+
+/** Quantities and money on the wire are digit strings, never JS numbers. */
+export interface OrderQueueRow {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  contactName: string;
+  contactPhone: string | null;
+  deliveryMethod: OrderDeliveryMethod;
+  sortAt: string;
+  address?: string | null | undefined;
+  notes?: string | null | undefined;
+}
+
+/** GET /api/v1/orders?workspace=1 — the dispatch queue. */
+export interface OrderQueueResponse {
+  branchId: string;
+  pageSize: number;
+  rows: OrderQueueRow[];
+  counts: Record<string, number>;
+  total: number;
+  review: boolean;
+  dispatch: boolean;
+}
+
+export interface OrderDetailLine {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  enteredQuantityNumerator: string;
+  enteredQuantityDenominator: string;
+  quotedUnitPriceMinor: string | null;
+  currencyCode: string;
+  requiresPrescription: boolean;
+}
+
+export interface OrderEvent {
+  eventType: string;
+  toStatus: string | null;
+  reason: string | null;
+  occurredAt: string;
+}
+
+export interface OrderStockHold {
+  status: OrderHoldStatus;
+  expiresAt: string;
+}
+
+export interface OrderFulfillment {
+  id: string;
+  status: string;
+  deliveryMethod: OrderDeliveryMethod;
+  courierUserId: string | null;
+  courierName: string | null;
+}
+
+/** GET /api/v1/orders/:id?workspace=1 — the `order` object of the response. */
+export interface OrderDetail {
+  id: string;
+  order_number: string;
+  status: OrderStatus;
+  branch_id: string;
+  contact_name: string;
+  contact_phone: string | null;
+  delivery_method: OrderDeliveryMethod;
+  submitted_at: string;
+  delivery_address: string | null;
+  delivery_notes: string | null;
+  scale: number;
+  handoverReady: boolean;
+  hold: OrderStockHold | null;
+  lines: OrderDetailLine[];
+  events: OrderEvent[];
+  fulfillment: OrderFulfillment | null;
+}
+
+/** GET /api/v1/couriers?workspace=1 */
+export interface CourierRoster {
+  branchId: string;
+  couriers: Courier[];
+}
+
+export interface Courier {
+  id: string;
+  displayName: string;
+  phone: string | null;
+}

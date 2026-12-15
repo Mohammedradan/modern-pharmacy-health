@@ -1,4 +1,6 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { z } from 'zod';
+import { isRecord } from '../lib/errors';
 import { ages, types, valid, inline, retryKey, errorText, type Client, type Orders } from './model';
 export function Preview({ file }: { file: Blob }) {
   const [url, set] = useState('');
@@ -31,7 +33,8 @@ export function Protected({ call, path }: { call: Client; path: string }) {
           wait(true);
           fail('');
           try {
-            set(await call(path, undefined, undefined, true));
+            const media = await call(path, undefined, undefined, true);
+            set(media instanceof Blob ? media : undefined);
           } catch (e) {
             fail(errorText(e));
           } finally {
@@ -145,18 +148,22 @@ export function Intake({
         send={async (body) => {
           if (rx) {
             if (!file) return;
-            const result = await call(
+            const payload = await call(
               path + (body.order ? '?orderId=' + encodeURIComponent(body.order) : ''),
               file,
-              key(body.order, file),
+              key(body.order ?? '', file),
             );
-            done(result.prescription.id);
+            const result = isRecord(payload) ? payload : {};
+            const created = isRecord(result.prescription) ? result.prescription : {};
+            done(z.string().min(1).parse(created.id));
           } else {
             if (!body.ageGroup) delete body.ageGroup;
             const token = key(JSON.stringify(body), file);
             if (file) body.attachmentBase64 = await inline(file);
-            const result = await call(path, body, token);
-            done(result.request.id);
+            const payload = await call(path, body, token);
+            const result = isRecord(payload) ? payload : {};
+            const created = isRecord(result.request) ? result.request : {};
+            done(z.string().min(1).parse(created.id));
           }
         }}
       >

@@ -58,10 +58,11 @@ jobs:
           npm ci
           npm run typecheck
 
-      - name: Build optional React dashboard
+      - name: Typecheck, test and build the React dashboard
         working-directory: web
         run: |
           npm ci
+          npm run typecheck
           npm test
           npm run build
 

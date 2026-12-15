@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { isApiError } from '../lib/errors';
+import type { PlatformRequestOptions } from '../lib/api-client';
 import { errorText, retryKey } from '../care/model';
 
 export const categories = {
@@ -100,7 +101,7 @@ export function changes(before: Inbox, after: Inbox) {
   return after.tickets.filter((t) => known.get(t.id) !== t.revision).map((t) => t.id);
 }
 export function problem(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.code === 'TICKET_CHANGED' || e.code === 'TICKET_CLOSED')
       return 'تغيّرت التذكرة. حدّث المحادثة وراجع آخر رد قبل المتابعة.';
     if (e.code === 'CUSTOMER_PROFILE_NOT_FOUND') return 'يلزم ربط الحساب بملف عميل أولًا.';
@@ -111,13 +112,20 @@ export function problem(e: unknown) {
 export function connection(ctx: Context) {
   const expected = { expectedViewer: ctx.viewer, expectedBranch: ctx.branch ?? undefined };
   let key = retryKey();
-  async function request(path: string, options: { method: string; body?: object; idempotencyKey?: string }) {
-    const opts = { ...options, ...expected };
+  async function request(
+    path: string,
+    options: {
+      method: 'GET' | 'POST' | 'PATCH';
+      body?: object | undefined;
+      idempotencyKey?: string | undefined;
+    },
+  ) {
+    const opts: PlatformRequestOptions = { ...options, ...expected };
     try {
       return await api.request(path, opts);
     } catch (e) {
       if (
-        e instanceof PlatformApiError &&
+        isApiError(e) &&
         (e.status === 401 || e.code === 'CONTEXT_CHANGED' || (e.status === 403 && options.method === 'GET'))
       )
         location.reload();

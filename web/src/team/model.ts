@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { api, login } from '../dashboard';
-import { PlatformApiError } from '../../../server/public/platform-api.js';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 const text = z.string(),
   flag = z.boolean();
 const branch = z.object({
@@ -74,16 +74,14 @@ export async function readMatrix(branchId: string) {
   return matrix.parse(await api.request('/admin/roles-matrix?branchId=' + enc(branchId)));
 }
 export function message(e: unknown) {
-  if (e instanceof PlatformApiError) {
+  if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.status === 403) return 'لا تملك الصلاحية المطلوبة.';
     if (e.status === 400) return 'تحقق من البيانات والحقول المطلوبة.';
     if (e.status === 409 && !/[ء-ي]/.test(e.message))
       return 'تعارض مع الحالة الحالية. حدّث القائمة قبل المتابعة.';
   }
-  return e instanceof Error && /^[ء-ي]/.test(e.message)
-    ? e.message
-    : 'تعذّر تأكيد النتيجة. أعد تحميل الصفحة قبل المحاولة مجددًا.';
+  return getErrorMessage(e, 'تعذّر تأكيد النتيجة. أعد تحميل الصفحة قبل المحاولة مجددًا.');
 }
 export type Action = {
   title: string;
@@ -94,18 +92,24 @@ export type Action = {
 export type Field = {
   name: string;
   label: string;
-  value?: string;
-  type?: 'tel' | 'password' | 'email';
-  min?: number;
-  max?: number;
-  optional?: boolean;
-  choices?: { value: string; label: string }[];
+  value?: string | undefined;
+  type?: 'tel' | 'password' | 'email' | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+  optional?: boolean | undefined;
+  choices?: { value: string; label: string }[] | undefined;
 };
 const value = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 export async function write(path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>) {
   const options = { method, body };
   const response = await api.request(path, options);
-  if (!response?.result && !response?.branch?.id && !response?.staff?.userId) throw new Error();
+  const data = isRecord(response) ? response : {};
+  if (
+    !data.result &&
+    !(isRecord(data.branch) && data.branch.id) &&
+    !(isRecord(data.staff) && data.staff.userId)
+  )
+    throw new Error();
   return response;
 }
 export function branchEditor(row?: Branch): Action {
@@ -122,7 +126,7 @@ export function branchEditor(row?: Branch): Action {
     fields,
     async send(form) {
       const body = Object.fromEntries(fields.map((f) => [f.name, value(form, f.name)]));
-      if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(body.code))
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(body.code ?? ''))
         throw new Error('استخدم حروفًا إنجليزية وأرقامًا وشرطة أو شرطة سفلية في الرمز.');
       await write('/admin/branches' + (row ? '/' + enc(row.id) : ''), row ? 'PATCH' : 'POST', body);
     },

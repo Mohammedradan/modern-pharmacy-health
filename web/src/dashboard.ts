@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { createPlatformApi, PlatformApiError } from '../../server/public/platform-api.js';
+import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
+import { isApiError, isRecord } from './lib/errors';
 import {
   authPath,
   dashboard,
@@ -8,7 +9,7 @@ import {
   pagesFor,
   roleLabel,
   sessionUser,
-} from '../../server/public/platform-session.js';
+} from './lib/session';
 
 const count = z.int().nonnegative();
 const timestamp = z.iso.datetime();
@@ -220,7 +221,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
       canAddProduct: user.permissions?.includes('catalog.product.manage') === true,
     };
   } catch (error) {
-    if (error instanceof PlatformApiError && error.status === 401) return login();
+    if (isApiError(error) && error.status === 401) return login();
     throw error;
   }
 }
@@ -232,21 +233,22 @@ export function money(minor: number | string) {
 }
 
 export async function switchBranch(branchId: string) {
-  const options = { method: 'PATCH', body: { branchId } };
+  const options: PlatformRequestOptions = { method: 'PATCH', body: { branchId } };
   const result = await api.request('/admin/branch-context', options);
-  if (result?.activeBranchId !== branchId) throw new Error('Branch switch not confirmed');
+  if (!isRecord(result) || result.activeBranchId !== branchId)
+    throw new Error('Branch switch not confirmed');
 }
 export async function changePassword(currentPassword: string, password: string) {
-  const options = { method: 'POST', body: { currentPassword, password } };
+  const options: PlatformRequestOptions = { method: 'POST', body: { currentPassword, password } };
   const result = await api.request('/auth/password', options);
-  if (result?.changed !== true) throw new Error('Password change not confirmed');
+  if (!isRecord(result) || result.changed !== true) throw new Error('Password change not confirmed');
 }
 export async function logout() {
   await api.logout();
 }
 
 export function actionError(error: unknown) {
-  if (error instanceof PlatformApiError) {
+  if (isApiError(error)) {
     if (error.status === 401 || error.code === 'CSRF_TOKEN_MISSING') {
       login();
       return 'انتهت الجلسة.';

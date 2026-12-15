@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
+import { isRecord } from '../lib/errors';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
 import { clear, login, money, problem, register, type Customer } from './model';
 const text = z.string();
@@ -73,7 +74,10 @@ function useLoad<T>(load: () => Promise<T>, key: string) {
 export function Offers() {
   const [category, pick] = useState('');
   const { data, pending } = useLoad(
-    async () => z.array(offer).parse((await api.request('/public/offers?workspace=1')).offers),
+    async () => {
+      const payload = await api.request('/public/offers?workspace=1');
+      return z.array(offer).parse(isRecord(payload) ? payload.offers : undefined);
+    },
     'offers',
   );
   if (!data) return pending;

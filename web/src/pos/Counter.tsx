@@ -229,7 +229,7 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
         <Button
           className="quiet"
           disabled={!products || products.length < 13}
-          onClick={() => products && pages([...stack, products[11].sku])}
+          onClick={() => products && pages([...stack, products[11]?.sku ?? ''])}
         >
           التالي
         </Button>
@@ -367,7 +367,7 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
       {error && <Notice kind="error">{error}</Notice>}
       <CheckoutLayout catalog={search} basket={basket} />
       {options && (
-        <Modal title={options[0].name} close={() => list(undefined)}>
+        <Modal title={options[0]?.name ?? ''} close={() => list(undefined)}>
           <p>اختر وحدة البيع لإضافتها إلى السلة</p>
           {options.map((r) => (
             <button key={r.productUnitId} className="till-option" onClick={() => add(r)}>
