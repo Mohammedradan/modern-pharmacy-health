@@ -121,20 +121,21 @@ body > .sidebar {
 .profile small { display: block; color: var(--rail-muted); font-weight: 500; font-size: .7rem; margin-top: 1px; }
 .avatar, .close-nav, .collapse-nav {
   display: grid; place-items: center; flex: none;
-  width: 40px; height: 40px; padding: 0;
+  padding: 0;
 }
-.avatar { background: var(--rail-2); color: #d8e5f2; border-radius: 50%; }
+.avatar { width: 40px; height: 40px; background: var(--rail-2); color: #d8e5f2; border-radius: 50%; }
+.close-nav, .collapse-nav { width: 36px; height: 36px; }
 .logout {
   color: #f0b0b0; background: none; border: 0;
   margin-top: 2px; width: 100%; justify-content: flex-start;
-  padding: 9px 12px; border-radius: 10px; font-size: .82rem; font-weight: 650;
+  padding: 9px 12px; border-radius: var(--radius-control, 9px); font-size: .82rem; font-weight: 650;
   cursor: pointer;
 }
 .logout:hover { background: #2b2632; color: #ffc9c9; }
 .logout-error { color: #ffb4b4; margin: 0; font-size: .74rem; }
 .close-nav { display: none; color: var(--rail-text); border: 0; background: none; cursor: pointer; }
 .close-nav:hover { background: var(--rail-2); color: #fff; }
-.collapse-nav { color: var(--rail-muted); border: 1px solid var(--rail-line); background: none; cursor: pointer; border-radius: 9px; }
+.collapse-nav { color: var(--rail-muted); border: 1px solid var(--rail-line); background: none; cursor: pointer; border-radius: var(--radius-control, 9px); }
 .collapse-nav:hover { color: #fff; background: var(--rail-2); border-color: #2e4462; }
 .collapse-nav .icon { width: 18px; height: 18px; }
 

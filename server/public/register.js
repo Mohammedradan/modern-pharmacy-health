@@ -239,6 +239,7 @@ form.addEventListener('submit', async event => {
   if (selected.kind === 'customer' && !data.branchId) return show('اختر فرع الصيدلية قبل الإرسال.', true);
 
   submit.disabled = true;
+  submit.setAttribute('aria-busy', 'true');
   show('');
   hideNext();
   try {
@@ -250,6 +251,7 @@ form.addEventListener('submit', async event => {
         show('تم استلام طلب التسجيل بنجاح. حسابك بانتظار موافقة إدارة الصيدلية.');
         nextStep.textContent = 'بعد مراجعة الطلب والموافقة عليه، يمكنك تسجيل الدخول برقم هاتفك وكلمة المرور التي أنشأتها.';
         nextStep.hidden = false;
+        submit.removeAttribute('aria-busy');
         form.hidden = true;
         showCategoryStep(true);
         return;
@@ -275,6 +277,7 @@ form.addEventListener('submit', async event => {
       show('تم استلام طلب التسجيل بنجاح. حسابك الآن بانتظار موافقة إدارة المنصة، ولن تتمكن من تسجيل الدخول قبل الموافقة.');
       nextStep.textContent = 'بعد مراجعة الطلب والموافقة عليه، يمكنك تسجيل الدخول برقم هاتفك وكلمة المرور التي أنشأتها.';
       nextStep.hidden = false;
+      submit.removeAttribute('aria-busy');
       form.hidden = true;
       showCategoryStep(true);
       return;
@@ -289,6 +292,7 @@ form.addEventListener('submit', async event => {
     else if (error.status === 403 && error.code === 'REGISTRATION_DISABLED') show('التسجيل الذاتي متوقف حالياً لهذه الفئة من إدارة المنصة.', true);
     else show(error.message || 'تعذر إنشاء الحساب. تحقق من البيانات وحاول مجدداً.', true);
     submit.disabled = false;
+    submit.removeAttribute('aria-busy');
   }
 });
 

@@ -334,6 +334,11 @@ function toLocal(iso) {
 function setSaving(form, saving) {
   form.closest('dialog').setAttribute('aria-busy', String(saving));
   for (const button of form.querySelectorAll('button')) button.disabled = saving;
+  const submit = form.querySelector('[type=submit]');
+  if (submit) {
+    if (saving) submit.setAttribute('aria-busy', 'true');
+    else submit.removeAttribute('aria-busy');
+  }
 }
 
 let latestRequest = 0;

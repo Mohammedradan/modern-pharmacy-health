@@ -84,6 +84,7 @@ function account(user) {
   logout.append(icon('logout'), 'تسجيل الخروج');
   logout.addEventListener('click', async () => {
     logout.disabled = true;
+    logout.setAttribute('aria-busy', 'true');
     errorBox.textContent = '';
     try {
       await api.logout();
@@ -91,6 +92,7 @@ function account(user) {
     } catch (error) {
       errorBox.textContent = error.message || 'تعذّر تسجيل الخروج. حاول مجددًا.';
       logout.disabled = false;
+      logout.removeAttribute('aria-busy');
     }
   });
   footer.append(profile);

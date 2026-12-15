@@ -157,6 +157,7 @@ function buildAccountMenu(user, { openPasswordDialog, redirectAfterLogout, api, 
   errorBox.setAttribute('role', 'alert');
   logout.addEventListener('click', async () => {
     logout.disabled = true;
+    logout.setAttribute('aria-busy', 'true');
     errorBox.textContent = '';
     try {
       await api.logout();
@@ -164,6 +165,7 @@ function buildAccountMenu(user, { openPasswordDialog, redirectAfterLogout, api, 
     } catch (error) {
       errorBox.textContent = error.message || 'تعذّر تسجيل الخروج. حاول مجددًا.';
       logout.disabled = false;
+      logout.removeAttribute('aria-busy');
     }
   });
   panel.append(password, logout, errorBox);
@@ -238,6 +240,7 @@ function buildSidebar({ user, pages, current, api, icon, openPasswordDialog, red
   errorBox.setAttribute('role', 'alert');
   logout.addEventListener('click', async () => {
     logout.disabled = true;
+    logout.setAttribute('aria-busy', 'true');
     errorBox.textContent = '';
     try {
       await api.logout();
@@ -245,6 +248,7 @@ function buildSidebar({ user, pages, current, api, icon, openPasswordDialog, red
     } catch (error) {
       errorBox.textContent = error.message || 'تعذّر تسجيل الخروج. حاول مجددًا.';
       logout.disabled = false;
+      logout.removeAttribute('aria-busy');
     }
   });
   account.append(profile, logout, errorBox);
