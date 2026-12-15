@@ -1,7 +1,7 @@
 .dispatch-page {
   display: grid;
-  gap: 18px;
-  font-size: 14px;
+  gap: var(--s-lg);
+  font-size: var(--text-md);
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
@@ -18,7 +18,7 @@
 .dispatch-head h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
   flex-wrap: wrap;
 }
 .dispatch-head {
@@ -28,7 +28,7 @@
 .dispatch-dialog small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .dispatch-page svg,
 .dispatch-dialog svg {
@@ -40,64 +40,64 @@
 .delivery-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 12px;
+  gap: var(--s3);
 }
 .courier .dispatch-metrics {
   grid-template-columns: repeat(3, 1fr);
 }
 .dispatch-metrics button {
   display: flex;
-  gap: 10px;
+  gap: var(--s-sm);
   align-items: center;
   background: white;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   padding: 16px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   text-align: start;
 }
 .dispatch-metrics button span {
   display: grid;
   place-items: center;
-  border-radius: 13px;
-  background: #e4f7f3;
-  color: #087664;
+  border-radius: var(--radius-panel);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   width: 40px;
   height: 40px;
 }
 .dispatch-metrics button:nth-child(2) span {
-  background: #eaf3ff;
-  color: #2165ba;
+  background: var(--info-soft);
+  color: var(--info);
 }
 .dispatch-metrics button:nth-child(3) span {
-  background: #fff3df;
-  color: #955309;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .dispatch-metrics button[aria-pressed='true'] {
-  border-color: var(--teal);
+  border-color: var(--brand);
   box-shadow: 0 3px 14px #00877912;
 }
 .dispatch-metrics button:last-child span {
-  color: #ab3750;
-  background: #fff2f4;
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .courier .dispatch-metrics button:last-child span {
-  background: #fff3df;
-  color: #955309;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .dispatch-metrics button[aria-pressed='true'] {
-  background: #f1fcfa;
+  background: var(--brand-soft);
 }
 .dispatch-metrics strong {
   display: block;
-  color: var(--navy);
+  color: var(--ink);
   font-size: 23px;
 }
 .dispatch-tools {
   padding: 16px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .dispatch-note {
   padding: 0 16px 14px;
@@ -106,7 +106,7 @@
   background: none;
   border: 0;
   min-height: 44px;
-  color: var(--teal);
+  color: var(--brand);
   font: inherit;
 }
 .dispatch-page button {
@@ -116,15 +116,15 @@
 .dispatch-page .rejected,
 .dispatch-dialog .dispatch-line span,
 .dispatch-dialog .warn {
-  color: #a32f48;
-  background: #fff0f2;
-  border-radius: 9px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
   padding: 6px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .dispatch-page footer {
-  color: var(--teal);
-  font-size: 13px;
+  color: var(--brand);
+  font-size: var(--text-sm);
 }
 .delivery-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -133,10 +133,10 @@
 .delivery-grid article {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--s-xs);
   border: 1px solid var(--line);
   padding: 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
 }
 .dispatch-head h2 {
   font-size: 17px;
@@ -149,24 +149,24 @@
   overflow-wrap: anywhere;
 }
 .dispatch-dialog .dispatch-head {
-  font-size: 12px;
+  font-size: var(--text-xs);
   margin-block: 8px;
 }
 .dispatch-dialog h3 {
-  font-size: 16px;
+  font-size: var(--text-lg);
   margin-bottom: 8px;
 }
 .dispatch-contact {
   display: grid;
-  gap: 4px;
-  background: #f5f8fb;
+  gap: var(--s1);
+  background: var(--surface-muted);
   padding: 14px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   margin: 12px 0;
   line-height: 1.8;
 }
 .dispatch-contact a {
-  color: var(--teal);
+  color: var(--brand);
   min-height: 44px;
   line-height: 44px;
   width: fit-content;
@@ -177,21 +177,21 @@
   width: 100%;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   font: inherit;
 }
 .dispatch-line {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 5px;
+  gap: var(--s-xs);
   padding: 10px 0;
   border-top: 1px solid var(--line);
 }
 .dispatch-dialog .hold {
-  background: #e7f8f3;
-  color: #09665e;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .dispatch-dialog summary {
   cursor: pointer;
@@ -202,13 +202,13 @@
   margin-top: auto;
 }
 .dispatch-actions .negative {
-  background: #a63049;
+  background: var(--danger);
   color: white;
 }
 @media (max-width: 1150px) {
   .dispatch-metrics button {
     padding: 10px;
-    gap: 6px;
+    gap: var(--s-xs);
     flex-direction: column;
     text-align: center;
   }
@@ -216,16 +216,16 @@
     padding-inline: 5px;
   }
   .dispatch-metrics {
-    gap: 6px;
+    gap: var(--s-xs);
   }
 }
 @media (max-width: 760px) {
   .dispatch-metrics {
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: var(--s-xs);
   }
   .dispatch-metrics button {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     padding: 8px 3px;
   }
   .dispatch-metrics button span {
@@ -242,7 +242,7 @@
   .dispatch-tools,
   .delivery-grid {
     padding: 10px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .dispatch-page h1 {
     font-size: 19px;
@@ -251,18 +251,18 @@
     flex: 1;
   }
   .dispatch-page > .dispatch-head small {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
   .dispatch-page td {
     padding-inline: 14px;
   }
   .dispatch-dialog.ui-dialog {
     padding: 13px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .dispatch-actions .ui-button {
     flex: 1;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .dispatch-line {
     grid-template-columns: 1fr 1fr;

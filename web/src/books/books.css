@@ -2,7 +2,7 @@
 .books-sheet {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--s4);
   overflow-wrap: anywhere;
 }
 .books-head,
@@ -15,7 +15,7 @@
 .books-head a {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
   flex-wrap: wrap;
 }
 .books-head {
@@ -29,12 +29,12 @@
 .books-head small,
 .books-note,
 .books-caption {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .books-head a,
 .books .ui-trigger {
-  color: var(--teal);
+  color: var(--brand);
   font-weight: 600;
 }
 .books svg {
@@ -44,25 +44,25 @@
 .books-tabs {
   background: white;
   border: 1px solid var(--line);
-  border-radius: 15px;
-  gap: 4px;
+  border-radius: var(--radius-card);
+  gap: var(--s1);
   padding: 5px;
 }
 .books-tabs button {
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   flex: 1 0 auto;
   min-height: 44px;
   padding: 6px 12px;
   font-weight: 600;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .books-tabs button[aria-pressed='true'] {
-  background: var(--teal);
+  background: var(--brand);
   color: white;
 }
 .books-tabs button[aria-pressed='false']:hover {
-  background: #eaf6f4;
+  background: var(--brand-soft);
 }
 .books .books-tools {
   padding: 16px;
@@ -70,14 +70,14 @@
 .books-tools label:not(.ui-search) {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--s2);
+  font-size: var(--text-sm);
   min-width: 0;
 }
 .books input:not([type='search']) {
-  border: 1px solid #d7e1e8;
+  border: 1px solid var(--line-strong);
   background: white;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: inherit;
   font: inherit;
   min-height: 44px;
@@ -97,7 +97,7 @@
 .books-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
-  gap: 14px;
+  gap: var(--s-md);
 }
 .books-stats .panel {
   padding: 20px;
@@ -106,7 +106,7 @@
 .books-stats span {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   padding-inline-end: 24px;
 }
 .books-stats strong {
@@ -118,23 +118,23 @@
   position: absolute;
   inset-inline-end: 16px;
   top: 16px;
-  color: var(--teal);
-  background: #e5f6f3;
+  color: var(--brand);
+  background: var(--brand-soft);
   padding: 6px;
   width: 30px;
   height: 30px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .books-stats .panel:first-child {
-  background: #103650;
+  background: var(--ink);
   color: white;
 }
 .books-stats .panel:first-child span {
-  color: #d7e7ec;
+  color: var(--rail-text);
 }
 .books-stats .panel:first-child svg {
-  color: #90e3da;
-  background: #214b62;
+  color: var(--rail-accent);
+  background: var(--ink-2);
 }
 .books .ui-table td {
   padding-block: 12px;
@@ -145,10 +145,10 @@
 .books-cell progress {
   width: clamp(80px, 13vw, 200px);
   height: 10px;
-  accent-color: var(--teal);
+  accent-color: var(--brand);
 }
 .books .ui-trigger {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .books .books-dialog {
   max-width: min(94vw, 510px);
@@ -162,7 +162,7 @@
 .books-dialog label {
   display: grid;
   margin-bottom: 14px;
-  gap: 8px;
+  gap: var(--s2);
   grid-template-columns: minmax(0, 1fr);
 }
 .books-line {
@@ -172,7 +172,7 @@
 @media (max-width: 800px) {
   .books-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--s-sm);
   }
   .books-stats .panel {
     padding: 14px;
@@ -182,13 +182,13 @@
   }
   .books-stats span {
     padding: 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .books-stats svg {
     display: none;
   }
   .books-tabs button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 5px 8px;
     flex: 1 0 30%;
   }
@@ -205,11 +205,11 @@
   }
   .books .books-tools {
     padding: 12px;
-    gap: 8px;
+    gap: var(--s2);
   }
   .books-tools .ui-button {
     padding: 0 10px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .books .ui-select,
   .books-tools .ui-search {
@@ -228,10 +228,10 @@
   }
   .books-caption,
   .books-note {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .books-head a {
-    gap: 4px;
+    gap: var(--s1);
   }
 }
 @media print {

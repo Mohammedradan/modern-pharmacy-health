@@ -1,7 +1,7 @@
 .till {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--s-lg);
   overflow-wrap: anywhere;
 }
 .till-head,
@@ -18,7 +18,7 @@
 .till-check {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-sm);
   flex-wrap: wrap;
 }
 .till-head,
@@ -35,7 +35,7 @@
 .till-print small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .till svg {
   vertical-align: middle;
@@ -46,18 +46,18 @@
   padding: 5px;
   background: white;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  gap: 4px;
+  border-radius: var(--radius-card);
+  gap: var(--s1);
 }
 .till-tabs button {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   font-weight: 500;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   justify-content: center;
 }
 .till-tabs button[aria-pressed='true'] {
-  background: var(--teal);
+  background: var(--brand);
   color: white;
 }
 .till-search,
@@ -72,28 +72,28 @@
 .till-products {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(172px, 100%), 1fr));
-  gap: 10px;
+  gap: var(--s-sm);
   margin-bottom: 16px;
 }
 .till-products button {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: var(--s-xs);
   text-align: start;
   border: 1px solid var(--line);
   padding: 13px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   line-height: 1.65;
-  background: #fcfdff;
+  background: var(--surface);
 }
 .till-products button:hover:not(:disabled),
 .till-option:hover {
-  background: #eefaf7;
-  border-color: var(--teal);
+  background: var(--brand-soft);
+  border-color: var(--brand);
 }
 .till-products span {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   color: var(--muted);
   direction: ltr;
   flex-direction: row-reverse;
@@ -102,43 +102,43 @@
   padding: 7px;
   width: 32px;
   height: 32px;
-  background: #dff7f1;
-  color: var(--teal);
-  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-radius: var(--radius-control);
 }
 .till-products span svg:last-child {
   margin-right: auto;
-  color: var(--teal);
+  color: var(--brand);
 }
 .till-products strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .till-products small {
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .till-products button:disabled {
   cursor: not-allowed;
-  background: #f5f7fa;
+  background: var(--surface-muted);
   color: var(--muted);
 }
 .till-products button:disabled small {
-  color: #a34437;
+  color: var(--danger);
 }
 .till-products button:disabled svg:first-child {
-  background: #ffebe6;
-  color: #a34437;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .till .checkout-layout > section:last-child {
   top: 90px;
   max-height: calc(100dvh - 110px);
-  border-radius: 18px;
+  border-radius: var(--radius-dialog);
 }
 .till-basket {
   display: grid;
-  gap: 14px;
+  gap: var(--s-md);
 }
 .till-basket h2 {
-  color: var(--teal);
+  color: var(--brand);
 }
 .till-empty {
   min-height: 170px;
@@ -146,14 +146,14 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
 }
 .till-empty svg {
   width: 58px;
   height: 58px;
-  background: #edf6f7;
-  color: var(--teal);
-  border-radius: 20px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-radius: var(--radius-card);
   padding: 13px;
 }
 .till-basket article,
@@ -161,7 +161,7 @@
 .till-shifts article {
   padding: 12px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .till-basket article .till-head strong {
   flex: 1;
@@ -172,7 +172,7 @@
 }
 .till-qty {
   margin-top: 9px;
-  gap: 5px;
+  gap: var(--s-xs);
 }
 .till-qty input {
   width: 84px;
@@ -181,18 +181,18 @@
 .till-sum,
 .till-account,
 .till-alert {
-  background: #eaf8f4;
-  color: #07665c;
-  border-radius: 13px;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  border-radius: var(--radius-panel);
   padding: 14px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .till-sum strong {
   font-size: 18px;
 }
 .till-alert {
-  background: #fff3df;
-  color: #884909;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .till-account .ui-button {
   margin-top: 6px;
@@ -226,8 +226,8 @@
 .till-modal input:not([type='checkbox'], [type='search']),
 .till-qty input {
   max-width: 100%;
-  border-radius: 10px;
-  border: 1px solid #d1dce5;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-strong);
   min-height: 44px;
   padding: 6px 10px;
 }
@@ -240,11 +240,11 @@
   padding: 12px;
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   margin-top: 8px;
 }
 .till-option bdi {
-  color: var(--teal);
+  color: var(--brand);
   font-weight: 600;
 }
 .till-snapshot h2 {
@@ -258,7 +258,7 @@
 }
 .till-pay {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   margin: 14px 0 0;
   min-width: 0;
   padding: 14px;
@@ -271,14 +271,14 @@
 }
 .till-check {
   flex-wrap: nowrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
   min-height: 44px;
 }
 .till-check input {
   flex: none;
   width: 22px;
   height: 22px;
-  accent-color: var(--teal);
+  accent-color: var(--brand);
 }
 @media (max-width: 1050px) {
   .till-search,
@@ -297,7 +297,7 @@
 }
 @media (max-width: 740px) {
   .till {
-    gap: 12px;
+    gap: var(--s3);
   }
   .till h1 {
     font-size: 20px;
@@ -311,11 +311,11 @@
   .till-tabs {
     width: 100%;
     padding: 4px;
-    gap: 2px;
+    gap: var(--s-2xs);
   }
   .till-tabs button {
-    font-size: 11px;
-    gap: 4px;
+    font-size: var(--text-2xs);
+    gap: var(--s1);
     padding: 0 5px;
     flex: 1 0 auto;
   }
@@ -336,11 +336,11 @@
     display: none;
   }
   .till-search form {
-    gap: 6px;
-    font-size: 12px;
+    gap: var(--s-xs);
+    font-size: var(--text-xs);
   }
   .till-search .till-head small {
-    font-size: 10px;
+    font-size: var(--text-2xs);
   }
   .till-search .ui-button,
   .till-tools .ui-button {
@@ -351,7 +351,7 @@
   }
   .till-modal .till-actions button {
     flex: 1 0 auto;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .till-tools .ui-search {
     flex-basis: 100%;

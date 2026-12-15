@@ -1,6 +1,6 @@
 .care {
   display: grid;
-  gap: 16px;
+  gap: var(--s4);
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -16,7 +16,7 @@
 .care-nav a {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--s3);
   flex-wrap: wrap;
 }
 .care-head div {
@@ -30,7 +30,7 @@
 }
 .care a,
 .care small {
-  color: #076b65;
+  color: var(--brand-hover);
 }
 .care a {
   font-weight: 600;
@@ -38,30 +38,30 @@
 .care-nav {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #e4edf1;
-  border-radius: 16px;
+  background: var(--line);
+  border-radius: var(--radius-card);
   padding: 5px;
-  gap: 5px;
+  gap: var(--s-xs);
 }
 .care-nav a {
   justify-content: center;
   min-height: 50px;
   padding: 6px;
-  gap: 7px;
-  border-radius: 12px;
+  gap: var(--s-xs);
+  border-radius: var(--radius-panel);
   text-align: center;
-  color: #40536a;
+  color: var(--ink-2);
 }
 .care [aria-current='true'],
 .care button.primary {
-  background: #076e66;
+  background: var(--brand-hover);
   color: white;
 }
 .care-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: start;
-  gap: 18px;
+  gap: var(--s-lg);
 }
 .care-panel,
 .care fieldset,
@@ -70,17 +70,17 @@
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--s-md);
 }
 .care-panel {
   background: white;
   padding: clamp(14px, 2vw, 26px);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-dialog);
   box-shadow: 0 6px 18px #173c5607;
 }
 .care-panel:focus {
-  outline: 2px solid #6cbdb6;
+  outline: 2px solid var(--brand-line);
   scroll-margin: 100px;
 }
 .care fieldset {
@@ -89,30 +89,30 @@
   border: none;
 }
 .care label {
-  gap: 6px;
+  gap: var(--s-xs);
   font-weight: 550;
 }
 .care :is(button, input, textarea, select, summary) {
   font: inherit;
   color: inherit;
   min-height: 44px;
-  border: 1px solid #ccdae2;
+  border: 1px solid var(--line-strong);
   background: white;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   padding: 10px 13px;
   min-width: 0;
   max-width: 100%;
 }
 .care :is(button, summary) {
   cursor: pointer;
-  color: #076b65;
+  color: var(--brand-hover);
   font-weight: 600;
 }
 .care button:hover,
 .care [aria-pressed='true'] {
-  background: #e5f6f3;
-  color: #075f58;
-  border-color: var(--teal);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  border-color: var(--brand);
 }
 .care textarea {
   resize: vertical;
@@ -120,23 +120,23 @@
 }
 .care small,
 .care p {
-  font-size: 13px;
-  color: #53647a;
+  font-size: var(--text-sm);
+  color: var(--muted);
   white-space: pre-wrap;
 }
 .care-row {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 6px;
+  gap: var(--s-xs);
   text-align: start;
   align-items: center;
 }
 .care-row span {
-  background: #e4f4f0;
-  color: #085b52;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   padding: 4px 9px;
-  border-radius: 12px;
-  font-size: 12px;
+  border-radius: var(--radius-panel);
+  font-size: var(--text-xs);
 }
 .care-row small {
   grid-column: 1/-1;
@@ -149,17 +149,17 @@
 .care-empty svg {
   width: 48px;
   height: 48px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .care-message,
 .medical-file,
 .care [role='status'] {
-  background: #f0f7f8;
+  background: var(--brand-soft);
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .medical-file {
-  border: 1px dashed #93b8b9;
+  border: 1px dashed var(--brand-line);
 }
 .care img {
   display: block;
@@ -168,7 +168,7 @@
   margin: auto;
 }
 .care [role='alert'] {
-  color: #9b2639;
+  color: var(--danger);
 }
 .care details form {
   margin-top: 14px;
@@ -184,16 +184,16 @@
     display: none;
   }
   .care-nav a {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .care-head a {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .care-head div {
     width: 100%;
   }
   .care :is(input, textarea, select) {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
 }
 @media print {

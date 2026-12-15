@@ -15,7 +15,7 @@
 .team-stats button,
 .team-permissions label {
   display: flex;
-  gap: 10px;
+  gap: var(--s-sm);
   align-items: center;
 }
 .team-head {
@@ -26,17 +26,17 @@
   font-size: 26px;
 }
 .team-head small {
-  font-size: 12px;
-  gap: 5px;
+  font-size: var(--text-xs);
+  gap: var(--s-xs);
 }
 .team-head small svg,
 .team-line svg {
   width: 17px;
-  color: var(--teal);
+  color: var(--brand);
 }
 .team-head .quiet {
   background: white;
-  border: 1px solid #cddfe4;
+  border: 1px solid var(--line-strong);
 }
 .team-buttons {
   flex-wrap: wrap;
@@ -44,26 +44,26 @@
 .team-buttons button:not(.ui-button),
 .team-tabs button {
   font: inherit;
-  color: var(--teal);
-  font-size: 12px;
+  color: var(--brand);
+  font-size: var(--text-xs);
   font-weight: 600;
   padding: 0 6px;
 }
 .team-buttons button.danger {
-  color: #ae3151;
+  color: var(--danger);
 }
 .team-tabs {
-  border-bottom: 1px solid #d9e3ed;
+  border-bottom: 1px solid var(--line-strong);
 }
 .team-tabs button {
-  color: #50667b;
+  color: var(--muted);
   border-bottom: 3px solid transparent;
   padding: 0 16px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .team-tabs [aria-pressed='true'] {
-  color: var(--teal);
-  border-color: var(--teal);
+  color: var(--brand);
+  border-color: var(--brand);
 }
 .team-stats,
 .team-grid,
@@ -71,27 +71,27 @@
 .team-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--s-md);
 }
 .team-stats button {
   padding: 16px 20px;
   text-align: start;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
-  color: #51657a;
+  color: var(--muted);
   background: white;
   border: 1px solid var(--line);
-  border-radius: 17px;
-  gap: 14px;
+  border-radius: var(--radius-card);
+  gap: var(--s-md);
 }
 .team-stats button:hover,
 .team-stats [aria-pressed='true'] {
-  border-color: #62bbb0;
+  border-color: var(--brand-line);
   box-shadow: 0 3px 10px #15364b09;
 }
 .team-stats strong {
-  font: bold 26px/1.3 Arial;
-  color: var(--navy);
+  font: bold 26px/1.3 var(--font-sans);
+  color: var(--ink);
   display: block;
 }
 .team-symbol {
@@ -100,43 +100,43 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  background: #e3f6f3;
-  color: var(--teal);
+  border-radius: var(--radius-panel);
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .team-stats button:first-child span {
-  background: #e7efff;
-  color: #3065b3;
+  background: var(--info-soft);
+  color: var(--info);
 }
 .team-stats button:last-child span,
 .team-tag.off {
-  background: #ffedf1;
-  color: #ac3550;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .team-tools {
   padding: 18px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .team-tools select {
   width: 21%;
 }
 .team-person {
   font-weight: 600;
-  color: var(--navy);
+  color: var(--ink);
 }
 .team-person span {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 .team-page tr:nth-child(3n + 2) .team-symbol {
-  color: #6952b1;
-  background: #efeafb;
+  color: var(--violet);
+  background: var(--violet-soft);
 }
 .team-page tr:nth-child(3n) .team-symbol {
-  color: #9e5700;
-  background: #fff1dc;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .team-page .ui-table td {
   padding-block: 11px;
@@ -145,7 +145,7 @@
   padding-inline-end: 18px;
 }
 .team-page td button {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .team-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
@@ -153,47 +153,47 @@
 }
 .team-branch {
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: linear-gradient(#f3fbfa, white 48%);
+  border-radius: var(--radius-card);
+  background: linear-gradient(var(--brand-soft), white 48%);
   padding: 17px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: var(--s2);
 }
 .team-branch .team-buttons {
   margin-top: auto;
   border-top: 1px solid var(--line);
   padding-top: 12px;
   justify-content: space-between;
-  gap: 3px;
+  gap: var(--s1);
 }
 .team-branch h2 {
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 .team-branch .ui-button {
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 0 10px;
 }
 .team-strip {
   margin-bottom: 8px;
 }
 .team-line {
-  font-size: 12px;
-  color: #4b6075;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 .team-tag {
-  font-size: 11px;
-  color: #086759;
-  background: #e0f7ef;
+  font-size: var(--text-2xs);
+  color: var(--brand-hover);
+  background: var(--brand-soft);
   white-space: nowrap;
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   padding: 5px 11px;
   margin-inline-start: auto;
 }
 .team-permissions,
 .team-choices {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--s-sm);
 }
 .team-permissions {
   padding: 18px;
@@ -201,13 +201,13 @@
 .team-permissions label {
   border: 1px solid var(--line);
   padding: 12px;
-  border-radius: 12px;
-  font-size: 13px;
+  border-radius: var(--radius-panel);
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 .team-permissions label:has(:checked) {
-  background: #effaf7;
-  border-color: #c3eae1;
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
 }
 .team-permissions label > small {
   margin-inline-start: auto;
@@ -217,11 +217,11 @@
   width: 19px;
   height: 19px;
   flex: none;
-  accent-color: var(--teal);
+  accent-color: var(--brand);
 }
 .team-matrix .team-strip {
   padding: 14px 18px;
-  background: #f5f8fc;
+  background: var(--surface-muted);
   flex-wrap: wrap;
 }
 .team-matrix .team-strip > div {
@@ -229,11 +229,11 @@
 }
 .team-dialog {
   width: min(94vw, 490px);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .team-dialog form {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
 }
 .team-dialog label {
   min-width: 0;
@@ -243,10 +243,10 @@
   display: block;
   width: 100%;
   min-height: 46px;
-  border: 1px solid #cddbe6;
+  border: 1px solid var(--line-strong);
   background: white;
   color: inherit;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   padding: 0 10px;
   margin-top: 5px;
   font: inherit;
@@ -257,8 +257,8 @@
 .team-dialog p {
   white-space: pre-line;
   padding: 12px;
-  background: #f4f8fb;
-  border-radius: 10px;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
 }
 .team-dialog dd {
   margin: 0;
@@ -271,7 +271,7 @@
   margin-top: 16px;
 }
 .team-choices button {
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 5px 8px;
 }
 @media (max-width: 740px) {
@@ -279,25 +279,25 @@
     font-size: 19px;
   }
   .team-head .ui-button {
-    font-size: 12px;
+    font-size: var(--text-xs);
     padding: 0 9px;
-    gap: 5px;
+    gap: var(--s-xs);
   }
   .team-stats {
-    gap: 7px;
+    gap: var(--s-xs);
   }
   .team-stats button {
     flex-direction: column;
     justify-content: center;
-    gap: 5px;
+    gap: var(--s-xs);
     text-align: center;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     padding: 11px 2px;
   }
   .team-stats .team-symbol {
     width: 33px;
     height: 33px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
   .team-stats strong {
     font-size: 21px;
@@ -309,18 +309,18 @@
     padding: 12px;
   }
   .team-tabs {
-    gap: 2px;
+    gap: var(--s-2xs);
   }
   .team-tabs button {
     padding: 0 7px;
-    gap: 6px;
-    font-size: 12px;
+    gap: var(--s-xs);
+    font-size: var(--text-xs);
   }
   .team-tools {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 12px;
-    gap: 8px;
+    gap: var(--s2);
   }
   .team-tools select {
     width: 100%;
