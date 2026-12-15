@@ -508,10 +508,11 @@ const access =
 const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
-if (access) preparePage();
+if (access || entityPortal) preparePage();
 if (help) document.title = 'الدعم والمحادثات';
 if (patient) document.title = 'الوصفات وطلبات العلاج';
 if (storefront) document.title = 'متجر الصيدلية الحديثة';
+if (entityPortal) document.title = 'بوابة الجهة | الصيدلية الحديثة';
 createRoot(document.getElementById('root')!).render(
   access ? (
     <Suspense fallback={<Notice kind="loading">تحميل خدمات الحساب…</Notice>}>

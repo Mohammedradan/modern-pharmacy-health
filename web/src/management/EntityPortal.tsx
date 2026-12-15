@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { api } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import { Button, Notice } from '../ui/controls';
-import { offerList, problem, type Offer } from './model';
+import { offerList, priceToMinorUnits, problem, type Offer } from './model';
 
 const profileSchema = z.object({ businessName: z.string(), categoryName: z.string(), status: z.string() });
 type Profile = z.infer<typeof profileSchema>;
@@ -33,11 +33,13 @@ export function EntityPortal() {
     const price = String(form.get('price') ?? '').trim();
     const discount = String(form.get('discount') ?? '').trim();
     if (title.length < 2 || !startsAt || (!price && !discount)) { setError('أدخل العنوان والتاريخ والسعر أو نسبة الخصم.'); return; }
-    if (price && !/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(price)) { setError('تحقق من السعر المدخل.'); return; }
+    let priceMinor: string | null = null;
+    if (price) {
+      try { priceMinor = priceToMinorUnits(price); }
+      catch { setError('تحقق من السعر المدخل.'); return; }
+    }
     const discountValue = discount ? Number(discount) : null;
     if (discountValue !== null && (!Number.isInteger(discountValue) || discountValue < 1 || discountValue > 100)) { setError('أدخل خصمًا بين 1 و100٪.'); return; }
-    const [whole = '0', fraction = ''] = price.split('.');
-    const priceMinor = price ? (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0') || '0')).toString() : null;
     setBusy(true); setError('');
     try {
       await api.request('/entity/offers', { method: 'POST', body: { title, description, kind: String(form.get('kind') ?? 'offer'), startsAt: new Date(startsAt).toISOString(), endsAt: null, priceMinor, discountPercent: discountValue, currencyCode: 'YER', targetCategories: [] } });

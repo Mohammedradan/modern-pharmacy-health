@@ -3,7 +3,7 @@ import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
-import { numberText, offerList, pageCount, pageSize, problem, type Offer } from './model';
+import { numberText, offerList, pageCount, pageSize, priceToMinorUnits, problem, type Offer } from './model';
 
 const statusLabels: Record<Offer['status'], string> = { draft: 'مسودة', pending_review: 'بانتظار المراجعة', published: 'منشورة', paused: 'موقوفة', rejected: 'مرفوضة' };
 const labels: Record<string, string> = { approve: 'اعتماد ونشر', reject: 'رفض', publish: 'نشر', pause: 'إيقاف مؤقت' };
@@ -89,11 +89,13 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
     const kind = String(form.get('kind') ?? 'offer');
     const targets = String(form.get('targetCategories') ?? '').split(',').map((item) => item.trim()).filter(Boolean);
     if (title.length < 2 || !Number.isInteger(order) || order < 0 || !startsAt || (!price && !discountRaw)) { setError('تحقق من العنوان والترتيب والتاريخ والسعر أو الخصم.'); return; }
-    if (price && !/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(price)) { setError('السعر غير صالح.'); return; }
+    let priceMinor: string | null = null;
+    if (price) {
+      try { priceMinor = priceToMinorUnits(price); }
+      catch { setError('السعر غير صالح.'); return; }
+    }
     const discountPercent = discountRaw ? Number(discountRaw) : null;
     if (discountPercent !== null && (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100)) { setError('أدخل خصمًا صحيحًا بين 1 و100٪.'); return; }
-    const [whole = '0', fraction = ''] = price.split('.');
-    const priceMinor = price ? (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0') || '0')).toString() : null;
     if (!['offer', 'service', 'package'].includes(kind)) { setError('اختر نوع عرض صالحًا.'); return; }
     setBusy(true); setError('');
     try {

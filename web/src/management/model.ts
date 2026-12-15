@@ -62,6 +62,11 @@ export const offerList = z.object({
   byStatus: z.record(text, z.number().int().nonnegative()).optional(),
   featured: z.number().int().nonnegative().optional(),
 });
+export function priceToMinorUnits(value: string) {
+  if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(value)) throw new Error('السعر غير صالح.');
+  const [whole = '0', fraction = ''] = value.split('.');
+  return (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0') || '0')).toString();
+}
 export const pageSize = 25;
 export const pageCount = (total: number | undefined, current: number, loaded: number) =>
   Math.max(current, Math.ceil((total ?? (current - 1) * pageSize + loaded) / pageSize));

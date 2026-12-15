@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: '/app/',
+  server: { host: '0.0.0.0', allowedHosts: ['.e2b.app'] },
   publicDir: false,
   build: {
     assetsDir: '',

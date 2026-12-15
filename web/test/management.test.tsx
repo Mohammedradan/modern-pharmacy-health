@@ -7,6 +7,7 @@ import type { Workspace } from '../src/dashboard';
 import { Categories } from '../src/management/Categories';
 import { Entities } from '../src/management/Entities';
 import { Publishing } from '../src/management/Publishing';
+import { priceToMinorUnits } from '../src/management/model';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
@@ -19,6 +20,15 @@ const workspace = (permission: string) => ({ permissions: [permission] }) as Wor
 const category = { code: 'clinic', nameAr: 'عيادة', description: 'خدمات طبية', allowSelfRegistration: true, requiresAdminApproval: true, autoPublishOffers: false, isActive: true };
 const profile = { profileId: 'profile-a', businessName: 'مركز الشفاء', ownerName: 'صاحب المركز', phone: '+967770000000', categoryCode: 'clinic', categoryName: 'عيادة', status: 'pending' as const, offersCount: 2, publishedOffersCount: 1 };
 const offer = { offerId: 'offer-a', title: 'فحص مجاني', description: 'عرض ترويجي', kind: 'offer' as const, status: 'pending_review' as const, isFeatured: false, displayOrder: 2, priceMinor: null, discountPercent: 15, currencyCode: 'YER', entity: { businessName: 'مركز الشفاء', categoryCode: 'clinic', categoryName: 'عيادة' } };
+
+it('converts entered amounts to exact minor units and rejects malformed values', () => {
+  expect(priceToMinorUnits('0.01')).toBe('1');
+  expect(priceToMinorUnits('12')).toBe('1200');
+  expect(priceToMinorUnits('12.5')).toBe('1250');
+  expect(priceToMinorUnits('999999999999.99')).toBe('99999999999999');
+  expect(() => priceToMinorUnits('1.999')).toThrow();
+  expect(() => priceToMinorUnits('1e3')).toThrow();
+});
 
 it('loads categories and updates a selected category through the protected API', async () => {
   request.mockResolvedValueOnce({ categories: [category] }).mockResolvedValueOnce({ category }).mockResolvedValueOnce({ categories: [category] });
