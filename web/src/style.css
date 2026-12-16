@@ -810,7 +810,7 @@ footer {
   :is(.staff-layout, .care, .market, .access)
     :where(input:not([type='checkbox'], [type='radio']), select, textarea) {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
 
   :is(.staff-layout, .care, .market, .access)
