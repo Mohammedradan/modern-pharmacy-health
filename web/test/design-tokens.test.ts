@@ -15,6 +15,7 @@ const webRoot = existsSync(join(cwd, 'src', 'style.css')) ? cwd : resolve(cwd, '
 const srcDir = join(webRoot, 'src');
 const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
 const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
+const careStyle = readFileSync(join(srcDir, 'care', 'care.css'), 'utf8');
 
 const tokens = (source: string): Record<string, string> => {
   const map: Record<string, string> = {};
@@ -115,6 +116,7 @@ describe('shared design identity', () => {
     expect(style).toContain('@media (prefers-reduced-motion: reduce)');
     expect(style).toContain('animation-iteration-count: 1 !important');
     expect(style).toContain('transition-duration: 0.01ms !important');
+    expect(careStyle).toMatch(/\.care-panel:focus\s*\{\s*outline:\s*3px solid var\(--teal\)/);
   });
 
   it('keeps coarse-pointer controls readable and touch-sized across customer and staff workspaces', () => {
