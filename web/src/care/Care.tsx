@@ -18,10 +18,12 @@ import {
 } from './model';
 import { Intake } from './Forms';
 import { Detail } from './Detail';
+import { PatientMenu } from './PatientMenu';
 import './care.css';
 export default function Care({ staff }: { staff?: Workspace }) {
   const [hash, route] = useState(location.hash),
     [viewer, set] = useState(staff?.viewerId),
+    [profileName, setProfileName] = useState('حساب العميل'),
     [error, fail] = useState('');
   useEffect(() => {
     const change = () => route(location.hash);
@@ -37,6 +39,7 @@ export default function Care({ staff }: { staff?: Workspace }) {
           if (ctx.activeBranchId !== staff.activeBranchId) return location.reload();
         }
         set(user.id);
+        setProfileName(user.display_name || 'حساب العميل');
       } catch (e) {
         fail(errorText(e));
       }
@@ -63,7 +66,12 @@ export default function Care({ staff }: { staff?: Workspace }) {
           </small>
           <h1>{staff ? 'مراجعات الفرع' : 'رعايتي الصحية'}</h1>
         </div>
-        {!staff && <a href="/app/store">العودة للمتجر ←</a>}
+        {!staff && (
+        <div className="care-head-actions">
+          <a href="/app/store">العودة للمتجر ←</a>
+          <PatientMenu name={profileName} />
+        </div>
+      )}
       </div>
       <div className="care-nav">
         {allowed('prescriptions.read') && (
