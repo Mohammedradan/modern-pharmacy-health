@@ -13,21 +13,27 @@ function decimalRatio(value,name,{maxScale=6,allowZero=false}={}){
  return {numerator:num.toString(),denominator:den.toString(),scaled:num*10n**BigInt(6-frac.length)};
 }
 function roundHalfUp(n,d){return (2n*n+d)/(2n*d);}
+function setSelectOptions(node,items,placeholder,label){
+ node.textContent='';
+ const append=(value,text)=>{const option=document.createElement('option');option.value=String(value??'');option.textContent=String(text??'');node.appendChild(option);};
+ if(placeholder!==null)append('',placeholder);
+ for(const item of items)append(item.id,label(item));
+}
 function product(){return state.products.find(p=>p.id===$('#product').value)||null;}
 function unit(){return state.units.find(u=>u.id===$('#unit').value)||null;}
 async function loadContext(){
  const [context,catalog]=await Promise.all([api.request('/inventory/receiving-context'),api.request('/catalog/products?limit=100')]);
  state.locations=context.locations||[];state.currency=context.currency;state.products=(catalog.products||[]).filter(p=>p.isActive);
- $('#location').innerHTML=state.locations.map(x=>'<option value="'+x.id+'">'+x.code+' — '+x.name+'</option>').join('');
- $('#product').innerHTML='<option value="">اختر الصنف</option>'+state.products.map(p=>'<option value="'+p.id+'">'+p.sku+' — '+p.name+'</option>').join('');
+ setSelectOptions($('#location'),state.locations,null,x=>x.code+' — '+x.name);
+ setSelectOptions($('#product'),state.products,'اختر الصنف',p=>p.sku+' — '+p.name);
  $('#cost-hint').textContent='التكلفة بعملة الأساس: '+state.currency.code+'؛ أدخلها لكل وحدة شراء.';
 }
 async function loadUnits(){
- const p=product();state.units=[];$('#unit').disabled=true;$('#unit').innerHTML='<option value="">تحميل الوحدات...</option>';
+ const p=product();state.units=[];$('#unit').disabled=true;setSelectOptions($('#unit'),[],'تحميل الوحدات...',()=> '');
  if(!p)return;
  const d=await api.request('/catalog/products/'+encodeURIComponent(p.id)+'/units');
  state.units=(d.units||[]).filter(u=>u.canPurchase===1||u.canPurchase===true);
- $('#unit').innerHTML='<option value="">اختر وحدة الشراء</option>'+state.units.map(u=>'<option value="'+u.id+'">'+u.name+(u.symbol?' ('+u.symbol+')':'')+' — '+u.toBaseNumerator+'/'+u.toBaseDenominator+' وحدة أساس</option>').join('');
+ setSelectOptions($('#unit'),state.units,'اختر وحدة الشراء',u=>u.name+(u.symbol?' ('+u.symbol+')':'')+' — '+u.toBaseNumerator+'/'+u.toBaseDenominator+' وحدة أساس');
  $('#unit').disabled=false;
 }
 async function submitReceipt(){

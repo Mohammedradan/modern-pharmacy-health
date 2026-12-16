@@ -21,6 +21,10 @@ test('goods receiving page uses authenticated platform reads and idempotent serv
  assert.match(script,/idempotencyKey/);
  assert.match(script,/BigInt/);
  assert.match(script,/roundHalfUp/);
+ assert.match(script,/document\.createElement\('option'\)/);
+ assert.match(script,/option\.textContent=/);
+ assert.match(script,/option\.value=/);
+ assert.doesNotMatch(script,/\.innerHTML\s*=/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements|inventory_balances/);
  assert.match(catalog,/permissionCode:'catalog\.product\.read'[\s\S]*?can_purchase=1/);
  assert.match(inventory,/receiving-context[\s\S]*?permissionCode:'inventory\.receipt\.post'[\s\S]*?location_type='saleable'/);

@@ -155,7 +155,8 @@ export function step(value: string, direction: number) {
   rational(s);
   const [whole = '0', f = ''] = s.split('.');
   const n = BigInt(whole) + BigInt(direction);
-  return n < 0n || (!n && !BigInt(f)) ? '1' : String(n) + (f ? '.' + f : '');
+  if (n < 0n || (!n && !BigInt(f))) return String(BigInt(whole)) + (f ? '.' + f : '');
+  return String(n) + (f ? '.' + f : '');
 }
 export function lines(items: Item[]) {
   if (!items.length || items.length > 50) throw Error();
