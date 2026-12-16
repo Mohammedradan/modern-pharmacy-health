@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   SUMMARY_FRESH_MS,
   SUMMARY_MAX_STALE_MS,
@@ -71,17 +71,25 @@ it('invalidates the active summary after a successful same-tab API mutation even
   const context = 'user|branch|orders.read';
   const generation = activateSummaryContext(context);
   writeSummary(context, generation, { orders: 3 }, 1000);
+  const refresh = vi.fn();
+  window.addEventListener('pharmacy:summary-context-changed', refresh);
   window.dispatchEvent(new Event('pharmacy:platform-mutated'));
+  window.removeEventListener('pharmacy:summary-context-changed', refresh);
   expect(readSummary(context, 1000)).toBeUndefined();
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
 it('invalidates the active summary after a non-sensitive cross-tab storage signal', () => {
   const context = 'user|branch|orders.read';
   const generation = activateSummaryContext(context);
   writeSummary(context, generation, { orders: 3 }, 1000);
+  const refresh = vi.fn();
+  window.addEventListener('pharmacy:summary-context-changed', refresh);
   window.dispatchEvent(new StorageEvent('storage', {
     key: 'pharmacy.platform.cache.invalidate',
     newValue: '123456789',
   }));
+  window.removeEventListener('pharmacy:summary-context-changed', refresh);
   expect(readSummary(context, 1000)).toBeUndefined();
+  expect(refresh).toHaveBeenCalledOnce();
 });
