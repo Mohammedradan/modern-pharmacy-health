@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
 import { isApiError, isRecord } from './lib/errors';
-import { activateSummaryContext, clearSummaryCache, currentSummaryGeneration, invalidateSummaryCache, readSummary, summaryContextKey, writeSummary } from './summary-cache';
+import { activateSummaryContext, beginSummaryRead, clearSummaryCache, currentSummaryGeneration, invalidateSummaryCache, isLatestSummaryRead, readSummary, summaryContextKey, writeSummary } from './summary-cache';
 import {
   authPath,
   destinationFor,
@@ -254,13 +254,16 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
       } else {
         if (cached) invalidateSummaryCache();
         try {
+          const readSequence = beginSummaryRead();
           const fresh = summary.parse(await api.request('/dashboard'));
           if (pathname !== location.pathname) return;
+          if (!isLatestSummaryRead(readSequence)) return location.reload();
           if (fresh.branchId !== branch.activeBranchId) throw new Error('Branch context changed');
           const afterRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
           if (afterRead === 'unauthenticated') return login();
           if (afterRead === 'changed') return location.reload();
           if (pathname !== location.pathname) return;
+          if (!isLatestSummaryRead(readSequence)) return location.reload();
           data = fresh;
           writeSummary(cacheKey, cacheGeneration, fresh);
         } catch (error) {
@@ -300,6 +303,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
   const permissions = workspace.permissions ?? [];
   const key = summaryContextKey(workspace.viewerId, branchId, permissions);
   const expectedGeneration = currentSummaryGeneration();
+  const readSequence = beginSummaryRead();
   try {
     const fresh = summary.parse(await api.request('/dashboard'));
     if (fresh.branchId !== branchId) throw new Error('Branch context changed');
@@ -323,7 +327,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
       return;
     }
-    if (!writeSummary(key, expectedGeneration, fresh)) return;
+    if (!isLatestSummaryRead(readSequence) || !writeSummary(key, expectedGeneration, fresh)) return;
     window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-updated', {
       detail: { key, data: fresh },
     }));
