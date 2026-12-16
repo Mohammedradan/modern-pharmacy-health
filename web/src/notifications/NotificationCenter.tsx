@@ -108,6 +108,8 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
         </header>
         {loading && !items.length ? (
           <p role="status">جارٍ تحديث الرسائل…</p>
+        ) : error && !items.length ? (
+          <p className="notification-empty" role="status">تعذّر تحميل الرسائل.</p>
         ) : items.length ? (
           <ul>
             {items.slice(0, 8).map((item) => (
