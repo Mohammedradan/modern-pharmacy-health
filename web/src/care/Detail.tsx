@@ -18,29 +18,67 @@ function Conversation({
     [file, pick] = useState<File>();
   useEffect(() => {
     let live = true;
-    async function read() {
-      const all: NonNullable<typeof log> = [];
-      while (live) {
-        const last = all.at(-1);
-        const batch = messages.parse(
-          await call(path + (last ? '?after_id=' + encodeURIComponent(last.id) : '')),
-        ).messages;
-        all.push(...batch);
-        if (batch.length < 200) break;
+    let timer: number | undefined;
+    let inFlight = false;
+    let initialized = false;
+    let cursor: string | undefined;
+    set(undefined);
+    fail('');
+
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
       }
-      if (live) set(all);
-    }
-    read().catch((e) => fail(errorText(e)));
+    };
+    const poll = async () => {
+      if (!live || document.hidden || inFlight) return;
+      inFlight = true;
+      try {
+        let after = initialized ? cursor : undefined;
+        const incoming: ReturnType<typeof messages.parse>['messages'] = [];
+        while (live && !document.hidden) {
+          const batch = messages.parse(
+            await call(path + (after ? '?after_id=' + encodeURIComponent(after) : '')),
+          ).messages;
+          incoming.push(...batch);
+          if (batch.length < 200) break;
+          after = batch.at(-1)?.id;
+        }
+        if (!live) return;
+        if (!initialized) set(incoming);
+        else if (incoming.length) set((current) => [...(current ?? []), ...incoming]);
+        if (incoming.length) cursor = incoming.at(-1)!.id;
+        initialized = true;
+        fail('');
+      } catch (e) {
+        if (live) fail(errorText(e));
+      } finally {
+        inFlight = false;
+      }
+    };
+    const start = () => {
+      if (!live || document.hidden || timer !== undefined) return;
+      void poll();
+      timer = window.setInterval(() => void poll(), 10000);
+    };
+    const visibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+    start();
+    document.addEventListener('visibilitychange', visibility);
     return () => {
       live = false;
+      stop();
+      document.removeEventListener('visibilitychange', visibility);
     };
   }, [path, call]);
   return (
     <>
       <h3>المحادثة الخاصة</h3>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : !log ? (
+      {error && <p role="alert">{error}</p>}
+      {!log ? (
         'جارٍ التحميل…'
       ) : (
         log.map((m) => (
