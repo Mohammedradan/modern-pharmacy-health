@@ -77,3 +77,36 @@ it('keeps branch-context failures recoverable inside the employee shell without 
   expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
   expect(screen.queryByText(/عمليات البيع اليوم/)).toBeNull();
 });
+
+it('revalidates the dashboard workspace when the employee tab regains focus', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue(workspace);
+  render(<App />);
+  await screen.findByText(/لا يوجد فرع نشط/);
+  expect(load).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+});
+
+it('shows at most four quick actions and only for destinations granted to the user', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  const adminWorkspace = {
+    ...workspace,
+    data: { branchId: 'b', branchName: 'الفرع', asOf: '2026-01-01T00:00:00.000Z' },
+    pages: [
+      { path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' },
+      { path: '/app/catalog', label: 'الأصناف', icon: 'catalog' },
+      { path: '/app/pos', label: 'نقطة البيع', icon: 'cart' },
+      { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
+      { path: '/app/review', label: 'الوصفات', icon: 'prescription' },
+      { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
+    ],
+    canAddProduct: true,
+  };
+  load.mockResolvedValue(adminWorkspace);
+  render(<App />);
+  const shortcuts = await screen.findByRole('region', { name: 'اختصارات الأقسام' });
+  const links = Array.from(shortcuts.querySelectorAll('a')).map((link) => link.getAttribute('href'));
+  expect(links).toEqual(['/app/catalog#new', '/app/pos', '/app/orders', '/app/review']);
+  expect(links).toHaveLength(4);
+});
