@@ -162,6 +162,34 @@ function unifiedPage(page: Page): Page {
   return { ...page, path: (routes[name] ?? pathname) + page.path.slice(pathname.length) };
 }
 
+async function verifyDashboardContext(
+  viewerId: string,
+  branchId: string,
+  expectedKey: string,
+): Promise<'ok' | 'unauthenticated' | 'changed'> {
+  const currentUser = await sessionUser(api);
+  if (!currentUser) {
+    clearSummaryCache();
+    return 'unauthenticated';
+  }
+  const currentBranch = context.parse(await api.request('/admin/branch-context'));
+  const currentPermissions = currentUser.permissions ?? [];
+  const currentKey = currentBranch.activeBranchId
+    ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+    : '';
+  if (
+    currentUser.id !== viewerId ||
+    currentKey !== expectedKey ||
+    currentBranch.activeBranchId !== branchId ||
+    !currentBranch.branches.some((item) => item.id === branchId)
+  ) {
+    if (currentKey === expectedKey) clearSummaryCache();
+    else activateSummaryContext(currentKey);
+    return 'changed';
+  }
+  return 'ok';
+}
+
 export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
   const user = await sessionUser(api);
@@ -214,9 +242,12 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
     let summaryRevalidate = false;
 
     if (isDashboard && branch.activeBranchId) {
+      const beforeRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+      if (beforeRead === 'unauthenticated') return login();
+      if (beforeRead === 'changed') return location.reload();
+
       const cached = readSummary<Summary>(cacheKey);
-      if (cached && cached.data.branchId === branch.activeBranchId &&
-          branch.branches.some((item) => item.id === cached.data.branchId)) {
+      if (cached && cached.data.branchId === branch.activeBranchId) {
         data = cached.data;
         summaryStale = cached.stale;
         summaryRevalidate = cached.stale;
@@ -225,10 +256,11 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
         try {
           const fresh = summary.parse(await api.request('/dashboard'));
           if (pathname !== location.pathname) return;
-          if (fresh.branchId !== branch.activeBranchId ||
-              !branch.branches.some((item) => item.id === fresh.branchId)) {
-            throw new Error('Branch context changed');
-          }
+          if (fresh.branchId !== branch.activeBranchId) throw new Error('Branch context changed');
+          const afterRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+          if (afterRead === 'unauthenticated') return login();
+          if (afterRead === 'changed') return location.reload();
+          if (pathname !== location.pathname) return;
           data = fresh;
           writeSummary(cacheKey, cacheGeneration, fresh);
         } catch (error) {
