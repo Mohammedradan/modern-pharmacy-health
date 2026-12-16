@@ -64,8 +64,8 @@ it('rejects results from a different branch and preserves the empty state', asyn
     }],
   });
   const user = userEvent.setup();
-  render(<NotificationCenter workspace={workspace} enabled />);
-  await user.click(screen.getByRole('button', { name: 'الرسائل غير المقروءة' }));
+  const ui = render(<NotificationCenter workspace={workspace} enabled />);
+  await user.click(ui.container.querySelector('summary')!);
   await screen.findByRole('alert');
   expect(screen.queryByText('بيانات فرع آخر')).toBeNull();
 });
