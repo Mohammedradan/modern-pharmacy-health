@@ -17,7 +17,7 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
   const jobs: Promise<Result[]>[] = [];
   if (permitted('/app/catalog')) {
     jobs.push((async () => {
-      const response = list.parse(await api.request('/catalog/products?' + new URLSearchParams({ search: term, limit: '5' })));
+      const response = list.parse(await api.request('/catalog/products?' + new URLSearchParams({ search: term.slice(0, 120), limit: '5' })));
       if (response.branchId !== branch) throw new Error('Branch changed');
       return response.products.map((product) => ({ path: '/app/catalog', title: product.name, detail: product.genericName || product.sku, icon: 'pill', term: product.name }));
     })());
@@ -39,6 +39,32 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
   if (permitted('/app/orders')) jobs.push((async () => {
     const queue = await readQueue(branch, false, { search: term, status: '', method: '', page: 1 });
     return queue.rows.slice(0, 5).map((row) => ({ path: '/app/orders', title: row.orderNumber, detail: 'طلب', icon: 'orders', term: row.orderNumber }));
+  })());
+
+  if (permitted('/app/review') && workspace.permissions?.includes('treatment_requests.read')) jobs.push((async () => {
+    const params = new URLSearchParams({ search: term.slice(0, 120), limit: '5' });
+    const response = z.object({
+      requests: z.array(z.object({
+        id: z.string().min(1),
+        branchId: z.string().min(1),
+        requestType: z.enum(['medicine_name', 'symptom_consultation', 'prescription_image']),
+        customerName: z.string().nullish(),
+        medicineName: z.string().nullish(),
+        createdAt: z.string(),
+      })),
+    }).parse(await api.request('/treatment-requests?' + params, { expectedViewer: workspace.viewerId, expectedBranch: branch }));
+    if (response.requests.some((request) => request.branchId !== branch)) throw new Error('Branch changed');
+    const labels: Record<string, string> = {
+      medicine_name: 'طلب دواء',
+      symptom_consultation: 'استشارة صيدلانية',
+      prescription_image: 'طلب بوصفة أو صورة',
+    };
+    return response.requests.map((request) => ({
+      path: '/app/review?request=' + encodeURIComponent(request.id) + '#treatment',
+      title: request.customerName || request.medicineName || labels[request.requestType] || 'طلب علاج',
+      detail: 'طلب علاج · ' + labels[request.requestType],
+      icon: 'chat',
+    }));
   })());
   if (permitted('/app/customers')) jobs.push((async () => {
     const response = await customerList(branch, term, '', '', 5);

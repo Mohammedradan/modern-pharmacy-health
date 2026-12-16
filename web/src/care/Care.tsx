@@ -107,12 +107,17 @@ const filters = {
   completed: 'المكتملة',
 };
 type Data = { entries: Entry[]; orders: Orders; pharmacist: boolean; detail?: Entry | undefined };
+export function queueUrl(path: string, filter: string, rx: boolean) {
+  if (!filter) return path + '?limit=100';
+  if (rx) return path + '?limit=100&status=' + encodeURIComponent(filter);
+  return path + '?limit=100' + (filter === 'unread' ? '&unread=true' : '&filter=' + encodeURIComponent(filter));
+}
 function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: string; rx: boolean }) {
   const branch = staff?.activeBranchId ?? undefined,
     call = useMemo(() => client(viewer, branch), [branch, viewer]);
   const path = (staff ? '' : '/customer') + (rx ? '/prescriptions' : '/treatment-requests');
-  const [filter, select] = useState(''),
-    [selected, open] = useState(''),
+  const [filter, select] = useState(!rx && new URLSearchParams(location.search).get('unread') === 'true' ? 'unread' : ''),
+    [selected, open] = useState(new URLSearchParams(location.search).get('request') || ''),
     [version, bump] = useState(0),
     [data, set] = useState<Data>(),
     [error, fail] = useState(''),
@@ -128,7 +133,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
     let live = true;
     async function read() {
       const payload = await call(
-        path + '?limit=100' + (filter ? (rx ? '&status=' : '&filter=') + filter : ''),
+        queueUrl(path, filter, rx),
       );
       const list = isRecord(payload) ? payload : {};
       const entries: Entry[] = rx
