@@ -1,6 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { act } from '@testing-library/react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { useSearchIntent, setSearchIntent } from '../src/search/intent';
 
 function Probe({ path, viewer = 'user', branch = 'branch' }: { path: string; viewer?: string; branch?: string }) {
@@ -28,7 +27,7 @@ it('consumes a pending handoff only for the matching destination, user and branc
   history.replaceState(null, '', '/app/catalog');
   setSearchIntent('/app/orders', 'ORD-123', 'user', 'branch');
   const ui = render(<Probe path="/app/orders" />);
-  expect(screen.getByText('ORD-123')).toBeTruthy();
+  expect(screen.getByText('ORD-123:0')).toBeTruthy();
   ui.unmount();
   setSearchIntent('/app/orders', 'ORD-456', 'user', 'branch');
   render(<Probe path="/app/orders" viewer="other" />);
