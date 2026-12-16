@@ -120,6 +120,7 @@ function Dashboard({
     teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
   const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
     dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute || managementRoute;
+  if (workspace.contextError) return <section className="panel" role="alert"><h1>تعذّر تحميل سياق الفرع</h1><Notice kind="error">تعذّر التحقق من الفرع الحالي. لن نعرض ملخصًا أو بيانات فرع سابق.</Notice><Button icon="refresh" onClick={refresh}>إعادة المحاولة</Button></section>;
   if (teamRoute === 'branches' || (feature && (workspace.activeBranchId || managementRoute))) {
     const menu = workspace.pages;
     return (
