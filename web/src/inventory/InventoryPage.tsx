@@ -469,9 +469,6 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
           </>
         )}
       </section>
-      <footer>
-<a href="/app/dashboard">لوحة الإدارة</a>
-      </footer>
       {action && canAdjust && (
         <MovementDialog
           action={action}

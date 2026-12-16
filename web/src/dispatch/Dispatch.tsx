@@ -15,14 +15,15 @@ import {
 } from './model';
 import { OrderDialog, Contact, type Selection } from './OrderDialog';
 import './dispatch.css';
-type Props = { mode: 'orders' | 'courier'; branchName: string; branchId: string };
-export function Dispatch({ mode, branchName, branchId }: Props) {
+import { takeSearchIntent } from '../search/intent';
+type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string };
+export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
   const courier = mode === 'courier',
     title = courier ? 'مهام التوصيل' : 'الطلبات والعمليات',
     labels = courier ? tasks : statuses;
   const [filters, set] = useState<Filter>(() => {
     const status = new URLSearchParams(location.search).get('status') ?? '';
-    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: '', page: 1 };
+    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: takeSearchIntent('/app/' + mode, viewerId, branchId), page: 1 };
   });
   const [data, show] = useState<Queue>(),
     [version, reload] = useState(0),
@@ -158,6 +159,9 @@ export function Dispatch({ mode, branchName, branchId }: Props) {
             />
           )}
         </div>
+        {!pending && data && !data.rows.length && (filters.search || filters.status || filters.method) && (
+          <div className="dispatch-note"><Button className="quiet" onClick={() => change({ search: '', status: '', method: '' })}>إعادة ضبط التصفية</Button></div>
+        )}
         {error ? (
           <Notice kind="error">{error}</Notice>
         ) : pending || !data ? (
@@ -267,9 +271,6 @@ export function Dispatch({ mode, branchName, branchId }: Props) {
           </>
         )}
       </section>
-      <footer>
-        <a href="/app/dashboard">لوحة الإدارة</a>
-      </footer>
       {selection && (
         <OrderDialog
           selection={selection}

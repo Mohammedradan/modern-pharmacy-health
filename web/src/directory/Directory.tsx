@@ -14,8 +14,9 @@ import {
 } from './model';
 import { RecordDialog } from './RecordDialog';
 import './directory.css';
+import { takeSearchIntent } from '../search/intent';
 
-type Props = { mode: Mode; branchId: string; branchName: string; purchasing: boolean; canResetPassword: boolean };
+type Props = { viewerId: string; mode: Mode; branchId: string; branchName: string; purchasing: boolean; canResetPassword: boolean };
 function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
   const [state, set] = useState<{ deps: unknown[]; data?: T; error?: string }>({ deps: [] });
   useEffect(() => {
@@ -41,10 +42,10 @@ function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
     ? state
     : { data: undefined, error: undefined };
 }
-export function Directory({ mode, branchId, branchName, purchasing, canResetPassword }: Props) {
+export function Directory({ viewerId, mode, branchId, branchName, purchasing, canResetPassword }: Props) {
   const clients = mode === 'customers',
     title = clients ? 'حسابات العملاء' : 'دليل الموردين';
-  const [query, search] = useState(''),
+  const [query, search] = useState(() => takeSearchIntent('/app/' + mode, viewerId, branchId)),
     [filter, select] = useState(''),
     [cursors, setCursors] = useState(['']),
     [page, setPage] = useState(1),

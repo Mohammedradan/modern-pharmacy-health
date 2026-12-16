@@ -1,0 +1,46 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+const load = vi.hoisted(() => vi.fn());
+vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
+vi.mock('../src/dashboard', async (original) => ({ ...(await original<typeof import('../src/dashboard')>()), loadWorkspace: load }));
+vi.mock('../src/account', () => ({ AccountControls: () => <span>الفرع</span> }));
+vi.mock('../src/dispatch/Dispatch', () => ({ Dispatch: () => <p>محتوى الطلبات</p> }));
+import { App } from '../src/main';
+const workspace = {
+  name: 'اختبار', role: 'موظف', viewerId: 'u', activeBranchId: 'b', branches: [{ id: 'b', name: 'الفرع', code: 'B' }],
+  pages: [{path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard'}, {path: '/app/orders', label: 'الطلبات', icon: 'orders'}],
+  data: null, permissions: [], canAdjust: false, canAddProduct: false, canPrice: false, canPublish: false,
+};
+afterEach(() => { cleanup(); load.mockReset(); history.replaceState(null, '', '/'); });
+it('keeps the staff shell while navigating and revalidates the workspace on browser back', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue(workspace);
+  render(<App />);
+  await screen.findByText(/لا يوجد فرع نشط/);
+  const shell = document.querySelector('.staff-layout');
+  const dock = screen.getByRole('navigation', { name: 'الوصول السريع' });
+  await userEvent.click(dock.querySelector('a[href="/app/orders"]')!);
+  await screen.findByText('محتوى الطلبات');
+  expect(document.querySelector('.staff-layout')).toBe(shell);
+  expect(location.pathname).toBe('/app/orders');
+  expect(load).toHaveBeenCalledWith('/app/orders');
+  history.back();
+  await waitFor(() => expect(location.pathname).toBe('/app/dashboard'));
+  await screen.findByText(/لا يوجد فرع نشط/);
+  expect(document.querySelector('.staff-layout')).toBe(shell);
+});
+it('does not navigate when a page blocks an unsaved change', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue(workspace);
+  const block = (event: Event) => event.preventDefault();
+  window.addEventListener('pharmacy:before-navigate', block);
+  try {
+    render(<App />);
+    await screen.findByText(/لا يوجد فرع نشط/);
+    const dock = screen.getByRole('navigation', { name: 'الوصول السريع' });
+    await userEvent.click(dock.querySelector('a[href="/app/orders"]')!);
+    expect(location.pathname).toBe('/app/dashboard');
+    expect(load).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('pharmacy:before-navigate', block); }
+});

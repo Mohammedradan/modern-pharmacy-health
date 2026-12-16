@@ -101,3 +101,42 @@ it('keeps staff shortcuts supplied by the caller separate from checkout and cust
   expect(screen.getByRole('navigation').textContent).toBe('حسابي');
   expect(screen.queryByText('السلة')).toBeNull();
 });
+
+it('keeps mobile destinations in a fixed order and respects permitted pages', () => {
+  const pages = [
+    {path: '/app/inventory', label: 'المخزون', icon: 'inventory'},
+    {path: '/app/pos', label: 'المبيعات', icon: 'cart'},
+    {path: '/app/orders', label: 'العمليات', icon: 'orders'},
+  ];
+  const { rerender } = render(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={pages} navigation="القائمة" toolbar="الأدوات">صفحة</StaffLayout>);
+  const dock = screen.getByRole('navigation', {name:'الوصول السريع'});
+  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','الطلبات','الكاشير','المخزون','المزيد']);
+  rerender(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={pages.slice(0, 1)} navigation="القائمة" toolbar="الأدوات">صفحة</StaffLayout>);
+  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','الطلبات','الكاشير','المخزون','المزيد']);
+  expect(dock.querySelectorAll('button:disabled')).toHaveLength(2);
+});
+
+it('contains a render error inside the staff shell and allows retry', async () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let broken = true;
+  function Page() { if (broken) throw new Error('test'); return <p>تم التعافي</p>; }
+  try {
+    render(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={[]} navigation="القائمة" toolbar="الأدوات"><Page /></StaffLayout>);
+    expect(screen.getByRole('alert').textContent).toContain('تعذّر عرض الصفحة');
+    expect(screen.getByRole('navigation', {name:'الوصول السريع'})).toBeTruthy();
+    broken = false;
+    await userEvent.click(screen.getByRole('button', {name:'إعادة المحاولة'}));
+    expect(screen.getByText('تم التعافي')).toBeTruthy();
+  } finally { spy.mockRestore(); }
+});
+
+it('intercepts ordinary permitted staff links without replacing the shell', async () => {
+  const navigate = vi.fn(() => true);
+  const { rerender } = render(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={[{path:'/app/orders',label:'الطلبات',icon:'orders'}]} navigation="القائمة" toolbar="الأدوات" onNavigate={navigate} routeKey="home">الرئيسية</StaffLayout>);
+  const shell = document.querySelector('.staff-layout');
+  await userEvent.click(screen.getByRole('link', {name:'الطلبات'}));
+  expect(navigate).toHaveBeenCalledOnce();
+  expect(navigate.mock.calls[0]?.[0].pathname).toBe('/app/orders');
+  rerender(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={[{path:'/app/orders',label:'الطلبات',icon:'orders'}]} navigation="القائمة" toolbar="الأدوات" onNavigate={navigate} routeKey="orders">الطلبات</StaffLayout>);
+  expect(document.querySelector('.staff-layout')).toBe(shell);
+});

@@ -271,3 +271,21 @@
     text-align: end;
   }
 }
+
+/* Status filters stay compact and independently scrollable on narrow screens. */
+.dispatch-page .dispatch-metrics {
+  display: flex;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-block: 4px;
+}
+.dispatch-page .dispatch-metrics button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #64748b;
+  border-radius: var(--radius-pill);
+}
+.dispatch-page .dispatch-metrics button span { display: none; }
+.dispatch-page .dispatch-metrics button div { display: flex; align-items: center; gap: var(--s-sm); }
+.dispatch-page .dispatch-metrics strong { font-size: inherit; }

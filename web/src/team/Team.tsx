@@ -475,7 +475,6 @@ export function Team({
           )}
         </>
       )}
-      <footer><a href="/app/dashboard">لوحة الإدارة</a></footer>
       {editor && (
         <TeamDialog
           editor={editor}
