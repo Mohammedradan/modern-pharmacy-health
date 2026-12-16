@@ -98,7 +98,7 @@ export function prepare(data: Stock, draft: Draft): { change: Change; review: st
       review,
     };
   }
-  const quantityBase = draft.quantity.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632));
+  const quantityBase = draft.quantity.trim().replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16));
   if (!/^[1-9]\d{0,18}$/.test(quantityBase) || BigInt(quantityBase) > 9223372036854775807n)
     throw new Error('أدخل كمية صحيحة موجبة بالوحدة الأساسية.');
   const qty = BigInt(quantityBase);
