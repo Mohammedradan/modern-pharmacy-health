@@ -35,6 +35,7 @@ const summary = z.object({
     .object({
       lowStock: count,
       nearExpiry: count,
+      expiryDays: count,
       alerts: z.array(
         z.object({
           name: z.string(),
