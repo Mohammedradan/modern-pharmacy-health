@@ -360,6 +360,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
     } catch {
       // Keep the original refresh failure below; no stale write is allowed.
     }
+    if (!isLatestSummaryRead(readSequence)) return;
     window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-failed', {
       detail: { key },
     }));
