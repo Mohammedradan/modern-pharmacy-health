@@ -223,7 +223,7 @@
 
 .orders-skeleton {
   display: grid;
-  gap: 9px;
+  gap: var(--s2);
   padding: 12px 0;
 }
 .orders-skeleton span {
