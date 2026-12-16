@@ -360,7 +360,7 @@
 .stock-expiry-range.soon .stock-expiry-range-head { color: var(--warning); }
 .stock-expiry-range ul {
   display: grid;
-  gap: 6px;
+  gap: var(--s-xs);
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
@@ -371,7 +371,7 @@
   min-height: 48px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--s-sm);
   padding: 7px 0;
   color: var(--ink);
   text-align: start;
