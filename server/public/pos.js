@@ -2,11 +2,19 @@ import { api, icon, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const basket = new Map();
+const pendingKeys = new Map();
 const statusNames = {draft:'مسودة', posted:'مرحّل', cancelled:'ملغى'};
-let branchId, permissions, draftKey, cursor, search = '', offset = 0, number = '';
+let branchId, permissions, draftKey = null, cursor, search = '', offset = 0, number = '';
 let busy = false;
 const can = code => permissions.has(code);
 const key = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,'0')).join('');
+function pendingKey(slot, signature = '') {
+  const current = pendingKeys.get(slot);
+  if (current && current.signature === signature) return current.key;
+  const generated = key();
+  pendingKeys.set(slot, {signature, key: generated});
+  return generated;
+}
 function node(tag, text, className) {
   const item = document.createElement(tag);
   if (text !== undefined) item.textContent = text;
@@ -123,7 +131,7 @@ async function chooseUnit(id, scannedUnit) {
   $('#units').showModal();
 }
 function renderBasket() {
-  draftKey = key();
+  draftKey = null;
   const root = $('#lines');
   root.replaceChildren();
   let sum = 0n;
@@ -137,6 +145,7 @@ function renderBasket() {
     quantity.addEventListener('change', () => {
       const value = Number(quantity.value);
       if (busy || !Number.isSafeInteger(value) || value < 1) { quantity.value = line.quantity; return; }
+      if (value === line.quantity) return;
       line.quantity = value;
       renderBasket();
     });
@@ -152,13 +161,24 @@ function renderBasket() {
   $('#cart-link').textContent = `السلة (${basket.size}) · ${$('#estimate').textContent}`;
   $('#draft').disabled = !basket.size;
 }
+async function reloadSale(id, fallbackMessage) {
+  try { await openSale(id); }
+  catch {
+    const target = $('#document').open ? $('#doc-note') : $('#feedback');
+    if ($('#document').open) $('#actions').replaceChildren(button('تحديث المستند', () => run(() => openSale(id))));
+    target.textContent = fallbackMessage;
+    target.scrollIntoView({block:'nearest'});
+  }
+}
 async function saveDraft() {
   const lines = Array.from(basket.values(), line => ({productId:line.productId, productUnitId:line.productUnitId, quantityNumerator:line.quantity}));
+  if (!draftKey) draftKey = key();
   const {sale} = await write('/sales', {expectedBranchId:branchId, currencyCode:'YER', lines}, draftKey);
+  draftKey = null;
   basket.clear();
   renderBasket();
   $('.counter').classList.remove('show-cart');
-  await openSale(sale.id);
+  await reloadSale(sale.id, 'تم حفظ مسودة البيع ' + sale.saleNumber + '، لكن تعذر فتح المستند. راجع السجل وحاول مجددًا.');
 }
 
 async function history(pageOffset = 0, term = $('#number').value.trim()) {
@@ -204,23 +224,27 @@ function paymentControls(sale, options) {
   confirm.type = 'checkbox';
   const label = node('label');
   label.append(confirm, ' أؤكد استلام كامل المبلغ بهذه الطريقة');
-  let commandKey;
-  function update() {
+  const slot = 'invoice:' + sale.id;
+  function syncMethod() {
     confirm.checked = false;
     reference.hidden = !choices[method.selectedIndex].item.reference;
-    commandKey = key();
+  }
+  function update() {
+    syncMethod();
+    pendingKeys.delete(slot);
   }
   method.addEventListener('change', update);
   reference.addEventListener('input', update);
-  update();
+  syncMethod();
   const issue = button('تسجيل التحصيل وإصدار الفاتورة', () => run(async () => {
     const {item, shift} = choices[method.selectedIndex];
     if (item.reference && !reference.value.trim()) throw new Error('أدخل مرجع العملية.');
     if (!confirm.checked) throw new Error('أكد استلام المبلغ قبل تسجيل التحصيل.');
     const payment = {paymentMethodId:item.id, amountMinor:sale.total_minor, cashShiftId:shift?.id,
       externalReference:item.reference ? reference.value.trim() : null};
-    await write('/sales/' + sale.id + '/invoice', {payments:[payment]}, commandKey);
-    await openSale(sale.id);
+    await write('/sales/' + sale.id + '/invoice', {payments:[payment]}, pendingKey(slot, JSON.stringify(payment)));
+    pendingKeys.delete(slot);
+    await reloadSale(sale.id, 'تم تسجيل التحصيل وإصدار الفاتورة، لكن تعذر تحديث العرض. أعد فتح المستند أو اضغط تحديث.');
   }), 'primary');
   $('#actions').append(method, reference, label, issue);
 }
@@ -248,25 +272,34 @@ async function openSale(id) {
   actions.replaceChildren();
   note.textContent = '';
   if (!$('#document').open) $('#document').showModal();
+  if (sale.status !== 'draft') {
+    pendingKeys.delete('post:' + id);
+    pendingKeys.delete('cancel:' + id);
+  }
   if (invoice) {
+    pendingKeys.delete('invoice:' + id);
     note.textContent = `البيع ${sale.sale_number} · المدفوع ${amount(invoice.paid_minor)} · الآجل ${amount(invoice.credit_minor)}`;
     actions.append(button('طباعة الفاتورة', () => window.print()));
   } else if (sale.status === 'draft' && sale.source_type === 'pos') {
     note.textContent = 'راجع أسعار الخادم. الترحيل يخصم المخزون ولا يُسجّل تحصيلًا ماليًا.';
     if (can('sales.sale.post')) {
-      const postKey = key();
       actions.append(button('ترحيل البيع وخصم المخزون', () => run(async () => {
         if (!window.confirm('تأكيد ترحيل البيع وخصم المخزون بقيمة ' + amount(sale.total_minor) + '؟')) return;
-        await write('/sales/' + id + '/post', {}, postKey);
-        await openSale(id);
+        await write('/sales/' + id + '/post', {}, pendingKey('post:' + id));
+        pendingKeys.delete('post:' + id);
+        pendingKeys.delete('cancel:' + id);
+        await reloadSale(id, 'تم ترحيل البيع وخصم المخزون، لكن تعذر تحديث العرض. أعد فتح المستند أو اضغط تحديث.');
       }), 'primary'));
     }
     if (can('sales.sale.create')) {
       actions.append(button('إلغاء المسودة', () => run(async () => {
         const reason = window.prompt('أدخل سبب إلغاء المسودة');
         if (!reason?.trim()) return;
-        await write('/sales/' + id + '/cancel', {reason:reason.trim()}, key());
-        await openSale(id);
+        const trimmed = reason.trim();
+        await write('/sales/' + id + '/cancel', {reason:trimmed}, pendingKey('cancel:' + id, trimmed));
+        pendingKeys.delete('cancel:' + id);
+        pendingKeys.delete('post:' + id);
+        await reloadSale(id, 'تم إلغاء المسودة، لكن تعذر تحديث العرض. أعد فتح المستند أو اضغط تحديث.');
       })));
     }
   } else if (sale.status === 'posted' && sale.source_type === 'pos' && sale.invoiceId === null && can('finance.invoice.issue')) {

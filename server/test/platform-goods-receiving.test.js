@@ -19,6 +19,14 @@ test('goods receiving page uses authenticated platform reads and idempotent serv
  assert.match(script,/\/lines/);
  assert.match(script,/\/post/);
  assert.match(script,/idempotencyKey/);
+ assert.match(script,/function pendingStep\(/);
+ assert.match(script,/receivedAt:step\.receivedAt/);
+ assert.match(script,/addEventListener\('input',resetCreateKey\)/);
+ assert.match(script,/addEventListener\('change',resetLineKey\)/);
+ assert.match(script,/state\.createCmd=null/);
+ assert.match(script,/state\.lineCmd=null/);
+ assert.match(script,/state\.posted=true;state\.postCmd=null/);
+ assert.match(script,/if\(!state\.posted\)\$\('#post-receipt'\)\.disabled=false/);
  assert.match(script,/BigInt/);
  assert.match(script,/roundHalfUp/);
  assert.match(script,/document\.createElement\('option'\)/);

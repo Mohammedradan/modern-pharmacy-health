@@ -152,8 +152,19 @@ export function createOrdersHttpHandlers(db,{
         const permission=action==='deliver'||action==='fail'?'fulfillment.deliver.assigned':'fulfillment.dispatch';
         const {identity,branch}=authorize(method,headers,permission,
           ({db:database,branchId,userId})=>{
-            if(action==='deliver'||action==='fail') return Boolean(database.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND courier_user_id=? AND revoked_at IS NULL')
-              .get(fulfillmentId,branchId,userId));
+            if(action==='deliver'||action==='fail'){
+              if(database.prepare('SELECT 1 FROM courier_assignments WHERE fulfillment_id=? AND branch_id=? AND courier_user_id=? AND revoked_at IS NULL')
+                .get(fulfillmentId,branchId,userId)) return true;
+              const key=headers['idempotency-key'];
+              if(typeof key!=='string'||key.length<8||key.length>128) return false;
+              const outcome=action==='deliver'?'delivered':'delivery_failed';
+              return Boolean(database.prepare(`SELECT 1 FROM order_command_keys k
+                JOIN courier_assignments a ON a.fulfillment_id=? AND a.branch_id=k.branch_id AND a.courier_user_id=k.actor_user_id
+                WHERE k.branch_id=? AND k.actor_user_id=? AND k.operation=? AND k.idempotency_key=?
+                  AND k.expires_at>? AND k.response_json IS NOT NULL
+                  AND json_extract(k.response_json,'$.id')=? AND a.revoke_reason=?`)
+                .get(fulfillmentId,branchId,userId,'fulfillment.'+outcome,key,clock().toISOString(),fulfillmentId,outcome));
+            }
             return Boolean(database.prepare('SELECT 1 FROM fulfillments WHERE id=? AND branch_id=?').get(fulfillmentId,branchId));
           });
         checkBranch(branch);

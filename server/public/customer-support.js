@@ -40,15 +40,23 @@ function renderTickets(){
   root.append(card);
  }
 }
+function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=crypto.randomUUID();return form.dataset.idempotencyKey;}
+function resetCommandKey(form){delete form.dataset.idempotencyKey;}
 async function refreshTickets(){const result=await api.request('/customer/support/tickets');tickets=result.tickets||[];renderTickets();}
-$('ticket-form').addEventListener('submit',async event=>{
+const ticketForm=$('ticket-form');
+const resetTicketKey=()=>resetCommandKey(ticketForm);
+ticketForm.addEventListener('input',resetTicketKey);
+ticketForm.addEventListener('change',resetTicketKey);
+ticketForm.addEventListener('submit',async event=>{
  event.preventDefault();const form=event.currentTarget,values=new FormData(form),button=form.querySelector('button[type=submit]');
  button.disabled=true;$('form-feedback').textContent='';
  try{
-  const result=await api.request('/customer/support/tickets',{method:'POST',idempotencyKey:crypto.randomUUID(),
+  const result=await api.request('/customer/support/tickets',{method:'POST',idempotencyKey:commandKey(form),
    body:{category:values.get('category'),subject:values.get('subject'),message:values.get('message'),orderId:values.get('orderId')||null}});
-  form.reset();await Promise.all([loadOrders(),refreshTickets()]);
+  resetCommandKey(form);form.reset();
   $('form-feedback').textContent=result.replayed?'تم العثور على التذكرة السابقة.':'تم إرسال التذكرة بنجاح.';
+  try{await Promise.all([loadOrders(),refreshTickets()]);}
+  catch{notify('تم إرسال التذكرة بنجاح، لكن تعذر تحديث السجل. استخدم زر التحديث لمراجعة الحالة.',true);}
  }catch(error){$('form-feedback').textContent=error.message||'تعذر إرسال التذكرة.';}
  finally{button.disabled=false;}
 });

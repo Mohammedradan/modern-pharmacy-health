@@ -11,7 +11,11 @@ test('courier page reads only the authenticated courier assignment feed and uses
  assert.match(script,/from '\.\/platform-shell\.js'/);
  assert.match(script,/api\.request\('\/courier\/assignments'/);
  assert.match(script,/\/fulfillments\//);
- assert.match(script,/idempotencyKey:\s*key\(\)/);
+ assert.match(script,/idempotencyKey:pendingKey\(/);
+ assert.doesNotMatch(script,/idempotencyKey:\s*key\(\)/);
+ assert.match(script,/action==='fail'\?body\.reason:'deliver'/);
+ assert.match(script,/state\.pendingKeys\.delete\(id\+':deliver'\)/);
+ assert.match(script,/لكن تعذر تحديث قائمة المهام/);
  assert.match(script,/data\.assignments/);
  assert.doesNotMatch(script,/\/orders\//);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_balances/);

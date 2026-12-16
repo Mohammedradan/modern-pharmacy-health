@@ -170,6 +170,16 @@ test('courier can see and update only an assigned delivery after dispatch',async
   const delivered=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
     headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{}});
   assert.equal(delivered.status,200,errors.map(e=>e.stack||e.message).join('\\n'));
+  const replayed=await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
+    headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{}});
+  assert.equal(replayed.status,200);
+  assert.deepEqual(replayed.body.result,delivered.body.result);
+  assert.equal((await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
+    headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-02'},body:{}})).status,404);
+  assert.equal((await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/fail',
+    headers:{...courierHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{reason:'لا يجيب'}})).status,404);
+  assert.equal((await handler({method:'POST',path:'/api/v1/fulfillments/'+fulfillmentId+'/deliver',
+    headers:{...unassignedHeaders,'idempotency-key':'m5-courier-deliver-01'},body:{}})).status,404);
   const order=await handler({method:'GET',path:'/api/v1/orders/'+orderId,headers:{cookie:headers.cookie}});
   assert.equal(order.body.order.status,'delivered');
   assert.equal(db.prepare("SELECT count(*) AS n FROM stock_movements WHERE source_type='sale' AND source_id=?").get(sale.id).n,1);
@@ -241,4 +251,42 @@ test('orders workspace paginates after filtering and counts the whole authorized
   assert.equal((await read({search:'%'})).body.total,0);
   assert.deepEqual((await read({status:'ready'})).body.counts,{submitted:13});
   assert.equal((await read({page:'0'})).status,400);
+});
+
+test('courier failure replay returns 200 for same key and reason, 409 on mismatch, and 404 for reassigned courier',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-FAIL-1',name:'دواء تعذر',baseUnitId:'unit-tablet',now});
+  addStock(db,userId,branchId,p);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,currencyCode:'YER',amountMinor:500n,effectiveAt:now,idempotencyKey:'m5-fail-price',now});
+  for(const cid of ['m5-c1','m5-c2']) {
+    db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)').run(cid,cid,now,now);
+    db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)').run(branchId,cid,now,userId);
+    db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)').run(cid+'-role',cid,'role-courier',branchId,now,userId);
+  }
+  const c1s=createSession(db,{userId:'m5-c1',now}), c2s=createSession(db,{userId:'m5-c2',now});
+  const c1={origin:headers.origin,cookie:'__Host-pharmacy_session='+c1s.token,'x-csrf-token':c1s.csrfToken};
+  const c2={origin:headers.origin,cookie:'__Host-pharmacy_session='+c2s.token,'x-csrf-token':c2s.csrfToken};
+  const orderId=(await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'m5-fail-order'},
+    body:{channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',contactName:'مستلم',contactPhone:'777123456',
+      deliveryAddress:'صنعاء',lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:1}]}})).body.order.id;
+  await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/review',headers:{...headers,'idempotency-key':'m5-fail-review'},body:{}});
+  const fid=(await handler({method:'POST',path:'/api/v1/orders/'+orderId+'/accept',headers:{...headers,'idempotency-key':'m5-fail-accept'},body:{}})).body.result.fulfillmentId;
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/prepare',headers:{...headers,'idempotency-key':'m5-fail-prep'},body:{}});
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/ready',headers:{...headers,'idempotency-key':'m5-fail-ready'},body:{}});
+  const sale=convertOrderToSale(db,{actorUserId:userId,branchId,orderId,idempotencyKey:'m5-fail-sale',now});
+  const bank=createPaymentMethod(db,{actorUserId:userId,branchId,code:'BANK-FAIL',name:'تحويل',methodType:'bank_transfer',idempotencyKey:'m5-fail-pm',now});
+  issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:sale.id,payments:[{paymentMethodId:bank.id,amountMinor:sale.totalMinor}],idempotencyKey:'m5-fail-inv',now});
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/assign-courier',headers:{...headers,'idempotency-key':'m5-fail-a1'},body:{courierUserId:'m5-c1'}});
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/assign-courier',headers:{...headers,'idempotency-key':'m5-fail-a2'},body:{courierUserId:'m5-c2'}});
+  await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/dispatch',headers:{...headers,'idempotency-key':'m5-fail-disp'},body:{}});
+  const failed=await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/fail',headers:{...c2,'idempotency-key':'m5-fail-outcome-1'},body:{reason:'العميل لا يرد'}});
+  assert.equal(failed.status,200,errors.map(e=>e.message).join('\n'));
+  const replay=await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/fail',headers:{...c2,'idempotency-key':'m5-fail-outcome-1'},body:{reason:'العميل لا يرد'}});
+  assert.equal(replay.status,200);
+  assert.deepEqual(replay.body.result,failed.body.result);
+  const mismatch=await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/fail',headers:{...c2,'idempotency-key':'m5-fail-outcome-1'},body:{reason:'عنوان مختلف'}});
+  assert.equal(mismatch.status,409);
+  assert.equal(mismatch.body.error,'IDEMPOTENCY_CONFLICT');
+  const reassigned=await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/fail',headers:{...c1,'idempotency-key':'m5-fail-outcome-1'},body:{reason:'العميل لا يرد'}});
+  assert.equal(reassigned.status,404);
 });

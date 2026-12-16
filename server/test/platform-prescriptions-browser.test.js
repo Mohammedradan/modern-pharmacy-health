@@ -67,6 +67,15 @@ test('patient treatment screen offers the three intake modes, private preview an
   assert.match(patientScript,/اعتماد وإتمام الطلب/);
   assert.match(patientScript,/\['submitted', 'تم الإرسال'\]/);
   assert.match(patientScript,/\/customer\/treatment-requests/);
+  assert.match(patientScript,/idempotencyKey: submitCommandKey\(payload\)/);
+  assert.match(patientScript,/idempotencyKey: approveCommandKey\(/);
+  assert.doesNotMatch(patientScript,/idempotencyKey:\s*newKey\(\)/);
+  assert.match(patientScript,/requestForm\.addEventListener\('input', resetSubmitKey\)/);
+  assert.match(patientScript,/requestForm\.addEventListener\('change', resetSubmitKey\)/);
+  assert.match(patientScript,/const box = \$\('message'\);/);
+  assert.doesNotMatch(patientScript,/\$\('#message'\)/);
+  assert.match(patientScript,/تم إرسال طلب العلاج بنجاح، لكن تعذر تحديث قائمة الطلبات/);
+  assert.match(patientScript,/تم اعتماد التسعيرة بنجاح، لكن تعذر تحديث قائمة الطلبات/);
   assert.doesNotMatch(patientScript,/innerHTML/);
   assert.doesNotMatch(patientScript,/localStorage|sessionStorage|data:image/);
 });

@@ -45,11 +45,13 @@ const state = {
   catalog: [],
   branches: [],
   address: { region: '', neighborhood: '', address: '' },
-  deliveryMethod: 'pickup'
+  deliveryMethod: 'pickup',
+  submitCommand: null,
+  approveKeys: new Map()
 };
 
 function notify(text, error = false) {
-  const box = $('#message');
+  const box = $('message');
   box.textContent = text;
   box.className = 'message visible' + (error ? ' error' : '');
   clearTimeout(notify.timer);
@@ -98,9 +100,28 @@ function formatMinor(value, scale = 2, currency = 'YER') {
 function newKey() {
   return 'tr-' + crypto.randomUUID();
 }
+function resetSubmitKey() {
+  state.submitCommand = null;
+}
+function submitCommandKey(payload) {
+  const signature = JSON.stringify(payload);
+  if (!state.submitCommand || state.submitCommand.signature !== signature) {
+    state.submitCommand = { signature, key: newKey() };
+  }
+  return state.submitCommand.key;
+}
+function approveCommandKey(requestId, payload) {
+  const signature = JSON.stringify(payload);
+  const current = state.approveKeys.get(requestId);
+  if (current && current.signature === signature) return current.key;
+  const generated = newKey();
+  state.approveKeys.set(requestId, { signature, key: generated });
+  return generated;
+}
 
 /* ------------------------------------------------------------------ modes */
 function selectMode(mode) {
+  if (state.mode !== mode) resetSubmitKey();
   state.mode = mode;
   for (const tab of document.querySelectorAll('.tr-mode')) {
     const active = tab.dataset.mode === mode;
@@ -127,6 +148,7 @@ document.querySelectorAll('.tr-mode').forEach((tab, index, tabs) => {
 
 /* --------------------------------------------------------------- uploads */
 function clearAttachment() {
+  resetSubmitKey();
   state.attachment = null;
   if (state.attachmentPreviewUrl) URL.revokeObjectURL(state.attachmentPreviewUrl);
   state.attachmentPreviewUrl = null;
@@ -152,6 +174,7 @@ async function uploadAttachment(file) {
       method: 'POST', rawBody: file, contentType: file.type
     });
     state.attachment = result.attachment;
+    resetSubmitKey();
     const frame = $('image-preview-frame');
     frame.replaceChildren();
     if (file.type === 'application/pdf') {
@@ -210,6 +233,7 @@ function renderSuggestions(list) {
     if (product.requiresPrescription) button.append(el('span', 'tr-x', 'يتطلب وصفة طبية'));
     button.addEventListener('click', () => {
       $('medicine-search').value = product.name;
+      resetSubmitKey();
       root.replaceChildren();
       formStatus('تم اختيار الصنف من دليل الصيدلية: ' + product.name, 'info');
     });
@@ -238,7 +262,10 @@ document.addEventListener('click', event => {
 });
 
 /* ------------------------------------------------------------ submit form */
-$('request-form').addEventListener('reset', () => {
+const requestForm = $('request-form');
+requestForm.addEventListener('input', resetSubmitKey);
+requestForm.addEventListener('change', resetSubmitKey);
+requestForm.addEventListener('reset', () => {
   clearTimeout(searchTimer);
   clearAttachment();
   $('drop-zone').hidden = false;
@@ -276,23 +303,32 @@ $('request-form').addEventListener('submit', async event => {
   formStatus('جارٍ إرسال الطلب للصيدلي…', 'info');
   try {
     const result = await api.request('/customer/treatment-requests', {
-      method: 'POST', body: payload, idempotencyKey: newKey()
+      method: 'POST', body: payload, idempotencyKey: submitCommandKey(payload)
     });
+    resetSubmitKey();
     clearAttachment();
-    $('request-form').reset();
+    requestForm.reset();
     selectMode('prescription_image');
     state.busy = false;
     $('submit-request').disabled = false;
+    const okText = result?.replayed
+      ? 'تم تأكيد إرسال طلب العلاج السابق.'
+      : 'تم إرسال طلب العلاج. سيراجعه الصيدلي ويتواصل معك داخل الطلب.';
+    formStatus(okText, 'info');
+    notify(okText);
     // Open the freshly created request (with its embedded conversation) first so
     // the detail panel is rendered, then let the list refresh around it.
-    if (result?.request?.id) {
-      state.requests = [result.request, ...state.requests.filter(item => item.id !== result.request.id)];
-      state.openId = result.request.id;
-      renderRequests();
-      await openRequest(result.request.id, { keepOpen: true });
+    try {
+      if (result?.request?.id) {
+        state.requests = [result.request, ...state.requests.filter(item => item.id !== result.request.id)];
+        state.openId = result.request.id;
+        renderRequests();
+        await openRequest(result.request.id, { keepOpen: true });
+      }
+      await loadRequests();
+    } catch {
+      notify('تم إرسال طلب العلاج بنجاح، لكن تعذر تحديث قائمة الطلبات. استخدم زر التحديث لمراجعة الحالة.', true);
     }
-    await loadRequests();
-    notify('تم إرسال طلب العلاج. سيراجعه الصيدلي ويتواصل معك داخل الطلب.');
   } catch (error) {
     formStatus(error.message || 'تعذر إرسال طلب العلاج.', 'error');
     state.busy = false;
@@ -380,10 +416,16 @@ function deliveryRow(request, actions) {
   detail.value = state.address.address;
   addressField.append(region, neighborhood, detail);
   addressField.hidden = method.value !== 'delivery';
+  const resetApproveKey = () => state.approveKeys.delete(request.id);
   method.addEventListener('change', () => {
     state.deliveryMethod = method.value;
     addressField.hidden = method.value !== 'delivery';
+    resetApproveKey();
   });
+  for (const field of [region, neighborhood, detail]) {
+    field.addEventListener('input', resetApproveKey);
+    field.addEventListener('change', resetApproveKey);
+  }
   wrapper.append(methodField, addressField);
 
   const approve = el('button', 'primary');
@@ -398,15 +440,24 @@ function deliveryRow(request, actions) {
       address = [state.address.region, state.address.neighborhood, state.address.address].filter(Boolean).join('، ');
       if (address.length < 5) { notify('أدخل عنوان توصيل واضحاً أولاً.', true); return; }
     }
+    const payload = { deliveryMethod: methodValue, deliveryAddress: address, deliveryNotes: null };
     approve.disabled = true;
     try {
       const result = await api.request('/customer/treatment-requests/' + encodeURIComponent(request.id) + '/approve', {
-        method: 'POST', idempotencyKey: newKey(),
-        body: { deliveryMethod: methodValue, deliveryAddress: address, deliveryNotes: null }
+        method: 'POST', idempotencyKey: approveCommandKey(request.id, { quoteVersion: request.quoteVersion, ...payload }),
+        body: payload
       });
-      notify('تم اعتماد التسعيرة وتحويل الطلب إلى طلب شراء رقم ' + (result.orderNumber || '') + '.');
-      await loadRequests();
-      openRequest(request.id);
+      resetApproveKey();
+      const num = result?.orderNumber ? ' رقم ' + result.orderNumber : '';
+      notify(result?.replayed
+        ? 'تم تأكيد اعتماد التسعيرة السابق وتحويل الطلب إلى طلب شراء' + num + '.'
+        : 'تم اعتماد التسعيرة وتحويل الطلب إلى طلب شراء' + num + '.');
+      try {
+        await loadRequests();
+        await openRequest(request.id);
+      } catch {
+        notify('تم اعتماد التسعيرة بنجاح، لكن تعذر تحديث قائمة الطلبات. استخدم زر التحديث لمراجعة الحالة.', true);
+      }
     } catch (error) {
       notify(error.message || 'تعذر اعتماد التسعيرة.', true);
       approve.disabled = false;

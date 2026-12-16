@@ -1,7 +1,7 @@
 import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
-const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false };
+const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false, pendingKeys: new Map() };
 const labels = {
   submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول',
   preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل',
@@ -17,6 +17,13 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 function key() { return crypto.randomUUID(); }
+function pendingKey(path, signature='') {
+  const current=state.pendingKeys.get(path);
+  if(current&&current.signature===signature) return current.key;
+  const generated=key();
+  state.pendingKeys.set(path,{signature,key:generated});
+  return generated;
+}
 function renderOrders() {
   const root=$('#orders');
   if(!state.orders.length){root.innerHTML='<p class="empty-state">لا توجد طلبات بهذه الحالة.</p>';return;}
@@ -67,6 +74,7 @@ function renderDetail() {
     ${deliveryControls}
     <div class="action-row">${actions}</div>
     <p class="muted">كل تغيير حالة يمر عبر صلاحيات الخادم والتحقق من المخزون. عرض هذه الأزرار لا يمنح أي صلاحية إضافية.</p>`;
+  root.querySelector('#courier-select')?.addEventListener('change',()=>f?.id&&state.pendingKeys.delete('/fulfillments/'+encodeURIComponent(f.id)+'/assign-courier'));
   root.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>perform(button.dataset.action,button)));
 }
 async function loadOrders(keepSelection=true) {
@@ -77,7 +85,7 @@ async function loadOrders(keepSelection=true) {
   if(!keepSelection || !state.orders.some(o=>o.id===state.selectedId)){state.selectedId=null;state.detail=null;}
   renderOrders();renderDetail();
 }
-async function loadDetail(id) {
+async function loadDetail(id, rethrow=false) {
   state.selectedId=id;
   try {
     const data=await api.request('/orders/'+encodeURIComponent(id));
@@ -87,7 +95,7 @@ async function loadDetail(id) {
       try { const roster=await api.request('/couriers'); state.couriers=roster.couriers||[]; } catch { state.couriers=[]; }
     }
     renderOrders();renderDetail();
-  } catch(error) { message(error.message,true); }
+  } catch(error) { if(rethrow) throw error; message(error.message,true); }
 }
 async function perform(action,button) {
   if(state.busy || !state.detail) return;
@@ -109,15 +117,24 @@ async function perform(action,button) {
       body.courierUserId=courierUserId;
     }
   }
+  let succeeded=false;
   state.busy=true;button.disabled=true;
   try {
-    await api.request(path,{method:'POST',body,idempotencyKey:key()});
+    await api.request(path,{method:'POST',body,idempotencyKey:pendingKey(path,JSON.stringify(body))});
+    succeeded=true;
+    state.pendingKeys.delete(path);
+    $('#detail').querySelectorAll('[data-action]').forEach(b=>{b.disabled=true;});
     message('تم تنفيذ الإجراء بنجاح.');
-    await loadOrders(true);
-    if(state.selectedId) await loadDetail(state.selectedId);
+    try {
+      await loadOrders(true);
+      if(state.selectedId) await loadDetail(state.selectedId,true);
+    } catch {
+      $('#detail').querySelectorAll('[data-action]').forEach(b=>{b.disabled=true;});
+      message('تم تنفيذ الإجراء بنجاح، لكن تعذر تحديث القائمة أو التفاصيل. استخدم زر التحديث لمراجعة الحالة.',true);
+    }
   } catch(error) {
     message(error.message || 'تعذر تنفيذ الإجراء.',true);
-  } finally {state.busy=false;if(button.isConnected)button.disabled=false;}
+  } finally {state.busy=false;if(!succeeded&&button.isConnected)button.disabled=false;}
 }
 $('#refresh').addEventListener('click',()=>loadOrders().catch(e=>message(e.message,true)));
 const requestedStatus=new URLSearchParams(location.search).get('status');

@@ -320,7 +320,15 @@ test('pharmacist review, quoting, embedded chat, unread counters, approval and o
  const replay=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',
   headers:{...f.patientHeaders,'idempotency-key':'tr-approve-0001'},body:{deliveryMethod:'pickup'}});
  assert.equal(replay.body.replayed,true);
+ assert.equal(replay.body.status,'converted_to_order');
+ assert.equal(replay.body.orderNumber,approved.body.orderNumber);
+ assert.equal(replay.body.order.orderNumber,approved.body.orderNumber);
  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,1);
+ const mismatch=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',
+  headers:{...f.patientHeaders,'idempotency-key':'tr-approve-0001'},
+  body:{deliveryMethod:'delivery',deliveryAddress:'صنعاء، شارع الزبيري'}});
+ assert.equal(mismatch.status,409);
+ assert.equal(mismatch.body.error,'IDEMPOTENCY_CONFLICT');
 
  // The conversation is now read-only for the patient.
  const closedSend=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/messages',headers:f.patientHeaders,
@@ -398,6 +406,20 @@ test('approval is refused when stock or storefront pricing cannot honour the quo
  assert.equal(row.status,'quoted');
  assert.equal(row.orderId,null);
  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,0);
+ assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM treatment_request_command_keys WHERE operation='treatment.approve' AND idempotency_key='tr-approve-nostock'").get().n,0);
+
+ // Retrying with the exact same idempotency key after fixing the quote succeeds instead of replaying a null order.
+ const revised=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/quote',headers:f.pharmacistHeaders,
+  body:{items:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:'2'}]}});
+ assert.equal(revised.status,200);
+ const retried=await f.handler({method:'POST',path:'/api/v1/customer/treatment-requests/'+id+'/approve',
+  headers:{...f.patientHeaders,'idempotency-key':'tr-approve-nostock'},body:{deliveryMethod:'pickup'}});
+ assert.equal(retried.status,201);
+ assert.equal(retried.body.replayed,false);
+ assert.equal(retried.body.status,'converted_to_order');
+ assert.ok(retried.body.orderId);
+ assert.ok(retried.body.orderNumber);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,1);
 });
 
 test('the platform dispatcher routes treatment-request paths before the generic order handlers',async t=>{
