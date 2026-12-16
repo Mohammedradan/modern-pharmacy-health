@@ -199,6 +199,16 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  const page=await fetch(base+'/app/dashboard?direct=1');
  assert.equal(await page.text(),'pilot');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
+ const unknownRoute=await fetch(base+'/app/admin/unknown');
+ assert.equal(unknownRoute.status,200);
+ assert.equal(await unknownRoute.text(),'pilot');
+ const fingerprinted=await fetch(base+'/app/index-123.js');
+ assert.equal(fingerprinted.status,200);
+ assert.equal(fingerprinted.headers.get('cache-control'),'public, max-age=31536000, immutable');
+ const missingFingerprint=await fetch(base+'/app/index-missing.js');
+ assert.equal(missingFingerprint.status,404);
+ const missingStyle=await fetch(base+'/app/missing.css');
+ assert.equal(missingStyle.status,404);
  const rootRedirect=await fetch(base+'/',{redirect:'manual'});
  assert.equal(rootRedirect.status,302);assert.equal(rootRedirect.headers.get('location'),'/app/store');
  const legacyRoutes={
