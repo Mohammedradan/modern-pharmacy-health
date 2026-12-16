@@ -198,6 +198,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  assert.equal((await fetch(base+'/app/catalog/other')).status,404);
  const page=await fetch(base+'/app/dashboard?direct=1');
  assert.equal(await page.text(),'pilot');
+ assert.equal(page.headers.get('cache-control'),'no-store');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
  const unknownRoute=await fetch(base+'/app/admin/unknown');
  assert.equal(unknownRoute.status,200);
