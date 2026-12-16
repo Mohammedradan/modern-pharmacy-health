@@ -270,7 +270,7 @@ function Dashboard({
         {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
         {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
         {workspace.summaryRevalidate && !workspace.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
-        {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. البيانات الظاهرة قديمة؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
+        {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
         <section className="hero">
           <span>
             <Icon name="calendar" />
