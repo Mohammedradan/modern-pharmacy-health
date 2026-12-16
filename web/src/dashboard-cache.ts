@@ -15,8 +15,8 @@ export function permissionScopeKey(permissions: string[] = []) {
 function key(viewerId: string, branchId: string, permissions: string[]) {
   return JSON.stringify([viewerId, branchId, permissionScopeKey(permissions)]);
 }
-export function readDashboardSummaryCache(viewerId: string, branchId: string, permissions: string[]) {
-  const id = key(viewerId, branchId, permissions);
+export function readDashboardSummaryCache(viewerId: string, branchId: string, permissions: string[], pages: string[]) {
+  const id = key(viewerId, branchId, permissions, pages);
   const entry = entries.get(id);
   if (!entry) return undefined;
   const ageMs = Date.now() - entry.savedAt;
@@ -26,9 +26,10 @@ export function readDashboardSummaryCache(viewerId: string, branchId: string, pe
   }
   return { data: entry.data as Summary, ageMs, fresh: ageMs <= freshForMs };
 }
-export function writeDashboardSummaryCache(viewerId: string, branchId: string, permissions: string[], data: Summary) {
-  const { recentOrders: _privateOrderDetails, ...safe } = data;
-  const id = key(viewerId, branchId, permissions);
+export function writeDashboardSummaryCache(viewerId: string, branchId: string, permissions: string[], pages: string[], data: Summary) {
+  const safe = { ...data };
+  delete safe.recentOrders;
+  const id = key(viewerId, branchId, permissions, pages);
   entries.delete(id);
   entries.set(id, { data: safe, savedAt: Date.now() });
   while (entries.size > maxEntries) {
