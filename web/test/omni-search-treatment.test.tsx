@@ -41,7 +41,7 @@ it('searches branch-scoped treatment requests and opens the selected request dir
     detail: 'طلب علاج · طلب دواء',
     icon: 'chat',
   }]);
-  expect(mocks.request).toHaveBeenCalledWith('/treatment-requests?search=دواء&limit=5', { expectedViewer: 'viewer', expectedBranch: 'branch-a' });
+  expect(mocks.request).toHaveBeenCalledWith('/treatment-requests?search=%D8%AF%D9%88%D8%A7%D8%A1&limit=5', { expectedViewer: 'viewer', expectedBranch: 'branch-a' });
 });
 
 it('rejects treatment search rows from a different active branch', async () => {
