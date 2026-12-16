@@ -20,6 +20,13 @@ test('customer prescription page uploads only bounded JPEG/PNG bytes and reads o
  assert.match(customerScript,/startWorkspace\(/);
  assert.match(customerScript,/rawBody:file/);
  assert.match(customerScript,/contentType:file\.type/);
+ assert.match(customerScript,/function commandKey\(form\)/);
+ assert.match(customerScript,/uploadForm\.addEventListener\('input',resetUploadKey\);/);
+ assert.match(customerScript,/uploadForm\.addEventListener\('change',resetUploadKey\);/);
+ assert.match(customerScript,/idempotencyKey:commandKey\(form\)/);
+ assert.match(customerScript,/resetCommandKey\(form\);form\.reset\(\)/);
+ assert.doesNotMatch(customerScript,/idempotencyKey:crypto\.randomUUID\(\)/);
+ assert.match(customerScript,/تم إرسال الوصفة، لكن تعذر تحديث السجل/);
  assert.match(customerScript,/5\*1024\*1024/);
  assert.match(customerScript,/responseType:'blob'/);
  assert.match(customerScript,/URL\.revokeObjectURL/);
