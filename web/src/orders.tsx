@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { money, type Summary } from './dashboard';
+import type { Summary } from './dashboard';
 import { Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
 export const statuses: Record<string, string> = {
@@ -25,7 +25,6 @@ const columns: Column<Order>[] = [
     label: 'الحالة',
     cell: (row) => <span className={'status ' + row.status}>{statusLabel(row.status)}</span>,
   },
-  { label: 'المبلغ', cell: (row) => <bdi>{money(row.totalMinor)}</bdi> },
   { label: 'الوقت', cell: (row) => <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time> },
 ];
 const tableColumns: Column<Order>[] = [
