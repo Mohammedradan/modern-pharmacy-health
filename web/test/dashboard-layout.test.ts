@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const root = resolve(process.cwd(), 'src');
+const main = readFileSync(resolve(root, 'main.tsx'), 'utf8');
+const styles = readFileSync(resolve(root, 'style.css'), 'utf8');
+
+describe('responsive dashboard composition', () => {
+  it('keeps the dashboard sections semantic and individually addressable', () => {
+    for (const section of [
+      'dashboard-overview',
+      'dashboard-notices',
+      'dashboard-hero',
+      'dashboard-metrics',
+      'dashboard-tasks',
+      'dashboard-content',
+      'dashboard-shortcuts',
+    ]) {
+      expect(main).toContain(section);
+      expect(styles).toContain('.' + section);
+    }
+    expect(main).toContain('aria-label="مؤشرات اليوم"');
+    expect(main).toContain('aria-label="مهام تحتاج متابعة"');
+    expect(main).toContain('aria-live="polite"');
+  });
+
+  it('uses a five-slot desktop metric rhythm without inventing additional values', () => {
+    expect(styles).toMatch(/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(styles).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*span 2/s);
+    expect(main).toContain('value: data.today?.salesCount');
+    expect(main).toContain('value: data.today?.orders');
+    expect(main).not.toMatch(/trend|forecast|growthRate|sparkline/i);
+  });
+
+  it('collapses metric, task and shortcut grids at tablet and phone breakpoints', () => {
+    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-tasks\s*\{[^}]*repeat\(2,/);
+    expect(styles).toMatch(/@media \(max-width:\s*1023px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(2,/);
+    expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?\.dashboard-overview\s*\{/);
+  });
+
+  it('preserves reduced-motion behavior for dashboard hover transitions', () => {
+    expect(styles).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.dashboard-metrics\s*>\s*a[\s\S]*?transition:\s*none/);
+  });
+});
