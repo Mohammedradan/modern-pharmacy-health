@@ -79,6 +79,6 @@ it('handles blocked browser storage without allowing a sale submission', async (
   render(<Counter ctx={ctx} open={vi.fn()} />);
   await screen.findByDisplayValue('2');
   await screen.findByText(/تعذّر حفظ السلة محليًا/);
-  expect(screen.getByRole('button', { name:/حفظ المسودة ومراجعتها/ })).toBeDisabled();
+  expect((screen.getByRole('button', { name:/حفظ المسودة ومراجعتها/ }) as HTMLButtonElement).disabled).toBe(true);
   expect(request.mock.calls.some(([path]) => path === '/sales')).toBe(false);
 });
