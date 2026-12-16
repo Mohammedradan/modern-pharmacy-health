@@ -17,7 +17,7 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
   const jobs: Promise<Result[]>[] = [];
   if (permitted('/app/catalog')) {
     jobs.push((async () => {
-      const response = list.parse(await api.request('/catalog/products?' + new URLSearchParams({ search: term, limit: '5' })));
+      const response = list.parse(await api.request('/catalog/products?' + new URLSearchParams({ search: term.slice(0, 120), limit: '5' })));
       if (response.branchId !== branch) throw new Error('Branch changed');
       return response.products.map((product) => ({ path: '/app/catalog', title: product.name, detail: product.genericName || product.sku, icon: 'pill', term: product.name }));
     })());
