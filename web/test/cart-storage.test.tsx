@@ -50,3 +50,29 @@ it('does not discard a saved basket when revalidation is unavailable', async () 
   await screen.findByText(/تعذّرت مراجعة السلة المحفوظة/);
   await waitFor(() => expect(readCart('u', 'b')?.state).toBe('draft'));
 });
+
+it('blocks this tab when another tab changes the same user and branch basket', async () => {
+  saveCart('u', 'b', [row]);
+  request.mockImplementation((path: string) => {
+    if (path === '/catalog/products/p') return Promise.resolve(detail);
+    if (path.startsWith('/catalog/products?')) return Promise.resolve({ branchId:'b', products:[] });
+    throw new Error('unexpected request');
+  });
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByDisplayValue('2');
+  window.dispatchEvent(new StorageEvent('storage', {
+    key: cartKey('u', 'b'),
+    newValue: JSON.stringify({state:'draft',savedAt:Date.now(),items:[]}),
+  }));
+  await screen.findByText(/تغيّرت السلة في تبويب آخر/);
+});
+it('reports blocked local storage instead of silently pretending the basket was saved', () => {
+  const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('storage disabled', 'QuotaExceededError');
+  });
+  try {
+    expect(() => saveCart('u', 'b', [row])).toThrow();
+  } finally {
+    set.mockRestore();
+  }
+});
