@@ -82,7 +82,7 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
       onChange={(event) => setQuery(event.target.value)}
       onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); if (event.key === 'ArrowDown' && resultLinks.current[0]) { event.preventDefault(); resultLinks.current[0].focus(); } }} />
     {enabled && term && <div className="matches" aria-label="نتائج البحث">
-      {results.map((result, i) => <a ref={(node) => { if (node) resultLinks.current[i] = node; }} key={result.path + result.detail + result.title} href={result.path} data-search-term={result.term} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); resultLinks.current[i + 1]?.focus(); } if (event.key === 'ArrowUp') { event.preventDefault(); (resultLinks.current[i - 1] ?? input.current)?.focus(); } if (event.key === 'Escape') { event.preventDefault(); setQuery(''); input.current?.focus(); } }} onClick={() => setQuery('')}>
+      {results.map((result, i) => <a ref={(node) => { if (node) resultLinks.current[i] = node; else delete resultLinks.current[i]; }} key={result.path + result.detail + result.title} href={result.path} data-search-term={result.term} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); resultLinks.current[i + 1]?.focus(); } if (event.key === 'ArrowUp') { event.preventDefault(); (resultLinks.current[i - 1] ?? input.current)?.focus(); } if (event.key === 'Escape') { event.preventDefault(); setQuery(''); input.current?.focus(); } }} onClick={() => setQuery('')}>
         <Icon name={result.icon} /><span>{result.title}<small>{result.detail}</small></span>
       </a>)}
       {loading && <p role="status">جارٍ البحث في الفرع…</p>}
