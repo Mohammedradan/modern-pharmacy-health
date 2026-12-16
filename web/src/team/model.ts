@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateSummaryCache } from '../summary-cache';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 const text = z.string(),
@@ -102,6 +103,7 @@ export type Field = {
 const value = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 export async function write(path: string, method: 'POST' | 'PATCH', body: Record<string, unknown>) {
   const options = { method, body };
+  invalidateSummaryCache();
   const response = await api.request(path, options);
   const data = isRecord(response) ? response : {};
   if (
