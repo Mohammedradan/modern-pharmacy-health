@@ -18,6 +18,7 @@ import {
   type Row,
 } from './model';
 import type { Product } from '../catalog/model';
+import { cartKey, clearCart, markCartPending, readCart, saveCart } from './cart-storage';
 function Accounts({
   branch,
   select,
@@ -73,7 +74,7 @@ function Accounts({
   );
 }
 export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => void }) {
-  const { branch, permissions } = ctx;
+  const { branch, permissions, viewerId } = ctx;
   const [query, set] = useState(''),
     [stack, pages] = useState<string[]>([]),
     [products, show] = useState<Product[]>(),
@@ -84,9 +85,63 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
     [customer, assign] = useState<Customer | null>(null),
     [accounts, pick] = useState(false),
     [mobile, toggle] = useState(false),
-    [version, reload] = useState(0);
+    [version, reload] = useState(0),
+    [restore, setRestore] = useState<'loading' | 'ready' | 'uncertain' | 'error' | 'conflict'>('loading'),
+    [restoreMessage, setRestoreMessage] = useState(''),
+    [storageError, setStorageError] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     { send, busy, error, fail } = useCommand(branch);
+  useEffect(() => {
+    let live = true;
+    async function recover() {
+      try {
+        const saved = readCart(viewerId, branch);
+        if (!saved) { if (live) setRestore('ready'); return; }
+        if (saved.state === 'pending') { if (live) setRestore('uncertain'); return; }
+        const seen = new Set<string>();
+        const restored: Row[] = [];
+        for (const item of saved.items) {
+          if (seen.has(item.productUnitId)) throw new Error('تحتوي السلة المحفوظة على وحدة مكررة.');
+          seen.add(item.productUnitId);
+          const choices = await choose(branch, item.productId, item.productUnitId);
+          const match = choices.find((choice) => choice.productUnitId === item.productUnitId);
+          if (!match) throw new Error('لم تعد وحدة البيع متاحة.');
+          restored.push({ ...match, quantity: item.quantity });
+        }
+        if (live) { cart(restored); setRestore('ready'); }
+      } catch {
+        if (live) { setRestoreMessage('تعذّرت مراجعة السلة المحفوظة مع الخادم. تحقق من الاتصال أو راجع السجل قبل حذفها.'); setRestore('error'); }
+      }
+    }
+    void recover();
+    return () => { live = false; };
+  }, [viewerId, branch]);
+  useEffect(() => {
+    if (restore !== 'ready' || busy) return;
+    try { saveCart(viewerId, branch, rows); setStorageError(false); }
+    catch { setStorageError(true); }
+  }, [viewerId, branch, rows, restore, busy]);
+  useEffect(() => {
+    const check = (event: StorageEvent) => {
+      if (event.key === cartKey(viewerId, branch)) setRestore('conflict');
+    };
+    window.addEventListener('storage', check);
+    return () => window.removeEventListener('storage', check);
+  }, [viewerId, branch]);
+  // Do not silently discard an unsubmitted basket on an in-app link or reload.
+  useEffect(() => {
+    if (!rows.length && !busy) return;
+    const warn = (event: Event) => {
+      if (!window.confirm('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟')) event.preventDefault();
+    };
+    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('pharmacy:before-navigate', warn);
+    window.addEventListener('beforeunload', unload);
+    return () => {
+      window.removeEventListener('pharmacy:before-navigate', warn);
+      window.removeEventListener('beforeunload', unload);
+    };
+  }, [rows.length, busy]);
   const canCredit = ['customer.account.read', 'finance.invoice.read', 'finance.invoice.issue'].every(
     (p) => permissions.includes(p),
   );
@@ -110,6 +165,16 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
       clearTimeout(timer);
     };
   }, [branch, query, stack, version]);
+  if (restore === 'loading') return <Notice kind="loading">جارٍ التحقق من السلة المحفوظة…</Notice>;
+  if (restore === 'conflict') return <Notice kind="error">تغيّرت السلة في تبويب آخر. أغلق أحد التبويبين ثم أعد تحميل الصفحة.</Notice>;
+  if (restore === 'error' || restore === 'uncertain') return <section className="panel">
+    <Notice kind="error">{restore === 'uncertain' ? 'قد تكون مسودة البيع قد حُفظت. راجع سجل المبيعات قبل بدء سلة جديدة لتجنب التكرار.' : restoreMessage}</Notice>
+    <Button className="quiet" onClick={() => {
+      if (!confirm('هل راجعت سجل المبيعات وتريد حذف حالة السلة المحفوظة؟')) return;
+      try { clearCart(viewerId, branch); cart([]); setRestore('ready'); }
+      catch { setRestoreMessage('تعذّر الوصول للتخزين المحلي.'); setRestore('error'); }
+    }}>راجعت السجل، بدء سلة جديدة</Button>
+  </section>;
   async function find(id?: string) {
     if (lookup || busy) return;
     working(true);
@@ -324,23 +389,29 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
           <bdi>{total}</bdi>
         </strong>
       </div>
-      <small>الحفظ لا يخصم من المخزون. راجع سعر الخادم قبل الترحيل.</small>
+      <small>الحفظ لا يخصم من المخزون. تراجع الأسعار عند استعادة السلة وعلى الخادم قبل الترحيل. لا يُحفظ اختيار العميل.</small>
+      {storageError && <Notice kind="error">تعذّر حفظ السلة محليًا. فعّل التخزين المحلي قبل حفظ المسودة لتجنب تكرار عملية غير مؤكدة.</Notice>}
       <Button
         icon="clipboard"
-        disabled={busy || lookup || !rows.length || !value}
-        onClick={() =>
-          send(
-            () => draft(rows, customer),
+        disabled={busy || lookup || storageError || !rows.length || !value}
+        onClick={() => {
+          let command;
+          try { command = draft(rows, customer); markCartPending(viewerId, branch); }
+          catch (e) { fail(message(e)); return; }
+          void send(
+            () => command,
             'sale',
             (id) => {
+              try { clearCart(viewerId, branch); } catch { setRestore('uncertain'); }
               cart([]);
               assign(null);
               toggle(false);
               change('');
               open(id);
             },
-          )
-        }
+            () => { cart([]); assign(null); setRestore('uncertain'); },
+          );
+        }}
       >
         {busy ? 'جارٍ الحفظ…' : 'حفظ المسودة ومراجعتها'}
       </Button>

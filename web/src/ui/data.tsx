@@ -15,7 +15,7 @@ export function Metric({
   tone: string;
 }) {
   return (
-    <a href={path}>
+    <a href={path} className={'metric-' + tone}>
       <span className={tone}>
         <Icon name={icon} />
       </span>

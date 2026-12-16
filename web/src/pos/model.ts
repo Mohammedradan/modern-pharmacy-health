@@ -93,7 +93,7 @@ export type Sale = z.infer<typeof sale>;
 export type Invoice = z.infer<typeof invoice>;
 export type Options = z.infer<typeof options>;
 export type Row = z.infer<typeof price> & { productId: string; name: string; quantity: string };
-export type Context = { branch: string; name: string; permissions: string[] };
+export type Context = { branch: string; name: string; permissions: string[]; viewerId: string };
 export const date = (s: string) =>
   new Date(s).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
 export const money = (value: string, precision: number, code: string) => {

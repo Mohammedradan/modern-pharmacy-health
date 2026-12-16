@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { Component, useRef, type ErrorInfo, type ReactNode } from 'react';
 import { Icon } from './controls';
 
 type Link = { path: string; label: string; icon: string };
@@ -8,12 +8,33 @@ type StaffProps = {
   home: Link;
   shortcuts: Link[];
   children: ReactNode;
+  onNavigate?: (target: URL, source: HTMLAnchorElement) => boolean;
+  routeKey?: string;
 };
-export function StaffLayout({ navigation, toolbar, home, shortcuts, children }: StaffProps) {
+export class RouteErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Page rendering failed:', location.pathname, error, info.componentStack);
+  }
+  override render() {
+    if (this.state.failed) return <section className="panel" role="alert"><h1>تعذّر عرض الصفحة</h1><p>حاول مجددًا، أو انتقل إلى قسم آخر.</p><button className="ui-button" onClick={() => this.setState({ failed: false })}>إعادة المحاولة</button></section>;
+    return this.props.children;
+  }
+}
+
+export function StaffLayout({ navigation, toolbar, home, shortcuts, children, onNavigate, routeKey }: StaffProps) {
   const drawer = useRef<HTMLDialogElement>(null);
   const open = () => drawer.current?.showModal();
   return (
-    <div className="staff-layout">
+    <div className="staff-layout" onClick={(event) => {
+      if (!onNavigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(target instanceof HTMLAnchorElement) || target.target || target.hasAttribute('download')) return;
+      const url = new URL(target.href, location.href);
+      if (url.origin !== location.origin || (!target.dataset.searchTerm && url.pathname === location.pathname && url.search === location.search)) return;
+      if (onNavigate(url, target)) event.preventDefault();
+    }}>
       <aside>{navigation}</aside>
       <dialog
         className="drawer"
@@ -34,13 +55,18 @@ export function StaffLayout({ navigation, toolbar, home, shortcuts, children }: 
         </button>
         {toolbar}
       </header>
-      <main>{children}</main>
+      <main><RouteErrorBoundary key={routeKey}>{children}</RouteErrorBoundary></main>
       <div className="dock" role="navigation" aria-label="الوصول السريع">
-        {[home, ...shortcuts].map((p) => (
+        {[home, ...[
+          { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
+          { path: '/app/pos', label: 'الكاشير', icon: 'cart' },
+          { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
+        ]].map((p) => p.path === home.path || shortcuts.some((page) => page.path === p.path) ? (
           <a key={p.path} href={p.path} aria-current={location.pathname === p.path ? 'page' : undefined}>
-            <Icon name={p.icon} />
-            {p.label}
+            <Icon name={p.icon} />{p.label}
           </a>
+        ) : (
+          <button key={p.path} disabled title="غير متاح لهذا الحساب"><Icon name={p.icon} />{p.label}</button>
         ))}
         <button aria-haspopup="dialog" onClick={open}>
           <Icon name="menu" />

@@ -16,6 +16,7 @@ import {
   type Category,
 } from './model';
 import './catalog.css';
+import { takeSearchIntent } from '../search/intent';
 
 const sections = { products: 'الأصناف', categories: 'التصنيفات', units: 'الوحدات' };
 const actions = { products: 'إضافة صنف', categories: 'إضافة تصنيف', units: 'إضافة وحدة' };
@@ -33,7 +34,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
   const [section, setSection] = useState<Section>('products');
   const [tax, setTax] = useState<Taxonomy>();
   const [rows, setRows] = useState<Product[]>([]);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => takeSearchIntent('/app/catalog', workspace.viewerId, branchId));
   const [category, setCategory] = useState('');
   const [active, setActive] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);

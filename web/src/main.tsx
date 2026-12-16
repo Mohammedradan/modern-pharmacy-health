@@ -10,18 +10,7 @@ import { Categories } from './management/Categories';
 import { Entities } from './management/Entities';
 import { Publishing } from './management/Publishing';
 import {
-  adminRoute,
-  supportRoute,
-  reviewRoute,
-  booksRoute,
-  posRoute,
-  supplyRoute,
-  dispatchRoute,
-  teamRoute,
-  directoryRoute,
-  catalogRoute,
-  inventoryRoute,
-  managementRoute,
+  getRoutes,
   loadWorkspace,
   money,
   type Page,
@@ -34,6 +23,9 @@ import './management/management.css';
 import { Button, Icon, Notice } from './ui/controls';
 import { Metric, Panel } from './ui/data';
 import { StaffLayout } from './ui/layouts';
+import { groupNavigation } from './config/navigation';
+import { OmniSearch } from './search/OmniSearch';
+import { setSearchIntent } from './search/intent';
 import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
@@ -45,57 +37,6 @@ const Support = lazy(() => import('./support/Support'));
 const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
-const feature =
-  adminRoute ||
-  supportRoute ||
-  reviewRoute ||
-  booksRoute ||
-  posRoute ||
-  supplyRoute ||
-  dispatchRoute ||
-  teamRoute ||
-  directoryRoute ||
-  catalogRoute ||
-  inventoryRoute ||
-  managementRoute;
-function Search({ pages }: { pages: Page[] }) {
-  const [query, setQuery] = useState('');
-  const matches = pages.filter((p) => p.label.includes(query.trim()));
-  return (
-    <div
-      className="search"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setQuery('');
-      }}
-    >
-      <Icon name="search" />
-      <input
-        type="search"
-        aria-label="بحث في الأقسام"
-        placeholder="ابحث عن قسم أو خدمة…"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setQuery('');
-          if (e.key === 'Enter' && query.trim() && matches[0]) location.assign(matches[0].path);
-        }}
-      />
-      {query.trim() && (
-        <div className="matches">
-          {matches.length
-            ? matches.map((p) => (
-                <a key={p.path} href={p.path}>
-                  <Icon name={p.icon} />
-                  {p.label}
-                </a>
-              ))
-            : 'لا توجد أقسام مطابقة'}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Navigation({ pages }: { pages: Page[] }) {
   return (
     <nav aria-label="أقسام المنصة">
@@ -104,48 +45,24 @@ function Navigation({ pages }: { pages: Page[] }) {
         الصيدلية الحديثة
       </div>
       <a
-        className={feature ? undefined : 'current'}
+        className={location.pathname === '/app/dashboard' ? 'current' : undefined}
         href="/app/dashboard"
-        aria-current={feature ? undefined : 'page'}
+        aria-current={location.pathname === '/app/dashboard' ? 'page' : undefined}
       >
         <Icon name="dashboard" />
-        لوحة الإدارة
+        الرئيسية
       </a>
-      {['التشغيل اليومي', 'الإدارة والخدمات'].map((title, i) => {
-        const links = pages.filter(
-          (p) =>
-            [
-              'cart',
-              'orders',
-              'inventory',
-              'catalog',
-              'purchasing',
-              'building',
-              'receiving',
-              'prescription',
-              'courier',
-            ].includes(p.icon) ===
-            (i === 0),
-        );
-        return (
-          links.length > 0 && (
-            <section key={title}>
-              <h3>{title}</h3>
-              {links.map((p) => (
-                <a
-                  key={p.path}
-                  href={p.path}
-                  className={p.path === location.pathname ? 'current' : undefined}
-                  aria-current={p.path === location.pathname ? 'page' : undefined}
-                >
-                  <Icon name={p.icon} />
-                  {p.label}
-                </a>
-              ))}
-            </section>
-          )
-        );
-      })}
+      {groupNavigation(pages).map(({ title, pages: links }) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          {links.map((p) => (
+            <a key={p.path} href={p.path} className={p.path === location.pathname ? 'current' : undefined}
+              aria-current={p.path === location.pathname ? 'page' : undefined}>
+              <Icon name={p.icon} />{p.label}
+            </a>
+          ))}
+        </section>
+      ))}
     </nav>
   );
 }
@@ -154,7 +71,7 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
   return (
     <Panel
       id="alerts"
-      title="تنبيهات المخزون"
+      title="رادار المخزون والصلاحية"
       icon="bell"
       link={{ href: '/app/inventory', label: 'المخزون' }}
     >
@@ -163,10 +80,10 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
           مخزون منخفض <strong>{stock.lowStock}</strong>
         </a>
         <a href="/app/inventory#nearExpiry">
-          قرب الانتهاء <strong>{stock.nearExpiry}</strong>
+          دفعات قريبة الانتهاء حسب إعدادات التنبيه <strong>{stock.nearExpiry}</strong>
         </a>
       </div>
-      {!stock.alerts.length && <Notice kind="empty">لا توجد تنبيهات مخزون حاليًا.</Notice>}
+      {!stock.alerts.length && <Notice kind="empty">المخزون متوازن: لا توجد تنبيهات مخزون حاليًا.</Notice>}
       {stock.alerts.map((item, i) => (
         <div className="alert" key={i}>
           <span className={item.kind}>
@@ -190,40 +107,22 @@ function Dashboard({
   workspace,
   refresh,
   updated,
+  pathname,
 }: {
   workspace: Workspace;
   refresh: () => void;
   updated: boolean;
+  pathname: string;
 }) {
   const { name, data } = workspace;
-  const controls = <AccountControls profile={workspace} refresh={refresh} />;
+  const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute,
+    teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
+  const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
+    dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute || managementRoute;
   if (teamRoute === 'branches' || (feature && (workspace.activeBranchId || managementRoute))) {
     const menu = workspace.pages;
     return (
-      <StaffLayout
-        navigation={<Navigation pages={menu} />}
-        home={{ path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' }}
-        shortcuts={
-          adminRoute ||
-          supportRoute ||
-          reviewRoute ||
-          booksRoute ||
-          posRoute ||
-          supplyRoute ||
-          dispatchRoute ||
-          teamRoute ||
-          directoryRoute ||
-          inventoryRoute
-            ? menu.filter((p, i) => i === 0 || p.path === location.pathname)
-            : menu.filter((p) => p.path !== location.pathname).slice(0, 2)
-        }
-        toolbar={
-          <>
-            <Search pages={menu} />
-            {controls}
-          </>
-        }
-      >
+      <>
         {managementRoute === 'categories' ? (
           <Categories workspace={workspace} />
         ) : managementRoute === 'publishing' ? (
@@ -257,7 +156,8 @@ function Dashboard({
         ) : posRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل نقطة البيع…</Notice>}>
             <Pos
-              key={workspace.activeBranchId}
+              viewerId={workspace.viewerId}
+              key={workspace.viewerId + ":" + workspace.activeBranchId}
               branch={workspace.activeBranchId}
               name={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
               permissions={workspace.permissions ?? []}
@@ -273,6 +173,7 @@ function Dashboard({
           />
         ) : dispatchRoute ? (
           <Dispatch
+            viewerId={workspace.viewerId}
             key={workspace.activeBranchId}
             mode={dispatchRoute}
             branchId={workspace.activeBranchId}
@@ -280,6 +181,7 @@ function Dashboard({
           />
         ) : directoryRoute ? (
           <Directory
+            viewerId={workspace.viewerId}
             mode={directoryRoute}
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
@@ -295,22 +197,16 @@ function Dashboard({
         ) : (
           <Catalog workspace={workspace} branchId={workspace.activeBranchId} />
         )}
-      </StaffLayout>
+      </>
     );
   }
-  if (!data)
-    return (
-      <div className="no-branch panel">
-        <Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice>
-        {controls}
-      </div>
-    );
+  if (!data) return <section className="no-branch panel"><Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice></section>;
   const pages = workspace.pages;
   const can = (path: string) => pages.some((p) => p.path === path);
 
   const metrics = [
     {
-      title: 'مبيعات اليوم',
+      title: 'مبيعات اليوم (تحقق من العملة في التقرير)',
       value: data.today && money(data.today.salesTotalMinor),
       icon: 'reports',
       path: '/app/reports',
@@ -362,22 +258,6 @@ function Dashboard({
   ].filter((t) => t.count !== undefined);
   return (
     <div id="overview">
-      <StaffLayout
-        navigation={<Navigation pages={pages} />}
-        home={{ path: '#overview', icon: 'dashboard', label: 'الرئيسية' }}
-        shortcuts={pages.slice(0, 2)}
-        toolbar={
-          <>
-            <Search pages={pages} />
-            {controls}
-            {inventory && (
-              <a href="#alerts" className="bell" aria-label="تنبيهات المخزون">
-                <Icon name="bell" />
-              </a>
-            )}
-          </>
-        }
-      >
         {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
         <section className="hero">
           <span>
@@ -389,13 +269,11 @@ function Dashboard({
               year: 'numeric',
             })}
           </span>
-          <h1>لوحة الإدارة</h1>
+          <h1>مرحبًا، {name}</h1>
           <p>
-            مرحبًا، {name} · {data.branchName}
+            نظرة على نشاط {data.branchName}
           </p>
-          <Button icon="refresh" onClick={refresh}>
-            تحديث البيانات
-          </Button>
+          <Button icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
           <small>آخر تحديث {time(data.asOf)}</small>
         </section>
         {!!metrics.length && (
@@ -430,69 +308,65 @@ function Dashboard({
               إضافة منتج
             </a>
           )}
-          {pages.map((p) => (
+          {pages.filter((p) => ['/app/pos', '/app/review', '/app/orders'].includes(p.path)).map((p) => (
             <a key={p.path} href={p.path}>
               <Icon name={p.icon} />
               {p.label}
             </a>
           ))}
         </section>
-      </StaffLayout>
     </div>
   );
 }
 
-function App() {
-  const [state, setState] = useState<Workspace | 'loading' | 'error'>('loading');
+export function App() {
+  const [url, setUrl] = useState(() => location.pathname + location.search + location.hash);
+  const [loaded, setLoaded] = useState<{ workspace: Workspace; url: string; attempt: number }>();
   const [attempt, setAttempt] = useState(0);
-  function refresh() {
-    setState('loading');
-    setAttempt((n) => n + 1);
-  }
+  const [error, setError] = useState(false);
+  const pathname = url.split(/[?#]/, 1)[0] ?? '/app/dashboard';
+  function refresh() { setAttempt((n) => n + 1); }
   useEffect(() => {
-    loadWorkspace()
-      .then((result) => {
-        if (result) setState(result);
-      })
-      .catch(() => setState('error'));
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) location.reload();
-    };
+    let current = true;
+    setError(false);
+    loadWorkspace(pathname)
+      .then((workspace) => { if (current && workspace) setLoaded({ workspace, url, attempt }); })
+      .catch(() => { if (current) setError(true); });
+    return () => { current = false; };
+  }, [url, pathname, attempt]);
+  useEffect(() => {
+    const onPop = () => { setSearchIntent(''); setUrl(location.pathname + location.search + location.hash); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
+    window.addEventListener('popstate', onPop);
     window.addEventListener('pageshow', restore);
-    return () => window.removeEventListener('pageshow', restore);
-  }, [attempt]);
-  if (state === 'loading')
-    return (
-      <div className="message">
-        <Notice kind="loading">
-          {posRoute
-            ? 'جارٍ تحميل الكاشير…'
-            : supplyRoute
-              ? 'جارٍ تحميل البيانات…'
-              : dispatchRoute
-                ? 'جارٍ تحميل الطلبات…'
-                : teamRoute
-                  ? 'جارٍ تحميل الإدارة…'
-                  : directoryRoute
-                    ? 'جارٍ تحميل الدليل…'
-                    : inventoryRoute
-                      ? 'جارٍ تحميل المخزون…'
-                      : catalogRoute
-                        ? 'جارٍ تحميل الدليل…'
-                        : 'جارٍ تحميل لوحة الإدارة…'}
-        </Notice>
-      </div>
-    );
-  if (state === 'error')
-    return (
-      <div className="message">
-        <Notice kind="error">
-          <p>تعذّر تحميل بيانات الفرع. تحقق من الاتصال وصلاحيات الحساب.</p>
-        </Notice>
-        <Button onClick={refresh}>إعادة المحاولة</Button>
-      </div>
-    );
-  return <Dashboard workspace={state} refresh={refresh} updated={attempt > 0} />;
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('pageshow', restore); };
+  }, []);
+  const pending = !loaded || loaded.url !== url || loaded.attempt !== attempt;
+  if (!loaded) return <div className="message">{error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : <Notice kind="loading">جارٍ تحميل لوحة الإدارة…</Notice>}</div>;
+  const workspace = loaded.workspace;
+  const navigate = (target: URL, source: HTMLAnchorElement) => {
+    const route = getRoutes(target.pathname);
+    const staffRoute = target.pathname === '/app/dashboard' || Object.values(route).some(Boolean);
+    if (!staffRoute || !workspace.pages.some((p) => p.path === target.pathname)) return false;
+    if (!window.dispatchEvent(new Event('pharmacy:before-navigate', { cancelable: true }))) return true;
+    setSearchIntent(target.pathname, source.dataset.searchTerm, workspace.viewerId, workspace.activeBranchId);
+    if (target.pathname + target.search + target.hash === url) setAttempt((n) => n + 1);
+    else history.pushState(null, '', target.pathname + target.search + target.hash);
+    setUrl(target.pathname + target.search + target.hash);
+    return true;
+  };
+  return (
+    <StaffLayout
+      navigation={<Navigation pages={workspace.pages} />}
+      home={{ path: '/app/dashboard', icon: 'dashboard', label: 'الرئيسية' }}
+      shortcuts={workspace.pages}
+      onNavigate={navigate}
+      routeKey={url}
+      toolbar={<><OmniSearch key={workspace.viewerId + ":" + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
+    >
+      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : <Dashboard workspace={workspace} refresh={refresh} updated={attempt > 0} pathname={pathname} />}
+    </StaffLayout>
+  );
 }
 const Store = lazy(() => import('./store/Store'));
 const EntityPortal = lazy(() => import('./management/EntityPortal').then((m) => ({ default: m.EntityPortal })));

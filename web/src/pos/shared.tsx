@@ -44,7 +44,7 @@ export function useCommand(branch: string) {
     [busy, wait] = useState(false),
     [error, fail] = useState('');
   const pending = useRef(false);
-  async function send(build: () => Change, key: string, done: (id: string) => void) {
+  async function send(build: () => Change, key: string, done: (id: string) => void, failed?: () => void) {
     if (pending.current) return;
     pending.current = true;
     wait(true);
@@ -57,6 +57,7 @@ export function useCommand(branch: string) {
       done(z.string().min(1).parse(entry.id));
     } catch (e) {
       fail(message(e));
+      failed?.();
     } finally {
       pending.current = false;
       wait(false);

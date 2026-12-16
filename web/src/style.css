@@ -580,7 +580,7 @@ footer {
     font-size: var(--text-base);
   }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
   :root {
     --rail: 0px;
   }
@@ -764,3 +764,39 @@ footer {
     font-size: var(--text-2xs);
   }
 }
+
+/* Compact operational dashboard and a consistent, permission-aware mobile dock. */
+.hero { background: #f0fdfa; }
+.hero p { max-width: none; }
+.dock { z-index: 20; }
+.dock > * { min-width: 0; min-height: 48px; }
+:focus-visible { outline: 3px solid #0f766e; outline-offset: 3px; }
+@media (max-width: 1023px) {
+  .staff-layout main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom: 110px; }
+}
+
+@media (min-width: 741px) and (max-width: 1023px) {
+  .dock { display: flex; position: fixed; bottom: 0; inset-inline: 0; background: var(--surface); box-shadow: 0 -5px 20px #0a335512; padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
+  .dock > * { display: grid; place-items: center; flex: 1; text-align: center; }
+  .dock a[aria-current='page'] { color: var(--brand); }
+}
+
+/* The sales figure is the lead operational indicator, without fabricated trends. */
+.metrics a.metric-green {
+  background: #115e59;
+  color: #fff;
+  grid-column: span 2;
+  min-height: 120px;
+}
+.metrics a.metric-green strong { color: #fff; font-variant-numeric: tabular-nums; }
+@media (max-width: 1023px) {
+  .branch { display: inline-flex; min-width: 0; max-width: 38%; }
+  .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 740px) {
+  .metrics a.metric-green { grid-column: 1 / -1; }
+}
+.matches small { display: block; color: #475569; font-size: var(--text-xs); }
+.matches p { margin: var(--s2); color: #475569; }
+.matches a { min-height: 44px; }

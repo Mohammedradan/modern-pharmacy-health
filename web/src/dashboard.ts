@@ -69,44 +69,48 @@ export type Workspace = Profile & {
   canPublish: boolean;
 };
 export const api = createPlatformApi();
-export const adminRoute =
-  location.pathname === '/app/settings' ? 'settings' : location.pathname === '/app/audit' ? 'audit' : null;
-export const supportRoute = location.pathname === '/app/support';
-export const reviewRoute = location.pathname === '/app/review';
-export const booksRoute =
-  location.pathname === '/app/reports'
+export function getRoutes(pathname: string) {
+const adminRoute =
+  pathname === '/app/settings' ? 'settings' : pathname === '/app/audit' ? 'audit' : null;
+const supportRoute = pathname === '/app/support';
+const reviewRoute = pathname === '/app/review';
+const booksRoute =
+  pathname === '/app/reports'
     ? 'reports'
-    : location.pathname === '/app/accounting'
+    : pathname === '/app/accounting'
       ? 'accounting'
       : null;
-export const posRoute = location.pathname === '/app/pos';
-export const supplyRoute =
-  location.pathname === '/app/purchasing'
+const posRoute = pathname === '/app/pos';
+const supplyRoute =
+  pathname === '/app/purchasing'
     ? 'purchasing'
-    : location.pathname === '/app/receiving'
+    : pathname === '/app/receiving'
       ? 'receiving'
       : null;
-export const dispatchRoute =
-  location.pathname === '/app/orders' ? 'orders' : location.pathname === '/app/courier' ? 'courier' : null;
-export const teamRoute =
-  location.pathname === '/app/branches' ? 'branches' : location.pathname === '/app/staff' ? 'staff' : null;
-export const catalogRoute = location.pathname === '/app/catalog';
-export const inventoryRoute = location.pathname === '/app/inventory';
-export const directoryRoute =
-  location.pathname === '/app/customers'
+const dispatchRoute =
+  pathname === '/app/orders' ? 'orders' : pathname === '/app/courier' ? 'courier' : null;
+const teamRoute =
+  pathname === '/app/branches' ? 'branches' : pathname === '/app/staff' ? 'staff' : null;
+const catalogRoute = pathname === '/app/catalog';
+const inventoryRoute = pathname === '/app/inventory';
+const directoryRoute =
+  pathname === '/app/customers'
     ? 'customers'
-    : location.pathname === '/app/suppliers'
+    : pathname === '/app/suppliers'
       ? 'suppliers'
       : null;
-export const managementRoute =
-  location.pathname === '/app/categories'
+const managementRoute =
+  pathname === '/app/categories'
     ? 'categories'
-    : location.pathname === '/app/publishing'
+    : pathname === '/app/publishing'
       ? 'publishing'
-      : location.pathname === '/app/entities'
+      : pathname === '/app/entities'
         ? 'entities'
         : null;
-export const login = () =>
+  return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } as const;
+}
+export const login = () => {
+  const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
   location.replace(
     authPath(
       '/app/login',
@@ -128,6 +132,7 @@ export const login = () =>
               : '/app/dashboard',
     ),
   );
+};
 
 function unifiedPage(page: Page): Page {
   if (page.path.startsWith('/app/')) return page;
@@ -148,8 +153,10 @@ function unifiedPage(page: Page): Page {
   return { ...page, path: (routes[name] ?? pathname) + page.path.slice(pathname.length) };
 }
 
-export async function loadWorkspace(): Promise<Workspace | void> {
+export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
+  const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
   const user = await sessionUser(api);
+  if (pathname !== location.pathname) return;
   if (!user) return login();
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined).map(unifiedPage);
   if (!pages.some((page) => page.path === '/app/dashboard')) return location.replace(unifiedPage({ path: destinationFor(user), label: '', icon: '' }).path);
@@ -177,6 +184,7 @@ export async function loadWorkspace(): Promise<Workspace | void> {
   if (managementRoute && !pages.some((page) => page.path === '/app/' + managementRoute)) return location.replace('/app/dashboard');
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
+    if (pathname !== location.pathname) return;
     const data =
       !adminRoute &&
       !supportRoute &&

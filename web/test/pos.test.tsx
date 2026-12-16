@@ -143,7 +143,7 @@ it('rejects stale branch sales and mismatched document identities', async () => 
 });
 it('limits a reader to the sales register', async () => {
   request.mockResolvedValue({ branchId: 'A', sales: [], hasMore: false });
-  render(<Pos branch="A" name="الفرع" permissions={['sales.sale.read']} />);
+  render(<Pos viewerId="user" branch="A" name="الفرع" permissions={['sales.sale.read']} />);
   await screen.findByText('لا توجد مبيعات مطابقة.');
   expect(screen.queryByText('بيع جديد')).toBeNull();
   expect(screen.queryByText('وردياتي')).toBeNull();
@@ -166,7 +166,7 @@ it('does not issue a payment on post; an explicit retry reuses the same key', as
   render(
     <Document
       id="s"
-      ctx={{ branch: 'A', name: 'الفرع', permissions: ['sales.sale.post', 'finance.invoice.issue'] }}
+      ctx={{ viewerId: 'user', branch: 'A', name: 'الفرع', permissions: ['sales.sale.post', 'finance.invoice.issue'] }}
       close={() => {}}
     />,
   );
