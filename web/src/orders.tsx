@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Summary } from './dashboard';
-import { Dialog, SearchField, SelectField } from './ui/controls';
+import { Button, Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
 export const statuses: Record<string, string> = {
   submitted: 'جديد',
@@ -100,6 +100,14 @@ export function Orders({ rows }: { rows: Order[] }) {
         rowKey={(row) => row.orderNumber}
         empty={rows.length ? 'لا توجد طلبات مطابقة.' : 'لا توجد طلبات حديثة.'}
       />
+      {!filtered.length && (term || status) && (
+        <div className="ui-pages">
+          <span>لا توجد نتائج بهذه التصفية.</span>
+          <Button className="quiet" onClick={() => { setQuery(''); setStatus(''); setPage(1); }}>
+            إعادة ضبط التصفية
+          </Button>
+        </div>
+      )}
       <Pagination page={page} pages={Math.ceil(filtered.length / pageSize)} onChange={setPage} />
     </Panel>
   );
