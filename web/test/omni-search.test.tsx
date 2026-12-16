@@ -50,3 +50,30 @@ it('drops a pending handoff if the user or branch changed', () => {
   setSearchIntent('/app/orders', 'ORD-123', 'u', 'b');
   expect(takeSearchIntent('/app/orders', 'other', 'b')).toBe('');
 });
+
+it('supports arrow-key movement between the search field and results', async () => {
+  mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
+  mocks.queue.mockResolvedValue({ rows:[] });
+  const user = userEvent.setup();
+  render(<OmniSearch workspace={workspace} enabled />);
+  const input = screen.getByRole('searchbox', { name:'بحث شامل' });
+  await user.type(input, 'بارا');
+  const result = await screen.findByText('باراسيتامول');
+  await user.keyboard('{ArrowDown}');
+  expect(document.activeElement).toBe(result.closest('a'));
+  await user.keyboard('{ArrowUp}');
+  expect(document.activeElement).toBe(input);
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('does not reuse search results after the permission set changes', async () => {
+  mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
+  mocks.queue.mockResolvedValue({ rows:[] });
+  const user = userEvent.setup();
+  const ui = render(<OmniSearch workspace={workspace} enabled />);
+  const input = screen.getByRole('searchbox', { name:'بحث شامل' });
+  await user.type(input, 'بارا');
+  await screen.findByText('باراسيتامول');
+  ui.rerender(<OmniSearch workspace={{ ...workspace, permissions:['orders.read'], pages:[{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}] }} enabled />);
+  await waitFor(() => expect(screen.queryByText('باراسيتامول')).toBeNull());
+});
