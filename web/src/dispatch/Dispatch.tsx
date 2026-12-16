@@ -32,6 +32,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
     [notice, say] = useState(''),
     [selection, select] = useState<Selection>();
   const [pending, wait] = useState(true);
+  useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent]);
   useEffect(() => {
     document.title = title + ' | الصيدلية الحديثة';
     let current = true;
