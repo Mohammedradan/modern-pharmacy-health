@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // One-shot in-memory handoff; never reuse a term across users or branches.
 type SearchIntent = { path: string; term: string; viewer: string; branch: string };
