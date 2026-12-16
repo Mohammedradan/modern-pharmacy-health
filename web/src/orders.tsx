@@ -26,6 +26,7 @@ const columns: Column<Order>[] = [
     cell: (row) => <span className={'status ' + row.status}>{statusLabel(row.status)}</span>,
   },
   { label: 'الوقت', cell: (row) => <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time> },
+  { label: 'المبلغ', cell: () => <span title="لا تتوفر العملة ومقياس الوحدة الصغرى في ملخص الطلب">غير متاح</span> },
 ];
 const tableColumns: Column<Order>[] = [
   {
