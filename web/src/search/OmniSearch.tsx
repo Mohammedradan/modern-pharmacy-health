@@ -61,7 +61,7 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
     };
     return response.requests.map((request) => ({
       path: '/app/review?request=' + encodeURIComponent(request.id) + '#treatment',
-      title: request.customerName || request.medicineName || labels[request.requestType],
+      title: request.customerName || request.medicineName || labels[request.requestType] || 'طلب علاج',
       detail: 'طلب علاج · ' + labels[request.requestType],
       icon: 'chat',
     }));
