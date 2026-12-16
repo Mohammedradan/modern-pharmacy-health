@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
 import { isApiError, isRecord } from './lib/errors';
+import { activateSummaryContext, clearSummaryCache, currentSummaryGeneration, invalidateSummaryCache, readSummary, summaryContextKey, writeSummary } from './summary-cache';
 import {
   authPath,
   destinationFor,
@@ -67,6 +68,10 @@ export type Workspace = Profile & {
   canAddProduct: boolean;
   canPrice: boolean;
   canPublish: boolean;
+  summaryError?: boolean;
+  summaryStale?: boolean;
+  summaryRefreshFailed?: boolean;
+  summaryRevalidate?: boolean;
 };
 export const api = createPlatformApi();
 export function getRoutes(pathname: string) {
@@ -185,45 +190,107 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     if (pathname !== location.pathname) return;
-    const data =
-      !adminRoute &&
-      !supportRoute &&
-      !reviewRoute &&
-      !booksRoute &&
-      !posRoute &&
-      !supplyRoute &&
-      !dispatchRoute &&
-      !teamRoute &&
-      !directoryRoute &&
-      !inventoryRoute &&
-      !catalogRoute &&
-      !managementRoute &&
-      branch.activeBranchId
-        ? summary.parse(await api.request('/dashboard'))
-        : null;
-    // A preference can change in another tab between reads. Never combine different branches.
-    if (
-      data &&
-      (data.branchId !== branch.activeBranchId || !branch.branches.some((b) => b.id === data.branchId))
-    ) {
-      throw new Error('Branch context changed');
+
+    const permissions = user.permissions ?? [];
+    const cacheKey = branch.activeBranchId
+      ? summaryContextKey(user.id, branch.activeBranchId, permissions)
+      : '';
+    const cacheGeneration = cacheKey ? activateSummaryContext(cacheKey) : currentSummaryGeneration();
+    const isDashboard = pathname === '/app/dashboard';
+    let data: Summary | null = null;
+    let summaryError = false;
+    let summaryStale = false;
+    let summaryRevalidate = false;
+
+    if (isDashboard && branch.activeBranchId) {
+      const cached = readSummary<Summary>(cacheKey);
+      if (cached && cached.data.branchId === branch.activeBranchId &&
+          branch.branches.some((item) => item.id === cached.data.branchId)) {
+        data = cached.data;
+        summaryStale = cached.stale;
+        summaryRevalidate = cached.stale;
+      } else {
+        if (cached) invalidateSummaryCache();
+        try {
+          const fresh = summary.parse(await api.request('/dashboard'));
+          if (pathname !== location.pathname) return;
+          if (fresh.branchId !== branch.activeBranchId ||
+              !branch.branches.some((item) => item.id === fresh.branchId)) {
+            throw new Error('Branch context changed');
+          }
+          data = fresh;
+          writeSummary(cacheKey, cacheGeneration, fresh);
+        } catch (error) {
+          if (isApiError(error) && error.status === 401) return login();
+          summaryError = true;
+        }
+      }
     }
+
     return {
       ...branch,
       data,
       viewerId: user.id,
-      permissions: user.permissions,
+      permissions,
       pages,
-      canAdjust: user.permissions?.includes('inventory.adjust') === true,
-      canPrice: user.permissions?.includes('catalog.price.change') === true,
-      canPublish: user.permissions?.includes('storefront.manage') === true,
+      canAdjust: permissions.includes('inventory.adjust'),
+      canPrice: permissions.includes('catalog.price.change'),
+      canPublish: permissions.includes('storefront.manage'),
       name: user.display_name || 'حساب المستخدم',
       role: roleLabel(user),
-      canAddProduct: user.permissions?.includes('catalog.product.manage') === true,
+      canAddProduct: permissions.includes('catalog.product.manage'),
+      summaryError,
+      summaryStale,
+      summaryRevalidate,
+      summaryRefreshFailed: false,
     };
   } catch (error) {
     if (isApiError(error) && error.status === 401) return login();
     throw error;
+  }
+}
+
+export async function revalidateDashboardSummary(workspace: Workspace) {
+  const branchId = workspace.activeBranchId;
+  if (!branchId) return;
+  const permissions = workspace.permissions ?? [];
+  const key = summaryContextKey(workspace.viewerId, branchId, permissions);
+  const expectedGeneration = currentSummaryGeneration();
+  try {
+    const fresh = summary.parse(await api.request('/dashboard'));
+    if (fresh.branchId !== branchId) throw new Error('Branch context changed');
+
+    // Re-check session, permissions and branch after the read to reject stale async responses.
+    const currentUser = await sessionUser(api);
+    if (!currentUser) {
+      clearSummaryCache();
+      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      return;
+    }
+    const currentPermissions = currentUser.permissions ?? [];
+    const currentBranch = context.parse(await api.request('/admin/branch-context'));
+    const currentKey = currentBranch.activeBranchId
+      ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+      : '';
+    if (currentKey !== key ||
+        !currentBranch.branches.some((item) => item.id === branchId)) {
+      activateSummaryContext(currentKey);
+      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      return;
+    }
+    if (!writeSummary(key, expectedGeneration, fresh)) return;
+    window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-updated', {
+      detail: { key, data: fresh },
+    }));
+  } catch (error) {
+    if (isApiError(error) && error.status === 401) {
+      clearSummaryCache();
+      login();
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-failed', {
+      detail: { key },
+    }));
   }
 }
 
@@ -238,6 +305,7 @@ export async function switchBranch(branchId: string) {
   const result = await api.request('/admin/branch-context', options);
   if (!isRecord(result) || result.activeBranchId !== branchId)
     throw new Error('Branch switch not confirmed');
+  clearSummaryCache();
 }
 export async function changePassword(currentPassword: string, password: string) {
   const options: PlatformRequestOptions = { method: 'POST', body: { currentPassword, password } };
@@ -246,6 +314,7 @@ export async function changePassword(currentPassword: string, password: string) 
 }
 export async function logout() {
   await api.logout();
+  clearSummaryCache();
 }
 
 export function actionError(error: unknown) {
