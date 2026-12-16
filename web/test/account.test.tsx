@@ -42,15 +42,22 @@ function setup() {
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 it('does not expose a summary from another branch and keeps the dashboard recoverable', async () => {
-  api.request
-    .mockResolvedValueOnce(profile)
-    .mockResolvedValueOnce({ branchId: 'b', branchName: 'الثاني', asOf: '2026-01-01T00:00:00.000Z' })
-    .mockResolvedValueOnce(profile);
-  await expect(loadWorkspace()).resolves.toMatchObject({
-    activeBranchId: 'a',
-    data: null,
-    summaryError: true,
-  });
+  const previousPath = location.pathname;
+  history.replaceState(null, '', '/app/dashboard');
+  try {
+    api.request
+      .mockResolvedValueOnce(profile)
+      .mockResolvedValueOnce(profile)
+      .mockResolvedValueOnce({ branchId: 'b', branchName: 'الثاني', asOf: '2026-01-01T00:00:00.000Z' })
+      .mockResolvedValueOnce(profile);
+    await expect(loadWorkspace()).resolves.toMatchObject({
+      activeBranchId: 'a',
+      data: null,
+      summaryError: true,
+    });
+  } finally {
+    history.replaceState(null, '', previousPath);
+  }
 });
 it('permits branch selection before any summary when there is no default', async () => {
   api.request.mockResolvedValueOnce({ ...profile, activeBranchId: null });
