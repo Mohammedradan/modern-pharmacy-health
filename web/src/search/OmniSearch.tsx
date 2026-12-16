@@ -52,12 +52,13 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
 
 export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabled: boolean }) {
   const [query, setQuery] = useState('');
-  const [snapshot, setSnapshot] = useState<{ term: string; branch: string; viewer: string; result: Results }>();
+  const permissionScope = [...(workspace.permissions ?? [])].sort().join('\\0') + '\\0' + workspace.pages.map((page) => page.path).sort().join('\\0');
+  const [snapshot, setSnapshot] = useState<{ term: string; branch: string; viewer: string; scope: string; result: Results }>();
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
   const term = query.trim();
-  const records = snapshot?.term === term && snapshot.branch === workspace.activeBranchId && snapshot.viewer === workspace.viewerId ? snapshot.result : undefined;
+  const records = snapshot?.term === term && snapshot.branch === workspace.activeBranchId && snapshot.viewer === workspace.viewerId && snapshot.scope === permissionScope ? snapshot.result : undefined;
   const sections = workspace.pages.filter((page) => term && page.label.toLocaleLowerCase().includes(term.toLocaleLowerCase()));
   useEffect(() => {
     const open = (event: KeyboardEvent) => { if (enabled && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.current?.focus(); } };
@@ -70,7 +71,7 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
     if (!enabled || term.length < 2 || !workspace.activeBranchId) { setLoading(false); return; }
     setLoading(true);
     const timer = setTimeout(() => {
-      searchRecords(term, workspace).then((result) => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, result }); }).catch(() => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, result: { items: [], incomplete: true } }); }).finally(() => { if (live) setLoading(false); });
+      searchRecords(term, workspace).then((result) => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, scope: permissionScope, result }); }).catch(() => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, scope: permissionScope, result: { items: [], incomplete: true } }); }).finally(() => { if (live) setLoading(false); });
     }, 300);
     return () => { live = false; clearTimeout(timer); };
   }, [term, enabled, workspace]);
