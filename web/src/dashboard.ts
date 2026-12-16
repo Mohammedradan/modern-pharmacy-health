@@ -289,6 +289,25 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       login();
       return;
     }
+    // A stale summary must not survive a permission or branch change detected
+    // by the session check, even when the summary endpoint itself was denied.
+    try {
+      const currentUser = await sessionUser(api);
+      const currentBranch = currentUser
+        ? context.parse(await api.request('/admin/branch-context'))
+        : null;
+      const currentPermissions = currentUser?.permissions ?? [];
+      const currentKey = currentUser && currentBranch?.activeBranchId
+        ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+        : '';
+      if (currentKey !== key) {
+        activateSummaryContext(currentKey);
+        window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+        return;
+      }
+    } catch {
+      // Keep the original refresh failure below; no stale write is allowed.
+    }
     window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-failed', {
       detail: { key },
     }));
