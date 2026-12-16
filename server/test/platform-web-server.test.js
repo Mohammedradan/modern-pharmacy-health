@@ -176,7 +176,7 @@ test('empty optional dashboard directory leaves public fallback pages available'
  assert.equal((await fetch(base+'/app/dashboard')).status,404);
 });
 
-test('optional dashboard serves only its exact route and compiled JS/CSS with platform CSP', async t => {
+test('optional dashboard serves SPA routes and immutable fingerprinted assets with platform CSP', async t => {
  const root=mkdtempSync(join(tmpdir(),'dashboard-build-'));
  const dashboardDir=join(root,'dist');
  mkdirSync(dashboardDir);
