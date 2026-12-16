@@ -56,7 +56,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
       if (initial) setLoading(true);
       try {
         const result = responseSchema.parse(
-          await api.request('/treatment-requests?unread=true&limit=100'),
+          await api.request('/treatment-requests?unread=true&limit=100', { expectedViewer: workspace.viewerId, expectedBranch: branch }),
         );
         if (result.requests.some((item) => item.branchId !== branch)) {
           throw new Error('Branch context changed');
