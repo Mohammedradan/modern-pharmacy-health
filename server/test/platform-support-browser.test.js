@@ -15,7 +15,13 @@ test('customer support portal uses verified platform session and customer-owned 
  assert.match(customerScript,/from '\.\/platform-shell\.js'/);
  assert.match(customerScript,/api\.request\('\/customer\/support\/tickets'/);
  assert.match(customerScript,/api\.request\('\/customer\/support\/tickets\//);
- assert.match(customerScript,/idempotencyKey:crypto\.randomUUID\(\)/);
+ assert.match(customerScript,/function commandKey\(form\)/);
+ assert.match(customerScript,/ticketForm\.addEventListener\('input',resetTicketKey\);/);
+ assert.match(customerScript,/ticketForm\.addEventListener\('change',resetTicketKey\);/);
+ assert.match(customerScript,/idempotencyKey:commandKey\(form\)/);
+ assert.match(customerScript,/resetCommandKey\(form\);form\.reset\(\)/);
+ assert.doesNotMatch(customerScript,/idempotencyKey:crypto\.randomUUID\(\)/);
+ assert.match(customerScript,/تم إرسال التذكرة بنجاح، لكن تعذر تحديث السجل/);
  assert.match(customerScript,/textContent/);
  assert.doesNotMatch(customerScript,/localStorage|sessionStorage|\/api\/support/);
 });

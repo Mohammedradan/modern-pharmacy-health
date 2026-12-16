@@ -6,14 +6,32 @@ import { normalizeYemeniPhone } from './customer-phone.js';
 const api=createPlatformApi();
 const CART_KEY='modern-pharmacy.guest-cart.v1';
 const ADDRESS_KEY='modern-pharmacy.delivery-address.v1';
+const CHECKOUT_KEY='modern-pharmacy.checkout-key.v1';
 
 const $ = selector => document.querySelector(selector);
 const state = {
   branches: [], branchId: '', products: [],
-  addresses: [], cart: new Map(), quote: null, checkoutKey: null,
+  addresses: [], cart: new Map(), quote: null, checkoutKey: null, checkoutSignature: null,
   quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''},
   settings: null
 };
+function newCheckoutKey(){return globalThis.crypto?.randomUUID?.()||('web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));}
+function clearCheckoutKey(){state.checkoutKey=null;state.checkoutSignature=null;try{sessionStorage.removeItem(CHECKOUT_KEY);}catch{}}
+function checkoutSignature(body){return JSON.stringify({userId:state.user?.id||'',branchId:body.branchId,deliveryMethod:body.deliveryMethod,deliveryAddress:body.deliveryAddress,deliveryNotes:body.deliveryNotes,lines:body.lines});}
+function resolveCheckoutKey(body){
+  const signature=checkoutSignature(body);
+  if(state.checkoutKey&&state.checkoutSignature===signature)return state.checkoutKey;
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(CHECKOUT_KEY)||'null');
+    if(saved&&typeof saved.key==='string'&&saved.key.length>=8&&saved.key.length<=128&&saved.signature===signature){
+      state.checkoutKey=saved.key;state.checkoutSignature=signature;return saved.key;
+    }
+  }catch{}
+  const generated=newCheckoutKey();
+  state.checkoutKey=generated;state.checkoutSignature=signature;
+  try{sessionStorage.setItem(CHECKOUT_KEY,JSON.stringify({key:generated,signature}));}catch{}
+  return generated;
+}
 function persistCart(){try{localStorage.setItem(CART_KEY,JSON.stringify({branchId:state.branchId,lines:[...state.cart.values()]}));}catch{}}
 function restoreCart(){try{const saved=JSON.parse(localStorage.getItem(CART_KEY)||'null');if(!saved||!Array.isArray(saved.lines))return;if(typeof saved.branchId==='string')state.branchId=saved.branchId;for(const line of saved.lines.slice(0,50)){if(typeof line?.productId!=='string'||typeof line?.productUnitId!=='string'||typeof line?.quantity!=='string'||!/^\d+(?:\.\d{1,6})?$/.test(line.quantity)||Number(line.quantity)<=0)continue;state.cart.set(lineKey(line.productId,line.productUnitId),line);}}catch{state.cart.clear();}}
 function persistAddress(){const a={region:$('#delivery-region').value.trim(),neighborhood:$('#delivery-neighborhood').value.trim(),address:$('#delivery-address').value.trim()};state.localAddress=a;if($('#save-delivery-address').checked){try{localStorage.setItem(ADDRESS_KEY,JSON.stringify(a));}catch{}}else{try{localStorage.removeItem(ADDRESS_KEY);}catch{}}}
@@ -96,7 +114,7 @@ function lineKey(productId, productUnitId) {
 
 function invalidateQuote() {
   state.quote = null;
-  state.checkoutKey = null;
+  clearCheckoutKey();
   state.quoteVersion++;
 }
 
@@ -592,17 +610,22 @@ $('#product-search').addEventListener('input', () => {
 });
 
 $('#delivery-method').addEventListener('change', () => {
-  state.checkoutKey = null;
+  clearCheckoutKey();
   updateFulfillmentOptions();
   renderQuoteSummary();
 });
-for(const field of ['#delivery-region','#delivery-neighborhood','#delivery-address'])$(field).addEventListener('input',()=>{state.checkoutKey=null;persistAddress();renderQuoteSummary();});
+for(const field of ['#delivery-region','#delivery-neighborhood','#delivery-address']){
+  const onAddressEdit=()=>{clearCheckoutKey();persistAddress();renderQuoteSummary();};
+  $(field).addEventListener('input',onAddressEdit);
+  $(field).addEventListener('change',onAddressEdit);
+}
 $('#save-delivery-address').addEventListener('change',persistAddress);
-$('#delivery-notes').addEventListener('input', () => { state.checkoutKey = null; });
+$('#delivery-notes').addEventListener('input', clearCheckoutKey);
+$('#delivery-notes').addEventListener('change', clearCheckoutKey);
 $('#saved-address').addEventListener('change', event => {
   const address = state.addresses.find(item => item.id === event.target.value);
   if(address){$('#delivery-address').value=address.addressText;$('#delivery-region').value=address.city||'';$('#delivery-neighborhood').value='';persistAddress();}
-  state.checkoutKey = null;
+  clearCheckoutKey();
   renderQuoteSummary();
 });
 
@@ -617,33 +640,36 @@ $('#submit-order').addEventListener('click', async () => {
   }
   const button = $('#submit-order');
   button.disabled = true;
-  if (!state.checkoutKey) {
-    state.checkoutKey = 'web-' + Date.now().toString(36) + '-' +
-      Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-  }
+  const lines = [...state.cart.values()].map(line => ({
+    productId: line.productId, productUnitId: line.productUnitId,
+    ...rationalize(line.quantity)
+  }));
+  const body = {
+    branchId: state.branchId, deliveryMethod, deliveryAddress,
+    deliveryNotes: $('#delivery-notes').value.trim() || null, lines
+  };
+  const idempotencyKey = resolveCheckoutKey(body);
   try {
-    const lines = [...state.cart.values()].map(line => ({
-      productId: line.productId, productUnitId: line.productUnitId,
-      ...rationalize(line.quantity)
-    }));
     const result = await api.request('/storefront/orders', {
       method: 'POST',
-      idempotencyKey: state.checkoutKey,
-      body: {
-        branchId: state.branchId, deliveryMethod, deliveryAddress,
-        deliveryNotes: $('#delivery-notes').value.trim() || null, lines
-      }
+      idempotencyKey,
+      body
     });
     state.cart.clear();
     persistCart();
     state.quote = null;
-    state.checkoutKey = null;
+    clearCheckoutKey();
     renderCart();
-    showMessage('تم إرسال الطلب ' + result.order.orderNumber + ' للصيدلية. الطلب قيد المراجعة ولم يتم البيع أو الحجز بعد.');
-    await loadOrders();
+    const orderNumber = result.order.orderNumber;
+    showMessage('تم إرسال الطلب ' + orderNumber + ' للصيدلية. الطلب قيد المراجعة ولم يتم البيع أو الحجز بعد.');
+    try {
+      await loadOrders();
+    } catch {
+      showMessage('تم إرسال الطلب ' + orderNumber + ' بنجاح، لكن تعذر تحديث سجل الطلبات. حدّث الصفحة لمراجعة الحالة.', true);
+    }
   } catch (error) {
     if (error.code === 'ORDER_CONFLICT' || error.status === 409) {
-      state.checkoutKey = null;
+      clearCheckoutKey();
       invalidateQuote();
       await refreshQuote();
     }

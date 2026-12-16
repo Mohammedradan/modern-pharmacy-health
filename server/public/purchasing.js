@@ -120,8 +120,8 @@ function renderSupplierList(){
   const status=el('td','');const chip=el('span','');chip.className='tag '+(s.isActive?'on':'off');chip.textContent=s.isActive?'مفعّل':'معطّل';status.append(chip);
   const actions=el('td','');const row=el('div','');row.className='row-actions';
   row.append(buttonEl('تعديل','secondary',()=>openSupplierEditDialog(s)));
-  if(s.isActive) row.append(buttonEl('تعطيل','danger',()=>toggleSupplier(s,false)));
-  else row.append(buttonEl('تفعيل','secondary',()=>toggleSupplier(s,true)));
+  if(s.isActive) row.append(buttonEl('تعطيل','danger',event=>toggleSupplier(s,false,event.currentTarget)));
+  else row.append(buttonEl('تفعيل','secondary',event=>toggleSupplier(s,true,event.currentTarget)));
   actions.append(row);
   tr.append(identity,contact,tax,status,actions);body.append(tr);
  }
@@ -168,15 +168,30 @@ function openSupplierEditDialog(supplier){
  dialog.showModal();
 }
 
-async function toggleSupplier(supplier,isActive){
+const supplierStatusKeys=new Map();
+function supplierStatusKey(id,isActive){
+ const current=supplierStatusKeys.get(id);
+ if(current&&current.isActive===isActive)return current.key;
+ const generated=makeKey();supplierStatusKeys.set(id,{isActive,key:generated});return generated;
+}
+
+async function toggleSupplier(supplier,isActive,button){
+ if(button?.disabled)return;
  const warning=isActive
   ?`سيتم تفعيل ${supplier.name}. هل تريد المتابعة؟`
   :`سيتم تعطيل ${supplier.name}. الفواتير والمستندات السابقة ستبقى محفوظة والمورد لن يصبح متاحاً للاستخدام الجديد. هل تريد المتابعة؟`;
  if(!confirm(warning))return;
+ let succeeded=false;
+ if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
  try{
-  await api.request('/suppliers/'+encodeURIComponent(supplier.id)+'/status',{method:'PATCH',body:{isActive},idempotencyKey:makeKey()});
-  msg(isActive?'تم تفعيل المورد.':'تم تعطيل المورد.');await load();
+  await api.request('/suppliers/'+encodeURIComponent(supplier.id)+'/status',{method:'PATCH',body:{isActive},idempotencyKey:supplierStatusKey(supplier.id,isActive)});
+  succeeded=true;supplierStatusKeys.delete(supplier.id);
+  const label=isActive?'تم تفعيل المورد':'تم تعطيل المورد';
+  msg(label+'.');
+  try{await load();}
+  catch{msg(label+' بنجاح، لكن تعذر تحديث السجل. استخدم زر التحديث لمراجعة الحالة.',true);}
  }catch(error){msg(error.message||'تعذر تغيير حالة المورد.',true);}
+ finally{if(button){if(!succeeded&&button.isConnected)button.disabled=false;button.removeAttribute('aria-busy');}}
 }
 
 $('#refresh').addEventListener('click',async event=>{

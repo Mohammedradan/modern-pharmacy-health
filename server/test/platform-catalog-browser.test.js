@@ -46,6 +46,15 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/\/barcodes/);
  assert.match(script,/\/catalog\/products\/.*\/prices/);
  assert.match(script,/commandKey/);
+ assert.match(script,/function statusCommandKey\(/);
+ assert.match(script,/function commandEffectiveAt\(form\)/);
+ assert.match(script,/function refreshAfter\(/);
+ assert.doesNotMatch(script,/idempotencyKey:\s*idempotencyKey\(\)/);
+ assert.match(script,/container\.addEventListener\('change',resetTaxonomy\)/);
+ assert.match(script,/form\.addEventListener\('input',reset\);form\.addEventListener\('change',reset\)/);
+ assert.match(script,/resetCommandKey\(\$\(id\)\)/);
+ assert.match(script,/statusButton\.disabled=false/);
+ assert.equal([...script.matchAll(/effectiveAt:commandEffectiveAt\(form\)/g)].length,3);
  assert.match(script,/canManageLifecycle/);
  assert.match(script,/status/);
  assert.match(script,/storefrontsHidden/);

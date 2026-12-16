@@ -1,8 +1,16 @@
 import { api, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
-const state={products:[],units:[],locations:[],currency:null,receiptId:null,keys:null,posting:false};
+const state={products:[],units:[],locations:[],currency:null,receiptId:null,lineAdded:false,posted:false,createCmd:null,lineCmd:null,postCmd:null,posting:false};
 function key(){return globalThis.crypto?.randomUUID?.()||('recv-'+Date.now()+'-'+Math.random().toString(36).slice(2,14));}
+function pendingStep(slot,payload,withTimestamp=false){
+ const signature=JSON.stringify(payload),current=state[slot];
+ if(current&&current.signature===signature)return current;
+ const next={signature,key:key(),...(withTimestamp?{receivedAt:new Date().toISOString()}:{})};
+ state[slot]=next;return next;
+}
+function resetCreateKey(){state.createCmd=null;}
+function resetLineKey(){state.lineCmd=null;}
 function msg(t,e=false){const n=$('#message');n.textContent=t;n.className='message visible'+(e?' error':'');}
 function status(t){$('#receipt-status').textContent=t;}
 function decimalRatio(value,name,{maxScale=6,allowZero=false}={}){
@@ -37,7 +45,7 @@ async function loadUnits(){
  $('#unit').disabled=false;
 }
 async function submitReceipt(){
- if(state.posting)return;state.posting=true;$('#post-receipt').disabled=true;
+ if(state.posting||state.posted)return;state.posting=true;$('#post-receipt').disabled=true;
  try{
   const p=product(),u=unit(),locationId=$('#location').value;
   if(!p||!u||!locationId)throw new Error('اختر الصنف ووحدة الشراء وموقع التخزين.');
@@ -46,33 +54,42 @@ async function submitReceipt(){
   const rejected=$('#rejected').value.trim()||'0';if(!/^\d+$/.test(rejected))throw new Error('الكمية المرفوضة يجب أن تكون عدداً صحيحاً بوحدة الأساس.');
   const baseCost=roundHalfUp(cost.scaled*BigInt(u.toBaseDenominator),BigInt(u.toBaseNumerator));
   if(baseCost>9223372036854775807n)throw new Error('التكلفة تتجاوز الحد المدعوم.');
-  const now=new Date().toISOString();
+  const headerBody={receiptNumber:$('#receipt-number').value.trim(),sourceType:$('#source-type').value,
+   sourceReference:$('#source-reference').value.trim()||null};
   const lineBody={productId:p.id,productUnitId:u.id,quantityNumerator:qty.numerator,quantityDenominator:qty.denominator,
    batchNumber:$('#batch').value.trim()||null,expiryDate:$('#expiry').value||null,manufacturedDate:$('#manufactured').value||null,
    locationId,rejectedQuantityBase:rejected,unitCostScaled:baseCost.toString()};
-  if(!state.keys)state.keys={create:key(),line:key(),post:key()};
   if(!state.receiptId){
-   const receipt=await api.request('/inventory/receipts',{method:'POST',idempotencyKey:state.keys.create,
-    body:{receiptNumber:$('#receipt-number').value.trim(),sourceType:$('#source-type').value,
-     sourceReference:$('#source-reference').value.trim()||null,receivedAt:now}});
-   state.receiptId=receipt.receipt.id;status('تم إنشاء مسودة السند. يجري الآن إضافة الصنف.');
+   const step=pendingStep('createCmd',headerBody,true);
+   const receipt=await api.request('/inventory/receipts',{method:'POST',idempotencyKey:step.key,
+    body:{...headerBody,receivedAt:step.receivedAt}});
+   state.receiptId=receipt.receipt.id;state.createCmd=null;status('تم إنشاء مسودة السند. يجري الآن إضافة الصنف.');
   }
   if(!state.lineAdded){
+   const step=pendingStep('lineCmd',{receiptId:state.receiptId,...lineBody});
    const line=await api.request('/inventory/receipts/'+encodeURIComponent(state.receiptId)+'/lines',
-    {method:'POST',idempotencyKey:state.keys.line,body:lineBody});
-   state.lineAdded=true;status('تمت إضافة الصنف بكمية أساس '+line.line.baseQuantity+'. يجري ترحيل السند.');
+    {method:'POST',idempotencyKey:step.key,body:lineBody});
+   state.lineAdded=true;state.lineCmd=null;status('تمت إضافة الصنف بكمية أساس '+line.line.baseQuantity+'. يجري ترحيل السند.');
   }
+  const postStep=pendingStep('postCmd',{receiptId:state.receiptId});
   const posted=await api.request('/inventory/receipts/'+encodeURIComponent(state.receiptId)+'/post',
-   {method:'POST',idempotencyKey:state.keys.post,body:{}});
+   {method:'POST',idempotencyKey:postStep.key,body:{}});
+  state.posted=true;state.postCmd=null;
   status('تم ترحيل السند بنجاح. رقم الحركة: '+posted.result.movementId+'؛ عدد الأسطر: '+posted.result.lineCount+'.');
   msg('اكتمل الاستلام وترحيل المخزون والتكلفة.');
   $('#post-receipt').disabled=true;
  }catch(e){status('توقفت العملية عند آخر خطوة ناجحة. يمكنك إعادة المحاولة دون إنشاء سند أو سطر مكرر.');msg(e.message||'تعذر ترحيل السند.',true);}
- finally{state.posting=false;if(!state.receiptId||!state.lineAdded)$('#post-receipt').disabled=false;}
+ finally{state.posting=false;if(!state.posted)$('#post-receipt').disabled=false;}
 }
-function reset(){state.receiptId=null;state.keys=null;state.lineAdded=false;$('#receipt-number').value='';$('#source-reference').value='';
+function reset(){state.receiptId=null;state.lineAdded=false;state.posted=false;state.createCmd=null;state.lineCmd=null;state.postCmd=null;$('#receipt-number').value='';$('#source-reference').value='';
  $('#quantity').value='';$('#unit-cost').value='';$('#batch').value='';$('#expiry').value='';$('#manufactured').value='';
  $('#rejected').value='0';$('#post-receipt').disabled=false;status('سند جديد. لن تتغير الأرصدة قبل نجاح الترحيل.');msg('');}
+for(const selector of ['#receipt-number','#source-type','#source-reference']){
+ $(selector).addEventListener('input',resetCreateKey);$(selector).addEventListener('change',resetCreateKey);
+}
+for(const selector of ['#location','#product','#unit','#quantity','#unit-cost','#batch','#expiry','#manufactured','#rejected']){
+ $(selector).addEventListener('input',resetLineKey);$(selector).addEventListener('change',resetLineKey);
+}
 $('#product').addEventListener('change',()=>loadUnits().catch(e=>msg(e.message,true)));
 $('#post-receipt').addEventListener('click',submitReceipt);
 $('#reset').addEventListener('click',reset);

@@ -100,6 +100,9 @@ test('purchasing screen uses authenticated platform commands and documents the s
  assert.match(paymentForm,/تم ترحيل دفعة المورد بنجاح، لكن تعذر تحديث السجل/);
  const returnForm=js.slice(js.indexOf("$('#supplier-return-form').addEventListener"),js.indexOf('function buttonEl('));
  assert.match(returnForm,/idempotencyKey:commandKey\(form\)/);assert.match(returnForm,/resetCommandKey\(form\);form\.reset\(\)/);assert.doesNotMatch(returnForm,/idempotencyKey:makeKey\(\)/);
+ const toggleFn=js.slice(js.indexOf('async function toggleSupplier('),js.indexOf("$('#refresh').addEventListener"));
+ assert.match(toggleFn,/idempotencyKey:supplierStatusKey\(supplier\.id,isActive\)/);assert.match(toggleFn,/supplierStatusKeys\.delete\(supplier\.id\)/);assert.doesNotMatch(toggleFn,/idempotencyKey:makeKey\(\)/);
+ assert.match(toggleFn,/setAttribute\('aria-busy','true'\)/);assert.match(toggleFn,/لكن تعذر تحديث السجل/);
  assert.doesNotMatch(js,/localStorage|sessionStorage|sqlite|accounts_payable|journal_entries/);
  assert.match(docs,/## 22\. Supplier master and supplier invoices/);assert.match(docs,/## 24\. Supplier returns and credit notes/);
 });

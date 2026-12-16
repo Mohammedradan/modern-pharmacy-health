@@ -188,9 +188,22 @@ test('barcode lookup is authenticated and returns the effective product-unit map
   const mapped = await handler({
     method:'POST', path:`/api/v1/catalog/products/${product.id}/barcodes`,
     headers:{ ...headers, 'idempotency-key':'barcode-map-000001' },
-    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123' }
+    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123', effectiveAt:'2026-06-01T00:00:00.000Z' }
   });
   assert.equal(mapped.status,201);
+  const replayed = await handler({
+    method:'POST', path:`/api/v1/catalog/products/${product.id}/barcodes`,
+    headers:{ ...headers, 'idempotency-key':'barcode-map-000001' },
+    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123', effectiveAt:'2026-06-01T00:00:00.000Z' }
+  });
+  assert.equal(replayed.status,201);
+  assert.equal(replayed.body.barcode.id, mapped.body.barcode.id);
+  const drifted = await handler({
+    method:'POST', path:`/api/v1/catalog/products/${product.id}/barcodes`,
+    headers:{ ...headers, 'idempotency-key':'barcode-map-000001' },
+    body:{ productUnitId:product.baseProductUnitId, code:'1234567890123', effectiveAt:'2026-06-01T00:00:05.000Z' }
+  });
+  assert.equal(drifted.status,409);
   const found = await handler({
     method:'GET', path:'/api/v1/catalog/barcodes/1234567890123',
     headers:{ cookie:headers.cookie }

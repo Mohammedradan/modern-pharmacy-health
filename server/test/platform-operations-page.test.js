@@ -19,7 +19,11 @@ test('operations workspace uses the shared platform API and does not call legacy
   assert.match(orderListRenderer, /order\.deliveryMethod==='delivery'/);
   assert.doesNotMatch(orderListRenderer, /order\.contact_name|order\.delivery_method/);
   assert.match(script, /\/fulfillments\//);
-  assert.match(script, /idempotencyKey:\s*key\(\)/);
+  assert.match(script, /idempotencyKey:pendingKey\(/);
+  assert.doesNotMatch(script, /idempotencyKey:\s*key\(\)/);
+  assert.match(script, /#courier-select'\)\?\.addEventListener\('change'/);
+  assert.match(script, /state\.pendingKeys\.delete\(path\)/);
+  assert.match(script, /لكن تعذر تحديث القائمة أو التفاصيل/);
   assert.doesNotMatch(script, /fetch\(['"`]\/api\/(?!v1)/);
   assert.doesNotMatch(script, /localStorage|sessionStorage|sqlite|stock_balances/);
   assert.match(styles, /@media\(max-width:760px\)/);

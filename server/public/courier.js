@@ -1,10 +1,11 @@
 import { api, startWorkspace } from './platform-shell.js';
 
 const $=selector=>document.querySelector(selector);
-const state={assignments:[],busy:new Set()};
+const state={assignments:[],busy:new Set(),pendingKeys:new Map()};
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function message(text,error=false){const box=$('#message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function key(){return crypto.randomUUID();}
+function pendingKey(slot,signature=''){const current=state.pendingKeys.get(slot);if(current&&current.signature===signature)return current.key;const generated=key();state.pendingKeys.set(slot,{signature,key:generated});return generated;}
 function addressText(value){if(value&&typeof value==='object')return [value.label,value.address,value.street,value.city].filter(Boolean).join('، ')||'عنوان التوصيل مسجل';return String(value||'لم يسجل عنوان');}
 function render(){
  const root=$('#assignments');
@@ -29,6 +30,8 @@ function render(){
 async function loadAssignments(){
  const data=await api.request('/courier/assignments');
  state.assignments=data.assignments||[];
+ const active=new Set(state.assignments.filter(a=>a.status==='dispatched').map(a=>a.fulfillmentId));
+ for(const slot of state.pendingKeys.keys())if(!active.has(slot.split(':')[0]))state.pendingKeys.delete(slot);
  render();
 }
 async function complete(button){
@@ -41,13 +44,20 @@ async function complete(button){
    if(!reason||reason.trim().length<3)return;
    body.reason=reason.trim();
  }
+ const slot=id+':'+action,signature=action==='fail'?body.reason:'deliver';
+ let succeeded=false;
  state.busy.add(id);button.disabled=true;
  try{
-   await api.request('/fulfillments/'+encodeURIComponent(id)+'/'+(action==='deliver'?'deliver':'fail'),{method:'POST',body,idempotencyKey:key()});
-   message(action==='deliver'?'تم تسجيل التسليم.':'تم تسجيل تعذر التسليم.');
-   await loadAssignments();
+   await api.request('/fulfillments/'+encodeURIComponent(id)+'/'+(action==='deliver'?'deliver':'fail'),{method:'POST',body,idempotencyKey:pendingKey(slot,signature)});
+   succeeded=true;
+   state.pendingKeys.delete(id+':deliver');state.pendingKeys.delete(id+':fail');
+   button.closest('.assignment-actions')?.querySelectorAll('button').forEach(b=>{b.disabled=true;});
+   const label=action==='deliver'?'تم تسجيل التسليم':'تم تسجيل تعذر التسليم';
+   message(label+'.');
+   try{await loadAssignments();}
+   catch{message(label+'، لكن تعذر تحديث قائمة المهام. استخدم زر التحديث لمراجعة الحالة.',true);}
  }catch(error){message(error.message||'تعذر تحديث المهمة.',true);}
- finally{state.busy.delete(id);if(button.isConnected)button.disabled=false;}
+ finally{state.busy.delete(id);if(!succeeded&&button.isConnected)button.disabled=false;}
 }
 $('#refresh').addEventListener('click',()=>loadAssignments().catch(e=>message(e.message,true)));
 

@@ -645,9 +645,16 @@ export function approveTreatmentRequest(db,{
   if(method==='delivery'&&(!address||address.length<5))throw new TypeError('أدخل عنوان توصيل واضحاً لإتمام الطلب.');
   const idem=idempotencyKey(key);
   const requestHash=hash({requestId,method,address,notes});
+  const orderNumberFor=orderId=>orderId?(db.prepare('SELECT order_number AS orderNumber FROM orders WHERE id=?').get(orderId)?.orderNumber??null):null;
   const row=ownRequest(db,{customerId:customer.id,requestId});
   if(!row)throw new TreatmentRequestError('REQUEST_NOT_FOUND','طلب العلاج غير موجود.');
-  if(row.status==='converted_to_order')return {orderId:row.order_id,replayed:true};
+  const existingKey=db.prepare('SELECT request_hash,resource_id FROM treatment_request_command_keys WHERE actor_user_id=? AND operation=? AND idempotency_key=?')
+    .get(userId,'treatment.approve',idem);
+  if(existingKey){
+    if(existingKey.request_hash!==requestHash)throw new TreatmentRequestError('IDEMPOTENCY_CONFLICT','مفتاح الاعتماد مستخدم لطلب مختلف.');
+    return {orderId:row.order_id,orderNumber:orderNumberFor(row.order_id),status:row.status,replayed:true};
+  }
+  if(row.status==='converted_to_order')return {orderId:row.order_id,orderNumber:orderNumberFor(row.order_id),status:'converted_to_order',replayed:true};
   if(CLOSED_STATUSES.includes(row.status))throw new TreatmentRequestError('REQUEST_CLOSED','لا يمكن اعتماد طلب مغلق.');
   if(!['quoted','approved'].includes(row.status))throw new TreatmentRequestError('QUOTE_NOT_READY','لا توجد تسعيرة جاهزة للاعتماد بعد.');
   const contact=db.prepare('SELECT display_name AS name,phone_display AS phone FROM customers WHERE id=?').get(row.customer_id);
@@ -667,7 +674,7 @@ export function approveTreatmentRequest(db,{
       const current=ownRequest(db,{customerId:customer.id,requestId});
       db.exec('COMMIT');inTransaction=false;
       if(!current)throw new TreatmentRequestError('REQUEST_NOT_FOUND');
-      return {orderId:current.order_id,status:current.status,replayed:true};
+      return {orderId:current.order_id,orderNumber:orderNumberFor(current.order_id),status:current.status,replayed:true};
     }
     db.prepare("UPDATE treatment_requests SET status='approved',approved_at=?,updated_at=? WHERE id=? AND status=?").run(at,at,requestId,row.status);
     db.prepare('INSERT INTO treatment_request_command_keys(id,actor_user_id,operation,idempotency_key,request_hash,resource_id,created_at) VALUES(?,?,?,?,?,?,?)')
@@ -704,6 +711,8 @@ export function approveTreatmentRequest(db,{
     // domain error so the patient can resolve stock/price issues and retry.
     tx(db,()=>{
       db.prepare('UPDATE treatment_requests SET status=?,approved_at=NULL,updated_at=? WHERE id=?').run(row.status,at,requestId);
+      db.prepare('DELETE FROM treatment_request_command_keys WHERE actor_user_id=? AND operation=? AND idempotency_key=?')
+        .run(userId,'treatment.approve',idem);
     });
     if(error instanceof OrderConflictError){
       throw new TreatmentRequestError('ORDER_CONVERSION_FAILED',error.message);

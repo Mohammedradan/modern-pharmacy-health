@@ -1,10 +1,27 @@
 import { api, currencyName, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
-const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null,permissions:[]};
+const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null,permissions:[],statusKeys:new Map()};
 function idempotencyKey(){return globalThis.crypto?.randomUUID?.()||('catalog-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));}
-function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=idempotencyKey();return form.dataset.idempotencyKey;}
-function resetCommandKey(form){delete form.dataset.idempotencyKey;}
+function commandKey(form,payload){
+ const sig=payload===undefined?'':JSON.stringify(payload);
+ if(!form.dataset.idempotencyKey||(payload!==undefined&&form.dataset.idempotencySig!==sig)){
+  form.dataset.idempotencyKey=idempotencyKey();form.dataset.idempotencySig=sig;delete form.dataset.effectiveAt;
+ }
+ return form.dataset.idempotencyKey;
+}
+function commandEffectiveAt(form){
+ if(!form.dataset.effectiveAt)form.dataset.effectiveAt=new Date().toISOString();
+ return form.dataset.effectiveAt;
+}
+function resetCommandKey(form){delete form.dataset.idempotencyKey;delete form.dataset.idempotencySig;delete form.dataset.effectiveAt;}
+function statusCommandKey(kind,id,isActive){
+ const slot=kind+':'+id,current=state.statusKeys.get(slot);
+ if(current&&current.isActive===isActive)return current.key;
+ const generated=idempotencyKey();state.statusKeys.set(slot,{isActive,key:generated});return generated;
+}
+function clearStatusCommandKey(kind,id){state.statusKeys.delete(kind+':'+id);}
+async function refreshAfter(okMessage,partialMessage,task){msg(okMessage);try{await task();}catch{msg(partialMessage,true);}}
 function option(value,label){return '<option value="'+esc(value)+'">'+esc(label)+'</option>';}
 function fillSelect(node,items,placeholder){node.innerHTML=option('',placeholder)+items.join('');node.value='';}
 function fillCatalogOptions(){
@@ -61,14 +78,16 @@ function formatMinor(value,scale){
  const fraction=(n%divisor).toString().padStart(digits,'0').replace(/0+$/,'');
  return whole.toLocaleString('en-US')+(fraction?'.'+fraction:'');
 }
-async function showProductDetail(productId){
+async function showProductDetail(productId,rethrow=false){
  if(state.detailLoading)return;state.detailLoading=true;const panel=$('#product-detail');
  panel.hidden=false;$('#detail-name').textContent='جارٍ تحميل التفاصيل…';$('#detail-summary').textContent='';$('#detail-barcodes').textContent='';$('#detail-prices').innerHTML='<tr><td colspan="4">جارٍ التحميل…</td></tr>';
  try{
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
   const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')])),unitNamesById=new Map((data.units||[]).map(u=>[u.unitId,u.name+(u.symbol?' ('+u.symbol+')':'')]));
   state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
+  for(const id of ['#product-edit-form','#product-unit-form','#barcode-form','#branch-price-form'])resetCommandKey($(id));
   const statusButton=$('#product-status-button');
+  statusButton.disabled=false;
   statusButton.hidden=!p.canManageLifecycle;
   statusButton.textContent=p.isActive?'أرشفة الصنف':'إعادة تفعيل الصنف';
   statusButton.className=p.isActive?'danger':'secondary';
@@ -113,7 +132,7 @@ async function showProductDetail(productId){
   $('#detail-barcodes').innerHTML=bars.length?bars.map(b=>'<div class="detail-list-item"><strong>'+esc(b.code)+'</strong><span>'+esc(unitNames.get(b.productUnitId)||'وحدة غير معروفة')+'</span>'+(b.isPrimary?'<i class="pill">رئيسي</i>':'')+'</div>').join(''):'<p class="muted">لا يوجد باركود ساري لهذا الصنف.</p>';
   $('#detail-prices').innerHTML=(data.prices||[]).length?data.prices.map(p=>'<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(currencyName(p.currencyCode))+'</td><td>'+ (p.source==='branch'?'سعر خاص بالفرع':'السعر العام')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">لا يوجد سعر ساري حالياً.</td></tr>';
   panel.scrollIntoView({behavior:'smooth',block:'start'});
- }catch(e){panel.hidden=true;msg(e.message||'تعذر تحميل تفاصيل الصنف.',true);}
+ }catch(e){panel.hidden=true;if(rethrow)throw e;msg(e.message||'تعذر تحميل تفاصيل الصنف.',true);}
  finally{state.detailLoading=false;}
 }
 function render(){
@@ -134,7 +153,7 @@ function render(){
  }).join(''):'<div class="empty with-icon">لا توجد أصناف مطابقة</div>';
  $('#more').hidden=!state.hasMore;
 }
-async function load(reset=true){
+async function load(reset=true,rethrow=false){
  if(state.loading)return;state.loading=true;
  if(reset){state.products=[];state.afterSku=null;}
  try{
@@ -144,7 +163,7 @@ async function load(reset=true){
   state.afterSku=data.products?.length?data.products[data.products.length-1].sku:null;
   state.hasMore=(data.products||[]).length===100;
   render();
- }catch(e){msg(e.message||'تعذر تحميل الأصناف.',true);}
+ }catch(e){if(rethrow)throw e;msg(e.message||'تعذر تحميل الأصناف.',true);}
  finally{state.loading=false;}
 }
 async function initialize(user){
@@ -175,70 +194,85 @@ $('#category-create-form').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type="submit"]');b.disabled=true;b.setAttribute('aria-busy','true');
  const body={code:$('#category-code').value.trim(),name:$('#category-name').value.trim(),
   parentId:$('#category-parent').value||null,trackingPolicy:$('#category-tracking').value};
- try{await api.request('/catalog/categories',{method:'POST',body,idempotencyKey:commandKey(f)});
+ try{await api.request('/catalog/categories',{method:'POST',body,idempotencyKey:commandKey(f,body)});
   resetCommandKey(f);f.reset();$('#category-tracking').value='batch_expiry_required';
-  await refreshTaxonomy();msg('تم إنشاء التصنيف.');}
+  await refreshAfter('تم إنشاء التصنيف.','تم إنشاء التصنيف، لكن تعذر تحديث القائمة. استخدم زر التحديث لمراجعة الحالة.',()=>refreshTaxonomy());}
  catch(err){msg(err.message||'تعذر إنشاء التصنيف.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}
 });
 $('#unit-create-form').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.currentTarget,b=f.querySelector('button[type="submit"]');b.disabled=true;b.setAttribute('aria-busy','true');
  const body={code:$('#unit-code').value.trim(),name:$('#unit-name').value.trim(),
   symbol:$('#unit-symbol').value.trim()||null,precisionPolicy:$('#unit-precision').value};
- try{await api.request('/catalog/units',{method:'POST',body,idempotencyKey:commandKey(f)});
-  resetCommandKey(f);f.reset();await refreshTaxonomy();msg('تم إنشاء وحدة القياس.');}
+ try{await api.request('/catalog/units',{method:'POST',body,idempotencyKey:commandKey(f,body)});
+  resetCommandKey(f);f.reset();
+  await refreshAfter('تم إنشاء وحدة القياس.','تم إنشاء وحدة القياس، لكن تعذر تحديث القائمة. استخدم زر التحديث لمراجعة الحالة.',()=>refreshTaxonomy());}
  catch(err){msg(err.message||'تعذر إنشاء وحدة القياس.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}
 });
 async function saveTaxonomyEdit(f){
  const b=f.querySelector('button[type="submit"]'),kind=f.dataset.kind,id=f.dataset.id;b.disabled=true;b.setAttribute('aria-busy','true');
  const data=new FormData(f),body=kind==='category'?{name:String(data.get('name')).trim(),trackingPolicy:String(data.get('trackingPolicy'))}:
   {name:String(data.get('name')).trim(),symbol:String(data.get('symbol')||'').trim()||null};
- try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id),{method:'PATCH',body,idempotencyKey:commandKey(f)});
-  resetCommandKey(f);await refreshTaxonomy();await load(true);msg('تم حفظ التعديل.');}
+ try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id),{method:'PATCH',body,idempotencyKey:commandKey(f,[kind,id,body])});
+  resetCommandKey(f);
+  await refreshAfter('تم حفظ التعديل.','تم حفظ التعديل، لكن تعذر تحديث القائمة. استخدم زر التحديث لمراجعة الحالة.',async()=>{await refreshTaxonomy();await load(true,true);});}
  catch(err){msg(err.message||'تعذر حفظ التعديل.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}
 }
 async function deactivateTaxonomy(button){
+ if(button.disabled)return;
  const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
  if(!confirm('سيتم تعطيل هذا التعريف ومنع استخدامه في عمليات جديدة. هل تريد المتابعة؟'))return;
+ let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
-  {method:'PATCH',body:{isActive:false},idempotencyKey:idempotencyKey()});
-  await refreshTaxonomy();await load(true);msg('تم تعطيل التعريف.');}
- catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
+  {method:'PATCH',body:{isActive:false},idempotencyKey:statusCommandKey(kind,id,false)});
+  succeeded=true;clearStatusCommandKey(kind,id);
+  await refreshAfter('تم تعطيل التعريف.','تم تعطيل التعريف، لكن تعذر تحديث القائمة. استخدم زر التحديث لمراجعة الحالة.',async()=>{await refreshTaxonomy();await load(true,true);});}
+ catch(err){msg(err.message||'تعذر التعطيل. قد يكون التعريف مستخدماً.',true);}finally{if(!succeeded&&button.isConnected)button.disabled=false;button.removeAttribute('aria-busy');}
 }
 async function reactivateTaxonomy(button){
+ if(button.disabled)return;
  const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
  if(!confirm('سيعاد تفعيل هذا التعريف ويصبح قابلاً للاستخدام في عمليات جديدة. هل تريد المتابعة؟'))return;
+ let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
-  {method:'PATCH',body:{isActive:true},idempotencyKey:idempotencyKey()});
-  await refreshTaxonomy();await load(true);msg('تم تفعيل التعريف.');}
- catch(err){msg(err.message||'تعذر التفعيل. قد يكون التعريف غير متاح.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
+  {method:'PATCH',body:{isActive:true},idempotencyKey:statusCommandKey(kind,id,true)});
+  succeeded=true;clearStatusCommandKey(kind,id);
+  await refreshAfter('تم تفعيل التعريف.','تم تفعيل التعريف، لكن تعذر تحديث القائمة. استخدم زر التحديث لمراجعة الحالة.',async()=>{await refreshTaxonomy();await load(true,true);});}
+ catch(err){msg(err.message||'تعذر التفعيل. قد يكون التعريف غير متاح.',true);}finally{if(!succeeded&&button.isConnected)button.disabled=false;button.removeAttribute('aria-busy');}
 }
 for(const id of ['#category-list','#unit-list']){
  const container=$(id);
+ const resetTaxonomy=e=>{const f=e.target.closest('.taxonomy-edit-form');if(f)resetCommandKey(f);};
  container.addEventListener('submit',e=>{const f=e.target.closest('.taxonomy-edit-form');if(!f)return;e.preventDefault();saveTaxonomyEdit(f);});
- container.addEventListener('input',e=>{const f=e.target.closest('.taxonomy-edit-form');if(f)resetCommandKey(f);});
+ container.addEventListener('input',resetTaxonomy);
+ container.addEventListener('change',resetTaxonomy);
  container.addEventListener('click',e=>{const b=e.target.closest('[data-action^="deactivate-"]');if(b)deactivateTaxonomy(b);const r=e.target.closest('[data-action^="reactivate-"]');if(r)reactivateTaxonomy(r);});
 }
 
-for(const form of document.querySelectorAll('.catalog-form'))form.addEventListener('input',()=>resetCommandKey(form));
+for(const form of document.querySelectorAll('.catalog-form')){
+ const reset=()=>resetCommandKey(form);
+ form.addEventListener('input',reset);form.addEventListener('change',reset);
+}
 $('#product-create-form').addEventListener('submit',async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
  const body={sku:$('#create-sku').value.trim(),name:$('#create-name').value.trim(),
   genericName:$('#create-generic').value.trim()||null,categoryId:$('#create-category').value||null,
   baseUnitId:$('#create-unit').value,trackingPolicy:$('#create-tracking').value,
   isSplittable:$('#create-splittable').checked,requiresPrescription:$('#create-prescription').checked};
- try{const result=await api.request('/catalog/products',{method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();$('#create-splittable').checked=true;$('#create-prescription').checked=false;msg('تم إنشاء الصنف: '+result.product.sku);await load(true);await showProductDetail(result.product.id);
+ try{const result=await api.request('/catalog/products',{method:'POST',body,idempotencyKey:commandKey(form,body)});
+  resetCommandKey(form);form.reset();$('#create-splittable').checked=true;$('#create-prescription').checked=false;
+  await refreshAfter('تم إنشاء الصنف: '+result.product.sku,'تم إنشاء الصنف: '+result.product.sku+'، لكن تعذر تحديث العرض. استخدم زر التحديث لمراجعة الحالة.',async()=>{await load(true,true);await showProductDetail(result.product.id,true);});
  }catch(err){msg(err.message||'تعذر إنشاء الصنف.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 $('#product-edit-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
- const skuInput=$('#edit-sku');
+ const productId=state.detail.id,skuInput=$('#edit-sku');
  const body={name:$('#edit-name').value.trim(),genericName:$('#edit-generic').value.trim()||null,
   categoryId:$('#edit-category').value||null,isSplittable:$('#edit-splittable').checked,requiresPrescription:$('#edit-prescription').checked};
  if(!skuInput.disabled) body.sku=skuInput.value.trim();
  if(!$('#edit-tracking').disabled) body.trackingPolicy=$('#edit-tracking').value;
- try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id),{method:'PATCH',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);msg('تم تحديث بيانات الصنف بنجاح.');await load(true);await showProductDetail(state.detail.id);
+ try{await api.request('/catalog/products/'+encodeURIComponent(productId),{method:'PATCH',body,idempotencyKey:commandKey(form,[productId,body])});
+  resetCommandKey(form);
+  await refreshAfter('تم تحديث بيانات الصنف بنجاح.','تم تحديث بيانات الصنف، لكن تعذر تحديث العرض. استخدم زر التحديث لمراجعة الحالة.',async()=>{await load(true,true);await showProductDetail(productId,true);});
  }catch(err){msg(err.message||'تعذر تحديث الصنف.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 $('#product-edit-focus').addEventListener('click',()=>{
@@ -248,30 +282,38 @@ $('#product-edit-focus').addEventListener('click',()=>{
 });
 $('#product-unit-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
- const canPurchase=$('#conversion-purchase').checked,canSell=$('#conversion-sale').checked;
+ const productId=state.detail.id,canPurchase=$('#conversion-purchase').checked,canSell=$('#conversion-sale').checked;
  if(!canPurchase&&!canSell){msg('يجب تفعيل الشراء أو البيع على الأقل.',true);button.disabled=false;button.removeAttribute('aria-busy');return;}
- const body={unitId:$('#conversion-unit').value,numerator:$('#conversion-numerator').value,
-  denominator:$('#conversion-denominator').value,canPurchase,canSell,effectiveAt:new Date().toISOString()};
- try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id)+'/units',{method:'POST',body,idempotencyKey:commandKey(form)});
+ const base={unitId:$('#conversion-unit').value,numerator:$('#conversion-numerator').value,
+  denominator:$('#conversion-denominator').value,canPurchase,canSell};
+ const key=commandKey(form,[productId,base]);
+ const body={...base,effectiveAt:commandEffectiveAt(form)};
+ try{await api.request('/catalog/products/'+encodeURIComponent(productId)+'/units',{method:'POST',body,idempotencyKey:key});
   resetCommandKey(form);form.reset();$('#conversion-denominator').value='1';
-  msg('تم حفظ إصدار تحويل الوحدة مع الاحتفاظ بالسجل السابق.');await showProductDetail(state.detail.id);
+  await refreshAfter('تم حفظ إصدار تحويل الوحدة مع الاحتفاظ بالسجل السابق.','تم حفظ إصدار تحويل الوحدة، لكن تعذر تحديث التفاصيل. استخدم زر التحديث لمراجعة الحالة.',()=>showProductDetail(productId,true));
  }catch(err){msg(err.message||'تعذر حفظ تحويل الوحدة.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 $('#barcode-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail)return;const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
- const body={productUnitId:$('#barcode-unit').value,code:$('#barcode-code').value.trim(),isPrimary:$('#barcode-primary').checked};
- try{await api.request('/catalog/products/'+encodeURIComponent(state.detail.id)+'/barcodes',{method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();msg('تم ربط الباركود بالصنف.');await showProductDetail(state.detail.id);
+ const productId=state.detail.id,base={productUnitId:$('#barcode-unit').value,code:$('#barcode-code').value.trim(),isPrimary:$('#barcode-primary').checked};
+ const key=commandKey(form,[productId,base]);
+ const body={...base,effectiveAt:commandEffectiveAt(form)};
+ try{await api.request('/catalog/products/'+encodeURIComponent(productId)+'/barcodes',{method:'POST',body,idempotencyKey:key});
+  resetCommandKey(form);form.reset();
+  await refreshAfter('تم ربط الباركود بالصنف.','تم ربط الباركود بالصنف، لكن تعذر تحديث التفاصيل. استخدم زر التحديث لمراجعة الحالة.',()=>showProductDetail(productId,true));
  }catch(err){msg(err.message||'تعذر إضافة الباركود.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 $('#branch-price-form').addEventListener('submit',async e=>{
  e.preventDefault();if(!state.detail||!state.branchId){msg('تعذر تحديد الفرع النشط للجلسة.',true);return;}
  const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
- const body={productUnitId:$('#price-unit').value,currencyCode:$('#price-currency').value,
-  amountMinor:$('#price-amount').value,effectiveAt:new Date().toISOString()};
- try{await api.request('/branches/'+encodeURIComponent(state.branchId)+'/catalog/products/'+encodeURIComponent(state.detail.id)+'/prices',
-  {method:'POST',body,idempotencyKey:commandKey(form)});
-  resetCommandKey(form);form.reset();msg('تم تحديث سعر الفرع.');await showProductDetail(state.detail.id);
+ const productId=state.detail.id,base={productUnitId:$('#price-unit').value,currencyCode:$('#price-currency').value,
+  amountMinor:$('#price-amount').value};
+ const key=commandKey(form,[state.branchId,productId,base]);
+ const body={...base,effectiveAt:commandEffectiveAt(form)};
+ try{await api.request('/branches/'+encodeURIComponent(state.branchId)+'/catalog/products/'+encodeURIComponent(productId)+'/prices',
+  {method:'POST',body,idempotencyKey:key});
+  resetCommandKey(form);form.reset();
+  await refreshAfter('تم تحديث سعر الفرع.','تم تحديث سعر الفرع، لكن تعذر تحديث التفاصيل. استخدم زر التحديث لمراجعة الحالة.',()=>showProductDetail(productId,true));
  }catch(err){msg(err.message||'تعذر تحديث السعر.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 
@@ -285,37 +327,46 @@ $('#products').addEventListener('click',async e=>{
 });
 
 async function toggleProductArchive(button){
+ if(button.disabled)return;
  const productId=button.dataset.statusProductId,active=button.dataset.statusActive==='1';
  const warning=active
   ?'سيتم أرشفة هذا الصنف. يجب أن يخلو من رصد المخزون الحالي والمخزون المحجوز والطلبات المفتوحة والاستلامات المسودة. هل تريد المتابعة؟'
   :'سيتم تفعيل هذا الصنف مجدداً. هل تريد المتابعة؟';
  if(!confirm(warning))return;
+ let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');
  try{
-  await api.request('/catalog/products/'+encodeURIComponent(productId)+'/status',{method:'PATCH',body:{isActive:!active},idempotencyKey:idempotencyKey()});
-  msg(active?'تم أرشفة الصنف.':'تم تفعيل الصنف.');
-  await load(true);
-  if(state.detail?.id===productId)showProductDetail(productId);
+  await api.request('/catalog/products/'+encodeURIComponent(productId)+'/status',{method:'PATCH',body:{isActive:!active},idempotencyKey:statusCommandKey('product',productId,!active)});
+  succeeded=true;clearStatusCommandKey('product',productId);
+  const label=active?'تم أرشفة الصنف':'تم تفعيل الصنف';
+  await refreshAfter(label+'.',label+'، لكن تعذر تحديث العرض. استخدم زر التحديث لمراجعة الحالة.',async()=>{
+   await load(true,true);
+   if(state.detail?.id===productId)await showProductDetail(productId,true);
+  });
  }catch(err){msg(err.message||'تعذر تغيير حالة الصنف.',true);}
- finally{button.disabled=false;button.removeAttribute('aria-busy');}
+ finally{if(!succeeded&&button.isConnected)button.disabled=false;button.removeAttribute('aria-busy');}
 }
 $('#product-status-button').addEventListener('click',async()=>{
- if(!state.detail?.canManageLifecycle)return;
+ const button=$('#product-status-button');
+ if(!state.detail?.canManageLifecycle||button.disabled)return;
  const productId=state.detail.id,isActive=!state.detail.isActive;
  const warning=isActive
   ?'سيُعاد تفعيل الصنف في الكتالوج، لكنه لن يُنشر تلقائياً في أي فرع. هل تريد المتابعة؟'
   :'الأرشفة عامة على جميع الفروع، وتخفي الصنف من المتاجر. يجب أن يكون رصيده وحجوزاته صفراً وألا توجد طلبات مفتوحة أو استلامات مسودة. هل تريد المتابعة؟';
  if(!window.confirm(warning))return;
- const button=$('#product-status-button');button.disabled=true;button.setAttribute('aria-busy','true');
+ let succeeded=false;
+ button.disabled=true;button.setAttribute('aria-busy','true');
  try{
   const result=await api.request('/catalog/products/'+encodeURIComponent(productId)+'/status',{
-   method:'PATCH',body:{isActive},idempotencyKey:idempotencyKey()
+   method:'PATCH',body:{isActive},idempotencyKey:statusCommandKey('product',productId,isActive)
   });
-  msg(isActive?'تمت إعادة تفعيل الصنف. أعد نشره يدوياً في الفروع المطلوبة.':
-   'تمت أرشفة الصنف وإخفاؤه من '+result.result.storefrontsHidden+' متجر.');
-  await load(true);await showProductDetail(productId);
+  succeeded=true;clearStatusCommandKey('product',productId);
+  const ok=isActive?'تمت إعادة تفعيل الصنف. أعد نشره يدوياً في الفروع المطلوبة.':
+   'تمت أرشفة الصنف وإخفاؤه من '+result.result.storefrontsHidden+' متجر.';
+  const partial=(isActive?'تمت إعادة تفعيل الصنف':'تمت أرشفة الصنف')+'، لكن تعذر تحديث العرض. استخدم زر التحديث لمراجعة الحالة.';
+  await refreshAfter(ok,partial,async()=>{await load(true,true);await showProductDetail(productId,true);});
  }catch(error){msg(error.message||'تعذر تغيير حالة الصنف.',true);}
- finally{button.disabled=false;button.removeAttribute('aria-busy');}
+ finally{if(!succeeded&&button.isConnected)button.disabled=false;button.removeAttribute('aria-busy');}
 });
 $('#detail-close').addEventListener('click',()=>{$('#product-detail').hidden=true;});
 
