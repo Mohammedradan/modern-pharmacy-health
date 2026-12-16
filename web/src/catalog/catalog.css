@@ -62,7 +62,7 @@
   width: 100%;
 }
 .cat-tools form {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   padding-inline-start: 10px;
   gap: 0;
@@ -161,7 +161,7 @@
   padding: 9px;
   width: 100%;
   min-height: 44px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   background: white;
   color: var(--ink);
