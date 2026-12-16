@@ -23,8 +23,13 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
     })());
     if (/^[A-Za-z0-9_-]{4,128}$/.test(term)) jobs.push((async () => {
       try {
-        const result = z.object({ barcode: z.object({ product: z.object({ name: z.string(), sku: z.string() }) }) }).parse(await api.request('/catalog/barcodes/' + encodeURIComponent(term)));
-        return [{ path: '/app/catalog', title: result.barcode.product.name, detail: 'باركود · ' + result.barcode.product.sku, icon: 'pill', term: result.barcode.product.name }];
+        const result = z.object({ barcode: z.object({ product: z.object({ id: z.string(), name: z.string(), sku: z.string() }) }) }).parse(await api.request('/catalog/barcodes/' + encodeURIComponent(term)));
+        const detail = z.object({
+          branchId: z.string(),
+          product: z.object({ id: z.string(), name: z.string(), sku: z.string(), isActive: z.boolean() }).passthrough(),
+        }).parse(await api.request('/catalog/products/' + encodeURIComponent(result.barcode.product.id)));
+        if (detail.branchId !== branch || detail.product.id !== result.barcode.product.id || !detail.product.isActive) return [];
+        return [{ path: '/app/catalog', title: detail.product.name, detail: 'باركود · ' + detail.product.sku, icon: 'pill', term: detail.product.name }];
       } catch (error) {
         if (isApiError(error) && (error.status === 404 || error.status === 400)) return [];
         throw error;
