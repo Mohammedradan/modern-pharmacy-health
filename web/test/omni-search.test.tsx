@@ -63,7 +63,7 @@ it('supports arrow-key movement between the search field and results', async () 
   expect(document.activeElement).toBe(result.closest('a'));
   await user.keyboard('{ArrowUp}');
   expect(document.activeElement).toBe(input);
-  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(input.getAttribute('aria-expanded')).toBe('true');
 });
 
 it('does not reuse search results after the permission set changes', async () => {
