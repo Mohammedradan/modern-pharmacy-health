@@ -42,7 +42,7 @@ it('shows branch-scoped unread treatment messages and links to the unread queue'
   });
   const user = userEvent.setup();
   render(<NotificationCenter workspace={workspace} enabled />);
-  await user.click(screen.getByRole('button', { name: /طلبات بها رسائل غير مقروءة/ }));
+  await user.click(await screen.findByRole('button', { name: /طلبات بها رسائل غير مقروءة/ }));
   await screen.findByText('عميل تجريبي');
   expect(screen.getByText('2')).toBeTruthy();
   const link = screen.getByRole('link', { name: /عرض الكل/ });
