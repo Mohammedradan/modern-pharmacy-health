@@ -308,7 +308,7 @@ function Dashboard({
         )}
         <div className="columns">
           {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
-          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <Notice kind="loading">جارٍ جلب الطلبات الحديثة بأمان من الخادم.</Notice>}</Panel>}
+          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
           {inventory && <Inventory stock={inventory} />}
         </div>
         {!metrics.length && !tasks.length && !inventory && (
