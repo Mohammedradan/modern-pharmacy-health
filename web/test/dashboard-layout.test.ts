@@ -34,6 +34,8 @@ describe('responsive dashboard composition', () => {
   });
 
   it('collapses metric, task and shortcut grids at tablet and phone breakpoints', () => {
+    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(6,/);
+    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*span 3/);
     expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-tasks\s*\{[^}]*repeat\(2,/);
     expect(styles).toMatch(/@media \(max-width:\s*1023px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(2,/);
     expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?\.dashboard-overview\s*\{/);
