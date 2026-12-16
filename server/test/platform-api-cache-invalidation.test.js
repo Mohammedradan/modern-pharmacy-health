@@ -22,7 +22,7 @@ test('successful writes publish a non-sensitive cross-tab dashboard cache invali
     assert.deepEqual(events, ['pharmacy:platform-mutated']);
     assert.equal(stored.size, 1);
     assert.equal(stored.has('pharmacy.platform.cache.invalidate'), true);
-    assert.match(stored.get('pharmacy.platform.cache.invalidate'), /^\\d+$/);
+    assert.ok(/^[0-9]+$/.test(stored.get('pharmacy.platform.cache.invalidate')));
   } finally {
     if (previous) Object.defineProperty(globalThis, 'window', previous);
     else delete globalThis.window;
