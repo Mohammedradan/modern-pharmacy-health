@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
+import { invalidateSummaryCache } from '../summary-cache';
 import { writer } from '../command';
 import { isApiError, isRecord } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
@@ -217,6 +218,7 @@ export function RecordDialog({
           method: customer ? 'PATCH' : 'POST',
           body: { ...body, expectedBranchId: branchId },
         };
+        invalidateSummaryCache();
         const response = await api.request(
           customerPath(branchId, customer?.id) + (status ? '/status' : ''),
           options,
@@ -266,6 +268,7 @@ export function RecordDialog({
     setBusy(true);
     fail('');
     try {
+      invalidateSummaryCache();
       const response: unknown = await api.request(customerPath(branchId, customer.id) + '/credential-enrollment', {
         method: 'POST',
         body: {},
@@ -284,6 +287,7 @@ export function RecordDialog({
     setBusy(true);
     fail('');
     try {
+      invalidateSummaryCache();
       const response: unknown = await api.request(customerPath(branchId, customer.id) + '/password', {
         method: 'POST',
         body: {},
