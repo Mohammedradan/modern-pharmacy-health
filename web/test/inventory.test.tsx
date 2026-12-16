@@ -103,3 +103,24 @@ it('shows inventory without write controls for a reader', async () => {
   expect(await screen.findByText('9,007,199,254,740,993')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /تحويل|تسوية/ })).toBeNull();
 });
+
+it('groups eligible active stock batches into FEFO expiry windows', async () => {
+  const batches = [
+    { ...data.batches[0]!, id: 'urgent', sku: 'U-1', product_name: 'صنف عاجل', expiry_date: '2026-12-20' },
+    { ...data.batches[0]!, id: 'soon', sku: 'S-1', product_name: 'صنف قريب', expiry_date: '2027-01-25' },
+    { ...data.batches[0]!, id: 'planned', sku: 'P-1', product_name: 'صنف لاحق', expiry_date: '2027-03-01' },
+    { ...data.batches[0]!, id: 'empty', sku: 'E-1', product_name: 'صنف بلا رصيد', expiry_date: '2026-12-18', available_base: '0' },
+    { ...data.batches[0]!, id: 'blocked', sku: 'B-1', product_name: 'صنف محظور', expiry_date: '2026-12-18', status: 'blocked' as const },
+  ];
+  request.mockResolvedValueOnce({ ...data, batches });
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+  expect(await screen.findByText('رادار الصلاحية')).toBeTruthy();
+  expect(screen.getByText('خلال 30 يومًا')).toBeTruthy();
+  expect(screen.getByText('31–60 يومًا')).toBeTruthy();
+  expect(screen.getByText('61–90 يومًا')).toBeTruthy();
+  expect(screen.getByText('7 يوم')).toBeTruthy();
+  expect(screen.getByText('43 يوم')).toBeTruthy();
+  expect(screen.getByText('78 يوم')).toBeTruthy();
+  expect(screen.queryByText('صنف بلا رصيد')).toBeNull();
+  expect(screen.queryByText('صنف محظور')).toBeNull();
+});

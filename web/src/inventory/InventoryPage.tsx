@@ -26,6 +26,49 @@ const options = (label: string, items: Record<string, string>) => [
 function stateOf(row: Balance | Batch) {
   return row.is_expired ? 'expired' : 'batch_status' in row ? row.batch_status : row.status;
 }
+function expiryDays(asOf: string, expiry: string) {
+  const start = Date.parse(asOf.slice(0, 10) + 'T00:00:00.000Z');
+  const end = Date.parse(expiry + 'T00:00:00.000Z');
+  return Number.isFinite(start) && Number.isFinite(end) ? Math.floor((end - start) / 86400000) : null;
+}
+function ExpiryRadar({ batches, asOf, onOpen }: { batches: Batch[]; asOf: string; onOpen: (sku: string) => void }) {
+  const eligible = batches.flatMap((batch) => {
+    const days = batch.expiry_date ? expiryDays(asOf, batch.expiry_date) : null;
+    if (batch.status !== 'active' || days === null || days < 0 || BigInt(batch.available_base) <= 0n || days > 90) return [];
+    return [{ batch, days }];
+  });
+  const ranges = [
+    { key: 'urgent', label: 'خلال 30 يومًا', min: 0, max: 30 },
+    { key: 'soon', label: '31–60 يومًا', min: 31, max: 60 },
+    { key: 'planned', label: '61–90 يومًا', min: 61, max: 90 },
+  ] as const;
+  return (
+    <section className="stock-expiry-radar" aria-labelledby="stock-expiry-title">
+      <div className="stock-expiry-heading">
+        <div><h2 id="stock-expiry-title">رادار الصلاحية</h2><p>دفعات نشطة ذات كمية متاحة، مرتبة حسب أقرب تاريخ انتهاء.</p></div>
+        <span>{eligible.length} دفعة خلال 90 يومًا</span>
+      </div>
+      <div className="stock-expiry-grid">
+        {ranges.map((range) => {
+          const rows = eligible.filter(({ days }) => days >= range.min && days <= range.max).sort((a, b) => a.days - b.days || a.batch.product_name.localeCompare(b.batch.product_name, 'ar'));
+          return (
+            <div className={'stock-expiry-range ' + range.key} key={range.key}>
+              <div className="stock-expiry-range-head"><strong>{range.label}</strong><bdi>{rows.length}</bdi></div>
+              {rows.length ? (
+                <ul>{rows.slice(0, 4).map(({ batch, days }) => (
+                  <li key={batch.id}><button type="button" onClick={() => onOpen(batch.sku)}>
+                    <span>{batch.product_name}<small><bdi>{batch.batch_number ?? 'بلا رقم'} · {batch.expiry_date}</bdi></small></span>
+                    <b>{days === 0 ? 'اليوم' : days + ' يوم'}</b>
+                  </button></li>
+                ))}{rows.length > 4 && <li className="stock-expiry-more">و{rows.length - 4} دفعات أخرى</li>}</ul>
+              ) : <p className="stock-expiry-empty">لا توجد دفعات في هذه الفترة.</p>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 function Item({ name, sku }: { name: string; sku: string }) {
   return (
     <div className="stock-product">
@@ -344,6 +387,18 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
           </button>
         ))}
       </div>
+      <ExpiryRadar
+        batches={data.batches}
+        asOf={data.asOf}
+        onOpen={(sku) => {
+          history.replaceState(null, '', '#batches');
+          setTab('batches');
+          setFilter('active');
+          setLocationId('');
+          setQuery(sku);
+          setPage(1);
+        }}
+      />
       <section className="panel">
         <div className="stock-tabs">
           {(Object.keys(tabs) as Tab[]).map((key) => (
