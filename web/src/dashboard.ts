@@ -18,7 +18,7 @@ const summary = z.object({
   branchName: z.string(),
   asOf: timestamp,
   today: z
-    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/), salesCount: count })
+    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/).optional(), salesCount: count })
     .optional(),
   orders: z.object({ submitted: count, underReview: count }).optional(),
   recentOrders: z
@@ -58,7 +58,7 @@ export type Summary = z.infer<typeof summary>;
 
 // Do not retain customer identifiers, order details or payment totals in the
 // browser summary cache. These are fetched from the server for the live view.
-function cacheSafeSummary(data: Summary): Summary {
+export function cacheSafeSummary(data: Summary): Summary {
   const { recentOrders: _recentOrders, today, ...safe } = data;
   if (!today) return safe;
   const { salesTotalMinor: _paymentTotal, ...safeToday } = today;
