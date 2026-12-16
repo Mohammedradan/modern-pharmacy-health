@@ -34,7 +34,7 @@
 .dir-head .quiet,
 .dir-tools .quiet {
   background: white;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
 }
 .dir-metrics {
   display: grid;
@@ -200,7 +200,7 @@
   display: block;
   width: 100%;
   border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   font: inherit;
   color: inherit;
   padding: 0 10px;

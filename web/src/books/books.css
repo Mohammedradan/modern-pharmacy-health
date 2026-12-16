@@ -75,7 +75,7 @@
   min-width: 0;
 }
 .books input:not([type='search']) {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   background: white;
   border-radius: var(--radius-control);
   color: inherit;

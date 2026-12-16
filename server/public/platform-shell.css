@@ -64,7 +64,7 @@ body > .sidebar {
   min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--brand-line);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   background: var(--brand-soft);
   color: var(--brand-hover);

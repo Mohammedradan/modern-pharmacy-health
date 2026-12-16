@@ -31,7 +31,7 @@
 }
 .stock-tools .quiet {
   background: white;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
 }
 .stock-cards {
   display: grid;
@@ -183,7 +183,7 @@
   width: 100%;
   height: 46px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   font: inherit;
   color: var(--ink);
   background: white;

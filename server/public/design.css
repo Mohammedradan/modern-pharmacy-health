@@ -162,7 +162,7 @@ button {
 .primary:hover:not(:disabled), .btn-primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 .secondary, .btn-secondary {
   color: var(--brand-hover); background: var(--surface);
-  border: 1px solid var(--line-strong); min-height: var(--control-h);
+  border: 1px solid var(--line-control); min-height: var(--control-h);
 }
 .secondary:hover:not(:disabled), .btn-secondary:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
 .ghost, .btn-ghost, .text-button {
@@ -218,7 +218,7 @@ body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='r
   height: 44px; min-height: 44px;
   padding: 7px 12px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   color: var(--ink);
   background-color: var(--surface);
   font-size: var(--text-base);
@@ -572,6 +572,7 @@ main[aria-busy='true'] .topbar::after {
   --surface-muted: #f8fafc;
   --line: #dde6f1;
   --line-strong: #cad9e9;
+  --line-control: #64748b;
   --ink: #0b2747;
   --ink-2: #294468;
   --muted: #516682;

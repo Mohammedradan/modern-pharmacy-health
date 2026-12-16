@@ -66,7 +66,7 @@ header .account {
 }
 .workspace-dialog fieldset label,
 .workspace-dialog input[type='password'] {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   cursor: pointer;
 }
