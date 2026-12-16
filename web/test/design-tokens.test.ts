@@ -122,7 +122,7 @@ describe('shared design identity', () => {
   it('keeps coarse-pointer controls readable and touch-sized across customer and staff workspaces', () => {
     expect(style).toContain('@media (pointer: coarse)');
     expect(style).toContain('min-height: 44px');
-    expect(style).toContain('font-size: 16px');
+    expect(style).toContain('font-size: var(--text-lg)');
     expect(style).toContain('.care-nav a');
     expect(style).toContain('.shop-user');
     expect(style).toContain('.dock a');
