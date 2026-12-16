@@ -321,6 +321,7 @@ export function money(minor: number | string) {
 }
 
 export async function switchBranch(branchId: string) {
+  clearSummaryCache();
   const options: PlatformRequestOptions = { method: 'PATCH', body: { branchId } };
   const result = await api.request('/admin/branch-context', options);
   if (!isRecord(result) || result.activeBranchId !== branchId)
@@ -333,8 +334,8 @@ export async function changePassword(currentPassword: string, password: string) 
   if (!isRecord(result) || result.changed !== true) throw new Error('Password change not confirmed');
 }
 export async function logout() {
-  await api.logout();
   clearSummaryCache();
+  await api.logout();
 }
 
 export function actionError(error: unknown) {
