@@ -42,7 +42,7 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
   })());
 
   if (permitted('/app/review') && workspace.permissions?.includes('treatment_requests.read')) jobs.push((async () => {
-    const params = new URLSearchParams({ search: term, limit: '5' });
+    const params = new URLSearchParams({ search: term.slice(0, 120), limit: '5' });
     const response = z.object({
       requests: z.array(z.object({
         id: z.string().min(1),
