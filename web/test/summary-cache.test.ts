@@ -3,9 +3,11 @@ import {
   SUMMARY_FRESH_MS,
   SUMMARY_MAX_STALE_MS,
   activateSummaryContext,
+  beginSummaryRead,
   clearSummaryCache,
   currentSummaryGeneration,
   invalidateSummaryCache,
+  isLatestSummaryRead,
   readSummary,
   summaryContextKey,
   writeSummary,
@@ -52,4 +54,15 @@ it('normalizes the permissions portion of the context key independent of array o
     .toBe(summaryContextKey('user', 'branch', ['inventory.read', 'orders.read']));
   expect(summaryContextKey('user', 'branch', ['orders.read']))
     .not.toBe(summaryContextKey('user', 'branch', ['inventory.read']));
+});
+
+it('rejects out-of-order summary responses and cancels in-flight reads after writes', () => {
+  const context = 'user|branch|orders.read';
+  activateSummaryContext(context);
+  const earlier = beginSummaryRead();
+  const later = beginSummaryRead();
+  expect(isLatestSummaryRead(earlier)).toBe(false);
+  expect(isLatestSummaryRead(later)).toBe(true);
+  invalidateSummaryCache();
+  expect(isLatestSummaryRead(later)).toBe(false);
 });
