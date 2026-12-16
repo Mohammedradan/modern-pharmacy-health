@@ -4,14 +4,46 @@ import userEvent from '@testing-library/user-event';
 import { client, valid, retryKey, treatment, prescription } from '../src/care/model';
 import { Preview, Intake } from '../src/care/Forms';
 import { Detail } from '../src/care/Detail';
+import { PatientMenu } from '../src/care/PatientMenu';
+const logoutMock = vi.hoisted(() => vi.fn());
 import { api } from '../src/dashboard';
-vi.mock('../src/dashboard', () => ({ api: { request: vi.fn() } }));
+vi.mock('../src/dashboard', () => ({ api: { request: vi.fn() }, logout: logoutMock }));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  logoutMock.mockReset();
   vi.unstubAllGlobals();
 });
 const file = new File(['test'], 'sample.png', { type: 'image/png' });
+
+it('provides patient navigation and a confirmed logout action from the care menu', async () => {
+  const user = userEvent.setup();
+  render(<PatientMenu name="حساب عميل تجريبي" />);
+  const dialog = document.querySelector('dialog') as HTMLDialogElement;
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => {
+    dialog.open = false;
+    dialog.dispatchEvent(new Event('close'));
+  };
+
+  await user.click(screen.getByRole('button', { name: 'القائمة' }));
+  expect(dialog.open).toBe(true);
+  expect(screen.getByText('حساب عميل تجريبي')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /العودة إلى المتجر/ }).getAttribute('href')).toBe('/app/store');
+  expect(screen.getByRole('link', { name: /العلاج والاستشارات/ }).getAttribute('href')).toBe('/app/care#treatment');
+
+  await user.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
+  expect(screen.getByText('هل تريد تسجيل الخروج من هذا الجهاز؟')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'إلغاء' }));
+  expect(logoutMock).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
+  logoutMock.mockRejectedValueOnce(new Error('offline'));
+  await user.click(screen.getByRole('button', { name: 'تأكيد تسجيل الخروج' }));
+  await screen.findByRole('alert');
+  expect(logoutMock).toHaveBeenCalledOnce();
+  expect(dialog.open).toBe(true);
+});
 it('allows PDF only in treatment and enforces the 5 MiB boundary before sending', () => {
   const pdf = new File(['test'], 'a.pdf', { type: 'application/pdf' });
   expect(valid(pdf, true)).toBe(false);
