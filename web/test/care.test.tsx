@@ -1,5 +1,5 @@
 import { afterEach, it, expect, vi } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { client, valid, retryKey, treatment, prescription } from '../src/care/model';
 import { Preview, Intake } from '../src/care/Forms';
@@ -11,6 +11,7 @@ vi.mock('../src/dashboard', () => ({ api: { request: vi.fn() }, logout: logoutMo
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   logoutMock.mockReset();
   vi.unstubAllGlobals();
 });
@@ -144,4 +145,35 @@ it('shows the precise quote without linking customers to a legacy screen', async
   await screen.findByText('إرسال الرسالة');
   expect(screen.getByText('90,071,992,547,409.93 ر.ي')).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
+});
+it('polls new conversation messages every 10 seconds and pauses while the page is hidden', async () => {
+  vi.useFakeTimers();
+  const item = treatment.parse({
+    ...rx,
+    createdAt: rx.submittedAt,
+    requestType: 'medicine_name',
+    status: 'under_review',
+    quoteVersion: 0,
+  });
+  const call = vi.fn()
+    .mockResolvedValueOnce({ messages: [] })
+    .mockResolvedValueOnce({
+      messages: [{ id: 'm1', senderRole: 'pharmacist', body: 'وصلت رسالة جديدة', createdAt: '2026-12-17', attachment: null }],
+    });
+  const hidden = vi.spyOn(document, 'hidden', 'get');
+  hidden.mockReturnValue(false);
+  render(<Detail item={item} staff={false} can path="/r" call={call} done={vi.fn()} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(call).toHaveBeenCalledTimes(1);
+
+  hidden.mockReturnValue(true);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(call).toHaveBeenCalledTimes(1);
+
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('وصلت رسالة جديدة')).toBeTruthy();
 });
