@@ -7,6 +7,7 @@ import {
   currentSummaryGeneration,
   invalidateSummaryCache,
   readSummary,
+  summaryContextKey,
   writeSummary,
 } from '../src/summary-cache';
 
@@ -44,4 +45,11 @@ it('clears the active context on logout and account changes', () => {
   const next = activateSummaryContext('user-b|branch-a|orders.read');
   expect(writeSummary('user-a|branch-a|orders.read', generation, { count: 2 }, 1000)).toBe(false);
   expect(writeSummary('user-b|branch-a|orders.read', next, { count: 3 }, 1000)).toBe(true);
+});
+
+it('normalizes the permissions portion of the context key independent of array order', () => {
+  expect(summaryContextKey('user', 'branch', ['orders.read', 'inventory.read']))
+    .toBe(summaryContextKey('user', 'branch', ['inventory.read', 'orders.read']));
+  expect(summaryContextKey('user', 'branch', ['orders.read']))
+    .not.toBe(summaryContextKey('user', 'branch', ['inventory.read']));
 });
