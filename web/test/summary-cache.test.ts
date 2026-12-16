@@ -66,3 +66,22 @@ it('rejects out-of-order summary responses and cancels in-flight reads after wri
   invalidateSummaryCache();
   expect(isLatestSummaryRead(later)).toBe(false);
 });
+
+it('invalidates the active summary after a successful same-tab API mutation event', () => {
+  const context = 'user|branch|orders.read';
+  const generation = activateSummaryContext(context);
+  writeSummary(context, generation, { orders: 3 }, 1000);
+  window.dispatchEvent(new Event('pharmacy:platform-mutated'));
+  expect(readSummary(context, 1000)).toBeUndefined();
+});
+
+it('invalidates the active summary after a non-sensitive cross-tab storage signal', () => {
+  const context = 'user|branch|orders.read';
+  const generation = activateSummaryContext(context);
+  writeSummary(context, generation, { orders: 3 }, 1000);
+  window.dispatchEvent(new StorageEvent('storage', {
+    key: 'pharmacy.platform.cache.invalidate',
+    newValue: '123456789',
+  }));
+  expect(readSummary(context, 1000)).toBeUndefined();
+});
