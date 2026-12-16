@@ -24,6 +24,7 @@
   --muted: #516682;
   --line: #dde6f1;
   --line-strong: #cad9e9;
+  --line-control: #7b8ea5;
   --danger: #ba3434;
   --danger-soft: #fdeeee;
   --danger-line: #f2c8c4;
@@ -210,7 +211,7 @@ header {
 .search {
   position: relative;
   background: var(--surface-muted);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-control);
   padding: 0 15px;
   border-radius: var(--radius-panel);
   flex: 1;
