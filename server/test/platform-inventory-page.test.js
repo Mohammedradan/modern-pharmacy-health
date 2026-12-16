@@ -14,6 +14,8 @@ test('inventory monitor reads branch balances, batches and locations through the
  assert.match(script,/BigInt/);
  assert.match(script,/reserved_base/);
  assert.match(script,/available_base/);
+ assert.match(script,/row\.status==='quarantine'\|\|row\.batch_status==='quarantine'/);
+ assert.doesNotMatch(script,/quarantined/);
  assert.doesNotMatch(script,/localStorage|sessionStorage|sqlite|stock_movements/);
  assert.match(html,/id="transfer-form"/);
  assert.match(html,/id="adjust-form"/);
