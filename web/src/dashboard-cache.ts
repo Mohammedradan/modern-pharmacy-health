@@ -10,7 +10,7 @@ const entries = new Map<string, Entry>();
 let revision = 0;
 
 export function permissionScopeKey(permissions: string[] = [], pages: string[] = []) {
-  return [...permissions].sort().join('\0') + '\1' + [...pages].sort().join('\0');
+  return [...permissions].sort().join('\0') + '\u0001' + [...pages].sort().join('\0');
 }
 function key(viewerId: string, branchId: string, permissions: string[], pages: string[]) {
   return JSON.stringify([viewerId, branchId, permissionScopeKey(permissions, pages)]);
