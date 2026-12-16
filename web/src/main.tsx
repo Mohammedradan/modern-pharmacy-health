@@ -350,13 +350,14 @@ export function App() {
       });
     };
     const refreshWorkspace = () => refresh();
+    const refreshDashboardOnFocus = () => { if (location.pathname === '/app/dashboard') refresh(); };
     window.addEventListener('pharmacy:dashboard-summary-updated', summaryUpdated);
     window.addEventListener('pharmacy:workspace-refresh-required', refreshWorkspace);
-    window.addEventListener('focus', refreshWorkspace);
+    window.addEventListener('focus', refreshDashboardOnFocus);
     return () => {
       window.removeEventListener('pharmacy:dashboard-summary-updated', summaryUpdated);
       window.removeEventListener('pharmacy:workspace-refresh-required', refreshWorkspace);
-      window.removeEventListener('focus', refreshWorkspace);
+      window.removeEventListener('focus', refreshDashboardOnFocus);
     };
   }, []);
   useEffect(() => {
