@@ -44,3 +44,22 @@ it('does not navigate when a page blocks an unsaved change', async () => {
     expect(load).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener('pharmacy:before-navigate', block); }
 });
+
+it('keeps unknown extensionless staff routes inside the authenticated shell', async () => {
+  history.replaceState(null, '', '/app/not-a-real-screen');
+  load.mockResolvedValue(workspace);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'الصفحة غير موجودة' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('navigation', { name: 'الوصول السريع' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'العودة إلى الرئيسية' })).toHaveAttribute('href', '/app/dashboard');
+});
+
+it('keeps dashboard summary read errors inside the staff shell with an explicit retry', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue({ ...workspace, summaryError: true });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'تعذّر تحميل ملخص الفرع' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+});
