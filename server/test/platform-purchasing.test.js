@@ -94,6 +94,12 @@ test('purchasing screen uses authenticated platform commands and documents the s
  const docs=readFileSync(new URL('../../docs/planning/phase-2/m9/screen-api-contract.md',import.meta.url),'utf8');
  assert.match(html,/id="supplier-form"/);assert.match(html,/id="invoice-form"/);
  assert.match(js,/startWorkspace/);assert.match(js,/\/purchase-invoices/);assert.match(js,/\/purchase-receipts/);assert.match(js,/\/supplier-payments/);assert.match(js,/\/supplier-returns/);assert.match(html,/id="supplier-payment-form"/);assert.match(html,/id="supplier-return-form"/);
+ assert.match(js,/function commandKey\(form\)/);assert.match(js,/form\.addEventListener\('input',reset\);form\.addEventListener\('change',reset\)/);
+ const paymentForm=js.slice(js.indexOf("$('#supplier-payment-form').addEventListener"),js.indexOf('async function loadReturnableLines()'));
+ assert.match(paymentForm,/idempotencyKey:commandKey\(form\)/);assert.match(paymentForm,/resetCommandKey\(form\);form\.reset\(\)/);assert.doesNotMatch(paymentForm,/idempotencyKey:makeKey\(\)/);
+ assert.match(paymentForm,/تم ترحيل دفعة المورد بنجاح، لكن تعذر تحديث السجل/);
+ const returnForm=js.slice(js.indexOf("$('#supplier-return-form').addEventListener"),js.indexOf('function buttonEl('));
+ assert.match(returnForm,/idempotencyKey:commandKey\(form\)/);assert.match(returnForm,/resetCommandKey\(form\);form\.reset\(\)/);assert.doesNotMatch(returnForm,/idempotencyKey:makeKey\(\)/);
  assert.doesNotMatch(js,/localStorage|sessionStorage|sqlite|accounts_payable|journal_entries/);
  assert.match(docs,/## 22\. Supplier master and supplier invoices/);assert.match(docs,/## 24\. Supplier returns and credit notes/);
 });

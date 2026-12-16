@@ -3,6 +3,12 @@ import { api, startWorkspace } from './platform-shell.js';
 const $=id=>document.getElementById(id);
 const labels={pending_review:'بانتظار مراجعة الصيدلي',in_review:'قيد المراجعة الصيدلانية',approved:'تمت الموافقة',rejected:'تحتاج إلى إعادة الإرسال'};
 const state={items:[],objectUrl:null};
+function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=crypto.randomUUID();return form.dataset.idempotencyKey;}
+function resetCommandKey(form){delete form.dataset.idempotencyKey;}
+const uploadForm=$('upload-form');
+const resetUploadKey=()=>resetCommandKey(uploadForm);
+uploadForm.addEventListener('input',resetUploadKey);
+uploadForm.addEventListener('change',resetUploadKey);
 function notify(text,error=false){const box=$('message');box.textContent=text;box.className='message visible'+(error?' error':'');}
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function date(value){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
@@ -44,9 +50,11 @@ $('upload-form').addEventListener('submit',async event=>{
  try{
   const orderId=String(new FormData(form).get('orderId')||'');
   const result=await api.request('/customer/prescriptions'+(orderId?'?orderId='+encodeURIComponent(orderId):''),{method:'POST',rawBody:file,contentType:file.type,
-   idempotencyKey:crypto.randomUUID()});
-  form.reset();await loadPrescriptions();
-  $('feedback').textContent='تم إرسال الوصفة إلى قائمة المراجعة الصيدلانية بنجاح.';
+   idempotencyKey:commandKey(form)});
+  resetCommandKey(form);form.reset();
+  $('feedback').textContent=result.replayed?'تم تأكيد إرسال الوصفة السابقة.':'تم إرسال الوصفة إلى قائمة المراجعة الصيدلانية بنجاح.';
+  try{await loadPrescriptions();}
+  catch{notify('تم إرسال الوصفة، لكن تعذر تحديث السجل. استخدم زر التحديث لمراجعة الحالة.',true);}
  }catch(error){$('feedback').textContent=error.message||'تعذر إرسال الوصفة.';}
  finally{button.disabled=false;}
 });
