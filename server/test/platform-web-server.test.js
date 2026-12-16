@@ -157,7 +157,7 @@ test('missing optional dashboard leaves the public fallback pages available', as
  const admin=await fetch(base+'/admin.html',{redirect:'manual'});
  assert.equal(admin.status,200);
  assert.equal(await admin.text(),'legacy admin');
- for(const path of ['/app/store','/app/dashboard','/app/login']) assert.equal((await fetch(base+path)).status,404,path);
+ for(const path of ['/app/store','/app/dashboard','/app/login','/app/unknown-route']) assert.equal((await fetch(base+path)).status,404,path);
 });
 
 test('empty optional dashboard directory leaves public fallback pages available', async t => {
@@ -198,7 +198,14 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  assert.equal((await fetch(base+'/app/catalog/other')).status,404);
  const page=await fetch(base+'/app/dashboard?direct=1');
  assert.equal(await page.text(),'pilot');
+ assert.equal(page.headers.get('cache-control'),'no-store');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
+ const unknownRoute=await fetch(base+'/app/not-a-real-screen');
+ assert.equal(unknownRoute.status,200);
+ assert.equal(unknownRoute.headers.get('content-type'),'text/html; charset=utf-8');
+ assert.equal(unknownRoute.headers.get('cache-control'),'no-store');
+ assert.equal(await unknownRoute.text(),'pilot');
+ assert.equal((await fetch(base+'/app/not-a-real-screen.html')).status,404);
  const rootRedirect=await fetch(base+'/',{redirect:'manual'});
  assert.equal(rootRedirect.status,302);assert.equal(rootRedirect.headers.get('location'),'/app/store');
  const legacyRoutes={
@@ -220,10 +227,16 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
   assert.equal(response.headers.get('location'),target+'?returnTo=orders',legacy);
  }
  assert.equal(await (await fetch(base+'/')).text(),'pilot');
- for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js']){
-  assert.equal((await fetch(base+path)).status,404);
+ for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js','/app/index-missing.js','/app/index-missing.css']){
+  const missing=await fetch(base+path);
+  assert.equal(missing.status,404,path);
+  assert.doesNotMatch(missing.headers.get('content-type')||'',/text\\/html/,path);
  }
- for(const ext of ['js','css']) assert.equal((await fetch(base+'/app/index-123.'+ext)).status,200);
+ for(const ext of ['js','css']) {
+  const bundle=await fetch(base+'/app/index-123.'+ext);
+  assert.equal(bundle.status,200);
+  assert.equal(bundle.headers.get('cache-control'),'public, max-age=31536000, immutable');
+ }
 });
 
 const pilotBuild = new URL('../../web/dist/', import.meta.url);
