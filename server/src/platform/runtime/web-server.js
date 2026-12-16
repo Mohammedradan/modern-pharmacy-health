@@ -82,7 +82,7 @@ export function createPlatformWebServer({
    const appPage=APP_PAGES.has(filename);
    if(dashboardRoot && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
     staticRoot=dashboardRoot;
-    filename=appPage?'index.html':filename.slice(5);
+    filename=appPage||appRoute?'index.html':filename.slice(5);
    }else if(filename==='/')filename='index.html';
    else filename=filename.slice(1);
    if(!filename||filename.includes('/')||filename.includes('\\')||filename==='.'||filename==='..'){
@@ -98,7 +98,9 @@ export function createPlatformWebServer({
     if(info.isSymbolicLink()||!actual.startsWith(staticRoot+sep))throw new Error('Static path escaped public root.');
     bytes=readFileSync(actual);
    }catch{res.writeHead(404);res.end();return;}
-   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length});
+   const headers={'Content-Type':type,'Content-Length':bytes.length};
+   if(staticRoot===dashboardRoot&&fingerprintedAsset)headers['Cache-Control']='public, max-age=31536000, immutable';
+   res.writeHead(200,headers);
    res.end(method==='HEAD'?undefined:bytes);
   }catch(error){
    logger(error);
