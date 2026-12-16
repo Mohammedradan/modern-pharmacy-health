@@ -80,7 +80,9 @@
   box-shadow: 0 6px 18px #173c5607;
 }
 .care-panel:focus {
-  outline: 2px solid var(--brand-line);
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+  box-shadow: var(--focus-ring);
   scroll-margin: 100px;
 }
 .care fieldset {
