@@ -56,7 +56,7 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
   const [snapshot, setSnapshot] = useState<{ term: string; branch: string; viewer: string; scope: string; result: Results }>();
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const first = useRef<HTMLAnchorElement>(null);
+  const resultLinks = useRef<HTMLAnchorElement[]>([]);
   const term = query.trim();
   const records = snapshot?.term === term && snapshot.branch === workspace.activeBranchId && snapshot.viewer === workspace.viewerId && snapshot.scope === permissionScope ? snapshot.result : undefined;
   const sections = workspace.pages.filter((page) => term && page.label.toLocaleLowerCase().includes(term.toLocaleLowerCase()));
@@ -80,9 +80,9 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
     <Icon name="search" />
     <input ref={input} type="search" disabled={!enabled} maxLength={128} aria-label="بحث شامل" placeholder="ابحث عن صنف أو طلب أو قسم…" value={query}
       onChange={(event) => setQuery(event.target.value)}
-      onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); if (event.key === 'Enter' && first.current) { event.preventDefault(); first.current.click(); } }} />
+      onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); if (event.key === 'ArrowDown' && resultLinks.current[0]) { event.preventDefault(); resultLinks.current[0].focus(); } }} />
     {enabled && term && <div className="matches" aria-label="نتائج البحث">
-      {results.map((result, i) => <a ref={i === 0 ? first : undefined} key={result.path + result.detail + result.title} href={result.path} data-search-term={result.term} onClick={() => setQuery('')}>
+      {results.map((result, i) => <a ref={(node) => { if (node) resultLinks.current[i] = node; }} key={result.path + result.detail + result.title} href={result.path} data-search-term={result.term} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); resultLinks.current[i + 1]?.focus(); } if (event.key === 'ArrowUp') { event.preventDefault(); (resultLinks.current[i - 1] ?? input.current)?.focus(); } if (event.key === 'Escape') { event.preventDefault(); setQuery(''); input.current?.focus(); } }} onClick={() => setQuery('')}>
         <Icon name={result.icon} /><span>{result.title}<small>{result.detail}</small></span>
       </a>)}
       {loading && <p role="status">جارٍ البحث في الفرع…</p>}
