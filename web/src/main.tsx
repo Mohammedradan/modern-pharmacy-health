@@ -26,6 +26,7 @@ import { StaffLayout } from './ui/layouts';
 import { groupNavigation } from './config/navigation';
 import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
+import { permissionScopeKey } from './dashboard-cache';
 import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
@@ -334,6 +335,30 @@ export function App() {
   const [error, setError] = useState(false);
   const pathname = url.split(/[?#]/, 1)[0] ?? '/app/dashboard';
   function refresh() { setAttempt((n) => n + 1); }
+  useEffect(() => {
+    const summaryUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ viewerId: string; branchId: string; scope: string; data: Summary }>).detail;
+      setLoaded((current) => {
+        if (!current) return current;
+        const currentWorkspace = current.workspace;
+        if (currentWorkspace.viewerId !== detail.viewerId ||
+            currentWorkspace.activeBranchId !== detail.branchId ||
+            permissionScopeKey(currentWorkspace.permissions ?? [], currentWorkspace.pages.map((page) => page.path)) !== detail.scope) {
+          return current;
+        }
+        return { ...current, workspace: { ...currentWorkspace, data: detail.data } };
+      });
+    };
+    const refreshWorkspace = () => refresh();
+    window.addEventListener('pharmacy:dashboard-summary-updated', summaryUpdated);
+    window.addEventListener('pharmacy:workspace-refresh-required', refreshWorkspace);
+    window.addEventListener('focus', refreshWorkspace);
+    return () => {
+      window.removeEventListener('pharmacy:dashboard-summary-updated', summaryUpdated);
+      window.removeEventListener('pharmacy:workspace-refresh-required', refreshWorkspace);
+      window.removeEventListener('focus', refreshWorkspace);
+    };
+  }, []);
   useEffect(() => {
     let current = true;
     setError(false);
