@@ -115,6 +115,7 @@ const managementRoute =
   return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } as const;
 }
 export const login = () => {
+  clearSummaryCache();
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
   location.replace(
     authPath(
