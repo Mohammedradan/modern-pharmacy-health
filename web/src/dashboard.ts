@@ -268,6 +268,9 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
           writeSummary(cacheKey, cacheGeneration, fresh);
         } catch (error) {
           if (isApiError(error) && error.status === 401) return login();
+          const contextAfterError = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+          if (contextAfterError === 'unauthenticated') return login();
+          if (contextAfterError === 'changed') return location.reload();
           summaryError = true;
         }
       }
