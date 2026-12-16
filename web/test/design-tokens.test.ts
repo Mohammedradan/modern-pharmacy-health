@@ -16,6 +16,7 @@ const srcDir = join(webRoot, 'src');
 const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
 const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
 const careStyle = readFileSync(join(srcDir, 'care', 'care.css'), 'utf8');
+const platformShell = readFileSync(resolve(webRoot, '../server/public/platform-shell.css'), 'utf8');
 
 const tokens = (source: string): Record<string, string> => {
   const map: Record<string, string> = {};
@@ -57,7 +58,7 @@ describe('shared design identity', () => {
       '--brand', '--brand-hover', '--brand-soft', '--brand-line',
       '--teal', '--teal-soft', '--teal-line',
       '--ink', '--ink-2', '--page', '--surface', '--surface-muted',
-      '--muted', '--line', '--line-strong',
+      '--muted', '--line', '--line-strong', '--line-control',
       '--danger', '--danger-soft', '--danger-line',
       '--success', '--success-soft', '--warning', '--warning-soft',
       '--info', '--info-soft',
@@ -106,7 +107,11 @@ describe('shared design identity', () => {
     expect(contrastRatio(own['--brand']!, white)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(own['--muted']!, white)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(own['--teal']!, white)).toBeGreaterThanOrEqual(3);
+    expect(own['--line-control']).toBe(shared['--line-control']);
     expect(contrastRatio(own['--line-control']!, white)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(shared['--line-control']!, shared['--surface']!)).toBeGreaterThanOrEqual(3);
+    expect(design).toContain('border: 1px solid var(--line-control)');
+    expect(platformShell).toContain('border: 1px solid var(--line-control)');
   });
 
   it('uses one tokenized keyboard focus recipe and a global reduced-motion policy', () => {
