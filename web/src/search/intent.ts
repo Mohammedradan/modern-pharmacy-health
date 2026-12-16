@@ -22,6 +22,7 @@ export function takeSearchIntent(path: string, viewer?: string, branch?: string 
 
 export function useSearchIntent(path: string, viewer?: string, branch?: string | null) {
   const [term, setTerm] = useState(() => takeSearchIntent(path, viewer, branch));
+  const [revision, bumpRevision] = useState(0);
   const scope = JSON.stringify([path, viewer ?? '', branch ?? '']);
   const previousScope = useRef(scope);
   useEffect(() => {
@@ -35,10 +36,11 @@ export function useSearchIntent(path: string, viewer?: string, branch?: string |
       const intent = (event as CustomEvent<SearchIntent>).detail;
       if (intent?.path === path && intent.viewer === viewer && intent.branch === branch) {
         setTerm(intent.term);
+        bumpRevision((value) => value + 1);
       }
     };
     window.addEventListener('pharmacy:search-intent', receive);
     return () => window.removeEventListener('pharmacy:search-intent', receive);
   }, [path, viewer, branch]);
-  return [term, setTerm] as const;
+  return [term, setTerm, revision] as const;
 }
