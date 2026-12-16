@@ -55,10 +55,11 @@ it('does not retain results when permissions change for the same user and branch
   mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
   mocks.queue.mockResolvedValue({ rows:[] });
   const user = userEvent.setup();
-  const ui = render(<OmniSearch workspace={workspace} enabled />);
+  const authorized = {...workspace, permissions:['catalog.product.read']};
+  const ui = render(<OmniSearch workspace={authorized} enabled />);
   const input = screen.getByRole('searchbox', {name:'بحث شامل'});
   await user.type(input, 'بارا');
   await screen.findByText('باراسيتامول');
-  ui.rerender(<OmniSearch workspace={{...workspace, permissions:[], pages:[{path:'/app/orders',label:'الطلبات',icon:'orders'}]}} enabled />);
+  ui.rerender(<OmniSearch workspace={{...authorized, permissions:['orders.read'], pages:[{path:'/app/orders',label:'الطلبات',icon:'orders'}]}} enabled />);
   await waitFor(() => expect(screen.queryByText('باراسيتامول')).toBeNull());
 });
