@@ -190,9 +190,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     if (pathname !== location.pathname) return;
-    const knownStaffRoute = isKnownStaffRoute(pathname);
     const data =
-      knownStaffRoute &&
       !adminRoute &&
       !supportRoute &&
       !reviewRoute &&
