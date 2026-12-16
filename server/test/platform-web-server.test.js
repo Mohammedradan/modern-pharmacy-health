@@ -200,7 +200,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  assert.equal(await page.text(),'pilot');
  assert.equal(page.headers.get('cache-control'),'no-store');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
- const unknownRoute=await fetch(base+'/app/admin/unknown');
+ const unknownRoute=await fetch(base+'/app/unknown-admin-route');
  assert.equal(unknownRoute.status,200);
  assert.equal(await unknownRoute.text(),'pilot');
  const fingerprinted=await fetch(base+'/app/index-123.js');
