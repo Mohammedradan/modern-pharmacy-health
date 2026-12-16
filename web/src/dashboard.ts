@@ -34,6 +34,8 @@ const summary = z.object({
     .optional(),
   inventory: z
     .object({
+      lowStockBase: count,
+      expiryDays: count,
       lowStock: count,
       nearExpiry: count,
       alerts: z.array(
