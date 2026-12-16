@@ -254,7 +254,10 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
                 },
               }));
             })
-            .catch(() => {});
+            .catch((error) => {
+              if (isApiError(error) && [401, 403, 409].includes(error.status))
+                window.dispatchEvent(new Event('pharmacy:workspace-refresh-required'));
+            });
         }
       } else {
         data = summary.parse(await api.request('/dashboard', {
