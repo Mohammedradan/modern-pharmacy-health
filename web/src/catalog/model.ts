@@ -116,7 +116,7 @@ export function message(error: unknown) {
 export function toMinor(input: string, scale: number) {
   const value = input
     .trim()
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))
+    .replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) % 16))
     .replace('٫', '.');
   const [whole, fraction = ''] = value.split('.');
   if (!/^\d+(\.\d+)?$/.test(value) || fraction.length > scale)

@@ -11,6 +11,7 @@ afterEach(() => {
 });
 it('preserves currency scale, Arabic digits and integers beyond Number precision', () => {
   expect(toMinor('١٢٣٫٤٥', 2)).toBe('12345');
+  expect(toMinor('۱۲۳٫۴۵', 2)).toBe('12345');
   expect(toMinor('0.1', 3)).toBe('100');
   expect(displayMinor('9', 3)).toBe('0.009');
   expect(displayMinor('7', 0)).toBe('7');

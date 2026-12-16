@@ -49,6 +49,7 @@ it('reviews exact base units and never consumes reserved stock', () => {
   const { review, change } = prepare(data, { ...draft, quantity: item.available_base });
   expect(review).toContain('A: من 9007199254740995 إلى 2');
   expect(change.body.quantityBase).toBe(item.available_base);
+  expect(prepare(data, { ...draft, quantity: '۳' }).change.body.quantityBase).toBe('3');
   for (const quantity of ['9007199254740994', '0', '1.1', '1e2', '-1'])
     expect(() => prepare(data, { ...draft, quantity })).toThrow();
   expect(prepare(data, { ...draft, op: 'gain' }).change.body).toMatchObject({
