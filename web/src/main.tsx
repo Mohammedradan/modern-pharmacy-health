@@ -12,7 +12,7 @@ import { Publishing } from './management/Publishing';
 import {
   getRoutes,
   loadWorkspace,
-  money,
+  isKnownStaffRoute,
   type Page,
   type Summary,
   type Workspace,
@@ -119,6 +119,7 @@ function Dashboard({
     teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
   const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
     dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute || managementRoute;
+  if (!isKnownStaffRoute(pathname)) return <section className="panel" role="status"><h1>الصفحة غير موجودة</h1><p>المسار الذي طلبته غير متاح ضمن لوحة الموظفين.</p><a className="ui-button" href="/app/dashboard">العودة إلى الرئيسية</a></section>;
   if (teamRoute === 'branches' || (feature && (workspace.activeBranchId || managementRoute))) {
     const menu = workspace.pages;
     return (
@@ -206,8 +207,8 @@ function Dashboard({
 
   const metrics = [
     {
-      title: 'مبيعات اليوم (تحقق من العملة في التقرير)',
-      value: data.today && money(data.today.salesTotalMinor),
+      title: 'عدد المبيعات اليوم',
+      value: data.today?.salesCount,
       icon: 'reports',
       path: '/app/reports',
       tone: 'green',
@@ -236,6 +237,13 @@ function Dashboard({
   ].filter((m) => m.value !== undefined && can(m.path));
   const inventory = can('/app/inventory') && data.inventory;
   const orders = can('/app/orders') && data.orders;
+  const quickActions = [
+    { path: '/app/pos', label: 'فتح نقطة البيع', icon: 'cart' },
+    { path: '/app/orders', label: 'متابعة الطلبات', icon: 'orders' },
+    { path: '/app/review', label: 'مراجعة الوصفات', icon: 'prescription' },
+    { path: '/app/inventory', label: 'متابعة المخزون', icon: 'inventory' },
+    { path: '/app/catalog', label: 'دليل الأصناف', icon: 'catalog' },
+  ].filter((action) => can(action.path)).slice(0, 4);
   const tasks = [
     {
       label: 'طلبات جديدة',
@@ -308,10 +316,10 @@ function Dashboard({
               إضافة منتج
             </a>
           )}
-          {pages.filter((p) => ['/app/pos', '/app/review', '/app/orders'].includes(p.path)).map((p) => (
-            <a key={p.path} href={p.path}>
-              <Icon name={p.icon} />
-              {p.label}
+          {quickActions.map((action) => (
+            <a key={action.path} href={action.path}>
+              <Icon name={action.icon} />
+              {action.label}
             </a>
           ))}
         </section>
