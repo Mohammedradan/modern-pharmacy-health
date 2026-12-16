@@ -5,6 +5,7 @@ export const SUMMARY_MAX_STALE_MS = 5 * 60_000;
 type Entry<T> = { context: string; savedAt: number; data: T };
 let activeContext: string | undefined;
 let generation = 0;
+let readSequence = 0;
 let entry: Entry<unknown> | undefined;
 
 export function summaryContextKey(viewerId: string, branchId: string, permissions: readonly string[]) {
@@ -16,12 +17,22 @@ export function activateSummaryContext(context: string) {
     activeContext = context;
     entry = undefined;
     generation += 1;
+    readSequence += 1;
   }
   return generation;
 }
 
 export function currentSummaryGeneration() {
   return generation;
+}
+
+export function beginSummaryRead() {
+  readSequence += 1;
+  return readSequence;
+}
+
+export function isLatestSummaryRead(sequence: number) {
+  return sequence === readSequence;
 }
 
 export function readSummary<T>(context: string, now = Date.now()): { data: T; stale: boolean } | undefined {
@@ -44,10 +55,12 @@ export function writeSummary<T>(context: string, expectedGeneration: number, dat
 export function invalidateSummaryCache() {
   entry = undefined;
   generation += 1;
+  readSequence += 1;
 }
 
 export function clearSummaryCache() {
   activeContext = undefined;
   entry = undefined;
   generation += 1;
+  readSequence += 1;
 }
