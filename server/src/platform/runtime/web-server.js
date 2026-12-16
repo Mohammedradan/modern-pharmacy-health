@@ -78,7 +78,7 @@ export function createPlatformWebServer({
     }
    }
    let staticRoot=root;
-   // Known routes and unknown extensionless one-segment routes use the SPA entry.
+   // Known routes and all unknown extensionless /app paths use the SPA entry.
    // Fingerprinted bundles remain exact files; a missing JS/CSS asset must stay 404.
    const appPage=APP_PAGES.has(filename);
    const appRouteFallback=filename.startsWith('/app/') && !/\.[^/]+$/.test(filename);
