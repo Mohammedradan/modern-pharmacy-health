@@ -201,9 +201,7 @@ test('optional dashboard serves SPA routes and immutable fingerprinted assets wi
  assert.equal(await page.text(),'pilot');
  assert.equal(page.headers.get('cache-control'),'no-store');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
- const nestedUnknownRoute=await fetch(base+'/app/unknown/administrative/path');
- assert.equal(nestedUnknownRoute.status,200);
- assert.equal(await nestedUnknownRoute.text(),'pilot');
+ assert.equal((await fetch(base+'/app/unknown/administrative/path')).status,404);
  const unknownRoute=await fetch(base+'/app/not-a-real-screen');
  assert.equal(unknownRoute.status,200);
  assert.equal(unknownRoute.headers.get('content-type'),'text/html; charset=utf-8');
