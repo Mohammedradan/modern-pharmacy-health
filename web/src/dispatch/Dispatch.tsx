@@ -15,15 +15,16 @@ import {
 } from './model';
 import { OrderDialog, Contact, type Selection } from './OrderDialog';
 import './dispatch.css';
-import { takeSearchIntent } from '../search/intent';
+import { useSearchIntent } from '../search/intent';
 type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string };
 export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
   const courier = mode === 'courier',
     title = courier ? 'مهام التوصيل' : 'الطلبات والعمليات',
     labels = courier ? tasks : statuses;
+  const [searchIntent] = useSearchIntent('/app/' + mode, viewerId, branchId);
   const [filters, set] = useState<Filter>(() => {
     const status = new URLSearchParams(location.search).get('status') ?? '';
-    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: takeSearchIntent('/app/' + mode, viewerId, branchId), page: 1 };
+    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: searchIntent, page: 1 };
   });
   const [data, show] = useState<Queue>(),
     [version, reload] = useState(0),
