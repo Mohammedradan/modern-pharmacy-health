@@ -4,8 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { useSearchIntent, setSearchIntent } from '../src/search/intent';
 
 function Probe({ path, viewer = 'user', branch = 'branch' }: { path: string; viewer?: string; branch?: string }) {
-  const [term] = useSearchIntent(path, viewer, branch);
-  return <output>{term}</output>;
+  const [term, , revision] = useSearchIntent(path, viewer, branch);
+  return <output>{term}:{revision}</output>;
 }
 
 afterEach(() => {
@@ -18,7 +18,9 @@ it('updates the currently open screen through an in-memory handoff', () => {
   history.replaceState(null, '', '/app/catalog');
   render(<Probe path="/app/catalog" />);
   act(() => setSearchIntent('/app/catalog', 'دواء', 'user', 'branch'));
-  expect(screen.getByText('دواء')).toBeTruthy();
+  expect(screen.getByText('دواء:1')).toBeTruthy();
+  act(() => setSearchIntent('/app/catalog', 'دواء', 'user', 'branch'));
+  expect(screen.getByText('دواء:2')).toBeTruthy();
   expect(location.search).toBe('');
 });
 
