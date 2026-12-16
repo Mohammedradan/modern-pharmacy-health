@@ -80,7 +80,9 @@ export function createPlatformWebServer({
    let staticRoot=root;
    // Only the optional Vite entry point and its flat, fingerprinted bundles.
    const appPage=APP_PAGES.has(filename);
-   if(dashboardRoot && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
+   const appRoute=filename.startsWith('/app/')&&!extname(filename);
+   const fingerprintedAsset=/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename);
+   if(dashboardRoot && (appPage||appRoute||fingerprintedAsset)){
     staticRoot=dashboardRoot;
     filename=appPage||appRoute?'index.html':filename.slice(5);
    }else if(filename==='/')filename='index.html';
