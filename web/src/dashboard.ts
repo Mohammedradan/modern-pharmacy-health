@@ -109,6 +109,10 @@ const managementRoute =
         : null;
   return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } as const;
 }
+
+export function isKnownStaffRoute(pathname: string) {
+  return pathname === '/app/dashboard' || Object.values(getRoutes(pathname)).some(Boolean);
+}
 export const login = () => {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
   location.replace(
@@ -185,7 +189,9 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     if (pathname !== location.pathname) return;
+    const knownStaffRoute = isKnownStaffRoute(pathname);
     const data =
+      knownStaffRoute &&
       !adminRoute &&
       !supportRoute &&
       !reviewRoute &&
