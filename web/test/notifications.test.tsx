@@ -47,7 +47,7 @@ it('shows branch-scoped unread treatment messages and links to the unread queue'
   expect(screen.getByText('2')).toBeTruthy();
   const link = screen.getByRole('link', { name: /عرض الكل/ });
   expect(link.getAttribute('href')).toBe('/app/review?unread=true#treatment');
-  expect(request).toHaveBeenCalledWith('/treatment-requests?unread=true&limit=100');
+  expect(request).toHaveBeenCalledWith('/treatment-requests?unread=true&limit=100', { expectedViewer: 'viewer', expectedBranch: 'branch-a' });
 });
 
 it('rejects results from a different branch and preserves the empty state', async () => {
