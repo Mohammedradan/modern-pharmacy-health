@@ -52,7 +52,7 @@ it('keeps unknown extensionless staff routes inside the authenticated shell', as
   await screen.findByRole('heading', { name: 'الصفحة غير موجودة' });
   expect(document.querySelector('.staff-layout')).not.toBeNull();
   expect(screen.getByRole('navigation', { name: 'الوصول السريع' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'العودة إلى الرئيسية' })).toHaveAttribute('href', '/app/dashboard');
+  expect(screen.getByRole('link', { name: 'العودة إلى الرئيسية' }).getAttribute('href')).toBe('/app/dashboard');
 });
 
 it('keeps dashboard summary read errors inside the staff shell with an explicit retry', async () => {
