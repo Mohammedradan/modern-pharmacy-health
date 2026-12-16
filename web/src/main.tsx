@@ -206,6 +206,16 @@ function Dashboard({
   if (!data) return <section className="no-branch panel"><Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice></section>;
   const pages = workspace.pages;
   const can = (path: string) => pages.some((p) => p.path === path);
+  const quickActions = [
+    ...(workspace.canAddProduct && can('/app/catalog')
+      ? [{ path: '/app/catalog#new', label: 'إضافة منتج', icon: 'plus' }]
+      : []),
+    { path: '/app/pos', label: 'فتح نقطة البيع', icon: 'cart' },
+    { path: '/app/orders', label: 'متابعة الطلبات', icon: 'orders' },
+    { path: '/app/review', label: 'مراجعة الوصفات', icon: 'prescription' },
+    { path: '/app/inventory', label: 'متابعة المخزون', icon: 'inventory' },
+    { path: '/app/catalog', label: 'دليل الأصناف', icon: 'catalog' },
+  ].filter((action) => action.path.endsWith('#new') ? can('/app/catalog') : can(action.path)).slice(0, 4);
 
   const metrics = [
     {
@@ -315,16 +325,10 @@ function Dashboard({
           <p>لا توجد مؤشرات متاحة لهذا الحساب في الفرع النشط.</p>
         )}
         <section className="shortcuts" aria-label="اختصارات الأقسام">
-          {workspace.canAddProduct && can('/app/catalog') && (
-            <a href="/app/catalog#new">
-              <Icon name="plus" />
-              إضافة منتج
-            </a>
-          )}
-          {pages.filter((p) => ['/app/pos', '/app/review', '/app/orders'].includes(p.path)).map((p) => (
-            <a key={p.path} href={p.path}>
-              <Icon name={p.icon} />
-              {p.label}
+          {quickActions.map((action) => (
+            <a key={action.path} href={action.path}>
+              <Icon name={action.icon} />
+              {action.label}
             </a>
           ))}
         </section>
@@ -357,9 +361,20 @@ export function App() {
   useEffect(() => {
     const onPop = () => { setSearchIntent(''); setUrl(location.pathname + location.search + location.hash); };
     const restore = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
+    const refreshDashboardOnFocus = () => {
+      if (document.visibilityState === 'visible' && location.pathname === '/app/dashboard') {
+        invalidateSummaryCache();
+        setAttempt((value) => value + 1);
+      }
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('pageshow', restore);
-    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('pageshow', restore); };
+    window.addEventListener('focus', refreshDashboardOnFocus);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('focus', refreshDashboardOnFocus);
+    };
   }, []);
   const pending = !loaded || loaded.url !== url || loaded.attempt !== attempt;
   useEffect(() => {
