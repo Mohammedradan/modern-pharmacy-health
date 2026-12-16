@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, act } from '@testing-library/react';
+import { cleanup, render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Workspace } from '../src/dashboard';
 const request = vi.hoisted(() => vi.fn());
@@ -41,8 +41,9 @@ it('shows branch-scoped unread treatment messages and links to the unread queue'
     }],
   });
   const user = userEvent.setup();
-  render(<NotificationCenter workspace={workspace} enabled />);
-  await user.click(await screen.findByRole('button', { name: /طلبات بها رسائل غير مقروءة/ }));
+  const ui = render(<NotificationCenter workspace={workspace} enabled />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  await user.click(ui.container.querySelector('summary')!);
   await screen.findByText('عميل تجريبي');
   expect(screen.getByText('2')).toBeTruthy();
   const link = screen.getByRole('link', { name: /عرض الكل/ });
