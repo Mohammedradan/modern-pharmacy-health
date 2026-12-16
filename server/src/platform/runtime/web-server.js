@@ -81,7 +81,7 @@ export function createPlatformWebServer({
    // Known routes and all unknown extensionless /app paths use the SPA entry.
    // Fingerprinted bundles remain exact files; a missing JS/CSS asset must stay 404.
    const appPage=APP_PAGES.has(filename);
-   const appRouteFallback=filename.startsWith('/app/') && !/\.[^/]+$/.test(filename);
+   const appRouteFallback=/^\/app\/[^/]+$/.test(filename) && !/\.[^/]+$/.test(filename);
    const fingerprintedBundle=/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css|jpg|jpeg|png|webp|svg|ico|woff2)$/i.test(filename);
    if(dashboardRoot && (appPage||appRouteFallback||fingerprintedBundle)){
     staticRoot=dashboardRoot;
