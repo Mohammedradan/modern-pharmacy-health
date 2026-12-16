@@ -21,26 +21,29 @@ export function takeSearchIntent(path: string, viewer?: string, branch?: string 
 }
 
 export function useSearchIntent(path: string, viewer?: string, branch?: string | null) {
-  const [term, setTerm] = useState(() => takeSearchIntent(path, viewer, branch));
-  const [revision, bumpRevision] = useState(0);
   const scope = JSON.stringify([path, viewer ?? '', branch ?? '']);
-  const previousScope = useRef(scope);
+  const [state, setState] = useState(() => ({
+    scope,
+    term: takeSearchIntent(path, viewer, branch),
+  }));
+  const [revision, bumpRevision] = useState(0);
+  // Derive against the current scope during render so an old branch's term is
+  // never briefly shown or queried while the clearing effect is pending.
+  const term = state.scope === scope ? state.term : '';
+  const setTerm = (value: string) => setState({ scope, term: value });
   useEffect(() => {
-    if (previousScope.current !== scope) {
-      previousScope.current = scope;
-      setTerm('');
-    }
-  }, [scope]);
+    if (state.scope !== scope) setState({ scope, term: '' });
+  }, [scope, state.scope]);
   useEffect(() => {
     const receive = (event: Event) => {
       const intent = (event as CustomEvent<SearchIntent>).detail;
       if (intent?.path === path && intent.viewer === viewer && intent.branch === branch) {
-        setTerm(intent.term);
+        setState({ scope, term: intent.term });
         bumpRevision((value) => value + 1);
       }
     };
     window.addEventListener('pharmacy:search-intent', receive);
     return () => window.removeEventListener('pharmacy:search-intent', receive);
-  }, [path, viewer, branch]);
+  }, [path, viewer, branch, scope]);
   return [term, setTerm, revision] as const;
 }
