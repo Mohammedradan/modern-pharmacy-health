@@ -5,6 +5,7 @@ import { client, valid, retryKey, treatment, prescription } from '../src/care/mo
 import { Preview, Intake } from '../src/care/Forms';
 import { Detail } from '../src/care/Detail';
 import { PatientMenu } from '../src/care/PatientMenu';
+import { queueUrl } from '../src/care/Care';
 const logoutMock = vi.hoisted(() => vi.fn());
 import { api } from '../src/dashboard';
 vi.mock('../src/dashboard', () => ({ api: { request: vi.fn() }, logout: logoutMock }));
@@ -176,4 +177,10 @@ it('polls new conversation messages every 10 seconds and pauses while the page i
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   expect(call).toHaveBeenCalledTimes(2);
   expect(screen.getByText('وصلت رسالة جديدة')).toBeTruthy();
+});
+
+it('maps the unread treatment filter to the existing unread-only API contract', () => {
+  expect(queueUrl('/treatment-requests', 'unread', false)).toBe('/treatment-requests?limit=100&unread=true');
+  expect(queueUrl('/treatment-requests', 'needs_info', false)).toBe('/treatment-requests?limit=100&filter=needs_info');
+  expect(queueUrl('/prescriptions', 'pending_review', true)).toBe('/prescriptions?limit=100&status=pending_review');
 });
