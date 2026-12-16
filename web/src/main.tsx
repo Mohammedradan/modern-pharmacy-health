@@ -78,10 +78,10 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
     >
       <div className="totals">
         <a href="/app/inventory#lowStock">
-          مخزون منخفض <strong>{stock.lowStock}</strong>
+          مخزون منخفض (عتبة {stock.lowStockBase} بوحدة الأساس) <strong>{stock.lowStock}</strong>
         </a>
         <a href="/app/inventory#nearExpiry">
-          دفعات قريبة الانتهاء حسب إعدادات التنبيه <strong>{stock.nearExpiry}</strong>
+          دفعات تنتهي خلال {stock.expiryDays} يومًا <strong>{stock.nearExpiry}</strong>
         </a>
       </div>
       {!stock.alerts.length && <Notice kind="empty">المخزون متوازن: لا توجد تنبيهات مخزون حاليًا.</Notice>}
