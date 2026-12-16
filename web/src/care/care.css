@@ -201,3 +201,109 @@
     display: none;
   }
 }
+
+
+/* Customer-only account access on the standalone care route. */
+.care-head-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.care .care-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-xs);
+  min-width: 112px;
+  color: var(--brand-hover);
+  border-color: var(--line-strong);
+  background: white;
+}
+
+.care-account-dialog {
+  width: min(440px, calc(100vw - 28px));
+  max-height: min(82vh, 680px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  color: var(--ink);
+  background: white;
+  box-shadow: var(--shadow-md);
+}
+
+.care-account-dialog::backdrop {
+  background: rgb(11 27 50 / 54%);
+}
+
+.care-account-dialog .ui-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s4);
+}
+
+.care-account-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s4);
+  margin-bottom: var(--s3);
+  border-radius: var(--radius-panel);
+  background: var(--brand-soft);
+}
+
+.care-account-identity > svg {
+  color: var(--brand);
+}
+
+.care-account-identity div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.care-account-identity small {
+  color: var(--muted);
+}
+
+.care-account-dialog .care-account-link,
+.care-account-dialog .care-account-logout {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  text-align: start;
+}
+
+.care-account-dialog .care-account-logout {
+  margin-top: var(--s2);
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.care-account-dialog .ui-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+@media (max-width: 940px) {
+  .care-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .care-account-dialog {
+    padding: 16px;
+  }
+}
