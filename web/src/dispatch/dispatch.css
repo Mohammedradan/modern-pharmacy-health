@@ -294,7 +294,7 @@
 /* Queue loading skeleton: structural placeholders only, never fabricated counts. */
 .dispatch-skeleton {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
   padding: 14px 16px 20px;
 }
 .dispatch-skeleton span {
