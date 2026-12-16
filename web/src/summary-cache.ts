@@ -27,7 +27,7 @@ export function currentSummaryGeneration() {
 export function readSummary<T>(context: string, now = Date.now()): { data: T; stale: boolean } | undefined {
   if (activeContext !== context || !entry || entry.context !== context) return undefined;
   const age = now - entry.savedAt;
-  if (age < 0 || age > SUMMARY_MAX_STALE_MS) {
+  if (age < 0 || age >= SUMMARY_MAX_STALE_MS) {
     entry = undefined;
     return undefined;
   }
