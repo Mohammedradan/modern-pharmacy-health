@@ -64,3 +64,11 @@ export function clearSummaryCache() {
   generation += 1;
   readSequence += 1;
 }
+
+const INVALIDATION_KEY = 'pharmacy.platform.cache.invalidate';
+if (typeof window !== 'undefined') {
+  window.addEventListener('pharmacy:platform-mutated', () => invalidateSummaryCache());
+  window.addEventListener('storage', (event) => {
+    if (event.key === INVALIDATION_KEY) invalidateSummaryCache();
+  });
+}
