@@ -234,7 +234,7 @@ test('optional dashboard serves SPA routes and immutable fingerprinted assets wi
  for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js','/app/index-missing.js','/app/index-missing.css','/app/index-missing.woff2']){
   const missing=await fetch(base+path);
   assert.equal(missing.status,404,path);
-  assert.doesNotMatch(missing.headers.get('content-type')||'',/text\\/html/,path);
+  assert.equal((missing.headers.get('content-type') || '').includes('text/html'), false, path);
  }
  for(const ext of ['js','css','woff2']) {
   const bundle=await fetch(base+'/app/index-123.'+ext);
