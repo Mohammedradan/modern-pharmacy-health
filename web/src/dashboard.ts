@@ -206,7 +206,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
     const cacheKey = branch.activeBranchId
       ? summaryContextKey(user.id, branch.activeBranchId, permissions)
       : '';
-    const cacheGeneration = cacheKey ? activateSummaryContext(cacheKey) : currentSummaryGeneration();
+    const cacheGeneration = activateSummaryContext(cacheKey);
     const isDashboard = pathname === '/app/dashboard';
     let data: Summary | null = null;
     let summaryError = false;
