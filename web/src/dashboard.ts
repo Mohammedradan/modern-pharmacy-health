@@ -72,6 +72,7 @@ export type Workspace = Profile & {
   summaryStale?: boolean;
   summaryRefreshFailed?: boolean;
   summaryRevalidate?: boolean;
+  contextError?: boolean;
 };
 export const api = createPlatformApi();
 export function getRoutes(pathname: string) {
@@ -189,7 +190,14 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   if (catalogRoute && !pages.some((page) => page.path === '/app/catalog')) return location.replace('/app/dashboard');
   if (managementRoute && !pages.some((page) => page.path === '/app/' + managementRoute)) return location.replace('/app/dashboard');
   try {
-    const branch = context.parse(await api.request('/admin/branch-context'));
+    let branch: z.infer<typeof context> = { activeBranchId: null, branches: [] };
+    let contextError = false;
+    try {
+      branch = context.parse(await api.request('/admin/branch-context'));
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) return login();
+      contextError = true;
+    }
     if (pathname !== location.pathname) return;
 
     const permissions = user.permissions ?? [];
@@ -244,6 +252,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
       summaryStale,
       summaryRevalidate,
       summaryRefreshFailed: false,
+      contextError,
     };
   } catch (error) {
     if (isApiError(error) && error.status === 401) return login();
@@ -275,7 +284,8 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       : '';
     if (currentKey !== key ||
         !currentBranch.branches.some((item) => item.id === branchId)) {
-      activateSummaryContext(currentKey);
+      if (currentKey === key) clearSummaryCache();
+      else activateSummaryContext(currentKey);
       window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
       return;
     }
@@ -300,8 +310,9 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       const currentKey = currentUser && currentBranch?.activeBranchId
         ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
         : '';
-      if (currentKey !== key) {
-        activateSummaryContext(currentKey);
+      if (currentKey !== key || !currentBranch?.branches.some((item) => item.id === branchId)) {
+        if (currentKey === key) clearSummaryCache();
+        else activateSummaryContext(currentKey);
         window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
         return;
       }
