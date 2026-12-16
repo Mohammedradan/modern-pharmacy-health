@@ -94,7 +94,10 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
         ['delivery_failed', 'تعذّر التسليم', 'warning'],
       ];
   const all = Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0);
-  const empty = courier ? 'لا توجد مهام مسندة إليك تطابق الفلاتر.' : 'لا توجد طلبات مطابقة.';
+  const filtered = !!(filters.search.trim() || filters.status || filters.method);
+  const empty = filtered
+    ? courier ? 'لا توجد مهام تطابق البحث أو التصفية الحالية.' : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'
+    : courier ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
   const details = (row: Row) => select({ row, action: undefined });
   return (
     <div className={'dispatch-page ' + mode}>
@@ -161,7 +164,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
             />
           )}
         </div>
-        {!pending && data && !data.rows.length && (filters.search || filters.status || filters.method) && (
+        {!pending && data && !data.rows.length && filtered && (
           <div className="dispatch-note"><Button className="quiet" onClick={() => change({ search: '', status: '', method: '' })}>إعادة ضبط التصفية</Button></div>
         )}
         {error ? (
