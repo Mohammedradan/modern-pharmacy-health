@@ -51,7 +51,7 @@ export function writeSummary<T>(context: string, expectedGeneration: number, dat
   return true;
 }
 
-// Successful writes invalidate summaries immediately; the next dashboard visit revalidates.
+// Mutating commands invalidate before dispatch, including requests with uncertain outcomes.
 export function invalidateSummaryCache() {
   entry = undefined;
   generation += 1;
