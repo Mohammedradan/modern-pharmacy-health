@@ -78,11 +78,14 @@ export function createPlatformWebServer({
     }
    }
    let staticRoot=root;
-   // Only the optional Vite entry point and its flat, fingerprinted bundles.
+   // Known pages and flat extensionless staff routes use the SPA entry.
+   // Nested unknown paths and missing fingerprinted assets remain 404.
    const appPage=APP_PAGES.has(filename);
-   if(dashboardRoot && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
+   const appRouteFallback=/^\/app\/[^/]+$/.test(filename) && !/\.[^/]+$/.test(filename);
+   const fingerprintedBundle=/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css|jpg|jpeg|png|webp|svg|ico|woff2)$/i.test(filename);
+   if(dashboardRoot && (appPage||appRouteFallback||fingerprintedBundle)){
     staticRoot=dashboardRoot;
-    filename=appPage?'index.html':filename.slice(5);
+    filename=(appPage||appRouteFallback)?'index.html':filename.slice(5);
    }else if(filename==='/')filename='index.html';
    else filename=filename.slice(1);
    if(!filename||filename.includes('/')||filename.includes('\\')||filename==='.'||filename==='..'){
@@ -98,7 +101,10 @@ export function createPlatformWebServer({
     if(info.isSymbolicLink()||!actual.startsWith(staticRoot+sep))throw new Error('Static path escaped public root.');
     bytes=readFileSync(actual);
    }catch{res.writeHead(404);res.end();return;}
-   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length});
+   const cacheControl=staticRoot===dashboardRoot && fingerprintedBundle
+    ? 'public, max-age=31536000, immutable'
+    : 'no-store';
+   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':cacheControl});
    res.end(method==='HEAD'?undefined:bytes);
   }catch(error){
    logger(error);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
 import { isApiError, isRecord } from './lib/errors';
+import { activateSummaryContext, beginSummaryRead, clearSummaryCache, currentSummaryGeneration, invalidateSummaryCache, isLatestSummaryRead, readSummary, summaryContextKey, writeSummary } from './summary-cache';
 import {
   authPath,
   destinationFor,
@@ -17,7 +18,7 @@ const summary = z.object({
   branchName: z.string(),
   asOf: timestamp,
   today: z
-    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/), salesCount: count })
+    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/).optional(), salesCount: count })
     .optional(),
   orders: z.object({ submitted: count, underReview: count }).optional(),
   recentOrders: z
@@ -33,6 +34,8 @@ const summary = z.object({
     .optional(),
   inventory: z
     .object({
+      lowStockBase: count,
+      expiryDays: count,
       lowStock: count,
       nearExpiry: count,
       alerts: z.array(
@@ -52,6 +55,15 @@ const summary = z.object({
 });
 
 export type Summary = z.infer<typeof summary>;
+
+// Do not retain customer identifiers, order details or payment totals in the
+// browser summary cache. These are fetched from the server for the live view.
+export function cacheSafeSummary(data: Summary): Summary {
+  const { recentOrders: _recentOrders, today, ...safe } = data;
+  if (!today) return safe;
+  const { salesTotalMinor: _paymentTotal, ...safeToday } = today;
+  return { ...safe, today: safeToday };
+}
 export type Page = { path: string; label: string; icon: string };
 const context = z.object({
   activeBranchId: z.string().nullable(),
@@ -67,6 +79,11 @@ export type Workspace = Profile & {
   canAddProduct: boolean;
   canPrice: boolean;
   canPublish: boolean;
+  summaryError?: boolean;
+  summaryStale?: boolean;
+  summaryRefreshFailed?: boolean;
+  summaryRevalidate?: boolean;
+  contextError?: boolean;
 };
 export const api = createPlatformApi();
 export function getRoutes(pathname: string) {
@@ -110,6 +127,7 @@ const managementRoute =
   return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } as const;
 }
 export const login = () => {
+  clearSummaryCache();
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
   location.replace(
     authPath(
@@ -153,6 +171,34 @@ function unifiedPage(page: Page): Page {
   return { ...page, path: (routes[name] ?? pathname) + page.path.slice(pathname.length) };
 }
 
+async function verifyDashboardContext(
+  viewerId: string,
+  branchId: string,
+  expectedKey: string,
+): Promise<'ok' | 'unauthenticated' | 'changed'> {
+  const currentUser = await sessionUser(api);
+  if (!currentUser) {
+    clearSummaryCache();
+    return 'unauthenticated';
+  }
+  const currentBranch = context.parse(await api.request('/admin/branch-context'));
+  const currentPermissions = currentUser.permissions ?? [];
+  const currentKey = currentBranch.activeBranchId
+    ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+    : '';
+  if (
+    currentUser.id !== viewerId ||
+    currentKey !== expectedKey ||
+    currentBranch.activeBranchId !== branchId ||
+    !currentBranch.branches.some((item) => item.id === branchId)
+  ) {
+    if (currentKey === expectedKey) clearSummaryCache();
+    else activateSummaryContext(currentKey);
+    return 'changed';
+  }
+  return 'ok';
+}
+
 export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
   const user = await sessionUser(api);
@@ -183,43 +229,79 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   if (catalogRoute && !pages.some((page) => page.path === '/app/catalog')) return location.replace('/app/dashboard');
   if (managementRoute && !pages.some((page) => page.path === '/app/' + managementRoute)) return location.replace('/app/dashboard');
   try {
-    const branch = context.parse(await api.request('/admin/branch-context'));
-    if (pathname !== location.pathname) return;
-    const data =
-      !adminRoute &&
-      !supportRoute &&
-      !reviewRoute &&
-      !booksRoute &&
-      !posRoute &&
-      !supplyRoute &&
-      !dispatchRoute &&
-      !teamRoute &&
-      !directoryRoute &&
-      !inventoryRoute &&
-      !catalogRoute &&
-      !managementRoute &&
-      branch.activeBranchId
-        ? summary.parse(await api.request('/dashboard'))
-        : null;
-    // A preference can change in another tab between reads. Never combine different branches.
-    if (
-      data &&
-      (data.branchId !== branch.activeBranchId || !branch.branches.some((b) => b.id === data.branchId))
-    ) {
-      throw new Error('Branch context changed');
+    let branch: z.infer<typeof context> = { activeBranchId: null, branches: [] };
+    let contextError = false;
+    try {
+      branch = context.parse(await api.request('/admin/branch-context'));
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) return login();
+      contextError = true;
     }
+    if (pathname !== location.pathname) return;
+
+    const permissions = user.permissions ?? [];
+    const cacheKey = branch.activeBranchId
+      ? summaryContextKey(user.id, branch.activeBranchId, permissions)
+      : '';
+    const cacheGeneration = activateSummaryContext(cacheKey);
+    const isDashboard = pathname === '/app/dashboard';
+    let data: Summary | null = null;
+    let summaryError = false;
+    let summaryStale = false;
+    let summaryRevalidate = false;
+
+    if (isDashboard && branch.activeBranchId) {
+      const beforeRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+      if (beforeRead === 'unauthenticated') return login();
+      if (beforeRead === 'changed') return location.reload();
+
+      const cached = readSummary<Summary>(cacheKey);
+      if (cached && cached.data.branchId === branch.activeBranchId) {
+        data = cached.data;
+        summaryStale = cached.stale;
+        summaryRevalidate = true;
+      } else {
+        if (cached) invalidateSummaryCache();
+        try {
+          const readSequence = beginSummaryRead();
+          const fresh = summary.parse(await api.request('/dashboard'));
+          if (pathname !== location.pathname) return;
+          if (!isLatestSummaryRead(readSequence)) return location.reload();
+          if (fresh.branchId !== branch.activeBranchId) throw new Error('Branch context changed');
+          const afterRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+          if (afterRead === 'unauthenticated') return login();
+          if (afterRead === 'changed') return location.reload();
+          if (pathname !== location.pathname) return;
+          if (!isLatestSummaryRead(readSequence)) return location.reload();
+          data = fresh;
+          writeSummary(cacheKey, cacheGeneration, cacheSafeSummary(fresh));
+        } catch (error) {
+          if (isApiError(error) && error.status === 401) return login();
+          const contextAfterError = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
+          if (contextAfterError === 'unauthenticated') return login();
+          if (contextAfterError === 'changed') return location.reload();
+          summaryError = true;
+        }
+      }
+    }
+
     return {
       ...branch,
       data,
       viewerId: user.id,
-      permissions: user.permissions,
+      permissions,
       pages,
-      canAdjust: user.permissions?.includes('inventory.adjust') === true,
-      canPrice: user.permissions?.includes('catalog.price.change') === true,
-      canPublish: user.permissions?.includes('storefront.manage') === true,
+      canAdjust: permissions.includes('inventory.adjust'),
+      canPrice: permissions.includes('catalog.price.change'),
+      canPublish: permissions.includes('storefront.manage'),
       name: user.display_name || 'حساب المستخدم',
       role: roleLabel(user),
-      canAddProduct: user.permissions?.includes('catalog.product.manage') === true,
+      canAddProduct: permissions.includes('catalog.product.manage'),
+      summaryError,
+      summaryStale,
+      summaryRevalidate,
+      summaryRefreshFailed: false,
+      contextError,
     };
   } catch (error) {
     if (isApiError(error) && error.status === 401) return login();
@@ -227,17 +309,85 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   }
 }
 
-// The existing dashboard uses two minor digits. Keep the integer as text.
-export function money(minor: number | string) {
-  const digits = String(minor).padStart(3, '0');
-  return BigInt(digits.slice(0, -2)).toLocaleString('en-US') + '.' + digits.slice(-2);
+export async function revalidateDashboardSummary(workspace: Workspace) {
+  const branchId = workspace.activeBranchId;
+  if (!branchId) return;
+  const permissions = workspace.permissions ?? [];
+  const key = summaryContextKey(workspace.viewerId, branchId, permissions);
+  const expectedGeneration = currentSummaryGeneration();
+  const readSequence = beginSummaryRead();
+  try {
+    const fresh = summary.parse(await api.request('/dashboard'));
+    if (fresh.branchId !== branchId) throw new Error('Branch context changed');
+
+    // Re-check session, permissions and branch after the read to reject stale async responses.
+    const currentUser = await sessionUser(api);
+    if (!currentUser) {
+      clearSummaryCache();
+      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      return;
+    }
+    const currentPermissions = currentUser.permissions ?? [];
+    const currentBranch = context.parse(await api.request('/admin/branch-context'));
+    const currentKey = currentBranch.activeBranchId
+      ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+      : '';
+    if (currentKey !== key ||
+        !currentBranch.branches.some((item) => item.id === branchId)) {
+      if (currentKey === key) clearSummaryCache();
+      else activateSummaryContext(currentKey);
+      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      return;
+    }
+    if (!isLatestSummaryRead(readSequence) || !writeSummary(key, expectedGeneration, cacheSafeSummary(fresh))) return;
+    window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-updated', {
+      detail: { key, data: fresh },
+    }));
+  } catch (error) {
+    if (isApiError(error) && error.status === 401) {
+      clearSummaryCache();
+      login();
+      return;
+    }
+    // A stale summary must not survive a permission or branch change detected
+    // by the session check, even when the summary endpoint itself was denied.
+    try {
+      const currentUser = await sessionUser(api);
+      const currentBranch = currentUser
+        ? context.parse(await api.request('/admin/branch-context'))
+        : null;
+      const currentPermissions = currentUser?.permissions ?? [];
+      const currentKey = currentUser && currentBranch?.activeBranchId
+        ? summaryContextKey(currentUser.id, currentBranch.activeBranchId, currentPermissions)
+        : '';
+      if (currentKey !== key || !currentBranch?.branches.some((item) => item.id === branchId)) {
+        if (currentKey === key) clearSummaryCache();
+        else activateSummaryContext(currentKey);
+        window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+        return;
+      }
+    } catch (contextError) {
+      if (isApiError(contextError) && contextError.status === 401) {
+        clearSummaryCache();
+        login();
+        return;
+      }
+      // Keep the original refresh failure below; no stale write is allowed.
+    }
+    if (!isLatestSummaryRead(readSequence)) return;
+    window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-failed', {
+      detail: { key },
+    }));
+  }
 }
 
 export async function switchBranch(branchId: string) {
+  clearSummaryCache();
   const options: PlatformRequestOptions = { method: 'PATCH', body: { branchId } };
   const result = await api.request('/admin/branch-context', options);
   if (!isRecord(result) || result.activeBranchId !== branchId)
     throw new Error('Branch switch not confirmed');
+  clearSummaryCache();
 }
 export async function changePassword(currentPassword: string, password: string) {
   const options: PlatformRequestOptions = { method: 'POST', body: { currentPassword, password } };
@@ -245,6 +395,7 @@ export async function changePassword(currentPassword: string, password: string) 
   if (!isRecord(result) || result.changed !== true) throw new Error('Password change not confirmed');
 }
 export async function logout() {
+  clearSummaryCache();
   await api.logout();
 }
 

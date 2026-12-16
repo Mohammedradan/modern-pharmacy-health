@@ -1,4 +1,5 @@
 import { api } from './dashboard';
+import { invalidateSummaryCache } from './summary-cache';
 
 export type Change = {
   path: string;
@@ -27,6 +28,8 @@ export function writer(branchId: string) {
       };
       last = signature;
     }
+    // Invalidate before sending: a lost response may still mean the server committed the write.
+    invalidateSummaryCache();
     const response = await api.request(change.path, options);
     validate?.(response);
     last = undefined;

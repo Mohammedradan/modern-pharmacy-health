@@ -50,3 +50,35 @@ it('does not discard a saved basket when revalidation is unavailable', async () 
   await screen.findByText(/تعذّرت مراجعة السلة المحفوظة/);
   await waitFor(() => expect(readCart('u', 'b')?.state).toBe('draft'));
 });
+
+it('blocks restoration when another tab changes the same user and branch cart', async () => {
+  saveCart('u', 'b', [row]);
+  request.mockImplementation((path: string) => {
+    if (path === '/catalog/products/p') return Promise.resolve(detail);
+    if (path.startsWith('/catalog/products?')) return Promise.resolve({ branchId:'b', products:[] });
+    throw new Error('unexpected request');
+  });
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByDisplayValue('2');
+  window.dispatchEvent(new StorageEvent('storage', { key: cartKey('other-user', 'b') }));
+  expect(screen.queryByText(/تغيّرت السلة في تبويب آخر/)).toBeNull();
+  window.dispatchEvent(new StorageEvent('storage', { key: cartKey('u', 'b') }));
+  await screen.findByText(/تغيّرت السلة في تبويب آخر/);
+});
+
+it('handles blocked browser storage without allowing a sale submission', async () => {
+  saveCart('u', 'b', [row]);
+  request.mockImplementation((path: string) => {
+    if (path === '/catalog/products/p') return Promise.resolve(detail);
+    if (path.startsWith('/catalog/products?')) return Promise.resolve({ branchId:'b', products:[] });
+    throw new Error('a blocked cart must not send a sale');
+  });
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage disabled', 'SecurityError');
+  });
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByDisplayValue('2');
+  await screen.findByText(/تعذّر حفظ السلة محليًا/);
+  expect((screen.getByRole('button', { name:/حفظ المسودة ومراجعتها/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(request.mock.calls.some(([path]) => path === '/sales')).toBe(false);
+});

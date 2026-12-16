@@ -50,3 +50,57 @@ it('drops a pending handoff if the user or branch changed', () => {
   setSearchIntent('/app/orders', 'ORD-123', 'u', 'b');
   expect(takeSearchIntent('/app/orders', 'other', 'b')).toBe('');
 });
+
+it('supports arrow-key movement between the search field and results', async () => {
+  mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
+  mocks.queue.mockResolvedValue({ rows:[] });
+  const user = userEvent.setup();
+  render(<OmniSearch workspace={workspace} enabled />);
+  const input = screen.getByRole('searchbox', { name:'بحث شامل' });
+  await user.type(input, 'بارا');
+  const result = await screen.findByText('باراسيتامول');
+  await user.keyboard('{ArrowDown}');
+  expect(document.activeElement).toBe(result.closest('a'));
+  await user.keyboard('{ArrowUp}');
+  expect(document.activeElement).toBe(input);
+  expect(input.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('does not reuse search results after the permission set changes', async () => {
+  mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
+  mocks.queue.mockResolvedValue({ rows:[] });
+  const user = userEvent.setup();
+  const ui = render(<OmniSearch workspace={workspace} enabled />);
+  const input = screen.getByRole('searchbox', { name:'بحث شامل' });
+  await user.type(input, 'بارا');
+  await screen.findByText('باراسيتامول');
+  ui.rerender(<OmniSearch workspace={{ ...workspace, permissions:['orders.read'], pages:[{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}] }} enabled />);
+  await waitFor(() => expect(screen.queryByText('باراسيتامول')).toBeNull());
+});
+
+it('validates barcode search against the active branch catalog before showing a hit', async () => {
+  mocks.request.mockImplementation((path: string) => {
+    if (path.startsWith('/catalog/products?')) return Promise.resolve({ branchId:'b', products:[] });
+    if (path === '/catalog/barcodes/ABC12345') return Promise.resolve({ barcode:{ product:{ id:'p', name:'دواء', sku:'P01' } } });
+    if (path === '/catalog/products/p') return Promise.resolve({
+      branchId:'b',
+      product:{ id:'p', name:'دواء', sku:'P01', isActive:true, requiresPrescription:false },
+    });
+    throw new Error('unexpected request: ' + path);
+  });
+  const onlyCatalog: Workspace = { ...workspace, pages:[{path:'/app/catalog',label:'دليل الأصناف',icon:'catalog'}] };
+  const result = await searchRecords('ABC12345', onlyCatalog);
+  expect(result.items.map((item) => item.title)).toEqual(['دواء']);
+
+  mocks.request.mockImplementation((path: string) => {
+    if (path.startsWith('/catalog/products?')) return Promise.resolve({ branchId:'b', products:[] });
+    if (path === '/catalog/barcodes/ABC12345') return Promise.resolve({ barcode:{ product:{ id:'p', name:'دواء', sku:'P01' } } });
+    if (path === '/catalog/products/p') return Promise.resolve({
+      branchId:'other',
+      product:{ id:'p', name:'دواء', sku:'P01', isActive:true, requiresPrescription:false },
+    });
+    throw new Error('unexpected request: ' + path);
+  });
+  const mismatched = await searchRecords('ABC12345', onlyCatalog);
+  expect(mismatched.items).toEqual([]);
+});

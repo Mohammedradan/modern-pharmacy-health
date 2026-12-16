@@ -17,7 +17,7 @@
 .ui-button.quiet,
 .ui-title button {
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--brand-hover);
 }
 .ui-button.quiet:hover,
 .ui-title button:hover {
@@ -36,7 +36,7 @@
 .ui-search,
 .ui-select {
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   padding: 0 12px;
   min-height: var(--touch);
@@ -218,4 +218,26 @@
   .customer-layout > section {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+
+.orders-skeleton {
+  display: grid;
+  gap: var(--s2);
+  padding: 12px 0;
+}
+.orders-skeleton span {
+  display: block;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: linear-gradient(90deg, var(--surface-muted), #eef3f8, var(--surface-muted));
+  background-size: 200% 100%;
+  animation: orders-loading 1.35s ease-in-out infinite;
+}
+.orders-skeleton span:nth-child(2) { width: 93%; }
+.orders-skeleton span:nth-child(3) { width: 86%; }
+@keyframes orders-loading { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .orders-skeleton span { animation: none; background: var(--surface-muted); }
 }

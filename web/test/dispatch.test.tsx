@@ -125,3 +125,16 @@ it('confirms failure explicitly, retrying the same action with one key', async (
   expect(request.mock.calls[1][0]).toBe('/fulfillments/f/fail');
   expect(request.mock.calls[1][1].body).toEqual({ reason: 'العنوان غير صحيح', expectedBranchId: 'B' });
 });
+
+it('distinguishes an empty branch queue from empty filtered results and can reset filters', async () => {
+  request.mockResolvedValue({ ...queue, rows: [], total: 0, counts: {} });
+  const user = userEvent.setup();
+  render(<Dispatch viewerId="u" mode="orders" branchId="B" branchName="الفرع" />);
+  await screen.findByText('لا توجد طلبات في هذا الفرع حاليًا.');
+  expect(screen.queryByRole('button', { name: 'إعادة ضبط التصفية' })).toBeNull();
+
+  await user.type(screen.getByRole('searchbox', { name: 'بحث في الطلبات' }), 'دواء غير موجود');
+  await screen.findByText('لا توجد طلبات تطابق البحث أو التصفية الحالية.');
+  await user.click(screen.getByRole('button', { name: 'إعادة ضبط التصفية' }));
+  await screen.findByText('لا توجد طلبات في هذا الفرع حاليًا.');
+});

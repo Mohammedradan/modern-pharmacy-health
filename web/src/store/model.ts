@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
+import { invalidateSummaryCache } from '../summary-cache';
 import { convertToBase } from '../lib/quantity';
 import { authPath, sessionUser, destinationFor } from '../lib/session';
 import { isApiError, isRecord } from '../lib/errors';
@@ -339,6 +340,7 @@ export function checkout() {
       last = signature;
     }
     const options: PlatformRequestOptions = { method: 'POST', body, idempotencyKey: key };
+    invalidateSummaryCache();
     const result = await api.request('/storefront/orders', options);
     const order = z
       .object({

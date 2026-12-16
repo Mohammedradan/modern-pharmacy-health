@@ -15,15 +15,16 @@ import {
 } from './model';
 import { OrderDialog, Contact, type Selection } from './OrderDialog';
 import './dispatch.css';
-import { takeSearchIntent } from '../search/intent';
+import { useSearchIntent } from '../search/intent';
 type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string };
 export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
   const courier = mode === 'courier',
     title = courier ? 'مهام التوصيل' : 'الطلبات والعمليات',
     labels = courier ? tasks : statuses;
+  const [searchIntent, , searchIntentRevision] = useSearchIntent('/app/' + mode, viewerId, branchId);
   const [filters, set] = useState<Filter>(() => {
     const status = new URLSearchParams(location.search).get('status') ?? '';
-    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: takeSearchIntent('/app/' + mode, viewerId, branchId), page: 1 };
+    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: searchIntent, page: 1 };
   });
   const [data, show] = useState<Queue>(),
     [version, reload] = useState(0),
@@ -31,6 +32,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
     [notice, say] = useState(''),
     [selection, select] = useState<Selection>();
   const [pending, wait] = useState(true);
+  useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent, searchIntentRevision]);
   useEffect(() => {
     document.title = title + ' | الصيدلية الحديثة';
     let current = true;
@@ -92,7 +94,10 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
         ['delivery_failed', 'تعذّر التسليم', 'warning'],
       ];
   const all = Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0);
-  const empty = courier ? 'لا توجد مهام مسندة إليك تطابق الفلاتر.' : 'لا توجد طلبات مطابقة.';
+  const filtered = !!(filters.search.trim() || filters.status || filters.method);
+  const empty = filtered
+    ? courier ? 'لا توجد مهام تطابق البحث أو التصفية الحالية.' : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'
+    : courier ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
   const details = (row: Row) => select({ row, action: undefined });
   return (
     <div className={'dispatch-page ' + mode}>
@@ -159,13 +164,15 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
             />
           )}
         </div>
-        {!pending && data && !data.rows.length && (filters.search || filters.status || filters.method) && (
+        {!pending && data && !data.rows.length && filtered && (
           <div className="dispatch-note"><Button className="quiet" onClick={() => change({ search: '', status: '', method: '' })}>إعادة ضبط التصفية</Button></div>
         )}
         {error ? (
           <Notice kind="error">{error}</Notice>
         ) : pending || !data ? (
-          <Notice kind="loading">جارٍ تحديث القائمة…</Notice>
+          <div className="dispatch-skeleton" role="status" aria-label="جارٍ تحميل قائمة الطلبات">
+            <span /><span /><span />
+          </div>
         ) : (
           <>
             <small className="dispatch-note">

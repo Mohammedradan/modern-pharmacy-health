@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
 import { list } from '../catalog/model';
@@ -23,8 +23,13 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
     })());
     if (/^[A-Za-z0-9_-]{4,128}$/.test(term)) jobs.push((async () => {
       try {
-        const result = z.object({ barcode: z.object({ product: z.object({ name: z.string(), sku: z.string() }) }) }).parse(await api.request('/catalog/barcodes/' + encodeURIComponent(term)));
-        return [{ path: '/app/catalog', title: result.barcode.product.name, detail: 'باركود · ' + result.barcode.product.sku, icon: 'pill', term: result.barcode.product.name }];
+        const result = z.object({ barcode: z.object({ product: z.object({ id: z.string(), name: z.string(), sku: z.string() }) }) }).parse(await api.request('/catalog/barcodes/' + encodeURIComponent(term)));
+        const detail = z.object({
+          branchId: z.string(),
+          product: z.object({ id: z.string(), name: z.string(), sku: z.string(), isActive: z.boolean() }).passthrough(),
+        }).parse(await api.request('/catalog/products/' + encodeURIComponent(result.barcode.product.id)));
+        if (detail.branchId !== branch || detail.product.id !== result.barcode.product.id || !detail.product.isActive) return [];
+        return [{ path: '/app/catalog', title: detail.product.name, detail: 'باركود · ' + detail.product.sku, icon: 'pill', term: detail.product.name }];
       } catch (error) {
         if (isApiError(error) && (error.status === 404 || error.status === 400)) return [];
         throw error;
@@ -52,12 +57,14 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
 
 export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabled: boolean }) {
   const [query, setQuery] = useState('');
-  const [snapshot, setSnapshot] = useState<{ term: string; branch: string; viewer: string; result: Results }>();
+  const [snapshot, setSnapshot] = useState<{ term: string; branch: string; viewer: string; permissions: string; result: Results }>();
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const term = query.trim();
-  const records = snapshot?.term === term && snapshot.branch === workspace.activeBranchId && snapshot.viewer === workspace.viewerId ? snapshot.result : undefined;
+  const permissionKey = JSON.stringify([...(workspace.permissions ?? [])].sort());
+  const records = snapshot?.term === term && snapshot.branch === workspace.activeBranchId && snapshot.viewer === workspace.viewerId && snapshot.permissions === permissionKey ? snapshot.result : undefined;
   const sections = workspace.pages.filter((page) => term && page.label.toLocaleLowerCase().includes(term.toLocaleLowerCase()));
   useEffect(() => {
     const open = (event: KeyboardEvent) => { if (enabled && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.current?.focus(); } };
@@ -70,17 +77,46 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
     if (!enabled || term.length < 2 || !workspace.activeBranchId) { setLoading(false); return; }
     setLoading(true);
     const timer = setTimeout(() => {
-      searchRecords(term, workspace).then((result) => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, result }); }).catch(() => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, result: { items: [], incomplete: true } }); }).finally(() => { if (live) setLoading(false); });
+      searchRecords(term, workspace).then((result) => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, permissions: permissionKey, result }); }).catch(() => { if (live && workspace.activeBranchId) setSnapshot({ term, branch: workspace.activeBranchId, viewer: workspace.viewerId, permissions: permissionKey, result: { items: [], incomplete: true } }); }).finally(() => { if (live) setLoading(false); });
     }, 300);
     return () => { live = false; clearTimeout(timer); };
-  }, [term, enabled, workspace]);
+  }, [term, enabled, workspace.viewerId, workspace.activeBranchId, permissionKey]);
   const results: Result[] = [...sections.map((p) => ({ path: p.path, title: p.label, detail: 'قسم', icon: p.icon })), ...(records?.items ?? [])];
-  return <div className="search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setQuery(''); }}>
+  function keyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setQuery('');
+      input.current?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const links = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
+    if (!links.length) return;
+    event.preventDefault();
+    const current = links.indexOf(document.activeElement as HTMLAnchorElement);
+    if (event.key === 'ArrowDown') {
+      links[Math.min(current + 1, links.length - 1)]?.focus();
+    } else if (current <= 0) {
+      input.current?.focus();
+    } else {
+      links[current - 1]?.focus();
+    }
+  }
+  function submitFromInput(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter' && document.activeElement === input.current) {
+      const firstResult = list.current?.querySelector<HTMLAnchorElement>('a[href]');
+      if (firstResult) {
+        event.preventDefault();
+        firstResult.click();
+      }
+    }
+  }
+  return <div className="search" onKeyDown={keyboard} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setQuery(''); }}>
     <Icon name="search" />
-    <input ref={input} type="search" disabled={!enabled} maxLength={128} aria-label="بحث شامل" placeholder="ابحث عن صنف أو طلب أو قسم…" value={query}
+    <input ref={input} type="search" disabled={!enabled} maxLength={128} aria-label="بحث شامل" aria-expanded={!!(enabled && term)} aria-controls="omni-search-matches" placeholder="ابحث عن صنف أو طلب أو قسم…" value={query}
       onChange={(event) => setQuery(event.target.value)}
-      onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); if (event.key === 'Enter' && first.current) { event.preventDefault(); first.current.click(); } }} />
-    {enabled && term && <div className="matches" aria-label="نتائج البحث">
+      onKeyDown={submitFromInput} />
+    {enabled && term && <div ref={list} id="omni-search-matches" className="matches" aria-label="نتائج البحث">
       {results.map((result, i) => <a ref={i === 0 ? first : undefined} key={result.path + result.detail + result.title} href={result.path} data-search-term={result.term} onClick={() => setQuery('')}>
         <Icon name={result.icon} /><span>{result.title}<small>{result.detail}</small></span>
       </a>)}

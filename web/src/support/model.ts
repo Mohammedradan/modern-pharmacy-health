@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateSummaryCache } from '../summary-cache';
 import { api } from '../dashboard';
 import { isApiError } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
@@ -121,6 +122,7 @@ export function connection(ctx: Context) {
     },
   ) {
     const opts: PlatformRequestOptions = { ...options, ...expected };
+    if (options.method !== 'GET') invalidateSummaryCache();
     try {
       return await api.request(path, opts);
     } catch (e) {

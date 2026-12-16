@@ -29,6 +29,10 @@ it('keeps the staff shell while navigating and revalidates the workspace on brow
   await waitFor(() => expect(location.pathname).toBe('/app/dashboard'));
   await screen.findByText(/لا يوجد فرع نشط/);
   expect(document.querySelector('.staff-layout')).toBe(shell);
+  history.forward();
+  await waitFor(() => expect(location.pathname).toBe('/app/orders'));
+  await screen.findByText('محتوى الطلبات');
+  expect(document.querySelector('.staff-layout')).toBe(shell);
 });
 it('does not navigate when a page blocks an unsaved change', async () => {
   history.replaceState(null, '', '/app/dashboard');
@@ -43,4 +47,66 @@ it('does not navigate when a page blocks an unsaved change', async () => {
     expect(location.pathname).toBe('/app/dashboard');
     expect(load).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener('pharmacy:before-navigate', block); }
+});
+
+it('keeps unknown extensionless staff routes inside the authenticated shell', async () => {
+  history.replaceState(null, '', '/app/not-a-real-screen');
+  load.mockResolvedValue(workspace);
+  render(<App />);
+  await screen.findByRole('heading', { name: 'الصفحة غير موجودة' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('navigation', { name: 'الوصول السريع' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'العودة إلى الرئيسية' }).getAttribute('href')).toBe('/app/dashboard');
+});
+
+it('keeps dashboard summary read errors inside the staff shell with an explicit retry', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue({ ...workspace, summaryError: true });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'تعذّر تحميل ملخص الفرع' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+});
+
+it('keeps branch-context failures recoverable inside the employee shell without showing a branch summary', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue({ ...workspace, activeBranchId: null, contextError: true, data: null });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'تعذّر تحميل سياق الفرع' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  expect(screen.queryByText(/عمليات البيع اليوم/)).toBeNull();
+});
+
+it('revalidates the dashboard workspace when the employee tab regains focus', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue(workspace);
+  render(<App />);
+  await screen.findByText(/لا يوجد فرع نشط/);
+  expect(load).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+});
+
+it('shows at most four quick actions and only for destinations granted to the user', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  const adminWorkspace = {
+    ...workspace,
+    data: { branchId: 'b', branchName: 'الفرع', asOf: '2026-01-01T00:00:00.000Z' },
+    pages: [
+      { path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' },
+      { path: '/app/catalog', label: 'الأصناف', icon: 'catalog' },
+      { path: '/app/pos', label: 'نقطة البيع', icon: 'cart' },
+      { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
+      { path: '/app/review', label: 'الوصفات', icon: 'prescription' },
+      { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
+    ],
+    canAddProduct: true,
+  };
+  load.mockResolvedValue(adminWorkspace);
+  render(<App />);
+  const shortcuts = await screen.findByRole('region', { name: 'اختصارات الأقسام' });
+  const links = Array.from(shortcuts.querySelectorAll('a')).map((link) => link.getAttribute('href'));
+  expect(links).toEqual(['/app/catalog#new', '/app/pos', '/app/orders', '/app/review']);
+  expect(links).toHaveLength(4);
 });

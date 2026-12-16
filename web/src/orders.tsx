@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { money, type Summary } from './dashboard';
-import { Dialog, SearchField, SelectField } from './ui/controls';
+import type { Summary } from './dashboard';
+import { Button, Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
 export const statuses: Record<string, string> = {
   submitted: 'جديد',
@@ -25,8 +25,8 @@ const columns: Column<Order>[] = [
     label: 'الحالة',
     cell: (row) => <span className={'status ' + row.status}>{statusLabel(row.status)}</span>,
   },
-  { label: 'المبلغ', cell: (row) => <bdi>{money(row.totalMinor)}</bdi> },
   { label: 'الوقت', cell: (row) => <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time> },
+  { label: 'المبلغ', cell: () => <span title="لا تتوفر العملة ومقياس الوحدة الصغرى في ملخص الطلب">غير متاح</span> },
 ];
 const tableColumns: Column<Order>[] = [
   {
@@ -101,6 +101,14 @@ export function Orders({ rows }: { rows: Order[] }) {
         rowKey={(row) => row.orderNumber}
         empty={rows.length ? 'لا توجد طلبات مطابقة.' : 'لا توجد طلبات حديثة.'}
       />
+      {!filtered.length && (term || status) && (
+        <div className="ui-pages">
+          <span>لا توجد نتائج بهذه التصفية.</span>
+          <Button className="quiet" onClick={() => { setQuery(''); setStatus(''); setPage(1); }}>
+            إعادة ضبط التصفية
+          </Button>
+        </div>
+      )}
       <Pagination page={page} pages={Math.ceil(filtered.length / pageSize)} onChange={setPage} />
     </Panel>
   );
