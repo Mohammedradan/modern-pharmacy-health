@@ -78,6 +78,8 @@
   --rail-accent: #a8efd5;
   --gap: var(--s-lg);
   --touch: 44px;
+  --mobile-dock-clearance: 110px;
+  --z-mobile-dock: 20;
   font: 16px/1.7 var(--font-sans);
   color: var(--ink);
   background: var(--page);
@@ -120,8 +122,9 @@ button {
   padding: 0 12px;
 }
 :focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--teal);
   outline-offset: 3px;
+  box-shadow: var(--focus-ring);
 }
 small {
   display: block;
@@ -769,12 +772,11 @@ footer {
 /* Compact operational dashboard and a consistent, permission-aware mobile dock. */
 .hero { background: #f0fdfa; }
 .hero p { max-width: none; }
-.dock { z-index: 20; }
+.dock { z-index: var(--z-mobile-dock); }
 .dock > * { min-width: 0; min-height: 48px; }
-:focus-visible { outline: 3px solid #0f766e; outline-offset: 3px; }
 @media (max-width: 1023px) {
-  .staff-layout main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
-  html { scroll-padding-bottom: 110px; }
+  .staff-layout main { padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
 }
 
 @media (min-width: 741px) and (max-width: 1023px) {
@@ -801,3 +803,50 @@ footer {
 .matches small { display: block; color: #475569; font-size: var(--text-xs); }
 .matches p { margin: var(--s2); color: #475569; }
 .matches a { min-height: 44px; }
+
+
+/* Phase 1 accessibility policy for modern React workspaces. */
+@media (pointer: coarse) {
+  :is(.staff-layout, .care, .market, .access)
+    :where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  :is(.staff-layout, .care, .market, .access)
+    :where(button, [role='button']) {
+    min-height: 44px;
+  }
+
+  .staff-layout :where(.dock a, .drawer a),
+  .care :where(.care-nav a, .care-head-actions a),
+  .market :where(.shop-links a, .shop-user, .shop-bag, .shop-bar a),
+  .access :where(.ac-links a, .ac-back, .ac-top a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  :is(.staff-layout, .care, .market, .access)
+    :where(input[type='checkbox'], input[type='radio']) {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
