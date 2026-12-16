@@ -111,7 +111,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
   const branch = staff?.activeBranchId ?? undefined,
     call = useMemo(() => client(viewer, branch), [branch, viewer]);
   const path = (staff ? '' : '/customer') + (rx ? '/prescriptions' : '/treatment-requests');
-  const [filter, select] = useState(''),
+  const [filter, select] = useState(!rx && new URLSearchParams(location.search).get('unread') === 'true' ? 'unread' : ''),
     [selected, open] = useState(''),
     [version, bump] = useState(0),
     [data, set] = useState<Data>(),
@@ -128,7 +128,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
     let live = true;
     async function read() {
       const payload = await call(
-        path + '?limit=100' + (filter ? (rx ? '&status=' : '&filter=') + filter : ''),
+        path + '?limit=100' + (filter ? (rx ? '&status=' + encodeURIComponent(filter) : filter === 'unread' ? '&unread=true' : '&filter=' + encodeURIComponent(filter)) : ''),
       );
       const list = isRecord(payload) ? payload : {};
       const entries: Entry[] = rx
