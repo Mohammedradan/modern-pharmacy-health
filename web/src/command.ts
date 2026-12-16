@@ -1,4 +1,5 @@
 import { api } from './dashboard';
+import { invalidateSummaryCache } from './summary-cache';
 
 export type Change = {
   path: string;
@@ -28,6 +29,7 @@ export function writer(branchId: string) {
       last = signature;
     }
     const response = await api.request(change.path, options);
+    invalidateSummaryCache();
     validate?.(response);
     last = undefined;
     return response;
