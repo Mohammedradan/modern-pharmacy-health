@@ -2,6 +2,13 @@ import { z } from 'zod';
 import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
 import { isApiError, isRecord } from './lib/errors';
 import {
+  dashboardSummaryCacheIsCurrent,
+  dashboardSummaryCacheRevision,
+  permissionScopeKey,
+  readDashboardSummaryCache,
+  writeDashboardSummaryCache,
+} from './dashboard-cache';
+import {
   authPath,
   destinationFor,
   accountingPage,
@@ -17,7 +24,7 @@ const summary = z.object({
   branchName: z.string(),
   asOf: timestamp,
   today: z
-    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/), salesCount: count })
+    .object({ orders: count, salesCount: count })
     .optional(),
   orders: z.object({ submitted: count, underReview: count }).optional(),
   recentOrders: z
@@ -158,6 +165,35 @@ function unifiedPage(page: Page): Page {
   return { ...page, path: (routes[name] ?? pathname) + page.path.slice(pathname.length) };
 }
 
+async function refreshDashboardSummary(
+  viewerId: string,
+  branchId: string,
+  permissions: string[],
+  pagePaths: string[],
+): Promise<Summary | null> {
+  const currentUser = await sessionUser(api);
+  if (!currentUser || currentUser.id !== viewerId) return null;
+  const currentPages = pagesFor(currentUser).filter((page) => page !== undefined).map(unifiedPage);
+  if (currentUser.permissions?.includes('purchasing.supplier.read'))
+    currentPages.push({ path: '/app/suppliers', icon: 'building', label: 'الموردون' });
+  const accounting = accountingPage(currentUser);
+  if (accounting) currentPages.push(accounting);
+  if (permissionScopeKey(currentUser.permissions ?? [], currentPages.map((page) => page.path)) !==
+      permissionScopeKey(permissions, pagePaths)) return null;
+  const branch = context.parse(await api.request('/admin/branch-context', {
+    expectedViewer: viewerId,
+    expectedBranch: branchId,
+  }));
+  if (branch.activeBranchId !== branchId || !branch.branches.some((item) => item.id === branchId)) return null;
+  const data = summary.parse(await api.request('/dashboard', {
+    expectedViewer: viewerId,
+    expectedBranch: branchId,
+  }));
+  if (data.branchId !== branchId || !branch.branches.some((item) => item.id === data.branchId))
+    throw new Error('Branch context changed');
+  return data;
+}
+
 export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
   const user = await sessionUser(api);
@@ -190,28 +226,58 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
   try {
     const branch = context.parse(await api.request('/admin/branch-context'));
     if (pathname !== location.pathname) return;
-    const data =
-      !adminRoute &&
-      !supportRoute &&
-      !reviewRoute &&
-      !booksRoute &&
-      !posRoute &&
-      !supplyRoute &&
-      !dispatchRoute &&
-      !teamRoute &&
-      !directoryRoute &&
-      !inventoryRoute &&
-      !catalogRoute &&
-      !managementRoute &&
-      branch.activeBranchId
-        ? summary.parse(await api.request('/dashboard'))
-        : null;
-    // A preference can change in another tab between reads. Never combine different branches.
-    if (
-      data &&
-      (data.branchId !== branch.activeBranchId || !branch.branches.some((b) => b.id === data.branchId))
+    let data: Summary | null = null;
+    const dashboardPage = !adminRoute && !supportRoute && !reviewRoute && !booksRoute &&
+      !posRoute && !supplyRoute && !dispatchRoute && !teamRoute && !directoryRoute &&
+      !inventoryRoute && !catalogRoute && !managementRoute && !!branch.activeBranchId;
+    if (dashboardPage && branch.activeBranchId) {
+      const pagePaths = pages.map((page) => page.path);
+      const permissions = user.permissions ?? [];
+      const cached = readDashboardSummaryCache(user.id, branch.activeBranchId, permissions, pagePaths);
+      if (cached) {
+        data = cached.data;
+        if (!cached.fresh) {
+          const revision = dashboardSummaryCacheRevision();
+          void refreshDashboardSummary(user.id, branch.activeBranchId, permissions, pagePaths)
+            .then((fresh) => {
+              if (!fresh || !dashboardSummaryCacheIsCurrent(revision)) {
+                window.dispatchEvent(new Event('pharmacy:workspace-refresh-required'));
+                return;
+              }
+              writeDashboardSummaryCache(user.id, branch.activeBranchId!, permissions, pagePaths, fresh);
+              window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-updated', {
+                detail: {
+                  viewerId: user.id,
+                  branchId: branch.activeBranchId,
+                  scope: permissionScopeKey(permissions, pagePaths),
+                  data: readDashboardSummaryCache(user.id, branch.activeBranchId!, permissions, pagePaths)?.data ?? fresh,
+                },
+              }));
+            })
+            .catch(() => {});
+        }
+      } else {
+        data = summary.parse(await api.request('/dashboard', {
+          expectedViewer: user.id,
+          expectedBranch: branch.activeBranchId,
+        }));
+        if (data.branchId !== branch.activeBranchId ||
+            !branch.branches.some((item) => item.id === data?.branchId)) {
+          throw new Error('Branch context changed');
+        }
+        writeDashboardSummaryCache(user.id, branch.activeBranchId, permissions, pagePaths, data);
+      }
+    } else if (
+      !adminRoute && !supportRoute && !reviewRoute && !booksRoute && !posRoute &&
+      !supplyRoute && !dispatchRoute && !teamRoute && !directoryRoute &&
+      !inventoryRoute && !catalogRoute && !managementRoute && branch.activeBranchId
     ) {
-      throw new Error('Branch context changed');
+      // Keep the existing branch-context validation sequence for non-dashboard fallback paths.
+      data = summary.parse(await api.request('/dashboard'));
+      if (data.branchId !== branch.activeBranchId ||
+          !branch.branches.some((item) => item.id === data?.branchId)) {
+        throw new Error('Branch context changed');
+      }
     }
     return {
       ...branch,
