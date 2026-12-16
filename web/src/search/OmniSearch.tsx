@@ -90,7 +90,7 @@ export function OmniSearch({ workspace, enabled }: { workspace: Workspace; enabl
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const links = Array.from(list.current?.querySelectorAll('a[href]') ?? []);
+    const links = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
     if (!links.length) return;
     event.preventDefault();
     const current = links.indexOf(document.activeElement as HTMLAnchorElement);
