@@ -9,11 +9,11 @@ type Entry = { data: CachedSummary; savedAt: number };
 const entries = new Map<string, Entry>();
 let revision = 0;
 
-export function permissionScopeKey(permissions: string[] = []) {
-  return [...permissions].sort().join('\0');
+export function permissionScopeKey(permissions: string[] = [], pages: string[] = []) {
+  return [...permissions].sort().join('\0') + '\1' + [...pages].sort().join('\0');
 }
-function key(viewerId: string, branchId: string, permissions: string[]) {
-  return JSON.stringify([viewerId, branchId, permissionScopeKey(permissions)]);
+function key(viewerId: string, branchId: string, permissions: string[], pages: string[]) {
+  return JSON.stringify([viewerId, branchId, permissionScopeKey(permissions, pages)]);
 }
 export function readDashboardSummaryCache(viewerId: string, branchId: string, permissions: string[], pages: string[]) {
   const id = key(viewerId, branchId, permissions, pages);
