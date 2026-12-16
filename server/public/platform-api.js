@@ -21,6 +21,17 @@ function csrfCookie(cookieString) {
   return null;
 }
 
+function notifyMutation() {
+  const target = globalThis.window;
+  if (!target || typeof target.dispatchEvent !== 'function') return;
+  target.dispatchEvent(new Event('pharmacy:platform-mutated'));
+  try {
+    target.localStorage.setItem('pharmacy.platform.cache.invalidate', String(Date.now()));
+  } catch {
+    // Cache invalidation in this tab still succeeds when browser storage is unavailable.
+  }
+}
+
 function endpointPath(path, basePath) {
   if (typeof path !== 'string' || !path.trim() || path.length > 2048 ||
       /^[a-z][a-z\d+.-]*:/i.test(path) || path.startsWith('//')) {
@@ -122,6 +133,7 @@ export function createPlatformApi({
     }
 
     if (response.status === 401) onUnauthorized?.();
+    if (verb !== 'GET' && response.ok) notifyMutation();
     if (response.status === 204) return null;
     if (response.ok && responseType === 'blob') return response.blob();
     let data;
