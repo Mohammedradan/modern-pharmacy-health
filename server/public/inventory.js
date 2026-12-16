@@ -23,7 +23,7 @@ function fmt(v){try{return BigInt(v??0).toLocaleString('en-US');}catch{return St
 function statusPill(row){
  if(row.is_expired)return '<span class="pill danger">منتهي</span>';
  if(row.status==='blocked'||row.batch_status==='blocked')return '<span class="pill warning">محظور</span>';
- if(row.status==='quarantined'||row.batch_status==='quarantined')return '<span class="pill warning">حجر</span>';
+ if(row.status==='quarantine'||row.batch_status==='quarantine')return '<span class="pill warning">حجر</span>';
  return '<span class="pill">نشط</span>';
 }
 function filtered(rows){const q=$('#search').value.trim().toLocaleLowerCase();if(!q)return rows;return rows.filter(r=>[r.sku,r.product_name,r.batch_number,r.location_name,r.location_code].some(v=>String(v??'').toLocaleLowerCase().includes(q)));}

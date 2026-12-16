@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../public/operations.html', import.meta.url), 'utf8');
 const script = readFileSync(new URL('../public/operations.js', import.meta.url), 'utf8');
+const orderListRenderer = script.slice(script.indexOf('function renderOrders()'), script.indexOf('function actionButton('));
 const styles = readFileSync(new URL('../public/operations.css', import.meta.url), 'utf8');
 
 test('operations workspace uses the shared platform API and does not call legacy routes', () => {
@@ -14,6 +15,9 @@ test('operations workspace uses the shared platform API and does not call legacy
   assert.match(script, /startWorkspace\(/);
   assert.doesNotMatch(script, /api\.(login|logout|session)\(/);
   assert.match(script, /api\.request\('\/orders/);
+  assert.match(orderListRenderer, /escapeHtml\(order\.contactName \|\| 'عميل'\)/);
+  assert.match(orderListRenderer, /order\.deliveryMethod==='delivery'/);
+  assert.doesNotMatch(orderListRenderer, /order\.contact_name|order\.delivery_method/);
   assert.match(script, /\/fulfillments\//);
   assert.match(script, /idempotencyKey:\s*key\(\)/);
   assert.doesNotMatch(script, /fetch\(['"`]\/api\/(?!v1)/);

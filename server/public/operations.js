@@ -23,8 +23,8 @@ function renderOrders() {
   root.innerHTML=state.orders.map(order=>`
     <button type="button" class="order-row" data-id="${escapeHtml(order.id)}" aria-pressed="${order.id===state.selectedId}">
       <strong>طلب #<bdi>${escapeHtml(order.orderNumber || '—')}</bdi></strong>
-      <div class="order-meta"><span>${escapeHtml(order.contact_name || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
-      <div class="order-meta"><span>${order.delivery_method==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
+      <div class="order-meta"><span>${escapeHtml(order.contactName || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
+      <div class="order-meta"><span>${order.deliveryMethod==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
     </button>`).join('');
   root.querySelectorAll('[data-id]').forEach(button=>button.addEventListener('click',()=>loadDetail(button.dataset.id)));
 }
