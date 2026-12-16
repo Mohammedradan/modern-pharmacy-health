@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateSummaryCache } from '../summary-cache';
 import { api } from '../dashboard';
 import { getErrorMessage, isApiError } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
@@ -119,6 +120,7 @@ export function client(viewer: string, branch?: string) {
     } else if (body !== undefined) {
       options.body = body;
     }
+    if (body) invalidateSummaryCache();
     try {
       return await api.request(path, options);
     } catch (e) {
