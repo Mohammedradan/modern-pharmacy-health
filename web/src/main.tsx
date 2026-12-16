@@ -26,7 +26,7 @@ import { StaffLayout } from './ui/layouts';
 import { groupNavigation } from './config/navigation';
 import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
-import { permissionScopeKey } from './dashboard-cache';
+import { clearDashboardSummaryCache, permissionScopeKey } from './dashboard-cache';
 import { Orders, time } from './orders';
 import './ui/components.css';
 import { AccountControls } from './account';
@@ -350,7 +350,7 @@ export function App() {
       });
     };
     const refreshWorkspace = () => refresh();
-    const refreshDashboardOnFocus = () => { if (location.pathname === '/app/dashboard') refresh(); };
+    const refreshDashboardOnFocus = () => { if (location.pathname === '/app/dashboard') { clearDashboardSummaryCache(); refresh(); } };
     window.addEventListener('pharmacy:dashboard-summary-updated', summaryUpdated);
     window.addEventListener('pharmacy:workspace-refresh-required', refreshWorkspace);
     window.addEventListener('focus', refreshDashboardOnFocus);
