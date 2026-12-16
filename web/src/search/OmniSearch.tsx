@@ -52,7 +52,7 @@ export async function searchRecords(query: string, workspace: Workspace): Promis
         medicineName: z.string().nullish(),
         createdAt: z.string(),
       })),
-    }).parse(await api.request('/treatment-requests?' + params));
+    }).parse(await api.request('/treatment-requests?' + params, { expectedViewer: workspace.viewerId, expectedBranch: branch }));
     if (response.requests.some((request) => request.branchId !== branch)) throw new Error('Branch changed');
     const labels: Record<string, string> = {
       medicine_name: 'طلب دواء',
