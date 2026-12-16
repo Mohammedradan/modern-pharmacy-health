@@ -1,0 +1,53 @@
+// In-memory dashboard summary cache. Never persists customer, order or clinical data.
+export const SUMMARY_FRESH_MS = 45_000;
+export const SUMMARY_MAX_STALE_MS = 5 * 60_000;
+
+type Entry<T> = { context: string; savedAt: number; data: T };
+let activeContext: string | undefined;
+let generation = 0;
+let entry: Entry<unknown> | undefined;
+
+export function summaryContextKey(viewerId: string, branchId: string, permissions: readonly string[]) {
+  return JSON.stringify([viewerId, branchId, [...permissions].sort()]);
+}
+
+export function activateSummaryContext(context: string) {
+  if (activeContext !== context) {
+    activeContext = context;
+    entry = undefined;
+    generation += 1;
+  }
+  return generation;
+}
+
+export function currentSummaryGeneration() {
+  return generation;
+}
+
+export function readSummary<T>(context: string, now = Date.now()): { data: T; stale: boolean } | undefined {
+  if (activeContext !== context || !entry || entry.context !== context) return undefined;
+  const age = now - entry.savedAt;
+  if (age < 0 || age > SUMMARY_MAX_STALE_MS) {
+    entry = undefined;
+    return undefined;
+  }
+  return { data: entry.data as T, stale: age >= SUMMARY_FRESH_MS };
+}
+
+export function writeSummary<T>(context: string, expectedGeneration: number, data: T, now = Date.now()) {
+  if (activeContext !== context || generation !== expectedGeneration) return false;
+  entry = { context, savedAt: now, data };
+  return true;
+}
+
+// Successful writes invalidate summaries immediately; the next dashboard visit revalidates.
+export function invalidateSummaryCache() {
+  entry = undefined;
+  generation += 1;
+}
+
+export function clearSummaryCache() {
+  activeContext = undefined;
+  entry = undefined;
+  generation += 1;
+}
