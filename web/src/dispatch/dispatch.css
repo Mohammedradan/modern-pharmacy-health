@@ -289,3 +289,26 @@
 .dispatch-page .dispatch-metrics button span { display: none; }
 .dispatch-page .dispatch-metrics button div { display: flex; align-items: center; gap: var(--s-sm); }
 .dispatch-page .dispatch-metrics strong { font-size: inherit; }
+
+
+/* Queue loading skeleton: structural placeholders only, never fabricated counts. */
+.dispatch-skeleton {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 20px;
+}
+.dispatch-skeleton span {
+  display: block;
+  min-height: 58px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: linear-gradient(90deg, var(--surface-muted), #eef3f8, var(--surface-muted));
+  background-size: 200% 100%;
+  animation: dispatch-loading 1.35s ease-in-out infinite;
+}
+.dispatch-skeleton span:nth-child(2) { min-height: 74px; width: 94%; }
+.dispatch-skeleton span:nth-child(3) { min-height: 58px; width: 88%; }
+@keyframes dispatch-loading { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dispatch-skeleton span { animation: none; background: var(--surface-muted); }
+}
