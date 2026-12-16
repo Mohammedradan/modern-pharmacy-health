@@ -104,6 +104,9 @@ const quote: Quote = {
 it('preserves Arabic decimals, exact base conversions and unit restrictions', () => {
   expect(rational('١٫٢٥')).toEqual({ quantityNumerator: '5', quantityDenominator: '4' });
   expect(step('2.500', 1)).toBe('3.500');
+  expect(step('1.5', -1)).toBe('0.5');
+  expect(step('0.5', -1)).toBe('0.5');
+  expect(step('1', -1)).toBe('1');
   expect(lines([{ ...items[0], quantity: '٠٫٥' }])[0].quantityDenominator).toBe('2');
   for (const v of ['0', '-1', '1e3', '0.0000001', '0.1', '9223372036854775808'])
     expect(() => lines([{ ...items[0], quantity: v }])).toThrow();

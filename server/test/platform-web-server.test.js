@@ -122,30 +122,69 @@ test('platform launcher starts an isolated API and platform-only web origin end 
   if(!ready)await new Promise(resolve=>setTimeout(resolve,200));
  }
  assert.equal(ready,true,'platform launcher failed to become ready: '+(lastError?.message||'child exit '+child.exitCode));
+ const hasDashboardBuild=existsSync(new URL('../../web/dist/index.html',import.meta.url));
  const legacyLogin=await fetch(base+'/login.html',{redirect:'manual'});
- assert.equal(legacyLogin.status,302);
- assert.equal(legacyLogin.headers.get('location'),'/app/login');
- const login=await fetch(base+'/app/login');
- assert.equal(login.status,200);
- assert.equal(login.headers.get('cache-control'),'no-store');
- assert.match(login.headers.get('content-security-policy'),/script-src 'self'/);
- assert.match(await login.text(),/id="root"/);
+ if(hasDashboardBuild){
+  assert.equal(legacyLogin.status,302);
+  assert.equal(legacyLogin.headers.get('location'),'/app/login');
+  const login=await fetch(base+'/app/login');
+  assert.equal(login.status,200);
+  assert.equal(login.headers.get('cache-control'),'no-store');
+  assert.match(login.headers.get('content-security-policy'),/script-src 'self'/);
+  assert.match(await login.text(),/id="root"/);
+ }else{
+  assert.equal(legacyLogin.status,200);
+  assert.match(await legacyLogin.text(),/تسجيل الدخول/);
+  assert.equal((await fetch(base+'/app/login')).status,404);
+ }
  const font=await fetch(base+'/alexandria-arabic.woff2');
  assert.equal(font.headers.get('content-type'),'font/woff2');
  const legacy=await fetch(base+'/api/orders');
  assert.equal(legacy.status,404);
 });
 
-test('optional dashboard serves only its exact route and compiled JS/CSS with platform CSP', async t => {
- const root=mkdtempSync(join(tmpdir(),'dashboard-build-'));
+test('missing optional dashboard leaves the public fallback pages available', async t => {
+ const root=mkdtempSync(join(tmpdir(),'dashboard-missing-'));
  const dashboardDir=join(root,'dist');
+ writeFileSync(join(root,'index.html'),'legacy store');
+ writeFileSync(join(root,'admin.html'),'legacy admin');
  const web=createPlatformWebServer({publicDir:root,dashboardDir});
  const base=await listen(web);
  t.after(async()=>{await close(web);rmSync(root,{recursive:true,force:true});});
+ const home=await fetch(base+'/',{redirect:'manual'});
+ assert.equal(home.status,200);
+ assert.equal(await home.text(),'legacy store');
+ const admin=await fetch(base+'/admin.html',{redirect:'manual'});
+ assert.equal(admin.status,200);
+ assert.equal(await admin.text(),'legacy admin');
+ for(const path of ['/app/store','/app/dashboard','/app/login']) assert.equal((await fetch(base+path)).status,404,path);
+});
+
+test('empty optional dashboard directory leaves public fallback pages available', async t => {
+ const root=mkdtempSync(join(tmpdir(),'dashboard-empty-'));
+ const dashboardDir=join(root,'dist');
+ mkdirSync(dashboardDir);
+ writeFileSync(join(root,'index.html'),'public store');
+ writeFileSync(join(root,'admin.html'),'public admin');
+ const web=createPlatformWebServer({publicDir:root,dashboardDir});
+ const base=await listen(web);
+ t.after(async()=>{await close(web);rmSync(root,{recursive:true,force:true});});
+ assert.equal(await (await fetch(base+'/')).text(),'public store');
+ const admin=await fetch(base+'/admin.html',{redirect:'manual'});
+ assert.equal(admin.status,200);
+ assert.equal(await admin.text(),'public admin');
  assert.equal((await fetch(base+'/app/dashboard')).status,404);
+});
+
+test('optional dashboard serves only its exact route and compiled JS/CSS with platform CSP', async t => {
+ const root=mkdtempSync(join(tmpdir(),'dashboard-build-'));
+ const dashboardDir=join(root,'dist');
  mkdirSync(dashboardDir);
  writeFileSync(join(root,'index.html'),'store');
  writeFileSync(join(dashboardDir,'index.html'),'pilot');
+ const web=createPlatformWebServer({publicDir:root,dashboardDir});
+ const base=await listen(web);
+ t.after(async()=>{await close(web);rmSync(root,{recursive:true,force:true});});
  writeFileSync(join(dashboardDir,'index-123.js'),'export {}');
  writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
  writeFileSync(join(dashboardDir,'private.js'),'not public');

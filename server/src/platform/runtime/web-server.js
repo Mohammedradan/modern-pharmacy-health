@@ -35,11 +35,22 @@ const LEGACY_APP_REDIRECTS=Object.freeze({
  '/treatment-request.html':'/app/care'
 });
 
+function builtDashboardRoot(directory){
+ if(typeof directory!=='string'||!directory)return null;
+ const root=resolve(directory);
+ try{
+  const entry=resolve(root,'index.html'),info=lstatSync(entry),actual=realpathSync(entry);
+  if(info.isSymbolicLink()||!info.isFile()||!actual.startsWith(root+sep))return null;
+  return root;
+ }catch{return null;}
+}
+
 export function createPlatformWebServer({
  publicDir,dashboardDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
 }={}){
  if(typeof publicDir!=='string'||!publicDir)throw new TypeError('A public directory is required.');
- const root=realpathSync(resolve(publicDir)),proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
+ const root=realpathSync(resolve(publicDir)),dashboardRoot=builtDashboardRoot(dashboardDir);
+ const proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
  return createServer((req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -60,7 +71,7 @@ export function createPlatformWebServer({
    let filename;
    try{filename=decodeURIComponent(url.pathname==='/' ? '/' : url.pathname);}
    catch{res.writeHead(400);res.end();return;}
-   if(dashboardDir){
+   if(dashboardRoot){
     const destination=filename==='/'?'/app/store':LEGACY_APP_REDIRECTS[filename];
     if(destination){
      res.writeHead(302,{Location:destination+url.search});res.end();return;
@@ -69,8 +80,8 @@ export function createPlatformWebServer({
    let staticRoot=root;
    // Only the optional Vite entry point and its flat, fingerprinted bundles.
    const appPage=APP_PAGES.has(filename);
-   if(dashboardDir && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
-    staticRoot=resolve(dashboardDir);
+   if(dashboardRoot && (appPage||/^\/app\/index-[a-zA-Z0-9_-]+\.(js|css)$/.test(filename))){
+    staticRoot=dashboardRoot;
     filename=appPage?'index.html':filename.slice(5);
    }else if(filename==='/')filename='index.html';
    else filename=filename.slice(1);
