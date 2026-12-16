@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
+import { act } from '@testing-library/react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { useSearchIntent, setSearchIntent } from '../src/search/intent';
 
@@ -16,7 +17,7 @@ afterEach(() => {
 it('updates the currently open screen through an in-memory handoff', () => {
   history.replaceState(null, '', '/app/catalog');
   render(<Probe path="/app/catalog" />);
-  setSearchIntent('/app/catalog', 'دواء', 'user', 'branch');
+  act(() => setSearchIntent('/app/catalog', 'دواء', 'user', 'branch'));
   expect(screen.getByText('دواء')).toBeTruthy();
   expect(location.search).toBe('');
 });
