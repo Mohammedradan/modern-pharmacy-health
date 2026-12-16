@@ -67,8 +67,12 @@ export function clearSummaryCache() {
 
 const INVALIDATION_KEY = 'pharmacy.platform.cache.invalidate';
 if (typeof window !== 'undefined') {
-  window.addEventListener('pharmacy:platform-mutated', () => invalidateSummaryCache());
+  const refreshWorkspace = () => {
+    invalidateSummaryCache();
+    window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+  };
+  window.addEventListener('pharmacy:platform-mutated', refreshWorkspace);
   window.addEventListener('storage', (event) => {
-    if (event.key === INVALIDATION_KEY) invalidateSummaryCache();
+    if (event.key === INVALIDATION_KEY) refreshWorkspace();
   });
 }
