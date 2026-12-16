@@ -260,15 +260,23 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
             });
         }
       } else {
-        data = summary.parse(await api.request('/dashboard', {
+        let revision = dashboardSummaryCacheRevision();
+        const readSummary = () => api.request('/dashboard', {
           expectedViewer: user.id,
-          expectedBranch: branch.activeBranchId,
-        }));
+          expectedBranch: branch.activeBranchId!,
+        });
+        data = summary.parse(await readSummary());
+        if (!dashboardSummaryCacheIsCurrent(revision)) {
+          revision = dashboardSummaryCacheRevision();
+          data = summary.parse(await readSummary());
+        }
         if (data.branchId !== branch.activeBranchId ||
             !branch.branches.some((item) => item.id === data?.branchId)) {
           throw new Error('Branch context changed');
         }
-        writeDashboardSummaryCache(user.id, branch.activeBranchId, permissions, pagePaths, data);
+        if (dashboardSummaryCacheIsCurrent(revision))
+          writeDashboardSummaryCache(user.id, branch.activeBranchId, permissions, pagePaths, data);
+        else window.dispatchEvent(new Event('pharmacy:workspace-refresh-required'));
       }
     } else if (
       !adminRoute && !supportRoute && !reviewRoute && !booksRoute && !posRoute &&
