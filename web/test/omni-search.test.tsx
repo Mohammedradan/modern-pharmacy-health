@@ -63,3 +63,18 @@ it('does not retain results when permissions change for the same user and branch
   ui.rerender(<OmniSearch workspace={{...authorized, permissions:['orders.read'], pages:[{path:'/app/orders',label:'الطلبات',icon:'orders'}]}} enabled />);
   await waitFor(() => expect(screen.queryByText('باراسيتامول')).toBeNull());
 });
+
+it('supports Meta K and arrow-key navigation through result links', async () => {
+  mocks.request.mockResolvedValue({ branchId:'b', products:[product] });
+  mocks.queue.mockResolvedValue({rows:[]});
+  const user = userEvent.setup();
+  render(<OmniSearch workspace={workspace} enabled />);
+  await user.keyboard('{Meta>}k{/Meta}');
+  const input = screen.getByRole('searchbox', {name:'بحث شامل'});
+  await user.type(input, 'بارا');
+  await screen.findByText('باراسيتامول');
+  await user.keyboard('{ArrowDown}');
+  expect(document.activeElement?.textContent).toContain('باراسيتامول');
+  await user.keyboard('{ArrowUp}');
+  expect(document.activeElement).toBe(input);
+});
