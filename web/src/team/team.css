@@ -36,7 +36,7 @@
 }
 .team-head .quiet {
   background: white;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
 }
 .team-buttons {
   flex-wrap: wrap;
@@ -243,7 +243,7 @@
   display: block;
   width: 100%;
   min-height: 46px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   background: white;
   color: inherit;
   border-radius: var(--radius-control);
