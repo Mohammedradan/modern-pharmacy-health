@@ -97,9 +97,9 @@ export function PatientMenu({ name }: { name: string }) {
               <Icon name="store" />
               العودة إلى المتجر
             </a>
-            <a className="care-account-link" href="/app/help">
-              <Icon name="support" />
-              الدعم والمساعدة
+            <a className="care-account-link" href="/app/care#treatment">
+              <Icon name="chat" />
+              العلاج والاستشارات
             </a>
             <button
               className="care-account-logout"
