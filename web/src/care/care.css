@@ -98,7 +98,7 @@
   font: inherit;
   color: inherit;
   min-height: 44px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   background: white;
   border-radius: var(--radius-control);
   padding: 10px 13px;
@@ -225,7 +225,7 @@
   gap: var(--s-xs);
   min-width: 112px;
   color: var(--brand-hover);
-  border-color: var(--line-strong);
+  border-color: var(--line-control);
   background: white;
 }
 
