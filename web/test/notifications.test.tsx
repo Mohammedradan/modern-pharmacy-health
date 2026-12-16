@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, act } from '@testing-library/react';
+import { cleanup, render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Workspace } from '../src/dashboard';
 const request = vi.hoisted(() => vi.fn());
@@ -40,12 +40,14 @@ it('shows branch-scoped unread treatment messages and links to the unread queue'
       unreadStaffMessages: 2,
     }],
   });
+  const user = userEvent.setup();
   render(<NotificationCenter workspace={workspace} enabled />);
+  await user.click(screen.getByRole('button', { name: /طلبات بها رسائل غير مقروءة/ }));
   await screen.findByText('عميل تجريبي');
   expect(screen.getByText('2')).toBeTruthy();
   const link = screen.getByRole('link', { name: /عرض الكل/ });
   expect(link.getAttribute('href')).toBe('/app/review?unread=true#treatment');
-  expect(request).toHaveBeenCalledWith('/treatment-requests?unread=true&limit=8');
+  expect(request).toHaveBeenCalledWith('/treatment-requests?unread=true&limit=100');
 });
 
 it('rejects results from a different branch and preserves the empty state', async () => {
@@ -61,7 +63,9 @@ it('rejects results from a different branch and preserves the empty state', asyn
       unreadStaffMessages: 1,
     }],
   });
+  const user = userEvent.setup();
   render(<NotificationCenter workspace={workspace} enabled />);
+  await user.click(screen.getByRole('button', { name: 'الرسائل غير المقروءة' }));
   await screen.findByRole('alert');
   expect(screen.queryByText('بيانات فرع آخر')).toBeNull();
 });
