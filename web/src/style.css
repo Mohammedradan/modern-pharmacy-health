@@ -997,7 +997,10 @@ footer {
 }
 @media (max-width: 1220px) {
   .dashboard-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .dashboard-metrics > a.metric-green {
+    grid-column: span 3;
   }
   .dashboard-tasks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
