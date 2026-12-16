@@ -55,6 +55,15 @@ const summary = z.object({
 });
 
 export type Summary = z.infer<typeof summary>;
+
+// Do not retain customer identifiers, order details or payment totals in the
+// browser summary cache. These are fetched from the server for the live view.
+function cacheSafeSummary(data: Summary): Summary {
+  const { recentOrders: _recentOrders, today, ...safe } = data;
+  if (!today) return safe;
+  const { salesTotalMinor: _paymentTotal, ...safeToday } = today;
+  return { ...safe, today: safeToday };
+}
 export type Page = { path: string; label: string; icon: string };
 const context = z.object({
   activeBranchId: z.string().nullable(),
@@ -250,7 +259,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
       if (cached && cached.data.branchId === branch.activeBranchId) {
         data = cached.data;
         summaryStale = cached.stale;
-        summaryRevalidate = cached.stale;
+        summaryRevalidate = true;
       } else {
         if (cached) invalidateSummaryCache();
         try {
@@ -265,7 +274,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
           if (pathname !== location.pathname) return;
           if (!isLatestSummaryRead(readSequence)) return location.reload();
           data = fresh;
-          writeSummary(cacheKey, cacheGeneration, fresh);
+          writeSummary(cacheKey, cacheGeneration, cacheSafeSummary(fresh));
         } catch (error) {
           if (isApiError(error) && error.status === 401) return login();
           const contextAfterError = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
@@ -330,7 +339,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
       return;
     }
-    if (!isLatestSummaryRead(readSequence) || !writeSummary(key, expectedGeneration, fresh)) return;
+    if (!isLatestSummaryRead(readSequence) || !writeSummary(key, expectedGeneration, cacheSafeSummary(fresh))) return;
     window.dispatchEvent(new CustomEvent('pharmacy:dashboard-summary-updated', {
       detail: { key, data: fresh },
     }));
