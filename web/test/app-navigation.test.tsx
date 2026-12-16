@@ -29,6 +29,10 @@ it('keeps the staff shell while navigating and revalidates the workspace on brow
   await waitFor(() => expect(location.pathname).toBe('/app/dashboard'));
   await screen.findByText(/لا يوجد فرع نشط/);
   expect(document.querySelector('.staff-layout')).toBe(shell);
+  history.forward();
+  await waitFor(() => expect(location.pathname).toBe('/app/orders'));
+  await screen.findByText('محتوى الطلبات');
+  expect(document.querySelector('.staff-layout')).toBe(shell);
 });
 it('does not navigate when a page blocks an unsaved change', async () => {
   history.replaceState(null, '', '/app/dashboard');
@@ -62,4 +66,14 @@ it('keeps dashboard summary read errors inside the staff shell with an explicit 
   await screen.findByRole('heading', { name: 'تعذّر تحميل ملخص الفرع' });
   expect(document.querySelector('.staff-layout')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+});
+
+it('keeps branch-context failures recoverable inside the employee shell without showing a branch summary', async () => {
+  history.replaceState(null, '', '/app/dashboard');
+  load.mockResolvedValue({ ...workspace, activeBranchId: null, contextError: true, data: null });
+  render(<App />);
+  await screen.findByRole('heading', { name: 'تعذّر تحميل سياق الفرع' });
+  expect(document.querySelector('.staff-layout')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  expect(screen.queryByText(/عمليات البيع اليوم/)).toBeNull();
 });
