@@ -31,12 +31,13 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
   const [items, setItems] = useState<z.infer<typeof requestRow>[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const unread = items.reduce((sum, item) => sum + item.unreadStaffMessages, 0);
+  const unreadRequests = items.length;
 
   useEffect(() => {
     let live = true;
     let timer: number | undefined;
     let inFlight = false;
+    let initial = true;
     setItems([]);
     setError(false);
     if (!enabled || !permitted || !branch) {
@@ -52,10 +53,10 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
     const poll = async () => {
       if (!live || document.hidden || inFlight) return;
       inFlight = true;
-      setLoading((current) => current || items.length === 0);
+      if (initial) setLoading(true);
       try {
         const result = responseSchema.parse(
-          await api.request('/treatment-requests?unread=true&limit=8'),
+          await api.request('/treatment-requests?unread=true&limit=100'),
         );
         if (result.requests.some((item) => item.branchId !== branch)) {
           throw new Error('Branch context changed');
@@ -68,7 +69,8 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
         if (live) setError(true);
       } finally {
         inFlight = false;
-        if (live) setLoading(false);
+        if (live && initial) setLoading(false);
+        initial = false;
       }
     };
     const start = () => {
@@ -92,15 +94,15 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
   if (!enabled || !permitted || !branch) return null;
   return (
     <details className="notification-center">
-      <summary aria-label={unread ? 'الرسائل غير المقروءة، ' + unread : 'الرسائل غير المقروءة'}>
+      <summary aria-label={unreadRequests ? 'طلبات بها رسائل غير مقروءة، ' + unreadRequests : 'الرسائل غير المقروءة'}>
         <Icon name="bell" />
-        {unread > 0 && <span className="notification-count">{unread > 99 ? '99+' : unread}</span>}
+        {unreadRequests > 0 && <span className="notification-count">{unreadRequests >= 100 ? '99+' : unreadRequests}</span>}
       </summary>
       <section className="notification-panel" aria-label="الرسائل غير المقروءة">
         <header>
           <div>
             <strong>رسائل طلبات العلاج</strong>
-            <small>{unread ? unread + ' رسالة غير مقروءة' : 'لا توجد رسائل غير مقروءة'}</small>
+            <small>{unreadRequests ? unreadRequests + ' طلبات بها رسائل غير مقروءة' : 'لا توجد رسائل غير مقروءة'}</small>
           </div>
           <a href="/app/review?unread=true#treatment">عرض الكل</a>
         </header>
@@ -108,7 +110,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
           <p role="status">جارٍ تحديث الرسائل…</p>
         ) : items.length ? (
           <ul>
-            {items.map((item) => (
+            {items.slice(0, 8).map((item) => (
               <li key={item.id}>
                 <a href="/app/review?unread=true#treatment">
                   <span className="notification-icon"><Icon name="message-circle" /></span>
@@ -125,6 +127,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
         ) : (
           <p className="notification-empty" role="status">كل الرسائل مقروءة حاليًا.</p>
         )}
+        {items.length > 8 && <p className="notification-empty">تظهر أحدث 8 طلبات هنا؛ افتح القائمة لعرض البقية.</p>}
         {error && <p className="notification-error" role="alert">تعذّر تحديث الرسائل. ستتم إعادة المحاولة تلقائيًا.</p>}
       </section>
     </details>
