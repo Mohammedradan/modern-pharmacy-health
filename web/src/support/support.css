@@ -104,7 +104,7 @@
   font-weight: 400;
   min-width: 0;
   width: 100%;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   min-height: 45px;
   padding: 10px 12px;
