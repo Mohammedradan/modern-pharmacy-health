@@ -268,7 +268,8 @@ function Dashboard({
   return (
     <div id="overview">
         {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
-        {workspace.summaryStale && <Notice kind="loading">نعرض آخر ملخص تم التحقق منه، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
+        {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
+        {workspace.summaryRevalidate && !workspace.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
         {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. البيانات الظاهرة قديمة؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
         <section className="hero">
           <span>
@@ -307,6 +308,7 @@ function Dashboard({
         )}
         <div className="columns">
           {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
+          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <Notice kind="loading">جارٍ جلب الطلبات الحديثة بأمان من الخادم.</Notice>}</Panel>}
           {inventory && <Inventory stock={inventory} />}
         </div>
         {!metrics.length && !tasks.length && !inventory && (
