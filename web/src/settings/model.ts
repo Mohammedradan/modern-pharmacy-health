@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateSummaryCache } from '../summary-cache';
 import { api, type Workspace } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
@@ -225,6 +226,7 @@ export function connect(workspace: Workspace) {
       expectedViewer: workspace.viewerId,
       expectedBranch: path === paths.registration ? undefined : branch,
     };
+    if (body) invalidateSummaryCache();
     try {
       return await api.request(path, opts);
     } catch (e) {
