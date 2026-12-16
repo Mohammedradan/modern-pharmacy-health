@@ -30,7 +30,7 @@ it('provides patient navigation and a confirmed logout action from the care menu
   expect(dialog.open).toBe(true);
   expect(screen.getByText('حساب عميل تجريبي')).toBeTruthy();
   expect(screen.getByRole('link', { name: /العودة إلى المتجر/ }).getAttribute('href')).toBe('/app/store');
-  expect(screen.getByRole('link', { name: /الدعم والمساعدة/ }).getAttribute('href')).toBe('/app/help');
+  expect(screen.getByRole('link', { name: /العلاج والاستشارات/ }).getAttribute('href')).toBe('/app/care#treatment');
 
   await user.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
   expect(screen.getByText('هل تريد تسجيل الخروج من هذا الجهاز؟')).toBeTruthy();
