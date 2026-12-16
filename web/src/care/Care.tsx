@@ -117,7 +117,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
     call = useMemo(() => client(viewer, branch), [branch, viewer]);
   const path = (staff ? '' : '/customer') + (rx ? '/prescriptions' : '/treatment-requests');
   const [filter, select] = useState(!rx && new URLSearchParams(location.search).get('unread') === 'true' ? 'unread' : ''),
-    [selected, open] = useState(''),
+    [selected, open] = useState(new URLSearchParams(location.search).get('request') || ''),
     [version, bump] = useState(0),
     [data, set] = useState<Data>(),
     [error, fail] = useState(''),
