@@ -367,12 +367,6 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
   }
 }
 
-// The existing dashboard uses two minor digits. Keep the integer as text.
-export function money(minor: number | string) {
-  const digits = String(minor).padStart(3, '0');
-  return BigInt(digits.slice(0, -2)).toLocaleString('en-US') + '.' + digits.slice(-2);
-}
-
 export async function switchBranch(branchId: string) {
   clearSummaryCache();
   const options: PlatformRequestOptions = { method: 'PATCH', body: { branchId } };
