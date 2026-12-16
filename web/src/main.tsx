@@ -276,12 +276,14 @@ function Dashboard({
     },
   ].filter((t) => t.count !== undefined);
   return (
-    <div id="overview">
-        {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
-        {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
-        {workspace.summaryRevalidate && !workspace.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
-        {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
-        <section className="hero">
+    <div id="overview" className="dashboard-overview">
+        <div className="dashboard-notices" aria-live="polite">
+          {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
+          {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
+          {workspace.summaryRevalidate && !workspace.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
+          {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
+        </div>
+        <section className="hero dashboard-hero" aria-label="ملخص الفرع">
           <span>
             <Icon name="calendar" />
             {new Date(data.asOf).toLocaleDateString('ar-YE', {
@@ -299,14 +301,14 @@ function Dashboard({
           <small>آخر تحديث {time(data.asOf)}</small>
         </section>
         {!!metrics.length && (
-          <section className="metrics" aria-label="مؤشرات اليوم">
+          <section className="metrics dashboard-metrics" aria-label="مؤشرات اليوم">
             {metrics.map((m) => (
               <Metric key={m.path} {...m} />
             ))}
           </section>
         )}
         {!!tasks.length && (
-          <section className="tasks">
+          <section className="tasks dashboard-tasks" aria-label="مهام تحتاج متابعة">
             {tasks.map((t) => (
               <a href={t.path} key={t.path}>
                 <Icon name={t.icon} />
@@ -316,7 +318,7 @@ function Dashboard({
             ))}
           </section>
         )}
-        <div className="columns">
+        <div className="columns dashboard-content">
           {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
           {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
           {inventory && <Inventory stock={inventory} />}
@@ -324,7 +326,7 @@ function Dashboard({
         {!metrics.length && !tasks.length && !inventory && (
           <p>لا توجد مؤشرات متاحة لهذا الحساب في الفرع النشط.</p>
         )}
-        <section className="shortcuts" aria-label="اختصارات الأقسام">
+        <section className="shortcuts dashboard-shortcuts" aria-label="اختصارات الأقسام">
           {quickActions.map((action) => (
             <a key={action.path} href={action.path}>
               <Icon name={action.icon} />
