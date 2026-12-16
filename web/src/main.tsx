@@ -395,8 +395,12 @@ export function App() {
     if (!staffRoute || !workspace.pages.some((p) => p.path === target.pathname)) return false;
     if (!window.dispatchEvent(new Event('pharmacy:before-navigate', { cancelable: true }))) return true;
     setSearchIntent(target.pathname, source.dataset.searchTerm, workspace.viewerId, workspace.activeBranchId);
-    if (target.pathname + target.search + target.hash === url) setAttempt((n) => n + 1);
-    else history.pushState(null, '', target.pathname + target.search + target.hash);
+    if (target.pathname + target.search + target.hash === url) {
+      // A same-screen search result is handed to the active screen in memory.
+      if (!source.dataset.searchTerm) setAttempt((n) => n + 1);
+      return true;
+    }
+    history.pushState(null, '', target.pathname + target.search + target.hash);
     setUrl(target.pathname + target.search + target.hash);
     return true;
   };
