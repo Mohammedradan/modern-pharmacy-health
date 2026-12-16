@@ -335,7 +335,14 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   const pathname = url.split(/[?#]/, 1)[0] ?? '/app/dashboard';
-  function refresh() { invalidateSummaryCache(); setAttempt((n) => n + 1); }
+  function refresh() {
+    if (pathname === '/app/dashboard' && loaded?.workspace.summaryStale) {
+      void revalidateDashboardSummary(loaded.workspace);
+      return;
+    }
+    invalidateSummaryCache();
+    setAttempt((n) => n + 1);
+  }
   useEffect(() => {
     let current = true;
     setError(false);
