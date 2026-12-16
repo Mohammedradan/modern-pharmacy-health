@@ -167,7 +167,9 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
         {error ? (
           <Notice kind="error">{error}</Notice>
         ) : pending || !data ? (
-          <Notice kind="loading">جارٍ تحديث القائمة…</Notice>
+          <div className="dispatch-skeleton" role="status" aria-label="جارٍ تحميل قائمة الطلبات">
+            <span /><span /><span />
+          </div>
         ) : (
           <>
             <small className="dispatch-note">
