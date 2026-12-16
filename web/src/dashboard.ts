@@ -366,7 +366,12 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
         window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
         return;
       }
-    } catch {
+    } catch (contextError) {
+      if (isApiError(contextError) && contextError.status === 401) {
+        clearSummaryCache();
+        login();
+        return;
+      }
       // Keep the original refresh failure below; no stale write is allowed.
     }
     if (!isLatestSummaryRead(readSequence)) return;
