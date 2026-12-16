@@ -19,7 +19,7 @@
   gap: var(--s3);
   flex-wrap: wrap;
 }
-.care-head div {
+.care-head > div {
   margin-inline-end: auto;
 }
 .care h1 {
@@ -189,7 +189,7 @@
   .care-head a {
     font-size: var(--text-xs);
   }
-  .care-head div {
+  .care-head > div {
     width: 100%;
   }
   .care :is(input, textarea, select) {
