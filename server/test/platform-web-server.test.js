@@ -187,6 +187,7 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  t.after(async()=>{await close(web);rmSync(root,{recursive:true,force:true});});
  writeFileSync(join(dashboardDir,'index-123.js'),'export {}');
  writeFileSync(join(dashboardDir,'index-123.css'),'body{}');
+ writeFileSync(join(dashboardDir,'index-123.woff2'),'font-bytes');
  writeFileSync(join(dashboardDir,'private.js'),'not public');
  symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
  for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register','categories','publishing','entities','entity']) {
@@ -200,6 +201,9 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
  assert.equal(await page.text(),'pilot');
  assert.equal(page.headers.get('cache-control'),'no-store');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
+ const nestedUnknownRoute=await fetch(base+'/app/unknown/administrative/path');
+ assert.equal(nestedUnknownRoute.status,200);
+ assert.equal(await nestedUnknownRoute.text(),'pilot');
  const unknownRoute=await fetch(base+'/app/not-a-real-screen');
  assert.equal(unknownRoute.status,200);
  assert.equal(unknownRoute.headers.get('content-type'),'text/html; charset=utf-8');
@@ -227,12 +231,12 @@ test('optional dashboard serves only its exact route and compiled JS/CSS with pl
   assert.equal(response.headers.get('location'),target+'?returnTo=orders',legacy);
  }
  assert.equal(await (await fetch(base+'/')).text(),'pilot');
- for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js','/app/index-missing.js','/app/index-missing.css']){
+ for(const path of ['/app/index.html','/app/private.js','/app/index-link.js','/app/index-123.js.map','/app/sub/index-123.js','/app/index-missing.js','/app/index-missing.css','/app/index-missing.woff2']){
   const missing=await fetch(base+path);
   assert.equal(missing.status,404,path);
   assert.doesNotMatch(missing.headers.get('content-type')||'',/text\\/html/,path);
  }
- for(const ext of ['js','css']) {
+ for(const ext of ['js','css','woff2']) {
   const bundle=await fetch(base+'/app/index-123.'+ext);
   assert.equal(bundle.status,200);
   assert.equal(bundle.headers.get('cache-control'),'public, max-age=31536000, immutable');
