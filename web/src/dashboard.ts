@@ -227,7 +227,7 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
     const branch = context.parse(await api.request('/admin/branch-context'));
     if (pathname !== location.pathname) return;
     let data: Summary | null = null;
-    const dashboardPage = !adminRoute && !supportRoute && !reviewRoute && !booksRoute &&
+    const dashboardPage = pathname === '/app/dashboard' && !adminRoute && !supportRoute && !reviewRoute && !booksRoute &&
       !posRoute && !supplyRoute && !dispatchRoute && !teamRoute && !directoryRoute &&
       !inventoryRoute && !catalogRoute && !managementRoute && !!branch.activeBranchId;
     if (dashboardPage && branch.activeBranchId) {
