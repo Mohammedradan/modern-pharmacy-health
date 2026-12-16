@@ -26,6 +26,21 @@ const tokens = (source: string): Record<string, string> => {
   return map;
 };
 
+function relativeLuminance(hex: string): number {
+  const value = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(value)) throw new Error(`Invalid hex color: ${hex}`);
+  const channels = [0, 2, 4].map((start) => {
+    const channel = Number.parseInt(value.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const values = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a);
+  return (values[0]! + 0.05) / (values[1]! + 0.05);
+}
+
 const cssFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = join(dir, entry.name);
@@ -82,5 +97,40 @@ describe('shared design identity', () => {
         expect(Number(match[1]), `${file}: ${match[0]}`).toBeGreaterThan(16);
       }
     }
+  });
+
+  it('keeps primary text, muted text, focus accents and control borders above WCAG contrast floors', () => {
+    const own = tokens(style);
+    const white = own['--surface']!;
+    expect(contrastRatio(own['--brand']!, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(own['--muted']!, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(own['--teal']!, white)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(own['--line-control']!, white)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('uses one tokenized keyboard focus recipe and a global reduced-motion policy', () => {
+    expect(style.match(/:focus-visible/g)).toHaveLength(1);
+    expect(style).toMatch(/:focus-visible\s*\{\s*outline:\s*3px solid var\(--teal\)/);
+    expect(style).toContain('box-shadow: var(--focus-ring)');
+    expect(style).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(style).toContain('animation-iteration-count: 1 !important');
+    expect(style).toContain('transition-duration: 0.01ms !important');
+  });
+
+  it('keeps coarse-pointer controls readable and touch-sized across customer and staff workspaces', () => {
+    expect(style).toContain('@media (pointer: coarse)');
+    expect(style).toContain('min-height: 44px');
+    expect(style).toContain('font-size: 16px');
+    expect(style).toContain('.care-nav a');
+    expect(style).toContain('.shop-user');
+    expect(style).toContain('.dock a');
+  });
+
+  it('keeps the fixed mobile dock clear of focused content and device safe areas', () => {
+    expect(style).toContain('--mobile-dock-clearance: 110px');
+    expect(style).toContain('--z-mobile-dock: 20');
+    expect(style).toContain('padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom))');
+    expect(style).toContain('scroll-padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom))');
+    expect(style).toContain('z-index: var(--z-mobile-dock)');
   });
 });
