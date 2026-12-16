@@ -102,6 +102,7 @@ describe('shared design identity', () => {
   });
 
   it('keeps primary text, muted text, focus accents and control borders above WCAG contrast floors', () => {
+    const shared = tokens(design);
     const own = tokens(style);
     const white = own['--surface']!;
     expect(contrastRatio(own['--brand']!, white)).toBeGreaterThanOrEqual(4.5);
