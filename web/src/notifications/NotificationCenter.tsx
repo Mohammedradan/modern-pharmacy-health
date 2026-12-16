@@ -113,7 +113,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
             {items.slice(0, 8).map((item) => (
               <li key={item.id}>
                 <a href="/app/review?unread=true#treatment">
-                  <span className="notification-icon"><Icon name="message-circle" /></span>
+                  <span className="notification-icon"><Icon name="chat" /></span>
                   <span className="notification-copy">
                     <strong>{item.customerName || 'عميل'}</strong>
                     <small>{item.medicineName || labels[item.requestType]}</small>
