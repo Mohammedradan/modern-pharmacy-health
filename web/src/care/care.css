@@ -212,6 +212,10 @@
   gap: var(--s3);
 }
 
+.care-head > .care-head-actions {
+  margin-inline-end: 0;
+}
+
 .care .care-menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -262,7 +266,7 @@
 
 .care-account-identity div {
   display: grid;
-  gap: 2px;
+  gap: var(--s-2xs);
   min-width: 0;
 }
 
