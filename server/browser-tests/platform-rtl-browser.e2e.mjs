@@ -71,8 +71,36 @@ async function signIn(browser, baseUrl, credentials) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   try {
     const page = await context.newPage();
+    const diagnostics = [];
+    page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') diagnostics.push('console: ' + message.text());
+    });
+    page.on('requestfailed', request => diagnostics.push(
+      'request failed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')
+    ));
+
     await page.goto(baseUrl + '/login.html', { waitUntil: 'domcontentloaded' });
-    await page.locator('#identifier').fill(credentials.identifier);
+    const identifier = page.locator('#identifier');
+    try {
+      await identifier.waitFor({ state: 'visible', timeout: 12_000 });
+    } catch {
+      // The shared auth form hides its fields and exposes Retry when the first
+      // session read fails. Retry only that read; never replay a login POST.
+      const retry = page.locator('#retry');
+      if (await retry.isVisible().catch(() => false)) {
+        await retry.click();
+        await identifier.waitFor({ state: 'visible', timeout: 12_000 });
+      } else {
+        const mainText = await page.locator('main').innerText().catch(() => '(main unavailable)');
+        throw new Error(
+          'login form did not become visible; URL=' + page.url() +
+          '; main=' + mainText +
+          '; browser diagnostics=' + diagnostics.join(' | ')
+        );
+      }
+    }
+    await identifier.fill(credentials.identifier);
     await page.locator('#password').fill(credentials.password);
     await page.locator('#login-form button[type="submit"]').click();
     await page.waitForURL(url => url.pathname !== '/login.html', { timeout: 20_000 });
