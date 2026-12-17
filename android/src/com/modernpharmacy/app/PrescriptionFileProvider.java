@@ -27,10 +27,35 @@ public final class PrescriptionFileProvider extends ContentProvider {
         if (!directory.exists() && !directory.mkdirs()) {
             throw new IOException("Unable to create the private camera cache.");
         }
+        cleanupExpired(directory);
         File target = new File(directory, UUID.randomUUID().toString() + ".jpg");
         if (!target.createNewFile()) throw new IOException("Unable to allocate camera output.");
         return new Uri.Builder().scheme("content").authority(AUTHORITY)
                 .appendPath("camera").appendPath(target.getName()).build();
+    }
+
+    public static void clearCameraCache(Context context) {
+        File directory = new File(context.getCacheDir(), CAMERA_DIRECTORY);
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isFile() && child.getName().matches("[0-9a-fA-F-]{36}\\.jpg")) {
+                // Only provider-generated JPEGs inside the app-private cache are eligible.
+                child.delete();
+            }
+        }
+    }
+
+    private static void cleanupExpired(File directory) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        long expiry = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
+        for (File child : children) {
+            if (child.isFile() && child.getName().matches("[0-9a-fA-F-]{36}\\.jpg") &&
+                    child.lastModified() > 0 && child.lastModified() < expiry) {
+                child.delete();
+            }
+        }
     }
 
     @Override public boolean onCreate() { return getContext() != null; }
