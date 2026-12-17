@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EntityPortal } from '../src/management/EntityPortal';
 
@@ -114,7 +114,7 @@ it('offers an obvious account menu and handles a failed server-backed logout', a
   await screen.findByText('عرض السنة');
   await actor.click(screen.getAllByRole('button', { name: 'حسابي' })[0]!);
   expect(screen.getByRole('dialog', { name: 'حساب الشركة' })).toBeTruthy();
-  await actor.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
+  await actor.click(within(screen.getByRole('dialog', { name: 'حساب الشركة' })).getByRole('button', { name: 'تسجيل الخروج' }));
   expect(screen.getByText('هل تريد إنهاء جلسة حساب الشركة على هذا الجهاز؟')).toBeTruthy();
   await actor.click(screen.getByRole('button', { name: 'تأكيد تسجيل الخروج' }));
   expect(await screen.findByText('انقطع الاتصال')).toBeTruthy();

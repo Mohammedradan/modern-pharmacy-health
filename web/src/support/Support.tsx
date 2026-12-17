@@ -174,7 +174,8 @@ function Board({ ctx }: { ctx: Context }) {
   const staff = !!ctx.branch;
   const [search, find] = useState(''),
     [filter, choose] = useState(''),
-    [category, group] = useState('');
+    [category, group] = useState(''),
+    [creating, setCreating] = useState(false);
   const detail = data?.detail?.id === selected ? data.detail : null;
   const panel = useRef<HTMLDivElement>(null),
     queue = useRef<HTMLDivElement>(null);
@@ -227,10 +228,10 @@ function Board({ ctx }: { ctx: Context }) {
             disabled={busy}
             onClick={() => {
               select('');
-              panel.current?.focus();
+              setCreating(value => !value);
             }}
           >
-            تذكرة جديدة
+            {creating ? 'إغلاق النموذج' : 'تذكرة جديدة'}
           </Button>
         )}
       </div>
@@ -274,6 +275,7 @@ function Board({ ctx }: { ctx: Context }) {
                 className="desk-row"
                 aria-pressed={selected === t.id}
                 onClick={() => {
+                  setCreating(false);
                   select(t.id);
                   if (selected === t.id) panel.current?.focus();
                 }}
@@ -297,7 +299,7 @@ function Board({ ctx }: { ctx: Context }) {
                 </small>
               </button>
             ))}
-            <small>آخر ١٠٠ تذكرة كحد أقصى · تحديث تلقائي كل ٢٠ ثانية</small>
+            <small>آخر 100 تذكرة كحد أقصى · تحديث تلقائي كل 20 ثانية</small>
           </div>
           <div className="desk-card desk-panel" tabIndex={-1} ref={panel}>
             {selected ? (
@@ -340,7 +342,7 @@ function Board({ ctx }: { ctx: Context }) {
                 <h2>اختر تذكرة لعرض المحادثة</h2>
                 <p>تظهر الرسائل بعد اختيار التذكرة فقط.</p>
               </div>
-            ) : (
+            ) : creating ? (
               <NewTicket
                 ctx={ctx}
                 busy={busy}
@@ -348,11 +350,12 @@ function Board({ ctx }: { ctx: Context }) {
                   write(async () => {
                     const id = await service.create(body);
                     reset();
+                    setCreating(false);
                     return id;
                   }, 'تم إنشاء التذكرة.')
                 }
               />
-            )}
+            ) : <div className="desk-empty"><h2>اختر محادثة أو أنشئ تذكرة جديدة</h2></div>}
           </div>
         </div>
       )}
@@ -466,7 +469,7 @@ function NewTicket({
             placeholder="اكتب التفاصيل التي تساعدنا على الرد…"
           />
         </label>
-        <Button type="submit" icon="send">
+        <Button type="submit" className="send-rtl" icon="send">
           {busy ? 'جارٍ الإرسال…' : 'إرسال التذكرة'}
         </Button>
       </fieldset>
@@ -548,7 +551,7 @@ export function Thread({
               placeholder="اكتب ردًا…"
             />
           </label>
-          <Button type="submit" icon="send" disabled={busy || !draft.trim() || fresh}>
+          <Button type="submit" className="send-rtl" icon="send" disabled={busy || !draft.trim() || fresh}>
             إرسال الرد
           </Button>
         </form>

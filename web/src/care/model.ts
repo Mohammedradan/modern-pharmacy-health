@@ -1,3 +1,5 @@
+import { careStatuses, statusLabels } from '../lib/statuses';
+import { formatDateTime } from '../lib/formatters';
 import { z } from 'zod';
 import { invalidateSummaryCache } from '../summary-cache';
 import { api } from '../dashboard';
@@ -14,18 +16,7 @@ export const types = {
   prescription_image: 'صورة وصفة أو عبوة',
 };
 export const ages = { child: 'طفل', teen: 'مراهق', adult: 'بالغ', elderly: 'كبير السن' };
-export const statuses: Record<string, string> = {
-  pending_review: 'بانتظار المراجعة',
-  in_review: 'قيد المراجعة',
-  approved: 'تمت الموافقة',
-  rejected: 'مرفوض',
-  submitted: 'تم الإرسال',
-  under_review: 'قيد الدراسة',
-  needs_info: 'مطلوب توضيح',
-  quoted: 'التسعيرة جاهزة',
-  converted_to_order: 'تحوّل إلى طلب شراء',
-  cancelled: 'ملغى',
-};
+export const statuses = statusLabels(careStatuses);
 const text = z.string(),
   id = text.min(1),
   optional = text.nullish(),
@@ -164,5 +155,5 @@ export function inline(file: File) {
   });
 }
 export function date(s: string) {
-  return new Date(s).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(new Date(s));
 }

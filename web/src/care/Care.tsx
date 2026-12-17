@@ -242,7 +242,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
                 </button>
               );
             })}
-            {data.entries.length === 100 && <small>تظهر أول ١٠٠ نتيجة فقط.</small>}
+            {data.entries.length === 100 && <small>تظهر أول 100 نتيجة فقط.</small>}
           </div>
           {data.detail ? (
             <div className="care-panel care-detail" tabIndex={-1}>

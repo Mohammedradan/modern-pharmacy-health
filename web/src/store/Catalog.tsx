@@ -196,7 +196,7 @@ export function Catalog(props: Props) {
           عرض المزيد
         </Button>
       ) : !result?.products.length ? (
-        <Notice kind="empty">لا توجد منتجات مطابقة في هذا الفرع.</Notice>
+        <Notice kind="empty">لا توجد منتجات مطابقة في هذا الفرع. يمكنك طلب المساعدة من الصيدلية. <a className="ui-button" href="/app/care#treatment">طلب علاج أو رفع وصفة</a> <a href="#shop">تغيير البحث أو الفرع</a></Notice>
       ) : null}
     </>
   );

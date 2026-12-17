@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { logout } from '../dashboard';
 import { Button, Icon, Notice } from '../ui/controls';
+import './care.css';
 
-export function PatientMenu({ name }: { name: string }) {
+export function PatientMenu({ name, triggerLabel = 'القائمة', triggerClass = 'care-menu-trigger' }: { name: string; triggerLabel?: string; triggerClass?: string }) {
+  const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -33,22 +35,25 @@ export function PatientMenu({ name }: { name: string }) {
   return (
     <>
       <button
-        className="care-menu-trigger"
+        className={triggerClass}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={showMenu}
       >
-        <Icon name="menu" />
-        القائمة
+        <Icon name={triggerLabel === 'حسابي' ? 'user' : 'menu'} />
+        {triggerLabel}
       </button>
       <dialog
+        role="dialog"
+        aria-modal="true"
         ref={dialog}
         className="ui-dialog care-account-dialog"
-        aria-labelledby="care-account-title"
+        aria-labelledby={titleId}
         onCancel={(event) => {
           if (busy) event.preventDefault();
         }}
+        onClick={(event) => { if ((event.target as Element).closest('a')) dialog.current?.close(); }}
         onClose={() => {
           setOpen(false);
           setConfirming(false);
@@ -56,7 +61,7 @@ export function PatientMenu({ name }: { name: string }) {
         }}
       >
         <div className="ui-title">
-          <h2 id="care-account-title">{confirming ? 'تأكيد تسجيل الخروج' : 'حسابي'}</h2>
+          <h2 id={titleId}>{confirming ? 'تأكيد تسجيل الخروج' : 'حسابي'}</h2>
           <Button
             aria-label="إغلاق"
             icon="close"
@@ -93,13 +98,16 @@ export function PatientMenu({ name }: { name: string }) {
                 <small>حساب العميل</small>
               </div>
             </div>
+            <a className="care-account-link" href="/app/store#orders"><Icon name="orders" />طلباتي</a>
+            <a className="care-account-link" href="/app/help"><Icon name="support" />الدعم والمحادثات</a>
+            <a className="care-account-link" href="/app/store#profile"><Icon name="user" />بياناتي وعناوين التوصيل</a>
             <a className="care-account-link" href="/app/store">
               <Icon name="store" />
               العودة إلى المتجر
             </a>
             <a className="care-account-link" href="/app/care#treatment">
               <Icon name="chat" />
-              العلاج والاستشارات
+              رعايتي الصحية (الوصفات والعلاج)
             </a>
             <button
               className="care-account-logout"

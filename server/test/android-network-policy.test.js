@@ -88,3 +88,14 @@ test('Android CI builds both secure and opt-in LAN APKs on Windows',()=>{
  assert.match(workflow,/modern-pharmacy-android-secure/);
  assert.match(workflow,/modern-pharmacy-android-lan-development/);
 });
+
+test('telephone and WhatsApp dispatch stays user-initiated and camera picker completes cancellation', () => {
+ assert.match(activity, /request\.isForMainFrame\(\) && request\.hasGesture\(\)/);
+ assert.match(activity, /isApprovedTelephoneLink\(link\)/);
+ assert.match(activity, /number\.matches/);
+ assert.match(activity, /ActivityNotFoundException \| SecurityException/);
+ assert.match(activity, /completePicker\(selected == null \? null : new Uri\[\]\{selected\}\)/);
+ assert.match(activity, /Intent\.FLAG_GRANT_READ_URI_PERMISSION \| Intent\.FLAG_GRANT_WRITE_URI_PERMISSION/);
+ assert.doesNotMatch(standard, /android\.permission\.CAMERA|READ_EXTERNAL_STORAGE/);
+ assert.doesNotMatch(lan, /android\.permission\.CAMERA|READ_EXTERNAL_STORAGE/);
+});

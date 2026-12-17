@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../dashboard';
 import { isRecord } from '../lib/errors';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { destinations } from '../ui/CustomerDock';
+import { PatientMenu } from '../care/PatientMenu';
 import { CustomerLayout } from '../ui/layouts';
 import { normalizeYemeniPhone } from '../lib/phone';
 import { add, checkout, login, problem, restore, save, start, type Shop } from './model';
@@ -9,13 +11,7 @@ import { Catalog } from './Catalog';
 import { Cart } from './Cart';
 import { Guest, History, Offers, Profile } from './Customer';
 import './store.css';
-const pages: [string, string, string][] = [
-  ['shop', 'store', 'المتجر'],
-  ['offers', 'gift', 'العروض'],
-  ['cart', 'cart', 'السلة'],
-  ['orders', 'orders', 'طلباتي'],
-  ['profile', 'user', 'حسابي'],
-];
+const pages = destinations;
 function route() {
   return pages.find(([id]) => location.hash === '#' + id)?.[0] ?? 'shop';
 }
@@ -57,11 +53,11 @@ export function Market({ shop }: { shop: Shop }) {
     [error, fail] = useState(''),
     [receipt, done] = useState<{ number: string; rx: boolean }>();
   const b = branches.find((v) => v.id === branchId)!;
-  const phone = normalizeYemeniPhone(b.whatsappPhone);
+  const phone = normalizeYemeniPhone(b.whatsappPhone || b.pharmacyPhone || settings.contactPhone);
   const link = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(b.whatsappUrl)
     ? b.whatsappUrl
     : phone
-      ? 'https://wa.me/' + phone.slice(1)
+      ? 'https://wa.me/' + phone.slice(1) + '?text=' + encodeURIComponent('مرحباً، أود التواصل مع الصيدلية.')
       : '';
   useEffect(() => {
     function change() {
@@ -92,7 +88,9 @@ export function Market({ shop }: { shop: Shop }) {
     return () => window.removeEventListener('focus', resume);
   }, [customer]);
   const count = items.length ? <span className="shop-count">{items.length}</span> : null;
-  const navigation = pages.map(([id, icon, label]) => (
+  const navigation = pages.map(([id, icon, label]) => id === 'profile' && customer ? (
+    <PatientMenu key={id} name={customer.displayName} triggerLabel="حسابي" triggerClass="shop-dock-account" />
+  ) : (
     <a key={id} href={'#' + id} aria-current={view === id ? 'page' : undefined}>
       <Icon name={icon} />
       {label}
@@ -227,8 +225,8 @@ export function Market({ shop }: { shop: Shop }) {
           <span>{settings.workingHours}</span>
           <bdi>{b.pharmacyPhone || settings.contactPhone}</bdi>
           {link && (
-            <a href={link} rel="noreferrer noopener">
-              واتساب الصيدلية
+            <a className="shop-whatsapp" href={link} rel="noreferrer noopener">
+              واتساب الصيدلية <bdi dir="ltr">{phone}</bdi>
             </a>
           )}
           </div>

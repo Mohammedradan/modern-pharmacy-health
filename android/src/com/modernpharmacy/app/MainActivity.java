@@ -221,6 +221,12 @@ public final class MainActivity extends Activity {
                 "api.whatsapp.com".equalsIgnoreCase(host);
     }
 
+    private static boolean isApprovedTelephoneLink(Uri address) {
+        if (!"tel".equalsIgnoreCase(address.getScheme())) return false;
+        String number = address.getSchemeSpecificPart();
+        return number != null && number.matches("\\+?[0-9][0-9() .-]{2,24}");
+    }
+
     private void connect(String value) {
         Uri address = validAddress(value);
         if (address == null) { configuration("عنوان الخادم غير صالح."); return; }
@@ -247,11 +253,11 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri link = request.getUrl();
                 if (sameOrigin(link)) return false;
-                if (request.isForMainFrame() && request.hasGesture() && isApprovedExternalLink(link)) {
+                if (request.isForMainFrame() && request.hasGesture() && (isApprovedExternalLink(link) || isApprovedTelephoneLink(link))) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, link));
-                    } catch (ActivityNotFoundException unavailable) {
-                        Toast.makeText(MainActivity.this, "لا يوجد متصفح لفتح الرابط.", Toast.LENGTH_SHORT).show();
+                    } catch (ActivityNotFoundException | SecurityException unavailable) {
+                        Toast.makeText(MainActivity.this, "لا يوجد تطبيق متاح لفتح الرابط.", Toast.LENGTH_SHORT).show();
                     }
                 }
                 return true;
@@ -297,8 +303,8 @@ public final class MainActivity extends Activity {
     private boolean launchGalleryPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("image/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png", "image/webp", "application/pdf"});
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(intent, PICK_IMAGE);
@@ -350,7 +356,8 @@ public final class MainActivity extends Activity {
     private boolean isSupportedImage(Uri uri) {
         if (uri == null || !"content".equals(uri.getScheme())) return false;
         String type = getContentResolver().getType(uri);
-        return "image/jpeg".equalsIgnoreCase(type) || "image/png".equalsIgnoreCase(type);
+        return "image/jpeg".equalsIgnoreCase(type) || "image/png".equalsIgnoreCase(type) ||
+                "image/webp".equalsIgnoreCase(type) || "application/pdf".equalsIgnoreCase(type);
     }
 
     private boolean hasCameraImage(Uri uri) {
@@ -393,7 +400,7 @@ public final class MainActivity extends Activity {
         }
         completePicker(selected == null ? null : new Uri[]{selected});
         if (resultCode == RESULT_OK && selected == null) {
-            Toast.makeText(this, "لم يتم اختيار صورة JPG أو PNG صالحة.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "لم يتم اختيار مرفق صالح.", Toast.LENGTH_SHORT).show();
         }
     }
 

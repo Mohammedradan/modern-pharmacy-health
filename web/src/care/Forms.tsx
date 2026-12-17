@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { z } from 'zod';
 import { isRecord } from '../lib/errors';
 import { ages, types, valid, inline, retryKey, errorText, type Client, type Orders } from './model';
@@ -95,30 +95,48 @@ export function Upload({
   required?: boolean;
   pick: (file?: File) => void;
 }) {
-  const [file, set] = useState<File>(),
-    [bad, invalid] = useState(false);
+  const [file, set] = useState<File>();
+  const [bad, invalid] = useState(false);
+  const id = useId();
+  const gallery = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  function clear() {
+    if (gallery.current) gallery.current.value = '';
+    if (camera.current) camera.current.value = '';
+    set(undefined); pick(undefined);
+  }
+  function selected(input: HTMLInputElement) {
+    const next = input.files?.[0];
+    if (!next) return;
+    if (!valid(next, rx)) { clear(); invalid(true); return; }
+    invalid(false); set(next); pick(next);
+    // Keep only the active input populated. This also allows changing the source.
+    const other = input === gallery.current ? camera.current : gallery.current;
+    if (other) other.value = '';
+  }
   return (
     <div className="medical-file">
-      <label>
-        المرفق الطبي {required ? '' : '(اختياري)'}
-        <small>{rx ? 'JPG · PNG' : 'JPG · PNG · WebP · PDF'} — حتى ٥ ميغابايت</small>
-        <input
-          type="file"
-          required={required || bad}
-          accept={rx ? 'image/jpeg,image/png' : 'image/jpeg,image/png,image/webp,application/pdf'}
-          onChange={(e) => {
-            const f = e.target.files?.[0],
-              bad = !!f && !valid(f, rx);
-            invalid(bad);
-            if (bad) e.target.value = '';
-            pick(bad ? undefined : f);
-            set(bad ? undefined : f);
-          }}
-        />
-      </label>
+      <strong>المرفق الطبي {required ? '' : '(اختياري)'}</strong>
+      <small>{rx ? 'JPG · PNG' : 'JPG · PNG · WebP · PDF'} — حتى 5 ميغابايت</small>
+      <div className="medical-file-choices">
+        <label className="medical-file-choice" htmlFor={id + '-gallery'}>
+          <input className="sr-only" ref={gallery} id={id + '-gallery'} type="file" required={required && !file}
+            accept={rx ? 'image/jpeg,image/png' : 'image/jpeg,image/png,image/webp,application/pdf'}
+            onChange={event => selected(event.currentTarget)} />
+          اختيار صورة {rx ? '' : 'أو PDF '}من الجهاز
+        </label>
+        <label className="medical-file-choice" htmlFor={id + '-camera'}>
+          <input className="sr-only" ref={camera} id={id + '-camera'} type="file"
+            accept="image/*" capture="environment" onChange={event => selected(event.currentTarget)} />
+          التقاط صورة بالكاميرا
+        </label>
+      </div>
       {bad && <p role="alert">تحقق من نوع المرفق وحجمه.</p>}
-      {file &&
-        (file.type === 'application/pdf' ? <small>مستند PDF جاهز للإرسال</small> : <Preview file={file} />)}
+      {required && !file && <small>المرفق مطلوب لإرسال هذا الطلب.</small>}
+      {file && <div><small dir="auto">{file.name} · {new Intl.NumberFormat('ar-u-nu-latn', { maximumFractionDigits: 2 }).format(file.size / 1048576)} ميغابايت</small>
+        {file.type !== 'application/pdf' && <Preview file={file} />}
+        <button type="button" onClick={() => { clear(); invalid(false); }}>إزالة الملف</button>
+      </div>}
     </div>
   );
 }

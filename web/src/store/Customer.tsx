@@ -1,3 +1,4 @@
+import { orderStatuses, statusLabel } from '../lib/statuses';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
@@ -26,19 +27,6 @@ const order = z.object({
   status: text,
 });
 const line = z.object({ name: text, quantityNumerator: text, quantityDenominator: text });
-const statuses: Record<string, string> = {
-  submitted: 'تم الإرسال',
-  under_review: 'قيد المراجعة',
-  accepted: 'مقبول',
-  preparing: 'قيد التجهيز',
-  ready: 'جاهز',
-  dispatched: 'خرج للتوصيل',
-  delivered: 'تم التسليم',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
-  delivery_failed: 'تعذّر التسليم',
-  needs_revalidation: 'يتطلب إعادة تحقق',
-};
 function useLoad<T>(load: () => Promise<T>, key: string) {
   const [data, set] = useState<T>(),
     [error, fail] = useState(''),
@@ -190,7 +178,7 @@ export function History({ customer }: { customer: Customer }) {
             <div className="panel" key={o.id}>
               <div className="shop-between">
                 <bdi>{o.orderNumber}</bdi>
-                <strong>{statuses[o.status] ?? o.status}</strong>
+                <strong>{statusLabel(orderStatuses, o.status)}</strong>
               </div>
               <p>
                 {o.branchName} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
@@ -237,9 +225,9 @@ export function Profile({ customer }: { customer: Customer | null }) {
             <Icon name="support" />
             الدعم والمحادثات
           </a>
-          <a href="/app/store#view-addresses">
+          <a href="/app/store#cart">
             <Icon name="pin" />
-            العناوين المحفوظة
+            عناوين التوصيل عند إتمام الطلب
           </a>
           <Button className="quiet" icon="logout" onClick={logout}>
             تسجيل الخروج

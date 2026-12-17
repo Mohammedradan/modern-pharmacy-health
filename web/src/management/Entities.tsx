@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { entityStatuses, statusLabels } from '../lib/statuses';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
@@ -6,7 +7,7 @@ import { DataTable, Pagination } from '../ui/data';
 import { entityList, numberText, pageCount, pageSize, problem, type EntityProfile } from './model';
 
 type Decision = 'approve' | 'reject' | 'suspend' | 'reactivate';
-const statusLabel: Record<EntityProfile['status'], string> = { pending: 'بانتظار الاعتماد', approved: 'معتمدة', suspended: 'موقوفة', rejected: 'مرفوضة' };
+const statusLabel = statusLabels(entityStatuses);
 const decisionLabel: Record<Decision, string> = { approve: 'اعتماد الجهة', reject: 'رفض الجهة', suspend: 'تعليق الجهة', reactivate: 'إعادة تفعيل الجهة' };
 
 export function Entities({ workspace }: { workspace: Workspace }) {

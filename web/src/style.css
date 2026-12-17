@@ -1194,3 +1194,53 @@ footer {
     min-height: 50px;
   }
 }
+
+/* The closed dialog must remain hidden; only an open drawer is a flex column. */
+.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+.drawer-navigation {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.drawer .staff-navigation .nav-groups,
+.drawer .staff-navigation .nav-group-links {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.drawer .staff-navigation .nav-group-links[hidden] { display: none; }
+.drawer .staff-navigation .nav-group-links {
+  width: auto;
+}
+.drawer .staff-navigation a {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+.drawer-account {
+  flex: 0 0 auto;
+  border-top: 1px solid #1e293b;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+}
+.drawer-account small { color: #cbd5e1; }
+.drawer-account button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 0.75rem;
+  text-align: start;
+  color: #f87171;
+}
+.drawer-account p { color: #fca5a5; }

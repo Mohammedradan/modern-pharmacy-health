@@ -10,6 +10,7 @@ type StaffProps = {
   children: ReactNode;
   onNavigate?: (target: URL, source: HTMLAnchorElement) => boolean;
   routeKey?: string;
+  drawerFooter?: ReactNode;
 };
 export class RouteErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -23,7 +24,7 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { fai
   }
 }
 
-export function StaffLayout({ navigation, toolbar, home, shortcuts, children, onNavigate, routeKey }: StaffProps) {
+export function StaffLayout({ navigation, toolbar, home, shortcuts, children, onNavigate, routeKey, drawerFooter }: StaffProps) {
   const drawer = useRef<HTMLDialogElement>(null);
   const open = () => drawer.current?.showModal();
   return (
@@ -47,7 +48,8 @@ export function StaffLayout({ navigation, toolbar, home, shortcuts, children, on
         <button aria-label="إغلاق القائمة" onClick={() => drawer.current?.close()}>
           <Icon name="close" />
         </button>
-        {navigation}
+        <div className="drawer-navigation">{navigation}</div>
+        {drawerFooter}
       </dialog>
       <header>
         <button className="menu" aria-label="القائمة" aria-haspopup="dialog" onClick={open}>

@@ -504,7 +504,7 @@
     z-index: var(--z-mobile-dock);
     border-top: 1px solid var(--line);
   }
-  .market .customer-layout > [role='navigation'] a {
+  .market .customer-layout > [role='navigation'] :is(a, .shop-dock-account) {
     display: flex;
     position: relative;
     flex-direction: column;
@@ -711,3 +711,6 @@
     width: 17px;
   }
 }
+
+.shop-whatsapp { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; color: #166534; background: #f0fdf4; border-radius: var(--radius-control); }
+.shop-price, .shop-count { font-variant-numeric: tabular-nums; }
