@@ -38,7 +38,7 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
         ? /\?v=20261217b$/
         : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
           ? /\?v=20261217c$/
-          : page === 'customer-support.html' && (href.startsWith('/storefront.css') || href.startsWith('/support.css'))
+          : (page === 'customer-support.html' && (href.startsWith('/storefront.css') || href.startsWith('/support.css'))) || (page === 'storefront.html' && href.startsWith('/storefront.css'))
             ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
