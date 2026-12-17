@@ -43,8 +43,8 @@ describe('responsive dashboard composition', () => {
 
 
   it('positions only the mobile drawer close button absolutely, never accordion toggles', () => {
-    expect(styles).toMatch(/\.drawer\\s*>\\s*button\\s*\\{[^}]*position:\\s*absolute;/);
-    expect(styles).not.toMatch(/\.drawer\\s+button\\s*\\{[^}]*position:\\s*absolute;/);
+    expect(styles).toMatch(/\.drawer\s*>\s*button\s*\{[^}]*position:\s*absolute;/);
+    expect(styles).not.toMatch(/\.drawer\s+button\s*\{[^}]*position:\s*absolute;/);
     expect(styles).toContain('.staff-navigation .nav-group-toggle');
   });
 
