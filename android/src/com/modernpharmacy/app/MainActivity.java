@@ -124,6 +124,7 @@ public final class MainActivity extends Activity {
             web = null;
         }
         cancelPendingPicker();
+        PrescriptionFileProvider.clearCameraCache(this);
         body.removeAllViews();
 
         ScrollView scroll = new ScrollView(this);
@@ -383,14 +384,6 @@ public final class MainActivity extends Activity {
                 pendingCameraUri = null; // The WebView now owns this temporary content URI.
             } else if (!cameraResult && data != null && isSupportedImage(data.getData())) {
                 selected = data.getData();
-                try {
-                    int grantFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
-                    if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 && grantFlags != 0) {
-                        getContentResolver().takePersistableUriPermission(selected, grantFlags);
-                    }
-                } catch (SecurityException ignored) {
-                    // The transient result grant remains sufficient for this upload flow.
-                }
             }
         }
         pendingCameraCapture = false;
@@ -412,6 +405,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         cancelPendingPicker();
         if (web != null) { web.setWebChromeClient(null); web.destroy(); web = null; }
+        PrescriptionFileProvider.clearCameraCache(this);
         super.onDestroy();
     }
 }
