@@ -34,7 +34,9 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
     const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^\"]*)?)"/g)];
     assert.ok(links.length, `${page} should load at least one stylesheet`);
     for (const [, href] of links) {
-      assert.match(href, /\?v=20261217a$/, `${page} stylesheet ${href} must be cache-busted`);
+      const version = page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
+        ? /\?v=20261217b$/ : /\?v=20261217b$/;
+      assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
 });
@@ -154,7 +156,7 @@ test('executive dashboard keeps the regression-guard hooks intact', () => {
   const html = read('admin.html');
   assert.match(html, /platform-home\.js/);
   assert.match(html, /id="shortcuts"/);
-  assert.match(html, /href="\/platform-shell\.css\?v=20261217a"/);
+  assert.match(html, /href="\/platform-shell\.css\?v=20261217b"/);
   const home = read('platform-home.js');
   assert.match(home, /startWorkspace\(/);
   assert.match(home, /\{\s*shell:\s*'admin'\s*\}/);

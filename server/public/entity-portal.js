@@ -2,16 +2,16 @@ import { api, icon, startWorkspace } from './platform-shell.js';
 
 const $ = (selector) => document.querySelector(selector);
 
-const STATUS_LABELS = {
+const STATUS_LABELS = Object.freeze({
   pending: 'بانتظار الموافقة',
-  approved: 'نشطة',
+  approved: 'معتمدة',
   rejected: 'مرفوضة',
+  suspended: 'معلّقة',
   draft: 'مسودة',
   pending_review: 'بانتظار المراجعة',
   published: 'منشورة',
-  paused: 'موقوفة',
-  suspended: 'موقوف'
-};
+  paused: 'موقوفة'
+});
 
 const KIND_LABELS = { offer: 'عرض', service: 'خدمة', package: 'باقة' };
 
@@ -71,6 +71,44 @@ function notify(text, error = false) {
   message.textContent = text;
 }
 
+function activateEntityTab(name, focus = false) {
+  const buttons = [...document.querySelectorAll('[data-entity-tab]')];
+  const target = buttons.find(button => button.dataset.entityTab === name && !button.hidden);
+  if (!target) return;
+  for (const button of buttons) {
+    const selected = button === target;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  for (const panel of document.querySelectorAll('[data-entity-panel]')) {
+    panel.hidden = panel.dataset.entityPanel !== name;
+  }
+  if (focus) target.focus();
+  if (name === 'offers') {
+    if (state.offers) renderOffers();
+    else void refreshOffers('all', 0);
+  }
+}
+
+function setupEntityTabs(profile) {
+  const enabled = new Set(profile.enabledModules || []);
+  const offersTab = $('[data-entity-tab="offers"]');
+  offersTab.hidden = profile.status !== 'approved' || !enabled.has('offers');
+  for (const button of document.querySelectorAll('[data-entity-tab]')) {
+    button.addEventListener('click', () => activateEntityTab(button.dataset.entityTab));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const visible = [...document.querySelectorAll('[data-entity-tab]:not([hidden])')];
+      const current = visible.indexOf(button);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1
+        : (current + (event.key === 'ArrowLeft' ? 1 : visible.length - 1)) % visible.length;
+      event.preventDefault();
+      activateEntityTab(visible[next].dataset.entityTab, true);
+    });
+  }
+  activateEntityTab('profile');
+}
+
 function setupShortcuts() {
   const dock = document.querySelector('.care-dock');
   if (!dock) return;
@@ -83,16 +121,25 @@ function setupShortcuts() {
     button.addEventListener('click', run);
     dock.insertBefore(button, more);
   }
-  action('الرئيسية', 'dashboard', () => window.scrollTo(0, 0));
-  if (!$('#panel-offers').hidden) {
-    action('العروض', 'gift', () => $('#panel-offers').scrollIntoView());
-    action('عرض جديد', 'plus', () => $('#add-offer').click());
+  action('الرئيسية', 'dashboard', () => { activateEntityTab('profile'); window.scrollTo(0, 0); });
+  if (!$('[data-entity-tab="offers"]').hidden) {
+    action('العروض', 'gift', () => activateEntityTab('offers'));
+    action('عرض جديد', 'plus', () => {
+      activateEntityTab('offers');
+      $('#add-offer').click();
+    });
   }
-  if (!$('#edit-profile').hidden) action('بياناتي', 'building', () => $('#edit-profile').click());
+  action('الطلبات', 'orders', () => activateEntityTab('requests'));
+  if (!$('#edit-profile').hidden) action('بياناتي', 'building', () => {
+    activateEntityTab('profile');
+    $('#edit-profile').click();
+  });
 }
 
 function renderProfile(profile) {
   $('#portal-title').textContent = `بوابة ${profile.categoryName}`;
+  $('#portal-business-name').textContent = profile.businessName || '—';
+  $('#portal-role').textContent = `حساب جهة · ${profile.categoryName}`;
   const chip = $('#status-chip');
   chip.hidden = false;
   chip.dataset.status = profile.status;
@@ -171,7 +218,24 @@ function readableAccent(hex) {
 }
 
 function statusLabel(status) {
-  return STATUS_LABELS[status] || status;
+  return STATUS_LABELS[status] || 'حالة غير معروفة';
+}
+
+function renderRequestPanel(profile) {
+  const status = STATUS_LABELS[profile.status] ? profile.status : 'unknown';
+  const chip = $('#request-status');
+  chip.dataset.status = status;
+  chip.textContent = statusLabel(profile.status);
+  $('#request-business').textContent = profile.businessName || '—';
+  $('#request-category').textContent = profile.categoryName || '—';
+  $('#request-created').textContent = fmtDate(profile.createdAt);
+  const guidance = {
+    pending: 'تم استلام طلب الانضمام، وهو بانتظار مراجعة إدارة المنصة.',
+    approved: 'تم اعتماد الجهة. يمكنك استخدام الوحدات المفعّلة في ملفك.',
+    rejected: 'لم تتم الموافقة على طلب الانضمام. يرجى التواصل مع إدارة المنصة لمعرفة الإجراء التالي.',
+    suspended: 'حساب الجهة معلّق حالياً، وقد أوقفت الإدارة الوصول إلى وحداته.'
+  };
+  $('#request-guidance').textContent = guidance[profile.status] || 'تعذّر تحديد حالة طلب الانضمام الحالية.';
 }
 
 function renderStats(offers) {
@@ -221,10 +285,10 @@ function offerRow(offer) {
     star.title = 'عرض مميز';
     title.append(star);
   }
-  title.append(chip(STATUS_LABELS[offer.status] || offer.status, offer.status));
+  title.append(chip(statusLabel(offer.status), offer.status));
   const meta = document.createElement('div');
   meta.className = 'offer-row-meta';
-  meta.append(document.createTextNode(`${KIND_LABELS[offer.kind] || offer.kind} · ${fmtDate(offer.startsAt)}${offer.endsAt ? ' → ' + fmtDate(offer.endsAt) : ''}`));
+  meta.append(document.createTextNode(`${KIND_LABELS[offer.kind] || 'نوع غير معروف'} · ${fmtDate(offer.startsAt)}${offer.endsAt ? ' → ' + fmtDate(offer.endsAt) : ''}`));
   if (offer.targetCategories?.length) meta.append(document.createTextNode(' · مستهدف: ' + offer.targetCategories.join('، ')));
   body.append(title, meta);
   row.append(body);
@@ -373,6 +437,8 @@ startWorkspace(async () => {
   if (!profile) throw new Error('لا توجد بيانات جهة مرتبطة بهذا الحساب.');
   state.profile = profile;
   renderProfile(profile);
+  renderRequestPanel(profile);
+  setupEntityTabs(profile);
   setupShortcuts();
   if (profile.status !== 'approved') return;
 
@@ -401,7 +467,7 @@ startWorkspace(async () => {
     if ($('#edit-profile').hidden) return;
     renderProfile(state.profile);
     $('#profile-message').textContent = '';
-    $('#panel-profile').showModal();
+    $('#profile-editor').showModal();
   });
   $('#add-offer').addEventListener('click', () => {
     if ($('#panel-offers').hidden) return;
@@ -428,7 +494,7 @@ startWorkspace(async () => {
       const result = await api.request('/entity/profile', { method: 'PATCH', body: { fields } });
       state.profile = result.profile;
       renderProfile(result.profile);
-      $('#panel-profile').close();
+      $('#profile-editor').close();
       const ignored = Object.entries(fields).some(([key, value]) => (result.profile[key] ?? '') !== value);
       if (ignored) notify('حُفظت البيانات المتاحة لفئتك فقط. راجع القيم المحفوظة في ملف الجهة.', true);
       else notify('تم حفظ بيانات الجهة.');
@@ -507,5 +573,5 @@ startWorkspace(async () => {
     }
   });
 
-  if (!$('#panel-offers').hidden || !$('#panel-stats').hidden) await refreshOffers();
+  if (!$('[data-entity-tab="offers"]').hidden) await refreshOffers();
 });

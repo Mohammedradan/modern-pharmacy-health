@@ -128,11 +128,32 @@ test('only login, enrollment and public registration may start without a CSRF co
     error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
   await assert.rejects(api.request('/orders', { method: 'POST', body: {} }), error =>
     error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
-  for (const [path, method] of [['/entity/profile', 'PATCH'], ['/entity/offers', 'POST'], ['/auth/register-entity', 'PATCH']]) {
+  for (const [path, method] of [['/entity/profile', 'PATCH'], ['/entity/offers', 'POST'], ['/entity/offers/draft-1', 'DELETE'], ['/auth/register-entity', 'PATCH']]) {
     await assert.rejects(api.request(path, { method, body: {} }), error =>
       error instanceof PlatformApiError && error.code === 'CSRF_TOKEN_MISSING');
   }
   assert.equal(calls.length, 4);
+});
+
+
+test('platform client sends draft deletion as a CSRF-protected same-origin DELETE', async () => {
+  let received;
+  const api = createPlatformApi({
+    cookieReader: () => '__Host-pharmacy_csrf=delete-token-123',
+    fetchImpl: async (url, options) => {
+      received = { url, options };
+      return jsonResponse(200, { offerId: 'draft-1', deleted: true });
+    }
+  });
+  const result = await api.request('/entity/offers/draft-1', { method: 'DELETE' });
+  assert.deepEqual(result, { offerId: 'draft-1', deleted: true });
+  assert.equal(received.url, '/api/v1/entity/offers/draft-1');
+  assert.equal(received.options.method, 'DELETE');
+  assert.equal(received.options.headers['X-CSRF-Token'], 'delete-token-123');
+  assert.equal(received.options.credentials, 'same-origin');
+  assert.equal(received.options.cache, 'no-store');
+  assert.equal(received.options.redirect, 'error');
+  assert.equal(received.options.body, undefined);
 });
 
 test('platform client surfaces server conflicts without retrying', async () => {
@@ -157,7 +178,7 @@ test('platform client normalizes network errors and rejects unsafe paths or meth
     error instanceof PlatformApiError && error.code === 'NETWORK_ERROR');
   await assert.rejects(api.request('https://attacker.example/api'), TypeError);
   await assert.rejects(api.request('../auth/session'), TypeError);
-  await assert.rejects(api.request('/auth/session', { method: 'DELETE' }), TypeError);
+  await assert.rejects(api.request('/auth/session', { method: 'PUT' }), TypeError);
 });
 
 test('CSRF cookie parser supports secure and local development cookie names', () => {

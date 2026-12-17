@@ -197,6 +197,31 @@ test('entity self-registration, admin approval and public publishing end-to-end'
 
   const afterPause = await call(handler, { path: '/api/v1/public/offers' });
   assert.ok(!afterPause.body.offers.some(o => o.offerId === offerId));
+
+  // 9. Draft deletion is available only through the authenticated, CSRF-gated
+  // entity route; submitted/non-draft offers remain protected from deletion.
+  const nonDraftDelete = await call(handler, {
+    method: 'DELETE', path: `/api/v1/entity/offers/${offerId}`, headers: entityHeaders
+  });
+  assert.equal(nonDraftDelete.status, 409);
+  assert.equal(nonDraftDelete.body.error, 'OFFER_STATUS_INVALID');
+
+  const missingCsrfDelete = await call(handler, {
+    method: 'DELETE', path: `/api/v1/entity/offers/${offerId}`,
+    headers: { origin, cookie: entityHeaders.cookie }
+  });
+  assert.equal(missingCsrfDelete.status, 403);
+  assert.equal(missingCsrfDelete.body.error, 'CSRF_REJECTED');
+
+  // Simulate an existing unsent draft: the domain service only permits deletion
+  // while status=draft and continues to write its deletion audit event.
+  db.prepare("UPDATE entity_offers SET status = 'draft' WHERE id = ?").run(offerId);
+  const deleted = await call(handler, {
+    method: 'DELETE', path: `/api/v1/entity/offers/${offerId}`, headers: entityHeaders
+  });
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(deleted.body, { offerId, deleted: true });
+  assert.equal(db.prepare('SELECT 1 FROM entity_offers WHERE id = ?').get(offerId), undefined);
 });
 
 test('entity registration throttling and origin rejection apply', async t => {

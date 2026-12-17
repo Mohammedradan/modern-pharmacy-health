@@ -21,7 +21,7 @@ export declare class PlatformApiError extends Error {
 }
 
 export interface PlatformRequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | undefined;
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE' | undefined;
   /** JSON request body. Use `rawBody` for binary uploads. */
   body?: object | undefined;
   rawBody?: Blob | ArrayBuffer | ArrayBufferView | undefined;
