@@ -36,6 +36,8 @@ const offerSchema = z.object({
   description: text.nullish(),
   kind: z.enum(['offer', 'service', 'package']),
   status: z.enum(['draft', 'pending_review', 'published', 'paused', 'rejected']),
+  pausedFrom: z.enum(['pending_review', 'published']).nullable().optional(),
+  decisionNote: text.nullish(),
   isFeatured: z.boolean().optional(),
   displayOrder: z.number().int().optional(),
   priceMinor: z.union([z.number(), z.string()]).nullish(),
