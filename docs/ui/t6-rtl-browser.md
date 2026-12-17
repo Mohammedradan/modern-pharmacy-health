@@ -10,7 +10,7 @@
 npm ci
 npm install --no-save --package-lock=false playwright@1.66.0
 npx playwright install chromium
-node --test test/platform-rtl-browser.e2e.mjs
+node --test browser-tests/platform-rtl-browser.e2e.mjs
 ```
 
 لا يضيف تثبيت Playwright إلى `package.json` أو `package-lock.json`؛ إنه اعتماد اختبار مؤقت. وفي CI تُثبت حزم Chromium النظامية أيضًا عبر `playwright install --with-deps chromium`.
