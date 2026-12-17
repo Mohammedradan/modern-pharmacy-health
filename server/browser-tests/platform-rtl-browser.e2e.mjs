@@ -80,8 +80,8 @@ async function signIn(browser, baseUrl, credentials) {
       'request failed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')
     ));
 
-    await page.goto(baseUrl + '/login.html', { waitUntil: 'domcontentloaded' });
-    const identifier = page.locator('#identifier');
+    await page.goto(baseUrl + '/app/login', { waitUntil: 'domcontentloaded' });
+    const identifier = page.locator('input[name="identifier"]');
     try {
       await identifier.waitFor({ state: 'visible', timeout: 12_000 });
     } catch {
@@ -103,7 +103,7 @@ async function signIn(browser, baseUrl, credentials) {
     await identifier.fill(credentials.identifier);
     await page.locator('#password').fill(credentials.password);
     await page.locator('#login-form button[type="submit"]').click();
-    await page.waitForURL(url => url.pathname !== '/login.html', { timeout: 20_000 });
+    await page.waitForURL(url => url.pathname !== '/app/login', { timeout: 20_000 });
     await visibleWorkspace(page);
     return await context.storageState();
   } finally {
