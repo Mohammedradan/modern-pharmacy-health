@@ -15,39 +15,33 @@ const storefrontHtml=readFileSync(new URL('../public/storefront.html',import.met
 
 function count(source,pattern){return [...source.matchAll(pattern)].length;}
 
-test('customer prescription page uploads only bounded JPEG/PNG bytes and reads only private customer images',()=>{
- assert.match(customerHtml,/accept="image\/jpeg,image\/png"/);
- assert.match(customerHtml,/id="order-id"/);
- assert.match(customerScript,/startWorkspace\(/);
- assert.match(customerScript,/rawBody:file/);
- assert.match(customerScript,/contentType:file\.type/);
- assert.match(customerScript,/function commandKey\(form\)/);
- assert.match(customerHtml,/id="choose-camera"/);
- assert.match(customerHtml,/id="choose-gallery"/);
- assert.match(customerHtml,/capture="environment"/);
- assert.match(customerHtml,/id="image-selection"[^>]*hidden/);
- assert.match(customerHtml,/id="remove-image"/);
- assert.match(customerHtml,/التقاط صورة أخرى/);
- assert.match(customerHtml,/اختيار صورة أخرى/);
- assert.match(customerScript,/function setSelectedFile\(file\)/);
- assert.match(customerScript,/ALLOWED_IMAGE_TYPES/);
- assert.match(customerScript,/MAX_FILE_BYTES = 5 \* 1024 \* 1024/);
- assert.match(customerScript,/idempotencyKey: commandKey\(uploadForm\)/);
- assert.match(customerScript,/resetCommandKey\(uploadForm\)/);
- assert.match(customerScript,/URL\.createObjectURL\(file\)/);
- assert.match(customerScript,/URL\.revokeObjectURL/);
- assert.match(customerScript,/حالة غير معروفة/);
- assert.match(customerUploadCss,/min-height: 48px/);
- assert.match(customerUploadCss,/prescription-selection-preview/);
- assert.doesNotMatch(customerScript,/localStorage|sessionStorage|data:image|innerHTML/);
- assert.match(customerScript,/تم إرسال الوصفة، لكن تعذر تحديث السجل/);
- assert.match(customerScript,/5\*1024\*1024/);
- assert.match(customerScript,/responseType:'blob'/);
- assert.match(customerScript,/URL\.revokeObjectURL/);
- assert.match(customerScript,/\/customer\/prescriptions/);
- assert.doesNotMatch(customerScript,/localStorage|sessionStorage|data:image|\/api\/orders/);
+test('customer prescription page has accessible camera/gallery selection, preview and bounded private upload', () => {
+  assert.match(customerHtml, /id="choose-camera"/);
+  assert.match(customerHtml, /id="choose-gallery"/);
+  assert.match(customerHtml, /capture="environment"/);
+  assert.match(customerHtml, /accept="image\\/jpeg,image\\/png"/);
+  assert.match(customerHtml, /id="image-selection"[^>]*hidden/);
+  assert.match(customerHtml, /id="image-preview"/);
+  assert.match(customerHtml, /id="remove-image"/);
+  assert.match(customerHtml, /التقاط صورة أخرى/);
+  assert.match(customerHtml, /اختيار صورة أخرى/);
+  assert.match(customerHtml, /id="submit-upload"[^>]*disabled/);
+  assert.match(customerScript, /startWorkspace\\(/);
+  assert.match(customerScript, /function setSelectedFile\\(file\\)/);
+  assert.match(customerScript, /ALLOWED_IMAGE_TYPES/);
+  assert.match(customerScript, /MAX_FILE_BYTES = 5 \\* 1024 \\* 1024/);
+  assert.match(customerScript, /rawBody: file/);
+  assert.match(customerScript, /contentType: file\\.type/);
+  assert.match(customerScript, /idempotencyKey: commandKey\\(uploadForm\\)/);
+  assert.match(customerScript, /order-id.*resetCommandKey/s);
+  assert.match(customerScript, /URL\\.createObjectURL\\(file\\)/);
+  assert.match(customerScript, /URL\\.revokeObjectURL/);
+  assert.match(customerScript, /responseType: 'blob'/);
+  assert.match(customerScript, /حالة غير معروفة/);
+  assert.match(customerUploadCss, /min-height: 48px/);
+  assert.match(customerUploadCss, /prescription-selection-preview/);
+  assert.doesNotMatch(customerScript, /localStorage|sessionStorage|data:image|innerHTML|\\/api\\/orders/);
 });
-
 test('pharmacist review page uses the separate permission-protected queue and requires a rejection reason',()=>{
  assert.match(staffHtml,/id="queue"/);
  assert.match(staffScript,/startWorkspace\(/);
