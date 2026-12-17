@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Supply } from './purchasing/Supply';
 import { Dispatch } from './dispatch/Dispatch';
@@ -40,8 +40,23 @@ const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 function Navigation({ pages }: { pages: Page[] }) {
+  const groups = groupNavigation(pages);
+  const navigationId = useId();
+  const currentGroupIndex = groups.findIndex((group) =>
+    group.pages.some((page) => page.path === location.pathname),
+  );
+  const [expandedIndex, setExpandedIndex] = useState(() =>
+    currentGroupIndex >= 0 ? currentGroupIndex : groups.length ? 0 : -1,
+  );
+
+  // Keep the destination's group visible after in-app navigation, but let the
+  // user collapse it or open a different group without changing permissions.
+  useEffect(() => {
+    setExpandedIndex(currentGroupIndex >= 0 ? currentGroupIndex : groups.length ? 0 : -1);
+  }, [currentGroupIndex, groups.length]);
+
   return (
-    <nav aria-label="أقسام المنصة">
+    <nav className="staff-navigation" aria-label="أقسام المنصة">
       <div className="brand">
         <img src="/pharmacy.svg" alt="" width="42" />
         الصيدلية الحديثة
@@ -54,21 +69,52 @@ function Navigation({ pages }: { pages: Page[] }) {
         <Icon name="dashboard" />
         الرئيسية
       </a>
-      {groupNavigation(pages).map(({ title, pages: links }) => (
-        <section key={title}>
-          <h3>{title}</h3>
-          {links.map((p) => (
-            <a key={p.path} href={p.path} className={p.path === location.pathname ? 'current' : undefined}
-              aria-current={p.path === location.pathname ? 'page' : undefined}>
-              <Icon name={p.icon} />{p.label}
-            </a>
-          ))}
-        </section>
-      ))}
+      <div className="nav-groups">
+        {groups.map(({ title, pages: links }, index) => {
+          const expanded = expandedIndex === index;
+          const panelId = `${navigationId}-group-${index}`;
+          const containsCurrentPage = links.some((page) => page.path === location.pathname);
+          return (
+            <section className="nav-group" key={title}>
+              <button
+                type="button"
+                className="nav-group-toggle"
+                aria-expanded={expanded}
+                aria-controls={panelId}
+                onClick={() => setExpandedIndex((current) => current === index ? -1 : index)}
+              >
+                <span className="nav-group-title">
+                  <span>{title}</span>
+                  <span className="nav-group-count" aria-label={`${links.length} أقسام`}>{links.length}</span>
+                </span>
+                <Icon name="chevron" />
+              </button>
+              <div
+                className="nav-group-links"
+                id={panelId}
+                hidden={!expanded}
+                aria-label={title}
+                data-active-group={containsCurrentPage ? 'true' : undefined}
+              >
+                {links.map((page) => (
+                  <a
+                    key={page.path}
+                    href={page.path}
+                    className={page.path === location.pathname ? 'current' : undefined}
+                    aria-current={page.path === location.pathname ? 'page' : undefined}
+                  >
+                    <Icon name={page.icon} />
+                    {page.label}
+                  </a>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </nav>
   );
 }
-
 function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
   return (
     <Panel
