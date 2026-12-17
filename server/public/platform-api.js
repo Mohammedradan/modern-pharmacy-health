@@ -67,8 +67,8 @@ export function createPlatformApi({
     method = 'GET', body, rawBody, contentType, responseType = 'json', idempotencyKey, signal, expectedViewer, expectedBranch
   } = {}) {
     const verb = String(method).toUpperCase();
-    if (!['GET', 'POST', 'PATCH'].includes(verb)) {
-      throw new TypeError('Only GET, POST and PATCH are supported.');
+    if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(verb)) {
+      throw new TypeError('Only GET, POST, PATCH and DELETE are supported.');
     }
     if (body !== undefined && rawBody !== undefined) throw new TypeError('Use either JSON body or rawBody, not both.');
     if (!['json','blob'].includes(responseType)) throw new TypeError('Unsupported response type.');
