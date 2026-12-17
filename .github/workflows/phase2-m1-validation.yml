@@ -72,6 +72,16 @@ jobs:
         working-directory: server
         run: npm test
 
+      - name: Install pinned Playwright Chromium for RTL browser checks
+        working-directory: server
+        run: |
+          npm install --no-save --package-lock=false playwright@1.66.0
+          npx playwright install --with-deps chromium
+
+      - name: Run T6 RTL responsive browser acceptance
+        working-directory: server
+        run: node --test test/platform-rtl-browser.e2e.mjs
+
       - name: Security suite evidence (M10.3 named list)
         working-directory: server
         run: npm run test:security
