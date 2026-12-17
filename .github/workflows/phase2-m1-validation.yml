@@ -80,7 +80,7 @@ jobs:
 
       - name: Run T6 RTL responsive browser acceptance
         working-directory: server
-        run: node --test test/platform-rtl-browser.e2e.mjs
+        run: node --test browser-tests/platform-rtl-browser.e2e.mjs
 
       - name: Security suite evidence (M10.3 named list)
         working-directory: server
