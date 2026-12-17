@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const load = vi.hoisted(() => vi.fn());
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
@@ -34,6 +34,45 @@ it('keeps the staff shell while navigating and revalidates the workspace on brow
   await screen.findByText('محتوى الطلبات');
   expect(document.querySelector('.staff-layout')).toBe(shell);
 });
+
+it('shows one expandable navigation group at a time and follows the active destination', async () => {
+  history.replaceState(null, '', '/app/orders');
+  const groupedWorkspace = {
+    ...workspace,
+    pages: [
+      { path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' },
+      { path: '/app/pos', label: 'المبيعات والكاشير', icon: 'cart' },
+      { path: '/app/orders', label: 'الطلبات والعمليات', icon: 'orders' },
+      { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
+      { path: '/app/catalog', label: 'دليل الأصناف', icon: 'catalog' },
+    ],
+  };
+  load.mockResolvedValue(groupedWorkspace);
+  render(<App />);
+  await screen.findByText(/لا يوجد فرع نشط/);
+
+  const navigation = document.querySelector('aside .staff-navigation');
+  expect(navigation).not.toBeNull();
+  const nav = within(navigation as HTMLElement);
+  const operations = nav.getByRole('button', { name: /التشغيل اليومي والصرف/ });
+  const supply = nav.getByRole('button', { name: /سلسلة الإمداد والمخزون/ });
+
+  expect(operations.getAttribute('aria-expanded')).toBe('true');
+  expect(supply.getAttribute('aria-expanded')).toBe('false');
+  expect(nav.getByRole('link', { name: 'الطلبات والعمليات' }).getAttribute('aria-current')).toBe('page');
+
+  await userEvent.click(supply);
+  expect(supply.getAttribute('aria-expanded')).toBe('true');
+  expect(operations.getAttribute('aria-expanded')).toBe('false');
+  const inventory = nav.getByRole('link', { name: 'المخزون' });
+  await userEvent.click(inventory);
+
+  await waitFor(() => expect(location.pathname).toBe('/app/inventory'));
+  await waitFor(() => expect(supply.getAttribute('aria-expanded')).toBe('true'));
+  expect(nav.getByRole('link', { name: 'المخزون' }).getAttribute('aria-current')).toBe('page');
+  expect(nav.getByRole('button', { name: /التشغيل اليومي والصرف/ }).getAttribute('aria-expanded')).toBe('false');
+});
+
 it('does not navigate when a page blocks an unsaved change', async () => {
   history.replaceState(null, '', '/app/dashboard');
   load.mockResolvedValue(workspace);
