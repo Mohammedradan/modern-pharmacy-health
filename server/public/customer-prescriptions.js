@@ -133,7 +133,7 @@ async function loadOrders() {
   const select = $('order-id');
   select.replaceChildren(new Option('بدون طلب مرتبط', ''));
   for (const order of result.orders || []) {
-    select.add(new Option(order.orderNumber + ' · ' + order.status, order.id));
+    select.add(new Option(order.orderNumber, order.id));
   }
 }
 
