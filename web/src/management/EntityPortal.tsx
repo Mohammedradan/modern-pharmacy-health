@@ -36,7 +36,7 @@ const offerStatusLabels: Record<Offer['status'], string> = {
 const offerStatusHelp: Record<Offer['status'], string> = {
   draft: 'هذه مسودة ولم تُرسل للنشر بعد.',
   pending_review: 'وصل العرض إلى إدارة المنصة للمراجعة، ولن يظهر للعملاء قبل اعتماده.',
-  published: 'العرض منشور ويمكن للعملاء رؤيته في المتجر ما دام ضمن فترة صلاحيته.',
+  published: 'حالة العرض منشور؛ يظهر للعملاء من تاريخ بدايته وحتى نهاية فترة صلاحيته.',
   paused: 'العرض متوقف مؤقتاً ولا يظهر للعملاء. يمكنك طلب إعادة نشره.',
   rejected: 'لم تتم الموافقة على نشر هذا العرض. تواصل مع إدارة المنصة للاستفسار عن القرار.',
 };
@@ -48,7 +48,7 @@ const offerKindLabels: Record<Offer['kind'], string> = {
 const moduleLabels: Record<string, string> = {
   profile: 'ملف الشركة',
   offers: 'العروض والخدمات',
-  stats: 'إحصاءات العروض',
+  stats: 'ملخص إحصاءات العروض',
   storefront: 'الظهور في المتجر',
 };
 
@@ -244,7 +244,9 @@ export function EntityPortal() {
       });
       setNotice(action === 'pause'
         ? 'تم إيقاف العرض؛ لن يظهر للعملاء أثناء الإيقاف.'
-        : 'تم إرسال طلب إعادة نشر العرض.');
+        : offer.pausedFrom === 'published'
+          ? 'تمت إعادة نشر العرض، وسيظهر للعملاء حسب تاريخ صلاحيته.'
+          : 'عاد العرض إلى قائمة انتظار المراجعة، وسيظهر للعملاء بعد اعتماده.');
       await load();
     } catch (cause) {
       setError(problem(cause));
@@ -319,7 +321,7 @@ export function EntityPortal() {
               <div className="entity-howto-grid">
                 <article>
                   <span className="entity-step">1</span>
-                  <div><strong>بيانات الشركة</strong><p>راجع اسم الشركة ورقم الترخيص والعنوان ووسيلة التواصل.</p></div>
+                  <div><strong>بيانات الشركة</strong><p>استعرض اسم الشركة ورقم الترخيص والعنوان ووسيلة التواصل.</p></div>
                 </article>
                 <article>
                   <span className="entity-step">2</span>
