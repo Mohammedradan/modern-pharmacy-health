@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { api } from '../dashboard';
 import { isRecord } from '../lib/errors';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
-import { clear, login, money, problem, register, type Customer } from './model';
+import { clear, formatDate, login, money, problem, register, type Customer } from './model';
 const text = z.string();
 const offer = z.object({
   offerId: text,
@@ -195,7 +195,7 @@ export function History({ customer }: { customer: Customer }) {
               <p>
                 {o.branchName} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
               </p>
-              <small>{new Date(o.submittedAt).toLocaleDateString('ar-YE')}</small>
+              <small>{formatDate(o.submittedAt)}</small>
               <Button className="quiet" onClick={() => show(o.id === open ? '' : o.id)}>
                 {o.id === open ? 'إخفاء' : 'تفاصيل الطلب'}
               </Button>
