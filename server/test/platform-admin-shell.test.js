@@ -34,7 +34,7 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
     const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^\"]*)?)"/g)];
     assert.ok(links.length, `${page} should load at least one stylesheet`);
     for (const [, href] of links) {
-      assert.match(href, /\?v=20261215b$/, `${page} stylesheet ${href} must be cache-busted`);
+      assert.match(href, /\?v=20261217a$/, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
 });
@@ -154,7 +154,7 @@ test('executive dashboard keeps the regression-guard hooks intact', () => {
   const html = read('admin.html');
   assert.match(html, /platform-home\.js/);
   assert.match(html, /id="shortcuts"/);
-  assert.match(html, /href="\/platform-shell\.css\?v=20261215b"/);
+  assert.match(html, /href="\/platform-shell\.css\?v=20261217a"/);
   const home = read('platform-home.js');
   assert.match(home, /startWorkspace\(/);
   assert.match(home, /\{\s*shell:\s*'admin'\s*\}/);
@@ -173,4 +173,16 @@ test('storefront consumes the published checkout settings', () => {
   assert.match(html, /orders-paused/);
   const css = read('shop.css');
   assert.match(css, /announcement-banner/);
+});
+
+
+test('admin drawer stacks full-width touch rows and pins its account footer above the safe area', () => {
+  const platform = read('platform-shell.css');
+  const admin = read('admin-shell.css');
+  assert.match(platform, /\.nav-drawer \.sidebar-links\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior-y:\s*contain;/s);
+  assert.match(platform, /\.nav-drawer \.sidebar-account\s*\{[^}]*flex:\s*0 0 auto;[^}]*padding-bottom:[^}]*safe-area-inset-bottom/s);
+  assert.match(admin, /\.admin-shell \.nav-drawer\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/s);
+  assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*width:\s*100%/s);
+  assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group a\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px/s);
+  assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*#fca5a5/i);
 });
