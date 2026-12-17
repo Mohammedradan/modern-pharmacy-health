@@ -64,7 +64,7 @@ async function visibleWorkspace(page) {
   await page.waitForFunction(() => {
     const main = document.querySelector('main');
     return Boolean(main && !main.hidden && getComputedStyle(main).display !== 'none');
-  }, { timeout: 20_000 });
+  }, undefined, { timeout: 20_000 });
 }
 
 async function signIn(browser, baseUrl, credentials) {
@@ -152,7 +152,7 @@ async function checkPage(page, baseUrl, route, errors) {
   await page.goto(target.href, { waitUntil: 'domcontentloaded' });
   await visibleWorkspace(page);
   assert.equal(new URL(page.url()).pathname, target.pathname, route + ': an authorized route must not redirect');
-  await page.evaluate(() => document.fonts?.ready);
+  await page.evaluate(() => document.fonts?.ready.then(() => true) ?? true);
   const size = page.viewportSize();
   await inspectRtlAndOverflow(page, route + ' @ ' + size.width + 'x' + size.height);
   assert.deepEqual(errors, [], route + ': no uncaught browser JavaScript errors');
