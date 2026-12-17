@@ -50,11 +50,16 @@ test('WebView camera capture and gallery picker use a narrow private content pro
  assert.match(activity,/ClipData\\.newUri/);
  assert.match(activity,/cancelPendingPicker\\(\\)/);
  assert.match(activity,/completePicker\\(null\\)/);
+ assert.match(activity,/clearCameraCache\\(this\\)/);
+ assert.doesNotMatch(activity,/takePersistableUriPermission/);
  assert.match(activity,/pendingCameraUri/);
  assert.match(standard,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
  assert.match(lan,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
  assert.match(fileProvider,/getCacheDir\\(\\)/);
  assert.match(fileProvider,/getCanonicalPath\\(\\)/);
+ assert.match(fileProvider,/clearCameraCache\\(Context context\\)/);
+ assert.match(fileProvider,/cleanupExpired\\(directory\\)/);
+ assert.match(fileProvider,/24L \\* 60L \\* 60L \* 1000L/);
  assert.match(fileProvider,/segments\\.size\\(\\) != 2/);
  assert.match(fileProvider,/throw new UnsupportedOperationException/);
  assert.doesNotMatch(fileProvider,/Environment\\.getExternalStorageDirectory|\\/sdcard/);
