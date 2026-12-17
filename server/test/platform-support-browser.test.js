@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {phoneHref, whatsAppHref} from '../public/customer-contact.js';
 const customerHtml=readFileSync(new URL('../public/customer-support.html',import.meta.url),'utf8');
 const customerScript=readFileSync(new URL('../public/customer-support.js',import.meta.url),'utf8');
 const staffHtml=readFileSync(new URL('../public/staff-support.html',import.meta.url),'utf8');
@@ -37,4 +38,29 @@ test('staff support desk selects only the permission-authorized general or clini
  assert.doesNotMatch(staffScript,/localStorage|sessionStorage|\/api\/support/);
  assert.match(styles,/\.support-layout/);
  assert.match(styles,/@media/);
+});
+
+test('customer support offers branch WhatsApp and phone contacts without exposing clinical details',()=>{
+ assert.match(customerHtml,/id="support-contact"/);
+ assert.match(customerHtml,/id="support-whatsapp"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+ assert.match(customerHtml,/id="support-phone"/);
+ assert.match(customerHtml,/لا ترسل صور الوصفات أو بياناتك الصحية الحساسة عبر واتساب/);
+ assert.match(customerScript,/api\.request\('\/storefront\/branches'/);
+ assert.match(customerScript,/orders\.find\(order=>order\.branchId\)/);
+ assert.match(customerScript,/whatsAppHref\(branch\)/);
+ assert.match(customerScript,/phoneHref\(branch\.pharmacyPhone\)/);
+ assert.doesNotMatch(customerScript,/text=|body:\{[^}]*message.*whatsapp/i);
+});
+
+test('WhatsApp destinations are HTTPS-only, host-allowlisted and rebuilt from normalized Yemeni phones',()=>{
+ assert.equal(whatsAppHref({whatsappPhone:'0771234567'}),'https://wa.me/967771234567');
+ assert.equal(whatsAppHref({whatsappPhone:'٠٧٧١٢٣٤٥٦٧'}),'https://wa.me/967771234567');
+ assert.equal(whatsAppHref({whatsappUrl:'https://wa.me/967771234567'}),'https://wa.me/967771234567');
+ assert.equal(whatsAppHref({whatsappUrl:'https://api.whatsapp.com/send?phone=967771234567&text=ignored'}),'https://api.whatsapp.com/send?phone=967771234567');
+ assert.equal(whatsAppHref({whatsappUrl:'javascript:alert(1)',whatsappPhone:''}),'');
+ assert.equal(whatsAppHref({whatsappUrl:'http://wa.me/967771234567',whatsappPhone:''}),'');
+ assert.equal(whatsAppHref({whatsappUrl:'https://example.com/wa.me/967771234567',whatsappPhone:''}),'');
+ assert.equal(whatsAppHref({whatsappUrl:'https://wa.me/967771234567@evil.example',whatsappPhone:''}),'');
+ assert.equal(phoneHref('0771234567'),'tel:+967771234567');
+ assert.equal(phoneHref('12345'),'');
 });
