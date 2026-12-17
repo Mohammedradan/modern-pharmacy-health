@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { offerStatuses, statusLabel, statusLabels as labelsFor } from '../lib/statuses';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
 import { numberText, offerList, pageCount, pageSize, priceToMinorUnits, problem, type Offer } from './model';
 
-const statusLabels: Record<Offer['status'], string> = { draft: 'مسودة', pending_review: 'بانتظار المراجعة', published: 'منشورة', paused: 'موقوفة', rejected: 'مرفوضة' };
+const statusLabels = labelsFor(offerStatuses);
 const labels: Record<string, string> = { approve: 'اعتماد ونشر', reject: 'رفض', publish: 'نشر', pause: 'إيقاف مؤقت' };
 const localDateTime = (value: string | null | undefined) => {
   if (!value) return '';
@@ -128,7 +129,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
         { label: 'العرض', cell: (row) => <><strong>{row.title}</strong><small>{row.kind === 'service' ? 'خدمة' : row.kind === 'package' ? 'باقة' : 'عرض'}</small></> },
         { label: 'الجهة', cell: (row) => <>{row.entity?.businessName ?? '—'}<small>{row.entity?.categoryName ?? ''}</small></> },
         { label: 'السعر / الخصم', cell: (row) => <span className="tabular-nums">{amount(row)}</span> },
-        { label: 'الحالة', cell: (row) => <span className={'management-status ' + row.status}>{statusLabels[row.status]}</span> },
+        { label: 'الحالة', cell: (row) => <span className={'management-status ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
         { label: 'الظهور', cell: (row) => <span className="tabular-nums">{row.isFeatured ? 'مميزة · ' : ''}{numberText(row.displayOrder ?? 0)}</span> },
         { label: 'الإجراء', cell: (row) => actions(row) },
       ]} />

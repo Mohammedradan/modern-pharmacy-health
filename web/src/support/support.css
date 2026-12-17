@@ -268,3 +268,5 @@
     display: none;
   }
 }
+
+:dir(rtl) .send-rtl svg { transform: scaleX(-1); }

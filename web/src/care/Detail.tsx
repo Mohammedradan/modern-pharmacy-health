@@ -177,7 +177,7 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
                 </select>
               </label>
               <label>
-                ملاحظة داخلية {decision === 'rejected' ? '· اكتب سبب الرفض (٨ أحرف على الأقل)' : ''}
+                ملاحظة داخلية {decision === 'rejected' ? '· اكتب سبب الرفض (8 أحرف على الأقل)' : ''}
                 <textarea
                   name="note"
                   maxLength={1000}

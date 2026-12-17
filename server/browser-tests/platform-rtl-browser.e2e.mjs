@@ -8,9 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { DatabaseSync } from 'node:sqlite';
+import { registerEntity, decideEntityProfile } from '../src/platform/entities/service.js';
+import { createOffer, adminDecideOffer } from '../src/platform/entities/offers.js';
 
 const serverDir = fileURLToPath(new URL('../', import.meta.url));
 const viewports = [
+  { name: 'phone-360x800', width: 360, height: 800, mobile: true },
+  { name: 'phone-412x915', width: 412, height: 915, mobile: true },
   { name: 'phone-375x812', width: 375, height: 812, mobile: true },
   { name: 'phone-390x844', width: 390, height: 844, mobile: true },
   { name: 'tablet-768x1024', width: 768, height: 1024, mobile: true },
@@ -267,6 +272,19 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
 
   const owner = parseSeedAccount(seeded.stdout, 'المالك');
   const customer = parseSeedAccount(seeded.stdout, 'العميل');
+  const supplier = { identifier: '+967770900008', password: randomBytes(24).toString('base64url') };
+  const fixtureDb = new DatabaseSync(databasePath);
+  try {
+    fixtureDb.exec('PRAGMA foreign_keys=ON');
+    const ownerId = fixtureDb.prepare('SELECT id FROM users WHERE phone=?').get(owner.identifier).id;
+    const entity = await registerEntity(fixtureDb, { categoryCode: 'company', ownerName: 'مسؤول اختبار',
+      phone: supplier.identifier, password: supplier.password, fields: { businessName: 'شركة تجريبية', licenseNumber: 'TEST-1' } });
+    decideEntityProfile(fixtureDb, { actorUserId: ownerId, profileId: entity.profileId, decision: 'approve', note: 'اعتماد جهة تجريبية' });
+    const offer = createOffer(fixtureDb, { profileId: entity.profileId, title: 'عرض تجريبي', discountPercent: 10,
+      startsAt: new Date(Date.now() - 86400000).toISOString() });
+    if (offer.status === 'pending_review') adminDecideOffer(fixtureDb, { actorUserId: ownerId, offerId: offer.offerId, action: 'approve', note: 'اعتماد جهة تجريبية' });
+  } finally { fixtureDb.close(); }
+
 
   server = spawn(process.execPath, ['start-platform.mjs'], {
     cwd: serverDir,
@@ -278,9 +296,52 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
   server.stderr.on('data', chunk => serverOutput.push(chunk.toString()));
   await waitForWebServer(server, baseUrl + '/login.html', serverOutput);
 
-  browser = await chromium.launch({ headless: true });
+  // Optional local browser override; CI uses Playwright's pinned Chromium.
+  browser = await chromium.launch({ headless: true, ...(process.env.PHARMACY_TEST_CHROMIUM ? { executablePath: process.env.PHARMACY_TEST_CHROMIUM, args: ['--no-sandbox'] } : {}) });
   const ownerState = await signIn(browser, baseUrl, owner);
   const customerState = await signIn(browser, baseUrl, customer);
+
+  await t.test('logout revokes server sessions for all protected portals at both phone sizes', async suite => {
+    for (const width of [360, 412]) for (const portal of ['owner', 'supplier', 'customer']) {
+      await suite.test(`${portal}-${width}`, async () => {
+        const credentials = portal === 'owner' ? owner : portal === 'supplier' ? supplier : customer;
+        const storageState = await signIn(browser, baseUrl, credentials);
+        const context = await browser.newContext({ storageState, viewport: { width, height: width === 360 ? 800 : 915 }, isMobile: true, hasTouch: true });
+        const replay = await browser.newContext({ storageState });
+        try {
+          const page = await context.newPage();
+          await page.goto(baseUrl + (portal === 'owner' ? '/app/dashboard' : portal === 'supplier' ? '/app/entity' : '/app/store'), { waitUntil: 'domcontentloaded' });
+          await visibleWorkspace(page);
+          if (portal === 'owner') {
+            await page.locator('.staff-layout > header button.menu').click();
+          } else if (portal === 'customer') {
+            await page.locator('.customer-layout .shop-dock-account').click();
+            const dialog = page.locator('dialog.care-account-dialog[open]');
+            for (const label of ['طلباتي', 'رعايتي الصحية', 'الدعم والمحادثات', 'بياناتي', 'العودة إلى المتجر'])
+              assert.ok(await dialog.getByRole('link', { name: new RegExp(label) }).isVisible(), label);
+            await page.keyboard.press('Escape');
+            assert.equal(await dialog.count(), 0, 'Escape closes the dialog');
+            await page.locator('.customer-layout .shop-dock-account').click();
+            await page.locator('dialog.care-account-dialog[open] .care-account-logout').click();
+          } else {
+            await page.locator('.entity-offer-status').first().waitFor({ state: 'visible' });
+            assert.match(await page.locator('.entity-offer-list').innerText(), /منشور/);
+          }
+          await inspectRtlAndOverflow(page, `${portal} ${width}`);
+          assert.doesNotMatch(await page.locator('body').innerText(), /[٠-٩۰-۹]|\bpublished\b|Choose File|No file chosen/);
+          const logout = portal === 'owner' ? page.locator('.drawer-account button') : portal === 'supplier'
+            ? page.locator('.entity-header-logout') : page.locator('dialog.care-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' });
+          assert.ok(await logout.isVisible(), 'logout action is visible');
+          const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/logout') && response.request().method() === 'POST');
+          await logout.click();
+          const response = await responsePromise;
+          assert.equal(response.status(), 204);
+          const session = await replay.request.get(baseUrl + '/api/v1/auth/session');
+          assert.equal((await session.json()).authenticated, false, 'copied old session is revoked server-side');
+        } finally { await replay.close(); await context.close(); }
+      });
+    }
+  });
 
   await t.test('guest pages remain RTL and fit all supported viewport profiles', async suite => {
     for (const viewport of viewports) {
@@ -336,6 +397,23 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
             await menu.tap();
             await page.waitForFunction(() => document.querySelector('.staff-layout dialog.drawer')?.open === true, undefined, { timeout: 15_000 });
             assert.equal(await menu.getAttribute('aria-haspopup'), 'dialog');
+            const drawer = page.locator('dialog.drawer');
+            assert.ok(await drawer.locator('.drawer-account button').isVisible(), 'drawer logout must be visible');
+            for (const toggle of await drawer.locator('.nav-group-toggle').all()) {
+              if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.tap();
+              const links = drawer.locator('.nav-group-links:not([hidden]) a');
+              const boxes = await links.evaluateAll(nodes => nodes.map(node => {
+                const rect = node.getBoundingClientRect();
+                const parent = node.parentElement.getBoundingClientRect();
+                return { y: rect.y, height: rect.height, width: rect.width, parentWidth: parent.width,
+                  padding: parseFloat(getComputedStyle(node.parentElement).paddingLeft) + parseFloat(getComputedStyle(node.parentElement).paddingRight) };
+              }));
+              for (let i = 0; i < boxes.length; i++) {
+                assert.ok(boxes[i].width >= boxes[i].parentWidth - boxes[i].padding - 2, 'drawer link must fill its row');
+                if (i) assert.ok(boxes[i].y >= boxes[i-1].y + boxes[i-1].height - 1, 'drawer links must not share a row');
+              }
+            }
+
             await page.keyboard.press('Escape');
             await page.waitForFunction(() => document.querySelector('.staff-layout dialog.drawer')?.open === false, undefined, { timeout: 15_000 });
           }
@@ -365,6 +443,18 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           page.on('pageerror', error => errors.push(error.message));
           for (const route of ['/storefront.html', '/treatment-request.html', '/customer-prescriptions.html', '/customer-support.html']) {
             await checkPage(page, baseUrl, route, errors);
+          }
+          if (viewport.width <= 740) {
+            for (const route of ['/app/care#treatment', '/app/help']) {
+              await page.goto(baseUrl + route, { waitUntil: 'domcontentloaded' });
+              await visibleWorkspace(page);
+              const dock = page.locator('.patient-dock');
+              await dock.waitFor({ state: 'visible', timeout: 15000 });
+              assert.ok(await dock.isVisible(), route + ': customer dock visible');
+              assert.equal(await dock.locator(':scope > a, :scope > button.patient-dock-account').count(), 5, route + ': five destinations');
+              assert.doesNotMatch(await page.locator('body').innerText(), /[٠-٩۰-۹]|Choose File|No file chosen/);
+              await inspectRtlAndOverflow(page, route + ' @ ' + viewport.width);
+            }
           }
           await page.goto(baseUrl + '/app/store#profile', { waitUntil: 'domcontentloaded' });
           await visibleWorkspace(page);

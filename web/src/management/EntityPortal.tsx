@@ -4,6 +4,7 @@ import { actionError, api, changePassword, logout } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
 import { Button, Icon, Notice } from '../ui/controls';
+import { entityStatuses, offerStatuses, statusLabel, statusPresentation } from '../lib/statuses';
 import { offerList, priceToMinorUnits, problem, type Offer } from './model';
 
 const profileSchema = z.object({
@@ -20,19 +21,6 @@ const profileSchema = z.object({
 type Profile = z.infer<typeof profileSchema>;
 type AccountView = 'menu' | 'password' | 'logout';
 
-const entityStatusLabels: Record<Profile['status'], string> = {
-  pending: 'بانتظار الاعتماد',
-  approved: 'حساب معتمد',
-  suspended: 'حساب موقوف',
-  rejected: 'طلب مرفوض',
-};
-const offerStatusLabels: Record<Offer['status'], string> = {
-  draft: 'مسودة',
-  pending_review: 'بانتظار المراجعة',
-  published: 'منشور',
-  paused: 'موقوف مؤقتاً',
-  rejected: 'لم يُعتمد',
-};
 const offerStatusHelp: Record<Offer['status'], string> = {
   draft: 'هذه مسودة ولم تُرسل للنشر بعد.',
   pending_review: 'وصل العرض إلى إدارة المنصة للمراجعة، ولن يظهر للعملاء قبل اعتماده.',
@@ -79,6 +67,8 @@ export function EntityPortal() {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [offerCounts, setOfferCounts] = useState<Record<string, number>>({});
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Offer>();
+  const [profileEditing, setProfileEditing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -255,7 +245,47 @@ export function EntityPortal() {
     }
   }
 
-  const status = profile ? entityStatusLabels[profile.status] : '';
+  async function updateProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setBusy(true); setError('');
+    try {
+      await api.request('/entity/profile', { method: 'PATCH', body: {
+        businessName: String(values.get('businessName') ?? '').trim(),
+        licenseNumber: String(values.get('licenseNumber') ?? '').trim(),
+        addressText: String(values.get('addressText') ?? '').trim(),
+        contactPhone: String(values.get('contactPhone') ?? '').trim(),
+      } });
+      setProfileEditing(false); setNotice('تم تحديث بيانات الجهة.'); await load();
+    } catch (cause) { setError(problem(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function updateOffer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const values = new FormData(event.currentTarget);
+    setBusy(true); setError('');
+    try {
+      await api.request('/entity/offers/' + encodeURIComponent(editing.offerId), { method: 'PATCH', body: {
+        title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim(),
+      } });
+      setEditing(undefined); setNotice('تم تحديث العرض؛ قد يتطلب مراجعة قبل نشره.'); await load();
+    } catch (cause) { setError(problem(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteDraft(offer: Offer) {
+    if (!window.confirm('هل تريد حذف مسودة العرض نهائياً؟ لا يمكن التراجع عن هذا الإجراء.')) return;
+    setBusy(true); setError('');
+    try {
+      await api.request('/entity/offers/' + encodeURIComponent(offer.offerId), { method: 'DELETE' });
+      setNotice('تم حذف المسودة.'); await load();
+    } catch (cause) { setError(problem(cause)); }
+    finally { setBusy(false); }
+  }
+
+  const status = profile ? statusLabel(entityStatuses, profile.status) : '';
   const modules = (profile?.enabledModules ?? []).filter((module) => moduleLabels[module]);
   const totalOffers = offerCounts.draft !== undefined
     ? Object.values(offerCounts).reduce((sum, count) => sum + count, 0)
@@ -266,7 +296,7 @@ export function EntityPortal() {
       <header className="entity-app-header">
         <a className="entity-brand" href="/app/entity" aria-label="بوابة الشركة - الصيدلية الحديثة">
           <img src="/pharmacy.svg" alt="" width="38" height="38" />
-          <span>الصيدلية الحديثة<small>بوابة الشركات والجهات</small></span>
+          <span>{profile?.businessName ?? 'الصيدلية الحديثة'}<small>شركة / مورّد</small></span>
         </a>
         <nav className="entity-header-nav" aria-label="التنقل في بوابة الشركة">
           <a href="#entity-overview">الرئيسية</a>
@@ -274,6 +304,7 @@ export function EntityPortal() {
             <a href="#entity-offers">العروض والخدمات</a>}
           <a href="#entity-profile">بيانات الشركة</a>
         </nav>
+        <button type="button" className="entity-header-logout" disabled={accountBusy} onClick={() => void confirmLogout()}><Icon name="logout" /> تسجيل الخروج</button>
         <button
           type="button"
           className="entity-account-trigger"
@@ -286,6 +317,7 @@ export function EntityPortal() {
         </button>
       </header>
 
+      {accountError && !accountDialog.current?.open && <p role="alert">{accountError}</p>}
       <main className="entity-portal">
         <section id="entity-overview" className="entity-welcome">
           <div className="entity-welcome-copy">
@@ -358,6 +390,16 @@ export function EntityPortal() {
                 <div><dt>هاتف التواصل</dt><dd dir="ltr">{profile.contactPhone || user?.phone || 'غير مسجل'}</dd></div>
                 {profile.createdAt && <div><dt>تاريخ التسجيل</dt><dd>{formatDate(profile.createdAt)}</dd></div>}
               </dl>
+              {profile.status === 'approved' && <>
+                <Button className="quiet" disabled={busy} onClick={() => setProfileEditing(value => !value)}>{profileEditing ? 'إغلاق التعديل' : 'تعديل ملف الجهة'}</Button>
+                {profileEditing && <form className="management-form" onSubmit={event => void updateProfile(event)}>
+                  <label>اسم الجهة<input name="businessName" required defaultValue={profile.businessName} /></label>
+                  <label>رقم الترخيص<input name="licenseNumber" defaultValue={profile.licenseNumber ?? ''} /></label>
+                  <label>عنوان الجهة<input name="addressText" defaultValue={profile.addressText ?? ''} /></label>
+                  <label>هاتف الجهة<input name="contactPhone" defaultValue={profile.contactPhone ?? ''} dir="ltr" /></label>
+                  <Button type="submit" disabled={busy}>حفظ بيانات الجهة</Button>
+                </form>}
+              </>}
               {profile.status === 'pending' && <Notice kind="empty">طلب شركتك بانتظار اعتماد إدارة المنصة. ستظهر خدمات الإدارة بعد الموافقة.</Notice>}
               {profile.status === 'suspended' && <Notice kind="error">حساب الشركة موقوف حالياً. تواصل مع إدارة المنصة لمعرفة الإجراء المطلوب.</Notice>}
               {profile.status === 'rejected' && <Notice kind="error">لم تتم الموافقة على طلب الشركة. تواصل مع إدارة المنصة للاستفسار عن القرار.</Notice>}
@@ -410,7 +452,7 @@ export function EntityPortal() {
                         <div className="entity-offer-main">
                           <div className="entity-offer-title-row">
                             <strong>{offer.title}</strong>
-                            <span className={'entity-offer-status ' + offer.status}>{offerStatusLabels[offer.status]}</span>
+                            <span className={'entity-offer-status ' + offer.status} style={{ color: statusPresentation(offerStatuses, offer.status).text, backgroundColor: statusPresentation(offerStatuses, offer.status).bg }}>{statusLabel(offerStatuses, offer.status)}</span>
                           </div>
                           <div className="entity-offer-meta">
                             <span>{offerKindLabels[offer.kind]}</span>
@@ -421,7 +463,15 @@ export function EntityPortal() {
                           {offer.description && <p>{offer.description}</p>}
                           <p className="entity-offer-guidance">{offerStatusHelp[offer.status]}</p>
                         </div>
+                        {editing?.offerId === offer.offerId && <form className="management-form" onSubmit={event => void updateOffer(event)}>
+                          <label>عنوان العرض<input name="title" defaultValue={offer.title} required minLength={2} maxLength={160} /></label>
+                          <label>تفاصيل العرض<textarea name="description" defaultValue={offer.description ?? ''} maxLength={1000} /></label>
+                          <Button type="submit" disabled={busy}>حفظ التعديل</Button>
+                          <Button className="quiet" disabled={busy} onClick={() => setEditing(undefined)}>إلغاء التعديل</Button>
+                        </form>}
                         <div className="management-actions entity-offer-actions">
+                          {offer.status !== 'rejected' && <Button className="quiet" disabled={busy} onClick={() => setEditing(offer)}>تعديل</Button>}
+                          {offer.status === 'draft' && <Button className="quiet" disabled={busy} onClick={() => void deleteDraft(offer)}>حذف المسودة</Button>}
                           {offer.status === 'published' && <Button className="quiet" disabled={busy} onClick={() => void offerAction(offer, 'pause')}>إيقاف مؤقت</Button>}
                           {offer.status === 'paused' && <Button disabled={busy} onClick={() => void offerAction(offer, 'resume')}>طلب إعادة النشر</Button>}
                         </div>

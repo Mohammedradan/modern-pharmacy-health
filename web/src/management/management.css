@@ -452,3 +452,6 @@
   .entity-welcome-actions { grid-template-columns: 1fr; }
   .entity-profile-details { grid-template-columns: 1fr; }
 }
+
+.entity-header-logout { display: flex; align-items: center; gap: var(--s2); min-height: 44px; color: #b91c1c; background: #fef2f2; border-radius: var(--radius-control); }
+@media (max-width: 640px) { .entity-header-logout svg { display: none; } .entity-header-logout { padding-inline: var(--s2); font-size: var(--text-2xs); } }

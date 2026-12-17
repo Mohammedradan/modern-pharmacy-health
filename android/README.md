@@ -22,9 +22,9 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 
 - Only the configured origin is allowed to load inside the WebView.
 - Cross-origin subresources are blocked.
-- Main-frame navigation remains same-origin; only the existing HTTPS health-reference allowlist may open externally after a user gesture.
+- Main-frame navigation remains same-origin; only allowlisted HTTPS health-reference and WhatsApp links, and validated tel: links, may open externally after a user gesture.
 - File access remains disabled, mixed content remains blocked, and third-party cookies remain disabled.
-- The WebView routes explicit camera-capture inputs to the system camera and ordinary image inputs to the document picker. Camera output uses a non-exported, grant-only content provider backed by the app cache; arbitrary filesystem paths are never exposed. Picker callbacks are completed once on selection, cancellation, replacement, launch failure or activity destruction.
+- The WebView routes explicit camera-capture inputs to the system camera and ordinary file inputs to the document picker (JPEG, PNG, WebP, or PDF; the web form and server apply their own stricter limits). Camera output uses a non-exported, grant-only content provider backed by the app cache; arbitrary filesystem paths are never exposed. Picker callbacks are completed once on selection, cancellation, replacement, launch failure or activity destruction.
 - Camera files are stored only in the app-private cache, removed when the WebView session exits, and old leftovers are pruned after 24 hours when the next camera image is created. Document-picker permissions are not persisted beyond the active selection flow.
 - The activity appends `ModernPharmacyApp` to the Android user agent. This is a layout hint only, never an authentication signal. In WebView the native toolbar stays visible and the shared web menu opens from a bottom button on small screens. Older WebViews with the default Android `; wv` marker use the same layout.
 

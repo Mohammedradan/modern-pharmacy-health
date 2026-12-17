@@ -1,24 +1,13 @@
+import { orderStatuses, statusLabel as localizeStatus, statusLabels } from './lib/statuses';
 import { useState } from 'react';
 import type { Summary } from './dashboard';
 import { Button, Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
-export const statuses: Record<string, string> = {
-  submitted: 'جديد',
-  under_review: 'قيد المراجعة',
-  accepted: 'مقبول',
-  preparing: 'قيد التجهيز',
-  ready: 'جاهز',
-  dispatched: 'خرج للتوصيل',
-  delivered: 'تم التسليم',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
-  delivery_failed: 'تعذر التسليم',
-  needs_revalidation: 'يتطلب إعادة تحقق',
-};
+export const statuses = statusLabels(orderStatuses);
 export const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleTimeString('ar-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 type Order = NonNullable<Summary['recentOrders']>[number];
-export const statusLabel = (status: string) => statuses[status] ?? status;
+export const statusLabel = (status: string) => localizeStatus(orderStatuses, status);
 const columns: Column<Order>[] = [
   { label: 'العميل', cell: (row) => row.name || '—' },
   {

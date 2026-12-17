@@ -72,7 +72,7 @@ export const sections: Section[] = [
     hint: 'الرسوم والحد الأدنى أعداد صحيحة بالوحدة الصغرى. يطبّق المتجر القيم نفسها بعملة كل فرع دون تحويل تلقائي.',
     fields: [
       { key: 'currencyCode', label: 'العملة العامة' },
-      { key: 'taxRateBp', label: 'الضريبة بنقاط الأساس', max: 10000, hint: 'كل ١٠٠ نقطة تعادل ١٪.' },
+      { key: 'taxRateBp', label: 'الضريبة بنقاط الأساس', max: 10000, hint: 'كل 100 نقطة تعادل 1٪.' },
       { key: 'deliveryFeeMinor', label: 'رسوم التوصيل', max: 10000000000 },
       { key: 'minimumOrderMinor', label: 'الحد الأدنى للطلب', max: 10000000000 },
       { key: 'announcement', label: 'إعلان العملاء', limit: 300 },

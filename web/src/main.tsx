@@ -11,6 +11,8 @@ import { Entities } from './management/Entities';
 import { Publishing } from './management/Publishing';
 import {
   getRoutes,
+  logout,
+  actionError,
   loadWorkspace,
   revalidateDashboardSummary,
   type Page,
@@ -23,6 +25,7 @@ import './management/management.css';
 import { Button, Icon, Notice } from './ui/controls';
 import { Metric, Panel } from './ui/data';
 import { StaffLayout } from './ui/layouts';
+import { CustomerDock } from './ui/CustomerDock';
 import { groupNavigation } from './config/navigation';
 import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
@@ -333,7 +336,7 @@ function Dashboard({
         <section className="hero dashboard-hero" aria-label="ملخص الفرع">
           <span>
             <Icon name="calendar" />
-            {new Date(data.asOf).toLocaleDateString('ar-YE', {
+            {new Date(data.asOf).toLocaleDateString('ar-u-nu-latn', { calendar: 'gregory',
               weekday: 'long',
               day: 'numeric',
               month: 'long',
@@ -383,6 +386,22 @@ function Dashboard({
         </section>
     </div>
   );
+}
+
+function DrawerAccount({ name, role }: { name: string; role: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function signOut() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try { await logout(); location.replace('/app/login'); }
+    catch (err) { setError(actionError(err)); setBusy(false); }
+  }
+  return <footer className="drawer-account"><strong>{name}</strong><small>{role}</small>
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={busy} onClick={() => void signOut()}><Icon name="logout" />{busy ? 'جارٍ تسجيل الخروج…' : 'تسجيل الخروج'}</button>
+  </footer>;
 }
 
 export function App() {
@@ -481,6 +500,7 @@ export function App() {
   return (
     <StaffLayout
       navigation={<Navigation pages={workspace.pages} />}
+      drawerFooter={<DrawerAccount name={workspace.name} role={workspace.role} />}
       home={{ path: '/app/dashboard', icon: 'dashboard', label: 'الرئيسية' }}
       shortcuts={workspace.pages}
       onNavigate={navigate}
@@ -521,11 +541,11 @@ createRoot(document.getElementById('root')!).render(
     </Suspense>
   ) : help ? (
     <Suspense fallback={<Notice kind="loading">تحميل الدعم…</Notice>}>
-      <Support />
+      <div className="patient-shell"><Support /><CustomerDock /></div>
     </Suspense>
   ) : patient ? (
     <Suspense fallback={<Notice kind="loading">تحميل خدماتك…</Notice>}>
-      <Care />
+      <div className="patient-shell"><Care /><CustomerDock /></div>
     </Suspense>
   ) : storefront ? (
     <Suspense fallback={<Notice kind="loading">تحميل المتجر…</Notice>}>

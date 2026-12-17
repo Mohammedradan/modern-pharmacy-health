@@ -1,3 +1,4 @@
+import { ticketStatuses, statusLabels } from '../lib/statuses';
 import { z } from 'zod';
 import { invalidateSummaryCache } from '../summary-cache';
 import { api } from '../dashboard';
@@ -12,13 +13,7 @@ export const categories = {
   clinical: 'سؤال دوائي أو وصفة',
   other: 'أخرى',
 };
-export const statuses = {
-  open: 'مفتوحة',
-  in_progress: 'قيد المتابعة',
-  waiting_customer: 'بانتظار العميل',
-  resolved: 'تمت المعالجة',
-  closed: 'مغلقة',
-};
+export const statuses = statusLabels(ticketStatuses);
 const id = z.string().min(1);
 const summary = z.object({
   id,
