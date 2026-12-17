@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EntityPortal } from '../src/management/EntityPortal';
 
@@ -92,10 +92,10 @@ it('explains the company workspace and displays profile and enabled modules', as
   render(<EntityPortal />);
   expect(await screen.findByRole('heading', { name: 'شركة الرعد للأدوية' })).toBeTruthy();
   expect(screen.getByText('هذه بوابة إدارة شركتك، وليست حساب شراء مثل حساب العميل.')).toBeTruthy();
-  expect(screen.getByText('بيانات الشركة')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'بيانات الشركة' })).toBeTruthy();
   expect(screen.getByText('رقم الترخيص / السجل')).toBeTruthy();
   expect(screen.getByText('LIC-100')).toBeTruthy();
-  expect(screen.getByText('العروض والخدمات')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'العروض والخدمات' })).toBeTruthy();
   expect(screen.getByText('إحصاءات العروض')).toBeTruthy();
 });
 
@@ -114,7 +114,7 @@ it('offers an obvious account menu and handles a failed server-backed logout', a
   await screen.findByText('عرض السنة');
   await actor.click(screen.getAllByRole('button', { name: 'حسابي' })[0]!);
   expect(screen.getByRole('dialog', { name: 'حساب الشركة' })).toBeTruthy();
-  await actor.click(screen.getByRole('button', { name: /تسجيل الخروج/ }));
+  await actor.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
   expect(screen.getByText('هل تريد إنهاء جلسة حساب الشركة على هذا الجهاز؟')).toBeTruthy();
   await actor.click(screen.getByRole('button', { name: 'تأكيد تسجيل الخروج' }));
   expect(await screen.findByText('انقطع الاتصال')).toBeTruthy();
@@ -128,7 +128,7 @@ it('does not request or expose offers while the company is pending approval', as
     profile: { ...profile, status: 'pending' },
   });
   render(<EntityPortal />);
-  expect(await screen.findByText('بانتظار الاعتماد')).toBeTruthy();
+  expect((await screen.findAllByText('بانتظار الاعتماد')).length).toBeGreaterThan(0);
   expect(screen.getByText(/طلب شركتك بانتظار اعتماد إدارة المنصة/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'إضافة عرض جديد' })).toBeNull();
   await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
@@ -148,7 +148,7 @@ it('requests review after creating an offer when the category does not auto-publ
   await actor.click(await screen.findByRole('button', { name: 'إضافة عرض جديد' }));
   await actor.type(screen.getByLabelText('عنوان العرض'), 'عرض تجريبي');
   await actor.selectOptions(screen.getByLabelText('نوع المحتوى'), 'offer');
-  await actor.type(screen.getByLabelText('تاريخ بداية العرض'), '2026-12-20T10:00');
+  fireEvent.change(screen.getByLabelText('تاريخ بداية العرض'), { target: { value: '2026-12-20T10:00' } });
   await actor.type(screen.getByLabelText('السعر بالريال اليمني (اختياري)'), '25');
   await actor.click(screen.getByRole('button', { name: 'حفظ وإرسال العرض' }));
   expect(await screen.findByText(/تم إرسال العرض إلى إدارة المنصة للمراجعة/)).toBeTruthy();
