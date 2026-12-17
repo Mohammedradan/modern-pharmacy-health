@@ -271,10 +271,10 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           for (const route of routes) await checkPage(page, baseUrl, route, errors);
           if (viewport.width <= 768) {
             await page.locator('.mobile-bar .open-nav').tap();
-            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === true);
+            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === true, undefined, { timeout: 15_000 });
             assert.equal(await page.locator('.mobile-bar .open-nav').getAttribute('aria-expanded'), 'true');
             await page.keyboard.press('Escape');
-            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === false);
+            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === false, undefined, { timeout: 15_000 });
             assert.equal(await page.locator('.mobile-bar .open-nav').getAttribute('aria-expanded'), 'false');
           }
         } finally {
