@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a">
   <title>متجر الصيدلية الحديثة</title>
   <link rel="icon" href="/pharmacy.svg">
-  <link rel="stylesheet" href="/storefront.css?v=20261217b">
+  <link rel="stylesheet" href="/storefront.css?v=20261217c">
   <link rel="stylesheet" href="/platform-shell.css?v=20261217b">
   <link rel="stylesheet" href="/design.css?v=20261217b">
   <link rel="stylesheet" href="/shop.css?v=20261217b">
@@ -18,7 +18,7 @@
 </head>
 <body>
   <main class="page shop" hidden>
-    <header class="store-header panel"><a class="app-brand" href="/"><img src="/pharmacy.svg" alt=""><span><bdi id="store-pharmacy-name">الصيدلية الحديثة</bdi><small>MODERN PHARMACY</small><small id="store-pharmacy-phone"></small></span></a><label for="product-search"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><input aria-label="البحث عن منتج" id="product-search" type="search" placeholder="ابحث عن دواء أو منتج…"></label><div class="store-header-actions"><a id="shop-profile" href="#view-addresses" hidden></a><a id="store-whatsapp" hidden rel="noopener noreferrer">واتساب الصيدلية</a><a id="store-login" href="/login.html?returnTo=%2Fstorefront.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user"></use></svg>تسجيل الدخول</a><a id="store-register" href="/register.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signup"></use></svg>إنشاء حساب</a><a id="treatment-request-link" class="treatment-entry" href="/treatment-request.html" data-icon="chat"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg>طلب علاج واستشارة</a><a id="store-admin" href="/admin.html" hidden>بوابة الإدارة</a></div><a class="cart-link" href="#shop-cart" aria-label="سلة الطلب"><span id="cart-count"></span><svg class="icon" aria-hidden="true"><use href="/icons.svg#cart"></use></svg></a></header>
+    <header class="store-header panel"><a class="app-brand" href="/"><img src="/pharmacy.svg" alt=""><span><bdi id="store-pharmacy-name">الصيدلية الحديثة</bdi><small>MODERN PHARMACY</small><small id="store-pharmacy-phone"></small></span></a><label for="product-search"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><input aria-label="البحث عن منتج" id="product-search" type="search" placeholder="ابحث عن دواء أو منتج…"></label><div class="store-header-actions"><a id="shop-profile" href="#view-account" hidden>حسابي</a><a id="store-whatsapp" hidden rel="noopener noreferrer">واتساب الصيدلية</a><a id="store-login" href="/login.html?returnTo=%2Fstorefront.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user"></use></svg>تسجيل الدخول</a><a id="store-register" href="/register.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signup"></use></svg>إنشاء حساب</a><a id="treatment-request-link" class="treatment-entry" href="/treatment-request.html" data-icon="chat"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"></use></svg>طلب علاج واستشارة</a><a id="store-admin" href="/admin.html" hidden>بوابة الإدارة</a></div><a class="cart-link" href="#shop-cart" aria-label="سلة الطلب"><span id="cart-count"></span><svg class="icon" aria-hidden="true"><use href="/icons.svg#cart"></use></svg></a></header>
     <p id="demo-banner" class="demo-note" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg>بيئة تجريبية. استخدم بيانات وهمية فقط، ولا ترفع وصفات حقيقية.</p>
     <p id="announcement-banner" class="announcement-banner" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#info"></use></svg><span id="announcement-text"></span></p>
     <div class="view-group" id="view-shop" data-label="المتجر" data-icon="store">
@@ -30,7 +30,7 @@
       <nav class="shop-services" aria-label="خدمات الصيدلية">
         <a href="#catalog-start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cart"/></svg><span>تسوّق الآن<small>اكتشف المنتجات</small></span></a>
         <a href="/treatment-request.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#prescription"/></svg><span>طلب علاج<small>ارفع وصفة أو اكتب الدواء</small></span></a>
-        <a href="/customer-support.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"/></svg><span>طلب استشارة<small>تواصل مع الدعم</small></span></a>
+        <a href="/customer-support.html"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chat"/></svg><span>الدعم وخدمة العملاء<small>تذكرة أو تواصل مباشر</small></span></a>
         <a id="track-orders" href="/login.html?returnTo=%2Fstorefront.html%23order-history"><svg class="icon" aria-hidden="true"><use href="/icons.svg#orders"/></svg><span>تتبّع طلباتي<small>راجع حالة الطلبات</small></span></a>
       </nav>
       <div class="shop-layout">
@@ -111,6 +111,29 @@
       <section id="customer-addresses-panel" class="panel" hidden>
         <h2>عناويني المحفوظة</h2>
         <div id="saved-addresses" class="history-list"></div>
+      </section>
+    </div>
+    <div class="view-group" id="view-account" data-label="حسابي" data-icon="user">
+      <section id="customer-account-panel" class="panel customer-account-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>بيانات حسابي</h2>
+            <p class="muted">بيانات الحساب المرتبط بالصيدلية وإجراءات الأمان.</p>
+          </div>
+        </div>
+        <div class="customer-account-details">
+          <div><span>الاسم</span><bdi id="account-display-name">—</bdi></div>
+          <div><span>رقم الهاتف</span><bdi id="account-phone" dir="ltr">—</bdi></div>
+          <div id="account-email-row" hidden><span>البريد الإلكتروني</span><bdi id="account-email" dir="ltr">—</bdi></div>
+        </div>
+        <div class="customer-account-actions">
+          <a class="secondary" href="#order-history">طلباتي السابقة</a>
+          <a class="secondary" href="#view-addresses">عناويني المحفوظة</a>
+          <a class="secondary" href="/customer-support.html">الدعم وخدمة العملاء</a>
+          <button id="customer-change-password" class="primary" type="button">تغيير كلمة المرور</button>
+          <button id="customer-logout" class="secondary" type="button">تسجيل الخروج</button>
+        </div>
+        <p id="customer-account-feedback" class="form-feedback" role="status" aria-live="polite"></p>
       </section>
     </div>
     <div id="message" class="message" role="status" aria-live="polite"></div>
