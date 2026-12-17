@@ -8,6 +8,7 @@ const lan=readFileSync(new URL('../../android/AndroidManifest.lan.xml',import.me
 const build=readFileSync(new URL('../../android/build.ps1',import.meta.url),'utf8');
 const activity=readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java',import.meta.url),'utf8');
 const fileProvider=readFileSync(new URL('../../android/src/com/modernpharmacy/app/PrescriptionFileProvider.java',import.meta.url),'utf8');
+const fileProvider=readFileSync(new URL('../../android/src/com/modernpharmacy/app/PrescriptionFileProvider.java',import.meta.url),'utf8');
 const policy=readFileSync(new URL('../../android/src/com/modernpharmacy/app/NetworkPolicy.java',import.meta.url),'utf8');
 const policyTests=readFileSync(new URL('../../android/test/com/modernpharmacy/app/NetworkPolicyTest.java',import.meta.url),'utf8');
 const guide=readFileSync(new URL('../../android/README.md',import.meta.url),'utf8');
@@ -40,6 +41,24 @@ test('Android WebView remains origin restricted and disables file access and mix
  assert.match(activity,/\"api\.whatsapp\.com\"/);
 });
 
+
+test('WebView camera capture and gallery picker use a narrow private content provider', () => {
+ assert.match(activity,/params\\.isCaptureEnabled\\(\\)/);
+ assert.match(activity,/MediaStore\\.ACTION_IMAGE_CAPTURE/);
+ assert.match(activity,/MediaStore\\.EXTRA_OUTPUT/);
+ assert.match(activity,/Intent\\.ACTION_OPEN_DOCUMENT/);
+ assert.match(activity,/ClipData\\.newUri/);
+ assert.match(activity,/cancelPendingPicker\\(\\)/);
+ assert.match(activity,/completePicker\\(null\\)/);
+ assert.match(activity,/pendingCameraUri/);
+ assert.match(standard,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
+ assert.match(lan,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
+ assert.match(fileProvider,/getCacheDir\\(\\)/);
+ assert.match(fileProvider,/getCanonicalPath\\(\\)/);
+ assert.match(fileProvider,/segments\\.size\\(\\) != 2/);
+ assert.match(fileProvider,/throw new UnsupportedOperationException/);
+ assert.doesNotMatch(fileProvider,/Environment\\.getExternalStorageDirectory|\\/sdcard/);
+});
 
 test('WebView shares the right-aligned drawer header without changing regular Android Chrome',()=>{
  const styles=readFileSync(new URL('../public/platform-shell.css',import.meta.url),'utf8');
