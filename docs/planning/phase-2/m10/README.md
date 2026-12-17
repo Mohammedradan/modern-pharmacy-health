@@ -57,6 +57,7 @@ Deployment posture: `node verify-deployment.mjs` (M10.2, delivered with this doc
 
 - **§1 automated evidence:** existing CI workflow URLs and commit SHAs are retained with the release record — generate the paste-ready list with `npm run release-evidence` (`server/release-evidence.mjs [--commit <sha> ...]`), which queries the Actions API per commit and flags commits with no runs (pass a PR head sha for merged PRs).
 - **§2 physical device:** recorded in [device-acceptance-worksheet.md](../m9/device-acceptance-worksheet.md); never closed from CI, emulator or browser evidence.
+- **T6 browser evidence:** `server/browser-tests/platform-rtl-browser.e2e.mjs` is part of the `Phase 2 platform validation` CI job. It covers the current React access/store/staff/customer routes in Chromium at five viewport profiles; it does not exercise the Android Java WebView bridge, OS camera/document picker, APK origin enforcement on a handset, or actual Wi-Fi loss/rejoin. Treat it as supplemental §1 evidence only.
 - **§3 static subset:** covered by `verify-deployment.mjs`; the rest (TLS termination, firewall, supervision, log rotation, owner/pharmacist accounts) stays manual on the host.
 - **§4, §5, §7:** legacy inventory and owner acceptance remain operator gates; the pre-go-live smoke test is recorded in the fillable [smoke-test-record.md](../m9/smoke-test-record.md).
 
