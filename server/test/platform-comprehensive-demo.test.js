@@ -17,6 +17,7 @@ import { getCustomerTreatmentRequest } from '../src/platform/treatment-requests/
 
 const seed = fileURLToPath(new URL('../seed-demo.mjs', import.meta.url));
 const reset = fileURLToPath(new URL('../reset-demo.mjs', import.meta.url));
+const summary = fileURLToPath(new URL('../summary-demo.mjs', import.meta.url));
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'pharmacy-comprehensive-'));
@@ -38,6 +39,12 @@ test('comprehensive fixture is repeatable, operationally reconciled and uses pro
   const before = hash(dbPath);
   const second = run(seed);
   assert.equal(second.status, 0, second.stderr);
+  const reportSummary = run(summary);
+  assert.equal(reportSummary.status, 0, reportSummary.stderr);
+  const counts = JSON.parse(reportSummary.stdout).tables;
+  assert.equal(counts.products, '20');
+  assert.equal(counts.orders, '11');
+  assert.equal(counts.goods_receipts, '5');
   assert.equal(hash(dbPath), before);
   const db = new DatabaseSync(dbPath, { readOnly: true });
   t.after(() => db.close());
@@ -101,6 +108,7 @@ test('new path and production guards reject unsafe targets; reset creates new en
   const before = hash(dbPath);
   assert.notEqual(run(seed).status, 0);
   assert.equal(hash(dbPath), before);
+  assert.notEqual(run(summary).status, 0);
   assert.notEqual(run(seed, { NODE_ENV: 'production' }).status, 0);
   assert.equal(hash(dbPath), before);
   assert.notEqual(run(reset, { NODE_ENV: 'production' }).status, 0);
