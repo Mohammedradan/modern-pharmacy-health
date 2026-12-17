@@ -115,6 +115,7 @@ $('remove-image').addEventListener('click', () => {
   clearSelectedFile();
   feedback('تمت إزالة الصورة. اختر صورة أخرى قبل الإرسال.');
 });
+$('order-id').addEventListener('change', () => resetCommandKey(uploadForm));
 for (const input of [galleryInput, cameraInput]) {
   input.addEventListener('change', () => {
     const file = input.files && input.files[0];
