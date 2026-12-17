@@ -41,6 +41,13 @@ describe('responsive dashboard composition', () => {
     expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?\.dashboard-overview\s*\{/);
   });
 
+
+  it('positions only the mobile drawer close button absolutely, never accordion toggles', () => {
+    expect(styles).toMatch(/\.drawer\\s*>\\s*button\\s*\\{[^}]*position:\\s*absolute;/);
+    expect(styles).not.toMatch(/\.drawer\\s+button\\s*\\{[^}]*position:\\s*absolute;/);
+    expect(styles).toContain('.staff-navigation .nav-group-toggle');
+  });
+
   it('preserves reduced-motion behavior for dashboard hover transitions', () => {
     expect(styles).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.dashboard-metrics\s*>\s*a[\s\S]*?transition:\s*none/);
   });
