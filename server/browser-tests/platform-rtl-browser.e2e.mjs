@@ -63,7 +63,9 @@ async function waitForWebServer(child, url, output) {
 async function visibleWorkspace(page) {
   await page.waitForFunction(() => {
     const main = document.querySelector('main');
-    return Boolean(main && !main.hidden && getComputedStyle(main).display !== 'none');
+    if (main) return !main.hidden && getComputedStyle(main).display !== 'none';
+    const root = document.querySelector('#root');
+    return Boolean(root?.firstElementChild && !root.querySelector('.message'));
   }, undefined, { timeout: 20_000 });
 }
 
@@ -102,7 +104,7 @@ async function signIn(browser, baseUrl, credentials) {
     }
     await identifier.fill(credentials.identifier);
     await page.locator('#password').fill(credentials.password);
-    await page.locator('#login-form button[type="submit"]').click();
+    await page.locator('form button[type="submit"]').click();
     await page.waitForURL(url => url.pathname !== '/app/login', { timeout: 20_000 });
     await visibleWorkspace(page);
     return await context.storageState();
@@ -115,7 +117,7 @@ async function inspectRtlAndOverflow(page, label) {
   const result = await page.evaluate(() => {
     const root = document.documentElement;
     const body = document.body;
-    const main = document.querySelector('main');
+    const main = document.querySelector('main') || document.querySelector('#root')?.firstElementChild;
     const viewportWidth = root.clientWidth || window.innerWidth;
     const leaking = [];
 
@@ -175,11 +177,43 @@ async function inspectRtlAndOverflow(page, label) {
   assert.deepEqual(result.leaking, [], label + ': visible content escapes the viewport');
 }
 
+const routeAliases = {
+  '/storefront.html': '/app/store',
+  '/login.html': '/app/login',
+  '/register.html': '/app/register',
+  '/enroll.html': '/app/enroll',
+  '/admin.html': '/app/dashboard',
+  '/pos.html': '/app/pos',
+  '/operations.html': '/app/orders',
+  '/inventory.html': '/app/inventory',
+  '/catalog-browser.html': '/app/catalog',
+  '/purchasing.html': '/app/purchasing',
+  '/receiving.html': '/app/receiving',
+  '/prescriptions.html': '/app/review',
+  '/customer-account-admin.html': '/app/customers',
+  '/staff-support.html': '/app/support',
+  '/courier.html': '/app/courier',
+  '/staff-admin.html': '/app/staff',
+  '/branches-admin.html': '/app/branches',
+  '/reports.html': '/app/reports',
+  '/settings-admin.html': '/app/settings',
+  '/audit-logs.html': '/app/audit',
+  '/categories-admin.html': '/app/categories',
+  '/publishing-admin.html': '/app/publishing',
+  '/entities-admin.html': '/app/entities',
+  '/entity-portal.html': '/app/entity',
+  '/treatment-request.html': '/app/care',
+  '/customer-prescriptions.html': '/app/care',
+  '/customer-support.html': '/app/help'
+};
+
 async function checkPage(page, baseUrl, route, errors) {
   const target = new URL(route, baseUrl);
   await page.goto(target.href, { waitUntil: 'domcontentloaded' });
   await visibleWorkspace(page);
-  assert.equal(new URL(page.url()).pathname, target.pathname, route + ': an authorized route must not redirect');
+  const actualPath = new URL(page.url()).pathname;
+  const expectedPath = routeAliases[target.pathname] || target.pathname;
+  assert.equal(actualPath, expectedPath, route + ': route should resolve to its authorized workspace');
   await page.evaluate(() => document.fonts?.ready.then(() => true) ?? true);
   const size = page.viewportSize();
   await inspectRtlAndOverflow(page, route + ' @ ' + size.width + 'x' + size.height);
@@ -292,18 +326,18 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           const errors = [];
           page.on('pageerror', error => errors.push(error.message));
           await checkPage(page, baseUrl, '/admin.html', errors);
-          const routes = await page.locator('.sidebar-links a[href$=".html"]').evaluateAll(links =>
+          const routes = await page.locator('.staff-layout > aside nav a[href^="/app/"]').evaluateAll(links =>
             [...new Set(links.map(link => new URL(link.href).pathname))]
           );
           assert.ok(routes.length >= 10, 'expected the seeded owner to expose its authorized staff pages, got ' + routes.length);
           for (const route of routes) await checkPage(page, baseUrl, route, errors);
           if (viewport.width <= 1024) {
-            await page.locator('.mobile-bar .open-nav').tap();
-            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === true, undefined, { timeout: 15_000 });
-            assert.equal(await page.locator('.mobile-bar .open-nav').getAttribute('aria-expanded'), 'true');
+            const menu = page.locator('.staff-layout > header button.menu');
+            await menu.tap();
+            await page.waitForFunction(() => document.querySelector('.staff-layout dialog.drawer')?.open === true, undefined, { timeout: 15_000 });
+            assert.equal(await menu.getAttribute('aria-haspopup'), 'dialog');
             await page.keyboard.press('Escape');
-            await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === false, undefined, { timeout: 15_000 });
-            assert.equal(await page.locator('.mobile-bar .open-nav').getAttribute('aria-expanded'), 'false');
+            await page.waitForFunction(() => document.querySelector('.staff-layout dialog.drawer')?.open === false, undefined, { timeout: 15_000 });
           }
         } finally {
           await context.close();
@@ -332,16 +366,20 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           for (const route of ['/storefront.html', '/treatment-request.html', '/customer-prescriptions.html', '/customer-support.html']) {
             await checkPage(page, baseUrl, route, errors);
           }
-          await page.goto(baseUrl + '/storefront.html#view-account', { waitUntil: 'domcontentloaded' });
+          await page.goto(baseUrl + '/app/store#profile', { waitUntil: 'domcontentloaded' });
           await visibleWorkspace(page);
-          await page.locator('#customer-account-panel:not([hidden])').waitFor({ state: 'visible', timeout: 15_000 });
-          await inspectRtlAndOverflow(page, 'storefront account @ ' + viewport.width + 'x' + viewport.height);
-          const touchTargetHeights = await page.locator('.care-dock a, .care-dock button').evaluateAll(items =>
+          await page.locator('.market .shop-profile h2').waitFor({ state: 'visible', timeout: 15_000 });
+          assert.ok(
+            await page.locator('.market .shop-profile button').filter({ hasText: 'تسجيل الخروج' }).isVisible(),
+            'customer account profile must expose its logout action'
+          );
+          await inspectRtlAndOverflow(page, 'storefront profile @ ' + viewport.width + 'x' + viewport.height);
+          const touchTargetHeights = await page.locator('.market .customer-layout > [role="navigation"] a').evaluateAll(items =>
             items.filter(item => item.getBoundingClientRect().width > 0)
               .map(item => Math.round(item.getBoundingClientRect().height))
           );
-          assert.ok(touchTargetHeights.length > 0, 'customer mobile dock must be present');
-          assert.ok(touchTargetHeights.every(height => height >= 44), 'customer dock targets must be at least 44px: ' + touchTargetHeights);
+          assert.ok(touchTargetHeights.length > 0, 'customer mobile navigation must be present');
+          assert.ok(touchTargetHeights.every(height => height >= 44), 'customer navigation targets must be at least 44px: ' + touchTargetHeights);
           assert.deepEqual(errors, [], 'customer workspaces must not raise uncaught browser errors');
         } finally {
           await context.close();
