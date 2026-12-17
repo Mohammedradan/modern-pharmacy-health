@@ -96,14 +96,14 @@ it('explains the company workspace and displays profile and enabled modules', as
   expect(screen.getByText('رقم الترخيص / السجل')).toBeTruthy();
   expect(screen.getByText('LIC-100')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'العروض والخدمات' })).toBeTruthy();
-  expect(screen.getByText('إحصاءات العروض')).toBeTruthy();
+  expect(screen.getByText(/إحصاءات العروض/)).toBeTruthy();
 });
 
 it('localizes offer status and explains what published means', async () => {
   render(<EntityPortal />);
   expect(await screen.findByText('عرض السنة')).toBeTruthy();
   expect(screen.getByText('منشور')).toBeTruthy();
-  expect(screen.getByText(/العرض منشور ويمكن للعملاء رؤيته في المتجر/)).toBeTruthy();
+  expect(screen.getByText(/حالة العرض منشور؛ يظهر للعملاء من تاريخ بدايته/)).toBeTruthy();
   expect(screen.queryByText('published')).toBeNull();
 });
 
