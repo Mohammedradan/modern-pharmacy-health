@@ -606,7 +606,9 @@ footer {
   .drawer::backdrop {
     background: #07182e88;
   }
-  .drawer button {
+  /* Only the dedicated close control is absolutely positioned.
+     Navigation group toggles are buttons too and must remain in normal flow. */
+  .drawer > button {
     position: absolute;
     top: 0;
     left: 0;
