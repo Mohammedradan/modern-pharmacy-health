@@ -8,6 +8,7 @@ import {
   checkout,
   lines,
   money,
+  formatDate,
   orderBody,
   price,
   rational,
@@ -254,4 +255,12 @@ it('opens a separate review with the prescription notice, sending only on explic
   expect(screen.getByText(/يلزم إرفاق الوصفة/)).toBeTruthy();
   await user.click(screen.getByText('إرسال الطلب للصيدلية'));
   expect(complete).toHaveBeenCalledWith('ORD-1', true);
+});
+
+
+it('formats customer order dates in Arabic with Western digits and rejects invalid dates', () => {
+  const formatted = formatDate('2026-12-17T12:30:00.000Z');
+  expect(formatted).toMatch(/[0-9]/);
+  expect(formatted).not.toMatch(/[٠-٩]/);
+  expect(formatDate('not-a-date')).toBe('—');
 });

@@ -96,7 +96,7 @@ export function CustomerLayout({
   return (
     <div className="customer-layout">
       <section aria-label="المنتجات">{products}</section>
-      <div role="navigation" aria-label="خدمات العميل">
+      <div role="navigation" aria-label="التنقل الرئيسي للعميل">
         {navigation}
       </div>
     </div>

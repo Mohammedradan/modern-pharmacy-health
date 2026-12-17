@@ -16,6 +16,7 @@ const srcDir = join(webRoot, 'src');
 const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
 const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
 const careStyle = readFileSync(join(srcDir, 'care', 'care.css'), 'utf8');
+const storeStyle = readFileSync(join(srcDir, 'store', 'store.css'), 'utf8');
 const platformShell = readFileSync(resolve(webRoot, '../server/public/platform-shell.css'), 'utf8');
 
 const tokens = (source: string): Record<string, string> => {
@@ -132,6 +133,12 @@ describe('shared design identity', () => {
     expect(style).toContain('.care-nav a');
     expect(style).toContain('.shop-user');
     expect(style).toContain('.dock a');
+  });
+
+  it('keeps the customer shopping dock fixed, safe-area aware and clear of page content', () => {
+    expect(storeStyle).toMatch(/\.market \.customer-layout > \[role='navigation'\] \{[\s\S]*?position: fixed;[\s\S]*?padding-bottom: env\(safe-area-inset-bottom, 0px\);[\s\S]*?z-index: var\(--z-mobile-dock\);/);
+    expect(storeStyle).toContain('padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px))');
+    expect(storeStyle).toContain('min-height: 64px');
   });
 
   it('keeps the fixed mobile dock clear of focused content and device safe areas', () => {

@@ -124,6 +124,13 @@ export function money(value: string, scale: number, code: string) {
     (code === 'YER' ? 'ر.ي' : code)
   );
 }
+
+export function formatDate(value: string) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium' }).format(parsed);
+}
 const item = z.object({
   productId: id,
   productName: text,

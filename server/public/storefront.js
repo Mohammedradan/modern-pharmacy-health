@@ -739,6 +739,17 @@ async function initializeStorefront() {
     link.textContent = 'تجربة المتجر الجديد';
     $('.store-header-actions').prepend(link);
   }).catch(() => {});
-  loadOffersSection().catch(() => {});
+  loadOffersSection().then(() => {
+    const section = $('#offers-section');
+    if (section?.hidden) {
+      document.querySelector('.care-dock [data-dock-item="offers"]')?.remove();
+      if (location.hash === '#offers-section') location.hash = '#view-shop';
+    } else if (location.hash === '#offers-section') {
+      section?.scrollIntoView();
+    }
+  }).catch(() => {
+    document.querySelector('.care-dock [data-dock-item="offers"]')?.remove();
+    if (location.hash === '#offers-section') location.hash = '#view-shop';
+  });
 }
 initializeStorefront().catch(error => showMessage(error.message || 'تعذر تحميل المتجر.', true));
