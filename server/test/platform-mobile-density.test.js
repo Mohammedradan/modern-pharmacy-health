@@ -116,7 +116,9 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
     const html = readFileSync(new URL(page, publicDir), 'utf8');
     for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^"]*)?)"/g)) {
       const version = page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
-        ? /\?v=20261217b$/ : /\?v=20261217b$/;
+        ? /\?v=20261217b$/
+        : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
+          ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }

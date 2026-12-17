@@ -8,6 +8,7 @@
   <link rel="icon" href="/pharmacy.svg">
   <link rel="stylesheet" href="/storefront.css?v=20261217b">
   <link rel="stylesheet" href="/support.css?v=20261217b">
+  <link rel="stylesheet" href="/prescription-upload.css?v=20261217c">
   <link rel="stylesheet" href="/platform-shell.css?v=20261217b">
   <link rel="stylesheet" href="/design.css?v=20261217b">
   <script type="module" src="/customer-prescriptions.js"></script>
@@ -29,10 +30,29 @@
         <select id="order-id" name="orderId">
           <option value="">بدون طلب مرتبط</option>
         </select>
-        <label for="image">صورة الوصفة (JPG أو PNG، بحد أقصى 5 ميغابايت)</label>
-        <input id="image" name="image" type="file" accept="image/jpeg,image/png" required>
+        <p id="upload-guidance" class="muted">اختر صورة واضحة بصيغة JPG أو PNG. الحد الأعلى 5 ميغابايت.</p>
+        <div class="prescription-picker-actions" aria-describedby="upload-guidance">
+          <button id="choose-camera" class="secondary" type="button" aria-controls="image-camera">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#camera"></use></svg>التقاط صورة بالكاميرا
+          </button>
+          <button id="choose-gallery" class="secondary" type="button" aria-controls="image-gallery">اختيار من المعرض</button>
+        </div>
+        <input id="image-camera" class="prescription-file-input" name="imageCamera" type="file" accept="image/jpeg,image/png" capture="environment" tabindex="-1" aria-label="التقاط صورة الوصفة بالكاميرا">
+        <input id="image-gallery" class="prescription-file-input" name="image" type="file" accept="image/jpeg,image/png" tabindex="-1" aria-label="اختيار صورة الوصفة من المعرض">
+        <section id="image-selection" class="prescription-selection" aria-label="معاينة الصورة المحددة" hidden>
+          <img id="image-preview" class="prescription-selection-preview" alt="معاينة محلية لصورة الوصفة قبل الإرسال">
+          <div class="prescription-selection-meta">
+            <strong id="selected-file-name">—</strong>
+            <span id="selected-file-size" class="muted"></span>
+          </div>
+          <div class="prescription-selection-actions">
+            <button id="replace-camera" class="secondary" type="button">التقاط صورة أخرى</button>
+            <button id="replace-gallery" class="secondary" type="button">اختيار صورة أخرى</button>
+            <button id="remove-image" class="danger" type="button">إزالة الصورة</button>
+          </div>
+        </section>
         <p class="muted">لا ترفع ملفات PDF أو مستندات أخرى. يراجع الصيدلي الوصفة؛ إرسال الصورة لا يعني اعتمادها أو صرف الدواء.</p>
-        <button class="primary" type="submit">إرسال للمراجعة الصيدلانية</button>
+        <button id="submit-upload" class="primary" type="submit" disabled>إرسال للمراجعة الصيدلانية</button>
         <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
       </form>
     </section>

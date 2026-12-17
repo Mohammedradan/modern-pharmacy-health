@@ -33,6 +33,7 @@ Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source
 Invoke-BuildTool (Join-Path $javaBin 'java.exe') @('-cp',$policyClasses,'com.modernpharmacy.app.NetworkPolicyTest')
 Invoke-BuildTool (Join-Path $javaBin 'javac.exe') @('-encoding','UTF-8','-source','1.8','-target','1.8','-classpath',$platform,'-d',$classes,
     "$PSScriptRoot/src/com/modernpharmacy/app/NetworkPolicy.java",
+    "$PSScriptRoot/src/com/modernpharmacy/app/PrescriptionFileProvider.java",
     "$PSScriptRoot/src/com/modernpharmacy/app/MainActivity.java")
 $compiled = @(Get-ChildItem -LiteralPath $classes -Filter '*.class' -Recurse | Select-Object -ExpandProperty FullName)
 Invoke-BuildTool (Join-Path $javaBin 'java.exe') (@('-cp',(Join-Path $tools 'lib/d8.jar'),'com.android.tools.r8.D8','--min-api','24','--lib',$platform,'--output',$workspace) + $compiled)
