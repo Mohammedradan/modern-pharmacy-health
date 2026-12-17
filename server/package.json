@@ -23,7 +23,8 @@
     "orders:expire-reservations": "node expire-order-reservations.mjs",
     "start:phone": "node start-phone.mjs",
     "start:legacy": "node server.mjs",
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.json",
+    "platform:inspect-demo": "node inspect-demo.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"

@@ -55,12 +55,12 @@ const items = [
 ];
 const people = [
   ['owner', 'المالك', 'مدير الصيدلية', '+967770900001'],
-  ['pharmacist', 'الصيدلي', 'د. مريم العزي', '+967770900002'],
-  ['courier', 'المندوب', 'أحمد علي', '+967770900003'],
-  ['customer', 'العميل', 'سارة محمد', '+967770900004']
+  ['pharmacist', 'الصيدلي', 'صيدلي تجريبي', '+967770900002'],
+  ['courier', 'المندوب', 'مندوب تجريبي', '+967770900003'],
+  ['customer', 'العميل', 'عميل تجريبي', '+967770900004']
 ];
 const offset = (now, minutes) => new Date(Date.parse(now) + minutes * 60000).toISOString();
-const address = 'صنعاء، شارع حدة، بجوار الحديقة';
+const address = 'عنوان افتراضي للتجربة، المنطقة ١';
 const command = context => ({ ...context, requestId: randomUUID(), idempotencyKey: randomUUID() });
 
 // The business services own short synchronous transactions. Enclose each one
@@ -128,9 +128,9 @@ function stockPharmacy(db, context) {
   const location = createStockLocation(db, { ...command(context), code: 'DEMO-01', name: 'مخزن الصيدلية' });
   const products = [];
   setStorefrontSettings(db, { ...context, isEnabled: true });
-  for (const [index, name] of ['دار الشفاء للأدوية', 'رواد العناية للمستلزمات الطبية'].entries()) {
+  for (const [index, name] of ['مورد تجريبي ١', 'مورد تجريبي ٢'].entries()) {
     const n = index + 1;
-    const supplier = createSupplier(db, { ...command(context), code: `DEMO-S${n}`, name, address: 'صنعاء' });
+    const supplier = createSupplier(db, { ...command(context), code: `DEMO-S${n}`, name, address: 'عنوان افتراضي' });
     const receipt = createGoodsReceipt(db, { ...command(context), receiptNumber: `DEMO-GR-${n}`,
       sourceType: 'supplier', sourceReference: `DEMO-INV-${n}`, receivedAt: now });
     for (const [i, item] of items.entries()) {
@@ -201,8 +201,11 @@ function prescriptionFile(storageDir, key) {
 
 async function seedDemo() {
   if (process.env.NODE_ENV === 'production') throw new Error('البيانات التجريبية غير متاحة في بيئة الإنتاج.');
-  const dbPath = resolve(process.env.PHARMACY_V1_DB || join(here, 'data', 'modern-pharmacy-v1.sqlite'));
-  const storageDir = resolve(process.env.PHARMACY_PRIVATE_FILES_DIR || join(here, 'data', 'private'));
+  if (!process.env.PHARMACY_V1_DB?.trim() || !process.env.PHARMACY_PRIVATE_FILES_DIR?.trim()) {
+    throw new Error('حدّد مساري قاعدة العرض وملفاتها الخاصة صراحةً؛ لا تستخدم المسارات الافتراضية.');
+  }
+  const dbPath = resolve(process.env.PHARMACY_V1_DB);
+  const storageDir = resolve(process.env.PHARMACY_PRIVATE_FILES_DIR);
   if (existsSync(dbPath)) {
     const existing = new DatabaseSync(dbPath, { readOnly: true });
     try { if (inspect(existing) === 'complete') return []; } finally { existing.close(); }
@@ -243,7 +246,7 @@ async function seedDemo() {
       .run('store.settings', JSON.stringify({
         pharmacyName: 'الصيدلية الحديثة',
         contactPhone: '+967770900000',
-        addressText: 'صنعاء - شارع الستين',
+        addressText: 'عنوان افتراضي للتجربة',
         workingHours: 'السبت – الخميس: 8 ص – 10 م',
         currencyCode: 'YER'
       }), start, actorUserId);
