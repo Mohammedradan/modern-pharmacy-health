@@ -52,7 +52,7 @@ export function mountDock(pages, open, icon, customer = false) {
     const hash = location.hash === '#catalog-start' ? '#view-shop' :
       location.hash === '#view-orders' ? '#order-history' : location.hash || '#view-shop';
     for (const link of dock.querySelectorAll('a')) {
-      if (link.pathname === path && link.hash === hash) {
+      if (link.pathname === path && (!link.hash || link.hash === hash)) {
         link.setAttribute('aria-current', 'page');
       } else {
         link.removeAttribute('aria-current');
