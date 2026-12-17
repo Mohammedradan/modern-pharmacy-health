@@ -1,7 +1,7 @@
 // Explicit, local-only fixture. Never imported by a server or migration.
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from './src/platform/data/migrations.js';
@@ -24,6 +24,7 @@ import { createPaymentMethod, issueInvoiceForSale } from './src/platform/finance
 import { createPrescriptionRecord } from './src/platform/prescriptions/service.js';
 import { createCustomerSupportTicket } from './src/platform/support/service.js';
 import { validatePrescriptionImageBytes } from './prescription-image.mjs';
+import { addComprehensiveScenarios, addTodayCashSale } from './demo-scenarios.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const categories = [
@@ -60,7 +61,7 @@ const people = [
   ['customer', 'العميل', 'عميل تجريبي', '+967770900004']
 ];
 const offset = (now, minutes) => new Date(Date.parse(now) + minutes * 60000).toISOString();
-const address = 'عنوان افتراضي للتجربة، المنطقة ١';
+const address = 'عنوان افتراضي للتجربة، المنطقة 1';
 const command = context => ({ ...context, requestId: randomUUID(), idempotencyKey: randomUUID() });
 
 // The business services own short synchronous transactions. Enclose each one
@@ -128,7 +129,7 @@ function stockPharmacy(db, context) {
   const location = createStockLocation(db, { ...command(context), code: 'DEMO-01', name: 'مخزن الصيدلية' });
   const products = [];
   setStorefrontSettings(db, { ...context, isEnabled: true });
-  for (const [index, name] of ['مورد تجريبي ١', 'مورد تجريبي ٢'].entries()) {
+  for (const [index, name] of ['شركة الرعد للأدوية - تجريبي', 'مورد تجريبي 2'].entries()) {
     const n = index + 1;
     const supplier = createSupplier(db, { ...command(context), code: `DEMO-S${n}`, name, address: 'عنوان افتراضي' });
     const receipt = createGoodsReceipt(db, { ...command(context), receiptNumber: `DEMO-GR-${n}`,
@@ -154,8 +155,8 @@ function stockPharmacy(db, context) {
   return products;
 }
 
-function placeOrders(db, context, products, customer, courierUserId, now) {
-  const bank = createPaymentMethod(db, { ...command(context), code: 'DEMO-BANK', name: 'تحويل بنكي', methodType: 'bank_transfer' });
+function placeOrders(db, context, products, customer, courierUserId, now, bankMethod = null) {
+  const bank = bankMethod ?? createPaymentMethod(db, { ...command(context), code: 'DEMO-BANK', name: 'تحويل بنكي', methodType: 'bank_transfer' });
   createCustomerAddress(db, { ...command(context), customerId: customer.customerId, isDefault: true,
     contactName: customer.name, contactPhone: customer.phone, label: 'المنزل', addressText: address, city: 'صنعاء' });
   const orders = {};
@@ -200,6 +201,11 @@ function prescriptionFile(storageDir, key) {
 }
 
 async function seedDemo() {
+  const comprehensive = process.argv.includes('--comprehensive');
+  const demoPassword = process.env.PHARMACY_DEMO_PASSWORD;
+  if (comprehensive && (typeof demoPassword !== 'string' || demoPassword.length < 12 || demoPassword.length > 1024)) {
+    throw new Error('حدّد PHARMACY_DEMO_PASSWORD بقيمة خاصة بالتجربة من 12 حرفاً على الأقل.');
+  }
   if (process.env.NODE_ENV === 'production') throw new Error('البيانات التجريبية غير متاحة في بيئة الإنتاج.');
   if (!process.env.PHARMACY_V1_DB?.trim() || !process.env.PHARMACY_PRIVATE_FILES_DIR?.trim()) {
     throw new Error('حدّد مساري قاعدة العرض وملفاتها الخاصة صراحةً؛ لا تستخدم المسارات الافتراضية.');
@@ -208,17 +214,37 @@ async function seedDemo() {
   const storageDir = resolve(process.env.PHARMACY_PRIVATE_FILES_DIR);
   if (existsSync(dbPath)) {
     const existing = new DatabaseSync(dbPath, { readOnly: true });
-    try { if (inspect(existing) === 'complete') return []; } finally { existing.close(); }
+    try {
+      const state = inspect(existing);
+      if (state === 'complete') {
+        if (comprehensive && !existing.prepare("SELECT 1 FROM audit_logs WHERE action='demo.comprehensive.completed'").get())
+          throw new Error('قاعدة العرض القديمة غير مؤهلة؛ استخدم قاعدة عرض جديدة.');
+        return [];
+      }
+      if (comprehensive) throw new Error('استخدم ملف قاعدة عرض جديداً غير موجود مسبقاً.');
+    } finally { existing.close(); }
+  }
+  if (comprehensive) {
+    if (existsSync(storageDir))
+      throw new Error('استخدم مسار مجلد ملفات خاص جديد غير موجود مسبقاً.');
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+    // Atomically claim a new database path: never migrate an existing database.
+    closeSync(openSync(dbPath, 'wx', 0o600));
   }
   migrateDatabase({ dbPath });
   const accounts = [];
-  for (const [role, label, name, phone] of people) {
-    const password = randomBytes(18).toString('base64url');
+  const identities = comprehensive ? [...people,
+    ['cashier', 'الكاشير', 'كاشير تجريبي', '+967770900005'],
+    ['customer', 'العميل 2', 'عميل تجريبي 2', '+967770900006'],
+    ['customer', 'العميل 3', 'عميل تجريبي 3', '+967770900007']] : people;
+  for (const [role, label, name, phone] of identities) {
+    const password = comprehensive ? demoPassword : randomBytes(18).toString('base64url');
     accounts.push({ role, label, name, phone, password, passwordHash: await hashPassword(password) });
   }
-  const now = new Date().toISOString(), start = offset(now, -360);
+  const now = new Date().toISOString(), start = offset(now, comprehensive ? -9 * 1440 : -360);
   const connection = new DatabaseSync(dbPath);
   let createdFile;
+  const cleanup = [];
   try {
     connection.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
     const db = seedConnection(connection);
@@ -226,10 +252,10 @@ async function seedDemo() {
     if (existing === 'complete') return [];
     const [owner, pharmacist, courier, customer] = accounts;
     const { branchId, userId: actorUserId } = existing ?? bootstrapWithConnection(db, {
-      ownerPhone: owner.phone, ownerName: owner.name, branchName: 'الفرع الرئيسي - صنعاء', now: start
+      ownerPhone: owner.phone, ownerName: owner.name, branchName: comprehensive ? 'الفرع الرئيسي' : 'الفرع الرئيسي - صنعاء', now: start
     });
     const context = { branchId, actorUserId, now: start };
-    const staff = [pharmacist, courier];
+    const staff = [pharmacist, courier, ...accounts.slice(4).filter(person => person.role !== 'customer')];
     if (existing) {
       const phone = db.prepare('SELECT phone FROM users WHERE id=?').get(actorUserId).phone;
       if (phone && accounts.slice(1).some(a => a.phone === loginIdentifier(phone))) throw new Error('رقم مستخدم مسبقاً.');
@@ -252,8 +278,22 @@ async function seedDemo() {
       }), start, actorUserId);
     const profile = createManagedCustomer(db, { ...context, displayName: customer.name, phone: customer.phone,
       verificationNote: 'حساب عرض تجريبي فقط', passwordHash: customer.passwordHash });
+    const extraCustomers = accounts.slice(4).filter(person => person.role === 'customer').map(person => ({ ...person,
+      ...createManagedCustomer(db, { ...context, displayName: person.name, phone: person.phone,
+        verificationNote: 'حساب عرض تجريبي فقط', passwordHash: person.passwordHash }) }));
     const products = stockPharmacy(db, context);
-    const orderId = placeOrders(db, context, products, { ...customer, ...profile }, courier.userId, now);
+    let extraAccounts = [];
+    const bank = comprehensive ? createPaymentMethod(db, { ...command(context), code: 'DEMO-BANK',
+      name: 'تحويل بنكي', methodType: 'bank_transfer' }) : null;
+    if (comprehensive) {
+      extraAccounts = await addComprehensiveScenarios(db, { context, now, products, customer: { ...customer, ...profile },
+        extraCustomers, pharmacist, cashier: accounts.find(a => a.role === 'cashier'), courier, demoPassword, storageDir, cleanup });
+      appendAuditEvent(db, { actorUserId, branchId, action: 'demo.comprehensive.completed', entityType: 'branch',
+        entityId: branchId, requestId: randomUUID(), occurredAt: now });
+    }
+    const orderId = placeOrders(db, context, products, { ...customer, ...profile }, courier.userId, now, bank);
+    if (comprehensive) addTodayCashSale(db, { context, now, products, customer: { ...customer, ...profile },
+      cashier: accounts.find(a => a.role === 'cashier') });
     const storageKey = randomUUID();
     const [mimeType, bytes] = validatePrescriptionImageBytes('image/png', readFileSync(join(here, 'fixtures', 'demo-prescription.png')));
     const file = prescriptionFile(storageDir, storageKey);
@@ -264,10 +304,11 @@ async function seedDemo() {
     appendAuditEvent(db, { actorUserId, branchId, action: 'demo.seed.completed', entityType: 'branch',
       entityId: branchId, requestId: randomUUID(), occurredAt: now });
     connection.exec('COMMIT');
-    return [...staff, customer];
+    return [...staff, customer, ...extraCustomers, ...extraAccounts];
   } catch (error) {
     if (connection.isTransaction) connection.exec('ROLLBACK');
     if (createdFile) unlinkSync(createdFile);
+    for (const remove of cleanup) await remove();
     throw error;
   } finally {
     connection.close();
@@ -279,8 +320,10 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const accounts = await seedDemo();
     if (!accounts.length) console.log('البيانات التجريبية موجودة بالفعل. لم يتغير أي سجل.');
     else {
-      console.log('تم إعداد بيانات العرض. احفظ معلومات الدخول الآن، لن تُعرض كلمات المرور مجدداً.');
-      for (const { label, phone, password } of accounts) console.log(`${label}: ${phone}  ${password}`);
+      console.log(process.argv.includes('--comprehensive') ? 'تم إعداد بيانات العرض. احفظ كلمة المرور التي أدخلتها في مكان آمن.'
+        : 'تم إعداد بيانات العرض. احفظ معلومات الدخول الآن، لن تُعرض كلمات المرور مجدداً.');
+      for (const { label, phone, password } of accounts) console.log(process.argv.includes('--comprehensive')
+        ? `${label}: ${phone} (كلمة المرور التي أدخلتها)` : `${label}: ${phone}  ${password}`);
     }
   } catch (error) {
     console.error('تعذر إعداد بيانات العرض:', error.message);
