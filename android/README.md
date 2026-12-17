@@ -25,6 +25,7 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 - Main-frame navigation remains same-origin; only the existing HTTPS health-reference allowlist may open externally after a user gesture.
 - File access remains disabled, mixed content remains blocked, and third-party cookies remain disabled.
 - The WebView routes explicit camera-capture inputs to the system camera and ordinary image inputs to the document picker. Camera output uses a non-exported, grant-only content provider backed by the app cache; arbitrary filesystem paths are never exposed. Picker callbacks are completed once on selection, cancellation, replacement, launch failure or activity destruction.
+- Camera files are stored only in the app-private cache, removed when the WebView session exits, and old leftovers are pruned after 24 hours when the next camera image is created. Document-picker permissions are not persisted beyond the active selection flow.
 - The activity appends `ModernPharmacyApp` to the Android user agent. This is a layout hint only, never an authentication signal. In WebView the native toolbar stays visible and the shared web menu opens from a bottom button on small screens. Older WebViews with the default Android `; wv` marker use the same layout.
 
 The standard APK build uses the secure manifest unless -AllowLanHttp is explicitly supplied.
@@ -44,7 +45,7 @@ The automated build does not replace testing on the actual Android phones/tablet
 1. The standard APK rejects every HTTP origin, including a private LAN address; a valid HTTPS origin connects.
 2. The LAN-development APK connects to the pharmacy server's private IPv4 address on the same trusted Wi-Fi, and rejects public HTTP, localhost, loopback, link-local and non-private addresses.
 3. The WebView loads same-origin pages and API calls, blocks cross-origin subresources/navigation, and only opens the documented HTTPS health references after a deliberate user tap.
-4. The image picker can select JPEG and PNG prescription images, returns a content URI, handles cancellation, and can upload through the authenticated customer flow.
+4. Verify the camera button opens the camera, the gallery button opens the document picker, JPEG/PNG content URIs can be previewed and uploaded, cancellation restores the form, and a second chooser request completes the first callback safely.
 5. Disconnecting/rejoining Wi-Fi and stopping/restarting the server produces a recoverable connection error without silently changing the saved origin.
 6. Confirm the release APK has cleartext traffic disabled and the LAN APK is labelled/retained only as a development artifact.
 7. Verify there is only one toolbar on sign-in and across workspaces. Open and close the menu, navigate to an allowed section, then sign out. Check Back does not reveal the previous user's data.
