@@ -172,9 +172,9 @@
 }
 .entity-welcome .entity-account-status { margin-top: 12px; }
 .entity-account-status.approved,
-.entity-offer-status.published { color: var(--success); background: var(--success-soft); border-color: var(--success-line); }
+.entity-offer-status.published { color: var(--success); background: var(--success-soft); border-color: var(--brand-line); }
 .entity-account-status.pending,
-.entity-offer-status.pending_review { color: var(--warning); background: var(--warning-soft); border-color: var(--warning-line); }
+.entity-offer-status.pending_review { color: var(--warning); background: var(--warning-soft); border-color: var(--line); }
 .entity-account-status.suspended,
 .entity-offer-status.paused { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
 .entity-account-status.rejected,
