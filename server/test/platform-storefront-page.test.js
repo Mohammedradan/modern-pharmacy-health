@@ -88,3 +88,9 @@ test('customer storefront exposes an honest account view with working password a
   assert.match(navigationScript, /#customer-account-panel/);
   assert.match(html, /الدعم وخدمة العملاء/);
 });
+
+test('storefront WhatsApp action reuses the strict contact destination helper', () => {
+  assert.match(html, /id="store-whatsapp" target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.match(script, /import \{ whatsAppHref \} from '\.\/customer-contact\.js'/);
+  assert.match(script, /const url=whatsAppHref\(b\)/);
+});
