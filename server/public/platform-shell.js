@@ -123,6 +123,8 @@ export function mountNavigation(user, pages, current) {
     nav.append(link);
   }
   if (user.roles?.includes('customer')) {
+    const accountLink = element('a'); accountLink.href = '/storefront.html#view-account';
+    accountLink.append(icon('user'), 'حسابي'); nav.append(accountLink);
     const orders = element('a'); orders.href = '/storefront.html#order-history'; orders.append(icon('orders'), 'طلباتي'); nav.append(orders);
     for (const [hash, label, glyph] of [
       ['view-addresses', 'عناويني المحفوظة', 'pin'], ['view-treatment', 'طلباتي العلاجية', 'chat']

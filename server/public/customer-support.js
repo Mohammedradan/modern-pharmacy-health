@@ -1,4 +1,5 @@
 import { api, startWorkspace } from './platform-shell.js';
+import { phoneHref, whatsAppHref } from './customer-contact.js';
 
 const $=id=>document.getElementById(id);
 const categories={delivery:'التوصيل',complaint:'شكوى',account:'الحساب أو التطبيق',clinical:'سؤال دوائي أو وصفة',other:'أخرى'};
@@ -9,8 +10,27 @@ function element(tag,className,text){const node=document.createElement(tag);if(c
 function formatDate(value){try{return new Intl.DateTimeFormat('ar-YE-u-nu-latn',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return value||'—';}}
 async function loadOrders(){
  const result=await api.request('/customer/orders');
+ const orders=result.orders||[];
  const select=$('order-id');select.replaceChildren(new Option('بدون طلب مرتبط',''));
- orderNumbers=new Map((result.orders||[]).map(order=>[order.id,order.orderNumber]));for(const order of result.orders||[])select.add(new Option(order.orderNumber+' — '+(order.status||''),order.id));
+ orderNumbers=new Map(orders.map(order=>[order.id,order.orderNumber]));for(const order of orders)select.add(new Option(order.orderNumber+' — '+(order.status||''),order.id));
+ return orders;
+}
+async function loadSupportContact(orders=[]){
+ const panel=$('support-contact'),whatsapp=$('support-whatsapp'),phone=$('support-phone');
+ try{
+  const result=await api.request('/storefront/branches');
+  const branches=result.branches||[];
+  const recentBranchId=orders.find(order=>order.branchId)?.branchId;
+  const branch=branches.find(item=>item.id===recentBranchId)||branches[0];
+  if(!branch){panel.hidden=true;return;}
+  const whatsappUrl=whatsAppHref(branch),telephoneUrl=phoneHref(branch.pharmacyPhone);
+  $('support-contact-branch').textContent=branch.pharmacyDisplayName||branch.name||'الصيدلية';
+  whatsapp.hidden=!whatsappUrl;
+  if(whatsappUrl)whatsapp.href=whatsappUrl;
+  phone.hidden=!telephoneUrl;
+  if(telephoneUrl){phone.href=telephoneUrl;phone.textContent='اتصال · '+(branch.pharmacyPhone||'الصيدلية');}
+  panel.hidden=!(whatsappUrl||telephoneUrl);
+ }catch{panel.hidden=true;}
 }
 function renderTickets(){
  const root=$('tickets');root.replaceChildren();
@@ -71,4 +91,7 @@ $('tickets').addEventListener('submit',async event=>{
 });
 $('refresh').addEventListener('click',()=>refreshTickets().catch(error=>notify(error.message,true)));
 
-startWorkspace(() => Promise.all([loadOrders(), refreshTickets()]));
+startWorkspace(async () => {
+ const orders=await loadOrders();
+ await Promise.all([refreshTickets(),loadSupportContact(orders)]);
+});

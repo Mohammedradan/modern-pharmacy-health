@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0f172a">
   <title>دعم العملاء - الصيدلية الحديثة</title>
   <link rel="icon" href="/pharmacy.svg">
-  <link rel="stylesheet" href="/storefront.css?v=20261217b">
-  <link rel="stylesheet" href="/support.css?v=20261217b">
+  <link rel="stylesheet" href="/storefront.css?v=20261217c">
+  <link rel="stylesheet" href="/support.css?v=20261217c">
   <link rel="stylesheet" href="/platform-shell.css?v=20261217b">
   <link rel="stylesheet" href="/design.css?v=20261217b">
   <script type="module" src="/customer-support.js"></script>
@@ -22,6 +22,18 @@
         <p class="muted">تابع استفساراتك وتواصل مع فريق الصيدلية عبر حسابك المعتمد.</p>
       </div>
     </div>
+    <section id="support-contact" class="panel support-contact" hidden aria-label="التواصل المباشر مع الصيدلية">
+      <div>
+        <h2>التواصل المباشر مع الفرع</h2>
+        <p id="support-contact-branch" class="muted"></p>
+        <p class="support-contact-note">للاستفسارات العامة فقط. لا ترسل صور الوصفات أو بياناتك الصحية الحساسة عبر واتساب؛ استخدم طلب العلاج الآمن داخل حسابك.</p>
+      </div>
+      <div class="support-contact-actions">
+        <a id="support-whatsapp" class="primary" target="_blank" rel="noopener noreferrer" hidden>واتساب الصيدلية</a>
+        <a id="support-phone" class="secondary" hidden>اتصال هاتفي</a>
+        <a class="secondary" href="/storefront.html">العودة إلى المتجر</a>
+      </div>
+    </section>
     <section class="panel">
       <h2>إنشاء تذكرة جديدة</h2>
       <form id="ticket-form" class="support-form">

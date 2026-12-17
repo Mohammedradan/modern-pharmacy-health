@@ -99,7 +99,7 @@ function setupTabs(groups) {
     for (const child of group.children) {
       if (
         child.matches(
-          '[data-requires], #customer-orders-panel, #customer-addresses-panel',
+          '[data-requires], #customer-orders-panel, #customer-addresses-panel, #customer-account-panel',
         )
       ) {
         observer.observe(child, {

@@ -12,9 +12,11 @@ const homeHtml = readFileSync(new URL('../public/index.html', import.meta.url), 
 const adminHtml = readFileSync(new URL('../public/admin.html', import.meta.url), 'utf8');
 const androidHost = readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java', import.meta.url), 'utf8');
 const accountAdminScript = readFileSync(new URL('../public/customer-account-admin.js', import.meta.url), 'utf8');
+const navigationScript = readFileSync(new URL('../public/navigation.js', import.meta.url), 'utf8');
+const shellScript = readFileSync(new URL('../public/platform-shell.js', import.meta.url), 'utf8');
 
 test('storefront is public, keeps customer API protected and persists guest cart', () => {
-  assert.match(html, /href="\/storefront\.css\?v=20261217b"/);
+  assert.match(html, /href="\/storefront\.css\?v=20261217c"/);
   assert.match(html, /src="\/storefront\.js"/);
   assert.doesNotMatch(html, /id="login-form"/);
   assert.match(html, /id="submit-order"/);
@@ -69,4 +71,26 @@ test('root route is the public storefront and the staff dashboard remains on a p
  assert.match(homeHtml,/src="\/storefront\.js"/);assert.doesNotMatch(homeHtml,/platform-home\.js/);
  assert.match(adminHtml,/platform-home\.js/);assert.match(adminHtml,/id="shortcuts"/);
  assert.match(script,/login\.html\?returnTo/);assert.match(script,/customer\/me/);assert.match(script,/location\.replace\('\/admin\.html'\)/);assert.match(androidHost,/setDomStorageEnabled\(true\)/);assert.match(androidHost,/"wa\.me"/);assert.match(androidHost,/"api\.whatsapp\.com"/);
+});
+
+test('customer storefront exposes an honest account view with working password and logout actions', () => {
+  assert.match(html, /id="shop-profile" href="#view-account"/);
+  assert.match(html, /id="view-account" data-label="حسابي"/);
+  assert.match(html, /id="customer-account-panel"[^>]*hidden/);
+  assert.match(html, /id="account-display-name"/);
+  assert.match(html, /id="account-phone"/);
+  assert.match(html, /id="customer-change-password"/);
+  assert.match(html, /id="customer-logout"/);
+  assert.match(script, /openPasswordDialog\(\)/);
+  assert.match(script, /shellApi\.logout\(\)/);
+  assert.match(script, /redirectAfterLogout\(\)/);
+  assert.match(shellScript, /\/storefront\.html#view-account/);
+  assert.match(navigationScript, /#customer-account-panel/);
+  assert.match(html, /الدعم وخدمة العملاء/);
+});
+
+test('storefront WhatsApp action reuses the strict contact destination helper', () => {
+  assert.match(html, /id="store-whatsapp" target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.match(script, /import \{ whatsAppHref \} from '\.\/customer-contact\.js'/);
+  assert.match(script, /const url=whatsAppHref\(b\)/);
 });
