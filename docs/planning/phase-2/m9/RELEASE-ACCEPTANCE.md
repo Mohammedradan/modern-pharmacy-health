@@ -10,7 +10,8 @@ This runbook is the final acceptance gate for M9. It distinguishes automated evi
 
 The following are enforced by the repository and CI; retain the latest successful workflow URLs and commit SHAs with the release record:
 
-- Platform API, domain, HTTP and browser regression suite.
+- Platform API, domain and HTTP regression suites.
+- **T6 browser acceptance:** `server/browser-tests/platform-rtl-browser.e2e.mjs` runs Playwright Chromium for guest, owner-authorized staff and customer workspaces at 375×812, 390×844, 768×1024, 844×390 and 1440×900; it asserts Arabic RTL direction, document/element horizontal-overflow boundaries, mobile staff drawer behavior, customer profile access and 44px touch navigation targets. The CI run is evidence for emulated browser layouts only, not physical Android/WebView acceptance.
 - Fresh database migrations and idempotent migration rerun.
 - Backup integrity, foreign-key and accounting/WAC reconciliation tests.
 - Android host-side connection-origin policy assertions.
@@ -18,7 +19,7 @@ The following are enforced by the repository and CI; retain the latest successfu
 - Platform-only web runtime: static file isolation, API v1 proxy, legacy API rejection and startup health identity.
 - Product lifecycle guards, branch isolation, permissions, prescription privacy and support isolation.
 
-Automated APK compilation and origin-policy tests do not prove behavior on a real handset or the intended Wi-Fi network.
+Automated APK compilation, origin-policy assertions and T6 Playwright viewport checks do not prove behavior on a real handset or the intended Wi-Fi network. Keep §2 pending until the physical-device worksheet is completed on the actual supported Android device and pharmacy Wi-Fi.
 
 ## 2. Physical-device acceptance (manual gate)
 
