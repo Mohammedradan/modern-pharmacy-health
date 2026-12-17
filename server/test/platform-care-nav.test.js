@@ -13,12 +13,23 @@ test('the mobile dock follows available destinations, not a hard-coded staff rol
     ['/admin.html', '/operations.html', '/prescriptions.html', '/inventory.html']);
 });
 
-test('customer shortcuts require self access and keep cart and history distinct', () => {
+test('customer dock exposes store, offers, orders and cart in a stable order', () => {
   assert.deepEqual(links('customer', []), []);
   assert.deepEqual(links('customer', ['customer.self.read']), [
-    '/storefront.html#view-shop', '/storefront.html#order-history',
-    '/treatment-request.html', '/storefront.html#shop-cart'
+    '/storefront.html#view-shop', '/storefront.html#offers-section',
+    '/storefront.html#order-history', '/storefront.html#shop-cart'
   ]);
+  const pages = pagesFor({roles: ['customer'], permissions: ['customer.self.read']});
+  assert.deepEqual(pages.map(page => page.path), [
+    '/storefront.html', '/treatment-request.html', '/customer-prescriptions.html', '/customer-support.html'
+  ]);
+});
+
+test('customer care, prescription, support and account screens remain available from the permission-filtered menu', () => {
+  const pages = pagesFor({roles: ['customer'], permissions: ['customer.self.read']});
+  assert.ok(pages.some(page => page.path === '/treatment-request.html'));
+  assert.ok(pages.some(page => page.path === '/customer-prescriptions.html'));
+  assert.ok(pages.some(page => page.path === '/customer-support.html'));
 });
 
 test('branch sales workspace is shown for sale readers, not for order access alone', () => {
