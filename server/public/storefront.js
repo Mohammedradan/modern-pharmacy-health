@@ -1,5 +1,5 @@
 import { createPlatformApi } from './platform-api.js';
-import { mountNavigation } from './platform-shell.js';
+import { api as shellApi, mountNavigation, openPasswordDialog, redirectAfterLogout } from './platform-shell.js';
 import { pagesFor, preparePage, sessionUser } from './platform-session.js';
 import { loadOffersSection } from './offers-section.js';
 import { normalizeYemeniPhone } from './customer-phone.js';
@@ -12,7 +12,7 @@ const $ = selector => document.querySelector(selector);
 const state = {
   branches: [], branchId: '', products: [],
   addresses: [], cart: new Map(), quote: null, checkoutKey: null, checkoutSignature: null,
-  quoteVersion: 0, searchTimer: null, user: null, localAddress: {region:'',neighborhood:'',address:''},
+  quoteVersion: 0, searchTimer: null, user: null, customer: null, localAddress: {region:'',neighborhood:'',address:''},
   settings: null
 };
 function newCheckoutKey(){return globalThis.crypto?.randomUUID?.()||('web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));}
@@ -581,9 +581,16 @@ async function activateCustomer(user) {
     }
     throw error;
   }
-  state.user=user;$('#customer-identity').hidden=false;$('#customer-orders-panel').hidden=false;$('#customer-addresses-panel').hidden=false;
+  state.user=user;state.customer=customer;
+  $('#customer-identity').hidden=false;$('#customer-orders-panel').hidden=false;$('#customer-addresses-panel').hidden=false;
+  $('#customer-account-panel').hidden=false;
   $('#customer-name').textContent = customer.displayName || user.display_name;
   $('#customer-phone').textContent = customer.phone || '';
+  $('#account-display-name').textContent = customer.displayName || user.display_name || '—';
+  $('#account-phone').textContent = customer.phone || user.phone || '—';
+  const email = customer.email || user.email || '';
+  $('#account-email').textContent = email || '—';
+  $('#account-email-row').hidden = !email;
   await loadBranches();
   await Promise.all([loadOrders(), loadAddresses(), loadTreatmentRequests()]);
 }
@@ -683,7 +690,8 @@ $('#submit-order').addEventListener('click', async () => {
 function showCustomerNavigation(user) {
   const pages = pagesFor(user);
   mountNavigation(user, pages, pages.find(page => page.path === '/storefront.html'));
-  $('#shop-profile').textContent = user.display_name || 'حسابي';
+  $('#shop-profile').textContent = 'حسابي';
+  $('#shop-profile').href = '#view-account';
   $('#shop-profile').hidden = false;
   $('#track-orders').href = '#order-history';
   $('#store-login').hidden = true;
@@ -694,6 +702,23 @@ function syncCartView() {
   $('#view-shop').classList.toggle('cart-view', location.hash === '#shop-cart');
 }
 window.addEventListener('hashchange', syncCartView);
+
+$('#customer-change-password').addEventListener('click', () => openPasswordDialog());
+$('#customer-logout').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const feedback = $('#customer-account-feedback');
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  feedback.textContent = '';
+  try {
+    await shellApi.logout();
+    redirectAfterLogout();
+  } catch (error) {
+    feedback.textContent = error.message || 'تعذر تسجيل الخروج. حاول مجدداً.';
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+});
 
 async function initializeStorefront() {
   preparePage();
@@ -717,12 +742,14 @@ async function initializeStorefront() {
     try { await activateCustomer(user); }
     catch (error) {
       state.user = null;
+      state.customer = null;
+      $('#customer-account-panel').hidden = true;
       showMessage(error.message || 'تعذر تحميل حساب العميل؛ يمكنك متابعة التصفح كزائر.', true);
     }
   }
   if (state.user) showCustomerNavigation(user);
   else {
-    for (const id of ['customer-orders-panel', 'customer-addresses-panel', 'treatment-requests-panel', 'customer-identity']) {
+    for (const id of ['customer-orders-panel', 'customer-addresses-panel', 'customer-account-panel', 'treatment-requests-panel', 'customer-identity']) {
       document.getElementById(id).hidden = true;
     }
     await loadBranches();
