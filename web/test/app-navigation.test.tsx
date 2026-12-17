@@ -49,7 +49,7 @@ it('shows one expandable navigation group at a time and follows the active desti
   };
   load.mockResolvedValue(groupedWorkspace);
   render(<App />);
-  await screen.findByText(/لا يوجد فرع نشط/);
+  await screen.findByRole('button', { name: /التشغيل اليومي والصرف/ });
 
   const navigation = document.querySelector('aside .staff-navigation');
   expect(navigation).not.toBeNull();
