@@ -280,7 +280,7 @@ export function EntityPortal() {
         >
           <Icon name="user" />
           <span>حسابي</span>
-          <Icon name="chevron-down" />
+          <Icon name="chevron" />
         </button>
       </header>
 
@@ -437,7 +437,7 @@ export function EntityPortal() {
         )}
 
         <nav className="entity-mobile-dock" aria-label="التنقل السريع">
-          <a href="#entity-overview"><Icon name="home" /><span>الرئيسية</span></a>
+          <a href="#entity-overview"><Icon name="dashboard" /><span>الرئيسية</span></a>
           <a href="#entity-profile"><Icon name="building" /><span>بيانات الشركة</span></a>
           {profile?.status === 'approved' && profile.enabledModules.includes('offers') &&
             <a href="#entity-offers"><Icon name="gift" /><span>عروضي</span></a>}
