@@ -61,3 +61,5 @@
   .support-contact { display:grid; grid-template-columns:1fr; }
   .support-contact-actions { display:grid; grid-template-columns:1fr; }
 }
+
+.customer-care > .support-contact { grid-column:1 / -1; }
