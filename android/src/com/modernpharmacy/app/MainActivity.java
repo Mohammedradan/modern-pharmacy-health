@@ -2,6 +2,7 @@ package com.modernpharmacy.app;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -9,6 +10,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -47,6 +49,8 @@ public final class MainActivity extends Activity {
     private ProgressView progress;
     private Uri current;
     private ValueCallback<Uri[]> picker;
+    private Uri pendingCameraUri;
+    private boolean pendingCameraCapture;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -119,7 +123,7 @@ public final class MainActivity extends Activity {
             web.destroy();
             web = null;
         }
-        if (picker != null) { picker.onReceiveValue(null); picker = null; }
+        cancelPendingPicker();
         body.removeAllViews();
 
         ScrollView scroll = new ScrollView(this);
@@ -273,19 +277,13 @@ public final class MainActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> response, FileChooserParams params) {
-                if (picker != null) picker.onReceiveValue(null);
+                // A second chooser request must close the previous callback before replacing it.
+                cancelPendingPicker();
                 picker = response;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
-                try {
-                    startActivityForResult(intent, PICK_IMAGE);
-                } catch (ActivityNotFoundException unavailable) {
-                    picker.onReceiveValue(null);
-                    picker = null;
-                    Toast.makeText(MainActivity.this, "يتعذر فتح مستعرض الصور.", Toast.LENGTH_SHORT).show();
-                }
+                if (params != null && params.isCaptureEnabled() && launchCameraCapture()) return true;
+                if (launchGalleryPicker()) return true;
+                completePicker(null);
+                Toast.makeText(MainActivity.this, "يتعذر فتح الكاميرا أو معرض الصور.", Toast.LENGTH_SHORT).show();
                 return true;
             }
         });
@@ -293,6 +291,75 @@ public final class MainActivity extends Activity {
         progress = new ProgressView();
         body.addView(progress.label, new FrameLayout.LayoutParams(-1, -1));
         web.loadUrl(current.toString());
+    }
+
+    private boolean launchGalleryPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, PICK_IMAGE);
+            pendingCameraCapture = false;
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    private boolean launchCameraCapture() {
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (intent.resolveActivity(getPackageManager()) == null) return false;
+        try {
+            Uri output = PrescriptionFileProvider.createCameraUri(this);
+            pendingCameraUri = output;
+            pendingCameraCapture = true;
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, output);
+            intent.setClipData(ClipData.newUri(getContentResolver(), "prescription-camera", output));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(intent, PICK_IMAGE);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException | java.io.IOException unavailable) {
+            discardPendingCameraFile();
+            return false;
+        }
+    }
+
+    private void completePicker(Uri[] values) {
+        ValueCallback<Uri[]> callback = picker;
+        picker = null;
+        if (callback != null) callback.onReceiveValue(values);
+    }
+
+    private void discardPendingCameraFile() {
+        Uri output = pendingCameraUri;
+        pendingCameraUri = null;
+        pendingCameraCapture = false;
+        if (output != null) {
+            try { getContentResolver().delete(output, null, null); }
+            catch (RuntimeException ignored) { /* Best-effort cleanup of a temporary cache file. */ }
+        }
+    }
+
+    private void cancelPendingPicker() {
+        completePicker(null);
+        discardPendingCameraFile();
+    }
+
+    private boolean isSupportedImage(Uri uri) {
+        if (uri == null || !"content".equals(uri.getScheme())) return false;
+        String type = getContentResolver().getType(uri);
+        return "image/jpeg".equalsIgnoreCase(type) || "image/png".equalsIgnoreCase(type);
+    }
+
+    private boolean hasCameraImage(Uri uri) {
+        if (!isSupportedImage(uri)) return false;
+        try (android.os.ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
+            return descriptor != null && descriptor.getStatSize() > 0;
+        } catch (java.io.IOException | SecurityException unavailable) {
+            return false;
+        }
     }
 
     private final class ProgressView {
@@ -307,10 +374,35 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != PICK_IMAGE || picker == null) return;
-        ValueCallback<Uri[]> callback = picker;
-        picker = null;
-        Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
-        callback.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);
+
+        Uri selected = null;
+        boolean cameraResult = pendingCameraCapture;
+        Uri cameraOutput = pendingCameraUri;
+        if (resultCode == RESULT_OK) {
+            if (cameraResult && hasCameraImage(cameraOutput)) {
+                selected = cameraOutput;
+                pendingCameraUri = null; // The WebView now owns this temporary content URI.
+            } else if (!cameraResult && data != null && isSupportedImage(data.getData())) {
+                selected = data.getData();
+                try {
+                    int grantFlags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+                    if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 && grantFlags != 0) {
+                        getContentResolver().takePersistableUriPermission(selected, grantFlags);
+                    }
+                } catch (SecurityException ignored) {
+                    // The transient result grant remains sufficient for this upload flow.
+                }
+            }
+        }
+        pendingCameraCapture = false;
+        if (cameraOutput != null && selected == null) {
+            try { getContentResolver().delete(cameraOutput, null, null); }
+            catch (RuntimeException ignored) { /* Best-effort cleanup on cancellation or failed capture. */ }
+        }
+        completePicker(selected == null ? null : new Uri[]{selected});
+        if (resultCode == RESULT_OK && selected == null) {
+            Toast.makeText(this, "لم يتم اختيار صورة JPG أو PNG صالحة.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override public void onBackPressed() {
@@ -319,8 +411,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (picker != null) { picker.onReceiveValue(null); picker = null; }
-        if (web != null) { web.destroy(); web = null; }
+        cancelPendingPicker();
+        if (web != null) { web.setWebChromeClient(null); web.destroy(); web = null; }
         super.onDestroy();
     }
 }
