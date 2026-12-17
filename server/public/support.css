@@ -45,12 +45,12 @@
 
 /* Customer support direct contact. Destinations are validated by customer-contact.js. */
 .support-contact {
-  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  display:flex; align-items:center; justify-content:space-between; gap:var(--s4);
   border-color:var(--brand-line); background:linear-gradient(115deg,#f2fbfa,#fff);
 }
 .support-contact h2 { margin-bottom:4px; }
 .support-contact-note { margin:8px 0 0; color:var(--muted); font-size:var(--text-sm); }
-.support-contact-actions { display:flex; flex-wrap:wrap; gap:8px; flex:none; }
+.support-contact-actions { display:flex; flex-wrap:wrap; gap:var(--s2); flex:none; }
 .support-contact-actions a {
   display:inline-flex; align-items:center; justify-content:center; min-height:44px;
   padding:9px 14px; border-radius:var(--radius-control); text-decoration:none;
