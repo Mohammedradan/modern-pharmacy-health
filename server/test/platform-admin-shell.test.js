@@ -35,7 +35,9 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
     assert.ok(links.length, `${page} should load at least one stylesheet`);
     for (const [, href] of links) {
       const version = page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
-        ? /\?v=20261217b$/ : /\?v=20261217b$/;
+        ? /\?v=20261217b$/
+        : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
+          ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
