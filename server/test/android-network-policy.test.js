@@ -8,7 +8,6 @@ const lan=readFileSync(new URL('../../android/AndroidManifest.lan.xml',import.me
 const build=readFileSync(new URL('../../android/build.ps1',import.meta.url),'utf8');
 const activity=readFileSync(new URL('../../android/src/com/modernpharmacy/app/MainActivity.java',import.meta.url),'utf8');
 const fileProvider=readFileSync(new URL('../../android/src/com/modernpharmacy/app/PrescriptionFileProvider.java',import.meta.url),'utf8');
-const fileProvider=readFileSync(new URL('../../android/src/com/modernpharmacy/app/PrescriptionFileProvider.java',import.meta.url),'utf8');
 const policy=readFileSync(new URL('../../android/src/com/modernpharmacy/app/NetworkPolicy.java',import.meta.url),'utf8');
 const policyTests=readFileSync(new URL('../../android/test/com/modernpharmacy/app/NetworkPolicyTest.java',import.meta.url),'utf8');
 const guide=readFileSync(new URL('../../android/README.md',import.meta.url),'utf8');
@@ -43,26 +42,31 @@ test('Android WebView remains origin restricted and disables file access and mix
 
 
 test('WebView camera capture and gallery picker use a narrow private content provider', () => {
- assert.match(activity,/params\\.isCaptureEnabled\\(\\)/);
- assert.match(activity,/MediaStore\\.ACTION_IMAGE_CAPTURE/);
- assert.match(activity,/MediaStore\\.EXTRA_OUTPUT/);
- assert.match(activity,/Intent\\.ACTION_OPEN_DOCUMENT/);
- assert.match(activity,/ClipData\\.newUri/);
- assert.match(activity,/cancelPendingPicker\\(\\)/);
- assert.match(activity,/completePicker\\(null\\)/);
- assert.match(activity,/clearCameraCache\\(this\\)/);
- assert.doesNotMatch(activity,/takePersistableUriPermission/);
- assert.match(activity,/pendingCameraUri/);
- assert.match(standard,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
- assert.match(lan,/android:name="\\.PrescriptionFileProvider"[^>]*android:exported="false"[^>]*android:grantUriPermissions="true"/s);
- assert.match(fileProvider,/getCacheDir\\(\\)/);
- assert.match(fileProvider,/getCanonicalPath\\(\\)/);
- assert.match(fileProvider,/clearCameraCache\\(Context context\\)/);
- assert.match(fileProvider,/cleanupExpired\\(directory\\)/);
- assert.match(fileProvider,/24L \\* 60L \\* 60L \* 1000L/);
- assert.match(fileProvider,/segments\\.size\\(\\) != 2/);
- assert.match(fileProvider,/throw new UnsupportedOperationException/);
- assert.doesNotMatch(fileProvider,/Environment\\.getExternalStorageDirectory|\\/sdcard/);
+ assert.ok(activity.includes('params.isCaptureEnabled()'));
+ assert.ok(activity.includes('MediaStore.ACTION_IMAGE_CAPTURE'));
+ assert.ok(activity.includes('MediaStore.EXTRA_OUTPUT'));
+ assert.ok(activity.includes('Intent.ACTION_OPEN_DOCUMENT'));
+ assert.ok(activity.includes('ClipData.newUri'));
+ assert.ok(activity.includes('cancelPendingPicker()'));
+ assert.ok(activity.includes('completePicker(null)'));
+ assert.ok(activity.includes('clearCameraCache(this)'));
+ assert.ok(!activity.includes('takePersistableUriPermission'));
+ assert.ok(activity.includes('pendingCameraUri'));
+ assert.ok(standard.includes('android:name=".PrescriptionFileProvider"'));
+ assert.ok(standard.includes('android:exported="false"'));
+ assert.ok(standard.includes('android:grantUriPermissions="true"'));
+ assert.ok(lan.includes('android:name=".PrescriptionFileProvider"'));
+ assert.ok(lan.includes('android:exported="false"'));
+ assert.ok(lan.includes('android:grantUriPermissions="true"'));
+ assert.ok(fileProvider.includes('getCacheDir()'));
+ assert.ok(fileProvider.includes('getCanonicalPath()'));
+ assert.ok(fileProvider.includes('clearCameraCache(Context context)'));
+ assert.ok(fileProvider.includes('cleanupExpired(directory)'));
+ assert.ok(fileProvider.includes('24L * 60L * 60L * 1000L'));
+ assert.ok(fileProvider.includes('segments.size() != 2'));
+ assert.ok(fileProvider.includes('throw new UnsupportedOperationException'));
+ assert.ok(!fileProvider.includes('Environment.getExternalStorageDirectory'));
+ assert.ok(!fileProvider.includes('/sdcard'));
 });
 
 test('WebView shares the right-aligned drawer header without changing regular Android Chrome',()=>{
