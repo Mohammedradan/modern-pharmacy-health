@@ -491,12 +491,17 @@
   .shop-bar .shop-links {
     display: none;
   }
+  .market .customer-layout {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
   .market .customer-layout > [role='navigation'] {
     display: flex;
     position: fixed;
     inset: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--surface);
     box-shadow: 0 -4px 16px #193e3710;
-    z-index: 3;
+    z-index: var(--z-mobile-dock);
     border-top: 1px solid var(--line);
   }
   .market .customer-layout > [role='navigation'] a {
