@@ -1,7 +1,7 @@
 import { normalizeYemeniPhone } from './customer-phone.js';
 
 function digits(value) {
-  return String(value ?? '').replace(/\\D/g, '');
+  return String(value ?? '').replace(/\D/g, '');
 }
 
 export function whatsAppHref(branch = {}) {
@@ -12,10 +12,10 @@ export function whatsAppHref(branch = {}) {
       const trustedHost = url.hostname === 'wa.me' || url.hostname === 'api.whatsapp.com';
       if (url.protocol === 'https:' && trustedHost && !url.username && !url.password && !url.port && !url.hash) {
         if (url.hostname === 'wa.me' && !url.search) {
-          const number = digits(url.pathname.replace(/^\\/+|\\/+$/g, ''));
-          if (/^\\d{8,16}$/.test(number)) return 'https://wa.me/' + number;
+          const match = /^\/\+?(\d{8,16})\/?$/.exec(url.pathname);
+          if (match) return 'https://wa.me/' + match[1];
         }
-        if (url.hostname === 'api.whatsapp.com' && /^\\/send\\/?$/.test(url.pathname)) {
+        if (url.hostname === 'api.whatsapp.com' && /^\/send\/?$/.test(url.pathname)) {
           const normalized = normalizeYemeniPhone(url.searchParams.get('phone'));
           if (normalized) return 'https://api.whatsapp.com/send?phone=' + digits(normalized);
         }
