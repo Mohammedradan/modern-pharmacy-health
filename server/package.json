@@ -24,7 +24,10 @@
     "start:phone": "node start-phone.mjs",
     "start:legacy": "node server.mjs",
     "typecheck": "tsc --project tsconfig.json",
-    "platform:inspect-demo": "node inspect-demo.mjs"
+    "platform:inspect-demo": "node inspect-demo.mjs",
+    "seed:demo": "node seed-demo.mjs --comprehensive",
+    "seed:demo:reset": "node reset-demo.mjs",
+    "seed:demo:summary": "node summary-demo.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3"
