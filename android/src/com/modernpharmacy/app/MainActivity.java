@@ -310,7 +310,6 @@ public final class MainActivity extends Activity {
 
     private boolean launchCameraCapture() {
         Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        if (intent.resolveActivity(getPackageManager()) == null) return false;
         try {
             Uri output = PrescriptionFileProvider.createCameraUri(this);
             pendingCameraUri = output;
