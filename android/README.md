@@ -24,7 +24,7 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 - Cross-origin subresources are blocked.
 - Main-frame navigation remains same-origin; only the existing HTTPS health-reference allowlist may open externally after a user gesture.
 - File access remains disabled, mixed content remains blocked, and third-party cookies remain disabled.
-- The image picker continues to return content URIs from the system document picker.
+- The WebView routes explicit camera-capture inputs to the system camera and ordinary image inputs to the document picker. Camera output uses a non-exported, grant-only content provider backed by the app cache; arbitrary filesystem paths are never exposed. Picker callbacks are completed once on selection, cancellation, replacement, launch failure or activity destruction.
 - The activity appends `ModernPharmacyApp` to the Android user agent. This is a layout hint only, never an authentication signal. In WebView the native toolbar stays visible and the shared web menu opens from a bottom button on small screens. Older WebViews with the default Android `; wv` marker use the same layout.
 
 The standard APK build uses the secure manifest unless -AllowLanHttp is explicitly supplied.
