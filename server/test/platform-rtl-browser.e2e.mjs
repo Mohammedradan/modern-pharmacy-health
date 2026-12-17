@@ -269,7 +269,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           );
           assert.ok(routes.length >= 10, 'expected the seeded owner to expose its authorized staff pages, got ' + routes.length);
           for (const route of routes) await checkPage(page, baseUrl, route, errors);
-          if (viewport.width <= 768) {
+          if (viewport.width <= 1024) {
             await page.locator('.mobile-bar .open-nav').tap();
             await page.waitForFunction(() => document.querySelector('#nav-drawer')?.open === true, undefined, { timeout: 15_000 });
             assert.equal(await page.locator('.mobile-bar .open-nav').getAttribute('aria-expanded'), 'true');
