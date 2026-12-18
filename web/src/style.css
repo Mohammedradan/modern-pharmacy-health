@@ -368,7 +368,7 @@ main {
   display: inline;
   color: var(--muted);
 }
-.ui-button:hover {
+.ui-button:hover:not(:disabled) {
   background: linear-gradient(135deg, var(--brand-hover), var(--brand-hover));
   transform: translateY(-1px);
   box-shadow: 0 8px 20px rgb(11 122 110 / 26%);
@@ -1330,7 +1330,6 @@ footer {
   --text-secondary: var(--ink-2);
   --text-muted: var(--muted);
   --border-interactive: var(--line-control);
-  --focus-ring: 0 0 0 3px rgb(11 122 110 / 28%);
   --brand-primary: var(--brand);
   --brand-tonal: var(--brand-soft);
   --status-fefo-critical: var(--danger);
@@ -1436,7 +1435,7 @@ footer {
 }
 
 :root[data-theme="dark"] :where(.panel, .metrics a, .tasks, .shortcuts a, .dispatch-metrics button,
-  .dispatch-line, .management-heading, .management-filters, .entity-offer, .ui-notice, .ui-dialog) {
+  .dispatch-line, .management-heading, .management-filters, .entity-offer, .ui-dialog) {
   background-color: var(--surface-1);
   color: var(--text-primary);
   border-color: var(--line);

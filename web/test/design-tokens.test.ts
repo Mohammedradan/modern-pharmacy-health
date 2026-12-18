@@ -15,6 +15,7 @@ const webRoot = existsSync(join(cwd, 'src', 'style.css')) ? cwd : resolve(cwd, '
 const srcDir = join(webRoot, 'src');
 const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
 const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
+const components = readFileSync(join(srcDir, 'ui', 'components.css'), 'utf8');
 const careStyle = readFileSync(join(srcDir, 'care', 'care.css'), 'utf8');
 const storeStyle = readFileSync(join(srcDir, 'store', 'store.css'), 'utf8');
 const platformShell = readFileSync(resolve(webRoot, '../server/public/platform-shell.css'), 'utf8');
@@ -74,6 +75,17 @@ describe('shared design identity', () => {
     }
   });
 
+  it('keeps shared rail, shadows and the effective focus ring aligned', () => {
+    const shared = tokens(design);
+    const own = tokens(style);
+    for (const name of ['--rail-2', '--rail-line', '--rail-text', '--rail-muted', '--rail-accent', '--shadow-sm', '--shadow-md', '--focus-ring']) {
+      expect(own[name], name).toBe(shared[name]);
+    }
+    // --rail means a color on the platform but a responsive width in React.
+    expect(own['--rail-color']).toBe(shared['--rail']);
+    expect([...style.matchAll(/--focus-ring\s*:/g)]).toHaveLength(1);
+  });
+
   it('retires the old dashboard palette and rails color', () => {
     const legacy = /#047b72|#10263f|#63748a|#e3ebf1|#f3f7fa|#102841/i;
     for (const file of [...cssFiles(srcDir), join(webRoot, 'index.html')]) {
@@ -114,6 +126,26 @@ describe('shared design identity', () => {
     expect(contrastRatio(shared['--line-control']!, shared['--surface']!)).toBeGreaterThanOrEqual(3);
     expect(design).toContain('border: 1px solid var(--line-control)');
     expect(platformShell).toContain('border: 1px solid var(--line-control)');
+  });
+
+  it('preserves button contrast and semantic feedback in both themes', () => {
+    const light = tokens(style);
+    const darkStart = style.indexOf(':root:is([data-theme="dark"], .theme-dark)');
+    const dark = tokens(style.slice(darkStart));
+    for (const theme of [light, dark]) {
+      expect(contrastRatio(theme['--surface']!, theme['--brand']!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(theme['--surface']!, theme['--brand-hover']!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(theme['--brand-hover']!, theme['--brand-soft']!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(theme['--brand-hover']!, theme['--brand-line']!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(theme['--danger']!, theme['--danger-soft']!)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio('#ffffff', '#ba3434')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#ffffff', '#932c2c')).toBeGreaterThanOrEqual(4.5);
+    expect(style).toContain('.ui-button:hover:not(:disabled)');
+    expect(components).toContain('.ui-button.quiet:hover:not(:disabled)');
+    expect(components).toContain('.ui-button.negative:hover:not(:disabled)');
+    const darkSurfaceRule = style.match(/:root\[data-theme="dark"\] :where\(\.panel,[\s\S]*?\)\s*\{/)?.[0];
+    expect(darkSurfaceRule).not.toContain('.ui-notice');
   });
 
   it('uses one tokenized keyboard focus recipe and a global reduced-motion policy', () => {

@@ -201,10 +201,6 @@
   padding-top: 14px;
   margin-top: auto;
 }
-.dispatch-actions .negative {
-  background: var(--danger);
-  color: white;
-}
 @media (max-width: 1150px) {
   .dispatch-metrics button {
     padding: 10px;
