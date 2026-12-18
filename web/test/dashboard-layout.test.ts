@@ -58,3 +58,11 @@ it('keeps the courier empty state full-width and readable', () => {
   expect(styles).toMatch(/\.dashboard-overview\s*>\s*p\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
   expect(styles).toContain('overflow-wrap: anywhere');
 });
+
+it('limits metric icon sizing to direct children so sales values can wrap naturally', () => {
+  expect(styles).not.toMatch(/\.metrics\s+span\s*[,\{]/);
+  expect(styles).toContain('.metrics > a > span');
+  expect(styles).toMatch(/\.dashboard-metrics > a\.metric-green\s*\{[^}]*flex-direction:\s*row/s);
+  expect(styles).toMatch(/\.dashboard-metrics > a\.metric-green ~ a:last-child:nth-child\(even\)\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/s);
+  expect(styles).toMatch(/\.staff-layout \.dock > a,[\s\S]*?flex-direction:\s*column/);
+});

@@ -291,7 +291,7 @@ h2 svg,
 }
 .bell,
 .account span,
-.metrics span,
+.metrics > a > span,
 .alert span {
   display: grid;
   place-items: center;
@@ -405,7 +405,7 @@ main {
   box-shadow: var(--shadow-md);
   transform: translateY(-2px);
 }
-.metrics span {
+.metrics > a > span {
   width: 52px;
   height: 52px;
   border-radius: var(--radius-panel);
@@ -623,7 +623,7 @@ footer {
     padding: 14px 10px;
     gap: var(--s2);
   }
-  .metrics span {
+  .metrics > a > span {
     width: 40px;
     height: 40px;
   }
@@ -758,7 +758,7 @@ footer {
     flex-direction: column;
     padding: 12px;
   }
-  .metrics span {
+  .metrics > a > span {
     width: 35px;
     height: 35px;
     border-radius: var(--radius-control);
@@ -834,13 +834,13 @@ footer {
 /* The sales figure is the lead operational indicator, without fabricated trends. */
 .metrics a.metric-green {
   background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  color: var(--surface);
+  color: #ffffff;
   border-color: transparent;
   grid-column: span 2;
   min-height: 120px;
   box-shadow: 0 10px 28px rgb(11 122 110 / 22%);
 }
-.metrics a.metric-green strong { color: var(--surface); font-variant-numeric: tabular-nums; }
+.metrics a.metric-green strong { color: #ffffff; font-variant-numeric: tabular-nums; }
 @media (max-width: 1023px) {
   .branch { display: inline-flex; min-width: 0; max-width: 38%; }
   .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1081,6 +1081,10 @@ footer {
   .dashboard-metrics > a.metric-green {
     grid-column: 1 / -1;
   }
+  /* Fill the final row when the featured card is followed by an odd number of cards. */
+  .dashboard-metrics > a.metric-green ~ a:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
   .dashboard-hero {
     min-height: 0;
     padding: var(--s5);
@@ -1112,6 +1116,14 @@ footer {
     grid-column: 1 / -1;
     grid-row: 4;
     text-align: start;
+  }
+  .dashboard-metrics > a.metric-green {
+    flex-direction: row;
+    align-items: center;
+  }
+  .dashboard-metrics > a.metric-green > div {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .dashboard-tasks {
     gap: var(--s1);
@@ -1452,10 +1464,33 @@ footer {
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.dashboard-sales-value > bdi { overflow-wrap: anywhere; }
+.dashboard-sales-value > bdi { min-width: 0; overflow-wrap: anywhere; }
 .dashboard-sales-value > small {
   color: inherit;
   font-size: var(--text-sm);
   font-weight: 650;
   opacity: .92;
+}
+
+/* Keep touch navigation vertical despite generic touch-link styles. */
+@media (max-width: 1023px) {
+  .staff-layout .dock > a,
+  .staff-layout .dock > button {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    padding: var(--s1);
+    font-size: var(--text-2xs);
+    line-height: 1.25;
+    text-align: center;
+  }
+  .staff-layout .dock > a > span,
+  .staff-layout .dock > button > span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
 }
