@@ -215,7 +215,7 @@ nav .legacy {
 }
 header,
 main {
-  margin-right: var(--rail);
+  margin-inline-start: var(--rail);
 }
 header {
   position: sticky;
