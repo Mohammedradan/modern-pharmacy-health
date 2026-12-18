@@ -96,7 +96,7 @@ export function OrderStepper({
         <p className="order-stepper-state" role="status">{progress.message}</p>
       )}
       {progress.message && progress.steps.length > 0 && <p className="order-stepper-state" role="status">{progress.message}</p>}
-      <small>{events ? 'تُعرض أوقات المراحل المسجلة في سجل الطلب.' : 'يعرض هذا المسار الحالة الحالية؛ سجل أوقات انتقال الطلب غير متاح في حساب العميل.'}</small>
+      <small>{events?.length ? 'تُعرض أوقات المراحل المسجلة في سجل الطلب.' : 'يعرض هذا المسار الحالة الحالية؛ سجل أوقات انتقال الطلب غير متاح في حساب العميل.'}</small>
     </section>
   );
 }
