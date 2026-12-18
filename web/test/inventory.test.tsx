@@ -122,7 +122,7 @@ it('groups eligible active stock batches into FEFO expiry windows', async () => 
   expect(screen.getByText('7 أيام')).toBeTruthy();
   expect(screen.getByText('43 يومًا')).toBeTruthy();
   expect(screen.getByText('78 يومًا')).toBeTruthy();
-  expect(screen.getAllByText('المتاح: 9,007,199,254,740,993 قرص')).toHaveLength(3);
+  expect(screen.getAllByText('9,007,199,254,740,993 قرص')).toHaveLength(3);
   expect(screen.queryByText('صنف بلا رصيد')).toBeNull();
   expect(screen.queryByText('صنف محظور')).toBeNull();
 });
