@@ -74,6 +74,22 @@ describe('shared design identity', () => {
     }
   });
 
+  it('uses the calmer teal-and-navy clinical palette consistently', () => {
+    const shared = tokens(design);
+    const own = tokens(style);
+    expect(shared['--brand']).toBe('#0f766e');
+    expect(shared['--brand-hover']).toBe('#115e59');
+    expect(shared['--brand-soft']).toBe('#e5f4f1');
+    expect(shared['--ink']).toBe('#12243a');
+    expect(shared['--page']).toBe('#f4f7f8');
+    expect(shared['--muted']).toBe('#596b7d');
+    expect(own['--brand']).toBe(shared['--brand']);
+    expect(own['--ink']).toBe(shared['--ink']);
+    expect(style).toContain('.hero { background: var(--brand-soft); }');
+    expect(style).toContain('linear-gradient(135deg, var(--brand-hover), var(--brand))');
+    expect(style).not.toContain('background: #115e59');
+  });
+
   it('retires the old dashboard palette and rails color', () => {
     const legacy = /#047b72|#10263f|#63748a|#e3ebf1|#f3f7fa|#102841/i;
     for (const file of [...cssFiles(srcDir), join(webRoot, 'index.html')]) {
@@ -82,7 +98,7 @@ describe('shared design identity', () => {
     }
     // The dashboard body background and the page token stay in sync.
     expect(style).toMatch(/background:\s*var\(--page\)/);
-    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#0f172a"');
+    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#12243a"');
   });
 
   it('maps radii, gaps and readable font sizes onto the shared ladders', () => {
