@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Button, Notice, Icon } from '../ui/controls';
-import { formatDateTime } from '../lib/formatters';
+import { formatCurrency, formatDateTime, formatNumber } from '../lib/formatters';
 import { auditEntityLabels, auditEventLabels, auditFieldLabels } from './audit-events';
 import { problem, sections, type Page, type Service } from './model';
 
@@ -12,16 +12,63 @@ function record(value: unknown): Record<string, unknown> {
   if (value === null || value === undefined) return {};
   return typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : { value };
 }
-function show(value: unknown) {
-  return value === undefined
-    ? '—'
-    : typeof value === 'boolean'
-      ? value ? 'نعم' : 'لا'
-      : typeof value === 'string'
-        ? value || 'فارغ'
-        : JSON.stringify(value);
+const roleValues: Record<string, string> = {
+  patient: 'العميل',
+  pharmacist: 'الصيدلي',
+  system: 'النظام',
+};
+const statusValues: Record<string, string> = {
+  submitted: 'جديد',
+  under_review: 'قيد المراجعة',
+  accepted: 'مقبول',
+  preparing: 'قيد التجهيز',
+  ready: 'جاهز',
+  dispatched: 'خرج للتسليم',
+  delivered: 'تم التسليم',
+  rejected: 'مرفوض',
+  cancelled: 'ملغي',
+  delivery_failed: 'تعذر التسليم',
+  needs_revalidation: 'يتطلب إعادة التحقق',
+  draft: 'مسودة',
+  posted: 'مرحّل',
+  pending: 'قيد الانتظار',
+  pending_review: 'بانتظار المراجعة',
+  approved: 'معتمد',
+  suspended: 'موقوف',
+  active: 'نشط',
+  inactive: 'غير نشط',
+  published: 'منشور',
+  paused: 'متوقف مؤقتًا',
+  open: 'مفتوح',
+  closed: 'مغلق',
+};
+const baseAmountFields = new Set([
+  'debitBaseMinor', 'creditBaseMinor', 'balanceBaseMinor', 'totalBaseMinor',
+  'subledgerBaseMinor', 'glBaseMinor', 'allocationBaseMinor', 'glNetBaseMinor',
+]);
+type BaseCurrency = { code: string; scale: number } | undefined;
+function show(key: string, value: unknown, source: Record<string, unknown>, baseCurrency?: BaseCurrency) {
+  if (value === undefined) return '—';
+  if (value === null) return 'غير محدد';
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (key === 'senderRole' && typeof value === 'string') return roleValues[value] ?? 'طرف غير معروف';
+  if (key === 'status' && typeof value === 'string') return statusValues[value] ?? value;
+  if (typeof value === 'string' && /^-?\\d+$/.test(value) && (key.endsWith('Minor') || baseAmountFields.has(key))) {
+    if (baseAmountFields.has(key) && baseCurrency) {
+      return formatCurrency(value, baseCurrency.scale, baseCurrency.code);
+    }
+    const code = source.currencyCode ?? source.transactionCurrency;
+    const scale = source.minorUnitScale ?? source.currencyMinorScale ?? source.scale;
+    if (typeof code === 'string' && typeof scale === 'number' && Number.isInteger(scale) && scale >= 0 && scale <= 6) {
+      return formatCurrency(value, scale, code);
+    }
+    return formatNumber(BigInt(value)) + ' (وحدة صغرى)';
+  }
+  if (typeof value === 'string') return value || 'فارغ';
+  return JSON.stringify(value);
 }
-export function Diff({ event }: { event: Page['events'][number] }) {
+
+export function Diff({ event, baseCurrency }: { event: Page['events'][number]; baseCurrency?: Page['baseCurrency'] }) {
   const before = record(event.before),
     after = record(event.after);
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
@@ -41,10 +88,10 @@ export function Diff({ event }: { event: Page['events'][number] }) {
         <div key={key} className="pref-change">
           <strong>{Object.hasOwn(names, key) ? names[key] : key}</strong>
           <p>
-            قبل: <bdi>{show(before[key])}</bdi>
+            قبل: <bdi>{show(key, before[key], before, baseCurrency)}</bdi>
           </p>
           <p>
-            بعد: <bdi>{show(after[key])}</bdi>
+            بعد: <bdi>{show(key, after[key], after, baseCurrency)}</bdi>
           </p>
         </div>
       ))}
@@ -156,8 +203,8 @@ export function Audit({ service }: { service: Service }) {
           <summary>
             <Icon name="audit" />
             <div>
-              <strong>{auditEventLabels[event.action] ?? event.action}</strong>
-              <small><bdi>{event.action}</bdi></small>
+              <strong title={event.action}>{auditEventLabels[event.action] ?? 'حدث غير مصنّف'}</strong>
+              <small>{auditEntityLabels[event.entityType] ?? 'سجل المنصة'}</small>
             </div>
             <div>
               {event.actorName}
@@ -167,7 +214,7 @@ export function Audit({ service }: { service: Service }) {
               {formatDateTime(event.occurredAt, { dateStyle: 'medium', timeStyle: 'short' }, 'Asia/Aden')}
             </time>
           </summary>
-          <Diff event={event} />
+          <Diff event={event} baseCurrency={page.baseCurrency} />
         </details>
       ))}
       {busy ? (
