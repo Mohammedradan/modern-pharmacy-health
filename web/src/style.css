@@ -9,21 +9,21 @@
 }
 :root {
   /* Shared palette and ladders — mirror server/public/design.css (UI audit). */
-  --brand: #007e7d;
-  --brand-hover: #005d64;
-  --brand-soft: #e6f8f5;
-  --brand-line: #a8dfdb;
+  --brand: #0f766e;
+  --brand-hover: #115e59;
+  --brand-soft: #e5f4f1;
+  --brand-line: #a9d8d1;
   --teal: #0f766e;
-  --teal-soft: #f0fdfa;
-  --teal-line: #99f6e4;
-  --ink: #0b2747;
-  --ink-2: #294468;
-  --page: #f4f7fc;
+  --teal-soft: #e5f4f1;
+  --teal-line: #a9d8d1;
+  --ink: #12243a;
+  --ink-2: #31465c;
+  --page: #f4f7f8;
   --surface: #ffffff;
-  --surface-muted: #f8fafc;
-  --muted: #516682;
-  --line: #dde6f1;
-  --line-strong: #cad9e9;
+  --surface-muted: #f8fafa;
+  --muted: #596b7d;
+  --line: #dce7e5;
+  --line-strong: #c7d8d5;
   --line-control: #64748b;
   --danger: #ba3434;
   --danger-soft: #fdeeee;
@@ -67,14 +67,14 @@
   --font-sans: Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --shadow-sm: 0 4px 16px #183b6910;
   --shadow-md: 0 10px 32px #183b6917;
-  --focus-ring: 0 0 0 3px rgb(0 126 125 / 20%);
+  --focus-ring: 0 0 0 3px rgb(15 118 110 / 22%);
   --control-h: 44px;
   --rail: 244px; /* sidebar width — the rail colour is --rail-color */
-  --rail-color: #0f172a;
-  --rail-2: #1e293b;
-  --rail-line: #334155;
-  --rail-text: #f1f5f9;
-  --rail-muted: #cbd5e1;
+  --rail-color: #12243a;
+  --rail-2: #1d3549;
+  --rail-line: #344b5d;
+  --rail-text: #f3f7f6;
+  --rail-muted: #ccd8dc;
   --rail-accent: #a8efd5;
   --gap: var(--s-lg);
   --touch: 44px;
@@ -772,7 +772,7 @@ footer {
 }
 
 /* Compact operational dashboard and a consistent, permission-aware mobile dock. */
-.hero { background: #f0fdfa; }
+.hero { background: var(--brand-soft); }
 .hero p { max-width: none; }
 .dock { z-index: var(--z-mobile-dock); }
 .dock > * { min-width: 0; min-height: 48px; }
@@ -789,7 +789,7 @@ footer {
 
 /* The sales figure is the lead operational indicator, without fabricated trends. */
 .metrics a.metric-green {
-  background: #115e59;
+  background: var(--brand-hover);
   color: #fff;
   grid-column: span 2;
   min-height: 120px;
@@ -802,8 +802,8 @@ footer {
 @media (max-width: 740px) {
   .metrics a.metric-green { grid-column: 1 / -1; }
 }
-.matches small { display: block; color: #475569; font-size: var(--text-xs); }
-.matches p { margin: var(--s2); color: #475569; }
+.matches small { display: block; color: var(--muted); font-size: var(--text-xs); }
+.matches p { margin: var(--s2); color: var(--muted); }
 .matches a { min-height: 44px; }
 
 
@@ -948,7 +948,7 @@ footer {
   display: flex;
   align-items: center;
   gap: var(--s-md);
-  background: linear-gradient(135deg, #115e59, #0f766e);
+  background: linear-gradient(135deg, var(--brand-hover), var(--brand));
   border-color: transparent;
 }
 .dashboard-metrics > a.metric-green > span {
@@ -1319,6 +1319,7 @@ footer {
   --rail-text: #edf3fb;
   --rail-muted: #c4d2e5;
   --rail-accent: #9ce6dc;
+  --focus-ring: 0 0 0 3px rgb(105 210 197 / 28%);
 }
 :where(.staff-layout, .patient-shell, .market, .entity-portal) {
   color: var(--text-primary);
