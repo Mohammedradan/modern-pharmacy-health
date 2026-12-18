@@ -13,7 +13,7 @@ import {
   message,
 } from './model';
 import { MovementDialog, type Action } from './MovementDialog';
-import { formatDateTime } from '../lib/formatters';
+import { formatArabicCount, formatDateTime } from '../lib/formatters';
 import { pageTitleForPath } from '../lib/page-titles';
 import './inventory.css';
 
@@ -337,7 +337,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
           <h1>المخزون والدفعات</h1>
           <small>
             <Icon name="pin" />
-            {branchName} · {data.locations.length} مواقع نشطة
+            {branchName} · {formatArabicCount(data.locations.length, { zero: 'لا توجد مواقع نشطة', one: 'موقع نشط واحد', two: 'موقعان نشطان', few: '{count} مواقع نشطة', many: '{count} موقعًا نشطًا', other: '{count} موقع نشط' })}
           </small>
         </div>
         <div className="stock-tools">
