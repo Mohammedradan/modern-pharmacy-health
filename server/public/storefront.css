@@ -15,7 +15,7 @@
 :where(input,select,textarea,button){transition:border-color 150ms cubic-bezier(.2,0,0,1),background-color 150ms cubic-bezier(.2,0,0,1),color 150ms cubic-bezier(.2,0,0,1),box-shadow 150ms cubic-bezier(.2,0,0,1)}
 :where(.price,.unit-price,.quote-total,.metric strong,time,[data-numeric]){font-variant-numeric:tabular-nums}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);outline:0;box-shadow:var(--focus-ring)}
-:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
 .btn,.primary{border-radius:var(--radius-control);min-height:var(--control-h)}
 .notice{border-inline-start-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}
 
