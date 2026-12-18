@@ -30,7 +30,7 @@ const order = z.object({
 const line = z.object({ name: text, quantityNumerator: text, quantityDenominator: text });
 const savedAddress = z.object({
   id: text,
-  label: text,
+  label: text.nullable(),
   city: text.nullable(),
   addressText: text,
   isDefault: z.union([z.boolean(), z.int()]),
