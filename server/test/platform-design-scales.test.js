@@ -26,8 +26,8 @@ const SPACE_LADDER = {
   '--s6:': '24px', '--s8:': '32px'
 };
 
-test('radius, type and spacing ladders are declared once in design.css with their values', () => {
-  const design = read('design.css');
+test('radius, type and spacing ladders are declared once in design-tokens.css with their values', () => {
+  const design = read('design-tokens.css');
   for (const ladder of [RADIUS_LADDER, TYPE_LADDER, SPACE_LADDER]) {
     for (const [token, value] of Object.entries(ladder)) {
       const count = design.split(token).length - 1;
@@ -65,8 +65,8 @@ test('readable font sizes use the type scale; display sizes stay literal', () =>
   }
 });
 
-test('storefront token fallbacks mirror the design.css values', () => {
-  const design = read('design.css');
+test('storefront token fallbacks mirror the canonical design-tokens.css values', () => {
+  const design = read('design-tokens.css');
   const tokens = {};
   for (const match of design.matchAll(/(--(?:radius|s)[a-z0-9-]*)\s*:\s*([^;]+);/g)) {
     tokens[match[1]] = match[2].trim();
