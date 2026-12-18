@@ -1359,3 +1359,24 @@ footer {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+:root[data-theme="dark"] :where(.panel, .metrics a, .tasks, .shortcuts a, .dispatch-metrics button,
+  .dispatch-line, .management-heading, .management-filters, .entity-offer, .ui-notice, .ui-dialog) {
+  background-color: var(--surface-1);
+  color: var(--text-primary);
+  border-color: var(--line);
+}
+:root[data-theme="dark"] :where(.search, .ui-search, .ui-select, input, textarea, select) {
+  background-color: var(--surface-2);
+  color: var(--text-primary);
+  border-color: var(--border-interactive);
+}
+:root[data-theme="dark"] :where(.shop-top, .patient-dock, .mobile-bar, .shop-dock) {
+  background-color: var(--surface-1);
+  color: var(--text-primary);
+  border-color: var(--line);
+}
+:root[data-theme="dark"] :where(.metric-green, .dashboard-metrics > a.metric-green) {
+  background: linear-gradient(135deg, #174b49, #176b66);
+}
+:root[data-theme="dark"] :where(.entity-account-shortcut) { background: var(--surface-1); }
