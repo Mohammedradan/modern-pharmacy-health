@@ -24,7 +24,7 @@ const tokens = (source: string): Record<string, string> => {
   for (const match of source.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
     const [, name, value] = match;
     if (!name || !value) continue;
-    map[name] = value.trim();
+    if (!(name in map)) map[name] = value.trim();
   }
   return map;
 };
