@@ -560,28 +560,28 @@ main[aria-busy='true'] .topbar::after {
    ========================================================================== */
 :root {
   /* Clinical teal identity — the one palette every surface resolves to. */
-  --brand: #007e7d;
-  --brand-hover: #005d64;
-  --brand-soft: #e6f8f5;
-  --brand-line: #a8dfdb;
+  --brand: #0f766e;
+  --brand-hover: #115e59;
+  --brand-soft: #e5f4f1;
+  --brand-line: #a9d8d1;
   --teal: #0f766e;
-  --teal-soft: #f0fdfa;
-  --teal-line: #99f6e4;
-  --page: #f4f7fc;
+  --teal-soft: #e5f4f1;
+  --teal-line: #a9d8d1;
+  --page: #f4f7f8;
   --surface: #ffffff;
-  --surface-muted: #f8fafc;
-  --line: #dde6f1;
-  --line-strong: #cad9e9;
+  --surface-muted: #f8fafa;
+  --line: #dce7e5;
+  --line-strong: #c7d8d5;
   --line-control: #64748b;
-  --ink: #0b2747;
-  --ink-2: #294468;
-  --muted: #516682;
-  --muted-2: #516682;
-  --rail: #0f172a;
-  --rail-2: #1e293b;
-  --rail-line: #334155;
-  --rail-text: #f1f5f9;
-  --rail-muted: #cbd5e1;
+  --ink: #12243a;
+  --ink-2: #31465c;
+  --muted: #596b7d;
+  --muted-2: #596b7d;
+  --rail: #12243a;
+  --rail-2: #1d3549;
+  --rail-line: #344b5d;
+  --rail-text: #f3f7f6;
+  --rail-muted: #ccd8dc;
   --radius-control: 11px;
   --radius-panel: 14px; /* nested surfaces inside a card */
   --radius-card: 16px;
@@ -589,7 +589,7 @@ main[aria-busy='true'] .topbar::after {
   --radius-dot: 3px;    /* decorative ticks and markers */
   --shadow-sm: 0 4px 16px #183b6910;
   --shadow-md: 0 10px 32px #183b6917;
-  --focus-ring: 0 0 0 3px rgb(0 126 125 / 20%);
+  --focus-ring: 0 0 0 3px rgb(15 118 110 / 22%);
   --motion-fast: 150ms ease;
   /* Control heights — one ladder for every button (UI audit: buttons).
      44px matches the touch floor and the primary/secondary controls. */
@@ -598,18 +598,18 @@ main[aria-busy='true'] .topbar::after {
   --control-h-xs: 36px;
 }
 body { background: var(--page); color: var(--ink); }
-.sidebar { background: #0f172a; color: #f8fafc; border-inline-end-color: #334155; }
-.sidebar-links a { color: #e2e8f0; }
-.sidebar-links .icon { color: #cbd5e1; }
+.sidebar { background: var(--rail); color: var(--rail-text); border-inline-end-color: var(--rail-line); }
+.sidebar-links a { color: var(--rail-text); }
+.sidebar-links .icon { color: var(--rail-muted); }
 .sidebar-links a[aria-current] {
-  color: #fff; background: linear-gradient(100deg, rgb(19 75 91 / 92%), rgb(18 55 79 / 96%));
-  box-shadow: inset -3px 0 0 #25b8ad;
+  color: #fff; background: linear-gradient(100deg, var(--brand-hover), var(--brand));
+  box-shadow: inset -3px 0 0 var(--rail-accent);
 }
-.sidebar-links a[aria-current] .icon { color: #63ded2; }
-.sidebar-links a:hover { background: #1e293b; color: #fff; }
+.sidebar-links a[aria-current] .icon { color: var(--rail-accent); }
+.sidebar-links a:hover { background: var(--rail-2); color: #fff; }
 .sidebar-top .app-brand { color: #fff; }
-.profile { color: #f8fafc; }
-.profile small { color: #cbd5e1; }
+.profile { color: var(--rail-text); }
+.profile small { color: var(--rail-muted); }
 
 /* Legacy workspace header (navigation.js generated topbar), kept independent
    from the responsive executive admin header. */
