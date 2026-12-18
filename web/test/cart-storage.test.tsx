@@ -13,8 +13,13 @@ afterEach(() => { cleanup(); localStorage.clear(); request.mockReset(); vi.resto
 it('stores only product and quantity under the current user and branch', () => {
   saveCart('u', 'b', [row]);
   const raw = localStorage.getItem(cartKey('u', 'b'))!;
+  const stored = JSON.parse(raw);
+  expect(stored).not.toHaveProperty('name');
+  expect(stored).not.toHaveProperty('unitName');
+  expect(stored).not.toHaveProperty('currencyCode');
+  expect(stored).not.toHaveProperty('amountMinor');
+  expect(stored.items).toEqual([{ productId: 'p', productUnitId: 'unit', quantity: '2' }]);
   expect(raw).not.toContain('دواء');
-  expect(raw).not.toContain('1200');
   expect(readCart('other', 'b')).toBeNull();
   expect(readCart('u', 'other')).toBeNull();
   expect(readCart('u', 'b')).toMatchObject({state:'draft', items:[{productId:'p',productUnitId:'unit',quantity:'2'}]});
