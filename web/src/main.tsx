@@ -31,7 +31,7 @@ import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
 import { invalidateSummaryCache, summaryContextKey } from './summary-cache';
 import { Orders, time } from './orders';
-import { formatDateTime, formatNumber } from './lib/formatters';
+import { formatDateTime, formatNumber } from './lib/formatters';\nimport { salesSummaryLabels } from './lib/dashboard-formatters';
 import { pageTitleForPath } from './lib/page-titles';
 import './ui/components.css';
 import { AccountControls } from './account';
@@ -270,10 +270,16 @@ function Dashboard({
     { path: '/app/catalog', label: 'دليل الأصناف', icon: 'catalog' },
   ].filter((action) => action.path.endsWith('#new') ? can('/app/catalog') : can(action.path)).slice(0, 4);
 
+  const salesSummary = data.today ? salesSummaryLabels(data.today) : undefined;
   const metrics = [
     {
-      title: 'عمليات البيع اليوم',
-      value: data.today?.salesCount === undefined ? undefined : formatNumber(data.today.salesCount),
+      title: 'مبيعات اليوم',
+      value: salesSummary ? (
+        <span className="dashboard-sales-value">
+          <bdi>{salesSummary.amount}</bdi>
+          <small>{salesSummary.count} عملية بيع</small>
+        </span>
+      ) : undefined,
       icon: 'reports',
       path: '/app/reports',
       tone: 'green',
