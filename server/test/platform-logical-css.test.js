@@ -44,12 +44,7 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
     'left: 50%',
     'margin-right: 4px'
   ],
-  'web/src/style.css': [
-    'margin-left: auto',
-    'text-align: right',
-    'text-align: right',
-    'text-align: right'
-  ],
+  'web/src/style.css': ['text-align: right'],
 };
 
 const DECLARATION_PATTERN =
@@ -162,4 +157,12 @@ test('React shell separators and first table cell use logical start edges', () =
   assert.match(shellStyles, /\.drawer > button\s*\{[^}]*inset-inline-end:\s*0;/s);
   assert.match(shellStyles, /@media \(max-width: 740px\)[\s\S]*?\.account\s*\{\s*padding-inline-start:\s*12px;/);
   assert.match(shellStyles, /\.staff-navigation \.nav-group-links\s*\{[^}]*border-inline-start:\s*1px solid var\(--rail-line\);[^}]*margin-inline-start:\s*var\(--s3\);/s);
+});
+
+test('React dashboard uses logical search and text alignment', () => {
+  const shellStyles = readFileSync(new URL('../../web/src/style.css', import.meta.url), 'utf8');
+  assert.match(shellStyles, /\.search\s*\{[^}]*margin-inline-end:\s*auto;/s);
+  assert.match(shellStyles, /^table\s*\{[^}]*text-align:\s*start;/m);
+  assert.match(shellStyles, /\.staff-navigation \.nav-group-toggle\s*\{[^}]*text-align:\s*start;/s);
+  assert.match(shellStyles, /\.metrics strong\s*\{[^}]*direction:\s*ltr;[^}]*text-align:\s*right;/s);
 });
