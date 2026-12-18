@@ -9,16 +9,18 @@ const read = name => readFileSync(join(publicDir, name), 'utf8');
 const pages = () => readdirSync(publicDir).filter(name => name.endsWith('.html'));
 const styles = () => readdirSync(publicDir).filter(name => name.endsWith('.css'));
 
-test('core design tokens are declared exactly once (one source per token)', () => {
-  const design = read('design.css');
+test('core design tokens are declared exactly once in the canonical stylesheet', () => {
+  const design = read('design-tokens.css');
   for (const token of [
     '--brand:', '--brand-hover:', '--brand-soft:', '--brand-line:',
-    '--page:', '--rail:', '--teal:', '--ink:', '--muted-2:',
+    '--page:', '--rail-color:', '--teal:', '--ink:', '--muted-2:',
     '--radius-control:', '--radius-card:', '--focus-ring:', '--motion-fast:'
   ]) {
     const count = design.split(token).length - 1;
-    assert.equal(count, 1, `${token} must appear exactly once in design.css (found ${count})`);
+    assert.equal(count, 1, token + ' must appear exactly once in design-tokens.css (found ' + count + ')');
   }
+  assert.match(read('design.css'), /--rail:\s*var\(--rail-color\)/,
+    'legacy platform --rail remains a compatibility alias to the canonical color');
 });
 
 test('no legacy identity hexes survive in styles, pages or the Android shell', () => {
@@ -33,22 +35,22 @@ test('no legacy identity hexes survive in styles, pages or the Android shell', (
     new URL('../../android/src/com/modernpharmacy/app/MainActivity.java', import.meta.url), 'utf8'
   );
   assert.ok(!legacy.test(mainActivity), 'MainActivity must use the shared brand palette');
-  const brand = /--brand:\s*(#[0-9a-f]{6})/i.exec(read('design.css'))?.[1];
+  const brand = /--brand:\s*(#[0-9a-f]{6})/i.exec(read('design-tokens.css'))?.[1];
   assert.ok(brand, 'expected a hex --brand value in design.css');
   assert.match(mainActivity, new RegExp(`BRAND = 0xff${brand.slice(1)}`, 'i'),
     'Android brand must match design.css --brand');
   assert.ok(!/0xff2563eb/i.test(mainActivity), 'retired blue brand must not return');
 });
 
-test('every page theme-color matches the effective --rail token', () => {
-  const design = read('design.css');
-  const railCount = design.split('--rail:').length - 1;
-  assert.equal(railCount, 1, '--rail must be declared once');
-  const rail = /--rail:\s*(#[0-9a-f]{6})/i.exec(design)?.[1];
-  assert.ok(rail, 'expected a hex --rail value');
+test('every page theme-color matches the canonical --rail-color token', () => {
+  const design = read('design-tokens.css');
+  const railCount = design.split('--rail-color:').length - 1;
+  assert.equal(railCount, 1, '--rail-color must be declared once');
+  const rail = /--rail-color:\s*(#[0-9a-f]{6})/i.exec(design)?.[1];
+  assert.ok(rail, 'expected a hex --rail-color value');
   for (const name of pages()) {
     const meta = /theme-color" content="(#[0-9a-f]{6})"/i.exec(read(name))?.[1];
-    assert.equal(meta?.toLowerCase(), rail.toLowerCase(), `${name} theme-color`);
+    assert.equal(meta?.toLowerCase(), rail.toLowerCase(), name + ' theme-color');
   }
 });
 

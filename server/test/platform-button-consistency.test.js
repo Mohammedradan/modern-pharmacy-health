@@ -9,10 +9,11 @@ const read = name => readFileSync(join(publicDir, name), 'utf8');
 
 test('control heights are declared once as tokens and used by the button set', () => {
   const design = read('design.css');
+  const tokens = read('design-tokens.css');
   for (const [token, value] of [['--control-h:', '44px'], ['--control-h-sm:', '40px'], ['--control-h-xs:', '36px']]) {
-    const count = design.split(token).length - 1;
-    assert.equal(count, 1, `${token} must be declared exactly once`);
-    assert.match(design, new RegExp(`${token}\\s*${value.replace('.', '\\.')}`), `${token} must equal ${value}`);
+    const count = tokens.split(token).length - 1;
+    assert.equal(count, 1, `${token} must be declared exactly once in design-tokens.css`);
+    assert.match(tokens, new RegExp(`${token}\\s*${value.replace('.', '\\.')}`), `${token} must equal ${value}`);
   }
   // Primary/secondary/danger/ghost actions use the token ladder; view-tabs
   // and touch targets share the same 44px control height.
@@ -41,20 +42,24 @@ test('one selection recipe covers rows, tickets, modes and tabs', () => {
   assert.ok(!read('inventory.css').includes(".tabs button[aria-pressed='true'] {"), 'inventory.css duplicate');
 });
 
-test('storefront buttons share the system radius and secondary style', () => {
+test('storefront buttons share the canonical radius and control-height tokens', () => {
   const storefront = read('storefront.css');
-  assert.match(storefront, /--line-strong:#cad9e9;[^}]*--radius-control:11px;--control-h:44px/,
-    'standalone storefront must declare the border, radius and height tokens it consumes');
-  assert.match(storefront, /button\{border:0;border-radius:var\(--radius-control, 11px\)/,
-    'storefront button radius must follow --radius-control');
+  const tokens = read('design-tokens.css');
+  assert.match(storefront, /^@import url\(['"]\/design-tokens\.css['"]\);/,
+    'storefront.css must import shared tokens directly for all legacy pages');
+  assert.match(tokens, /--line-strong:\s*#c9dcd7/);
+  assert.match(tokens, /--radius-control:\s*11px/);
+  assert.match(tokens, /--control-h:\s*44px/);
+  assert.match(storefront, /button\{border:0;border-radius:var\(--radius-control\)/,
+    'storefront button radius must use the canonical token without a duplicate fallback');
   assert.match(storefront, /\.btn,\.primary\{border-radius:var\(--radius-control\);min-height:var\(--control-h\)\}/,
-    'storefront primary controls must use the shared radius and height');
+    'storefront primary controls must use shared radius and height');
   assert.match(storefront, /\.store-header-actions a\{[^}]*min-height:var\(--control-h\)[^}]*border-radius:var\(--radius-control\)/,
     'storefront header links must follow the control scale');
   assert.match(storefront, /@media\(max-width:1024px\)\{\.store-header-actions a\{min-height:44px\}\}/,
     'storefront header links retain the 44px touch target');
-  assert.match(storefront, /\.secondary\{background:var\(--surface\);color:var\(--brand-dark\);border:1px solid var\(--line-strong\)/,
-    'storefront .secondary must match the system white-with-border style');
+  assert.match(storefront, /\.secondary\{background:var\(--surface\);color:var\(--brand-hover\);border:1px solid var\(--line-strong\)/,
+    'storefront .secondary must match the shared white-with-border style');
 });
 
 test('busy buttons stay readable and the async flows set aria-busy', () => {

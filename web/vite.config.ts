@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   base: '/app/',
-  server: { host: '0.0.0.0', allowedHosts: ['.e2b.app'] },
+  server: {
+    host: '0.0.0.0',
+    allowedHosts: ['.e2b.app'],
+    // Allow the single shared token stylesheet imported from server/public/.
+    fs: { allow: [fileURLToPath(new URL('../server/public/', import.meta.url))] },
+  },
   publicDir: false,
   // Serve only the shared local assets needed by the development showcase.
   // The standalone showcase HTML is not an input to the production build.

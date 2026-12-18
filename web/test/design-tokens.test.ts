@@ -1,19 +1,20 @@
 /**
  * The React dashboard shares one visual identity with the platform UI.
- * `server/public/design.css` owns the palette and the radius / spacing / type
- * ladders; `web/src/style.css` mirrors them so the optional dashboard matches
- * the staff screens instead of carrying a second theme.
+ * `server/public/design-tokens.css` is the canonical light-theme source for
+ * both the platform and React. The React stylesheet keeps app-only and dark
+ * theme overrides, but does not duplicate the shared light values.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Vitest runs from `web/`; fall back to `web/` under the repo root when invoked
-// from the repository top level. Shared tokens live in server/public/design.css.
+// from the repository top level. Shared tokens live in server/public/design-tokens.css.
 const cwd = process.cwd();
 const webRoot = existsSync(join(cwd, 'src', 'style.css')) ? cwd : resolve(cwd, 'web');
 const srcDir = join(webRoot, 'src');
-const design = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
+const design = readFileSync(resolve(webRoot, '../server/public/design-tokens.css'), 'utf8');
+const platformDesign = readFileSync(resolve(webRoot, '../server/public/design.css'), 'utf8');
 const style = readFileSync(join(srcDir, 'style.css'), 'utf8');
 const components = readFileSync(join(srcDir, 'ui', 'components.css'), 'utf8');
 const careStyle = readFileSync(join(srcDir, 'care', 'care.css'), 'utf8');
@@ -53,37 +54,24 @@ const cssFiles = (dir: string): string[] =>
   });
 
 describe('shared design identity', () => {
-  it('mirrors the server/public/design.css palette and ladders', () => {
+  it('loads one canonical shared token source without redefining its light values', () => {
     const shared = tokens(design);
-    const own = tokens(style);
-    const names = [
-      '--brand', '--brand-hover', '--brand-soft', '--brand-line',
-      '--teal', '--teal-soft', '--teal-line',
-      '--ink', '--ink-2', '--page', '--surface', '--surface-muted',
-      '--muted', '--line', '--line-strong', '--line-control',
-      '--danger', '--danger-soft', '--danger-line',
-      '--success', '--success-soft', '--warning', '--warning-soft',
-      '--info', '--info-soft',
-      '--radius-dot', '--radius-sm', '--radius-control', '--radius-panel',
-      '--radius-card', '--radius-dialog', '--radius-pill',
-      '--s-2xs', '--s1', '--s-xs', '--s2', '--s-sm', '--s3', '--s-md',
-      '--s4', '--s-lg', '--s5', '--s6', '--s8',
-      '--text-2xs', '--text-xs', '--text-sm', '--text-md', '--text-base', '--text-lg',
-    ];
-    for (const name of names) {
-      expect(own[name], name).toBe(shared[name]);
+    expect(platformDesign).toMatch(/@import\s+url\(['"]\/design-tokens\.css['"]\)/);
+    expect(style).toMatch(/^@import ['"]\.\.\/\.\.\/server\/public\/design-tokens\.css['"];/);
+    expect(platformDesign).toMatch(/--rail:\s*var\(--rail-color\)/);
+    expect(shared['--rail-color']).toBe('#0b2a26');
+    // React keeps --rail for responsive width; the shared rail color has its
+    // own unambiguous name and is imported from the same file as the platform.
+    expect(style).toMatch(/--rail:\s*248px/);
+    const sharedNames = Object.keys(shared);
+    for (const root of style.matchAll(/:root\s*\{([^{}]*)\}/g)) {
+      for (const name of sharedNames) {
+        expect(root[1], name).not.toMatch(new RegExp('(?:^|\\s)' + name + '\\s*:'));
+      }
     }
-  });
-
-  it('keeps shared rail, shadows and the effective focus ring aligned', () => {
-    const shared = tokens(design);
-    const own = tokens(style);
-    for (const name of ['--rail-2', '--rail-line', '--rail-text', '--rail-muted', '--rail-accent', '--shadow-sm', '--shadow-md', '--focus-ring']) {
-      expect(own[name], name).toBe(shared[name]);
+    for (const name of sharedNames) {
+      expect([...design.matchAll(new RegExp(name + '\\s*:', 'g'))], name).toHaveLength(1);
     }
-    // --rail means a color on the platform but a responsive width in React.
-    expect(own['--rail-color']).toBe(shared['--rail']);
-    expect([...style.matchAll(/--focus-ring\s*:/g)]).toHaveLength(1);
   });
 
   it('retires the old dashboard palette and rails color', () => {
@@ -116,20 +104,18 @@ describe('shared design identity', () => {
 
   it('keeps primary text, muted text, focus accents and control borders above WCAG contrast floors', () => {
     const shared = tokens(design);
-    const own = tokens(style);
-    const white = own['--surface']!;
-    expect(contrastRatio(own['--brand']!, white)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(own['--muted']!, white)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(own['--teal']!, white)).toBeGreaterThanOrEqual(3);
-    expect(own['--line-control']).toBe(shared['--line-control']);
-    expect(contrastRatio(own['--line-control']!, white)).toBeGreaterThanOrEqual(3);
+    const white = shared['--surface']!;
+    expect(contrastRatio(shared['--brand']!, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(shared['--muted']!, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(shared['--teal']!, white)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(shared['--line-control']!, white)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(shared['--line-control']!, shared['--surface']!)).toBeGreaterThanOrEqual(3);
-    expect(design).toContain('border: 1px solid var(--line-control)');
+    expect(platformDesign).toContain('@import url(\'/design-tokens.css\')');
     expect(platformShell).toContain('border: 1px solid var(--line-control)');
   });
 
   it('preserves button contrast and semantic feedback in both themes', () => {
-    const light = tokens(style);
+    const light = tokens(design);
     const darkStart = style.indexOf(':root:is([data-theme="dark"], .theme-dark)');
     const dark = tokens(style.slice(darkStart));
     for (const theme of [light, dark]) {
@@ -186,11 +172,12 @@ it('defines the requested semantic surface and medical dark palette tokens', () 
   const own = tokens(style);
   for (const name of [
     '--surface-base', '--surface-1', '--surface-2', '--text-primary',
-    '--text-secondary', '--text-muted', '--border-interactive', '--focus-ring',
+    '--text-secondary', '--text-muted', '--border-interactive',
     '--brand-primary', '--brand-tonal', '--status-fefo-critical', '--status-fefo-warn',
     '--status-low-stock', '--status-rx-pending', '--status-success', '--status-info',
     '--status-whatsapp',
   ]) expect(own[name], name).toBeTruthy();
+  expect(tokens(design)['--focus-ring']).toBeTruthy();
   expect(style).toContain('--page: #0a1715');
   expect(style).toContain('--surface: #12211e');
   expect(style).toContain('--surface-muted: #1a2f2b');
