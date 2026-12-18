@@ -91,3 +91,31 @@ it('supports barcode submission with leading zeros and hides creation for reader
   expect(request).toHaveBeenCalledWith('/catalog/barcodes/00123');
   expect(await screen.findByRole('alert')).toBeTruthy();
 });
+
+it('shows separated product details, accessible section controls and barcode replacement consent', async () => {
+  const { Editor } = await import('../src/catalog/Editor');
+  const original = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  request.mockResolvedValue({
+    branchId: 'a',
+    product: {
+      id: 'p', name: 'دواء', sku: 'MP-003', genericName: 'Medicine', categoryId: null,
+      baseUnitId: 'u', trackingPolicy: 'not_tracked', isSplittable: 0, isActive: true,
+      requiresPrescription: true, canManageLifecycle: false, hasInventoryHistory: false,
+    },
+    units: [{ id: 'pu', name: 'علبة', unitId: 'u', versionNo: 1, toBaseNumerator: '1', toBaseDenominator: '1', canPurchase: 1, canSell: 1, validTo: null }],
+    barcodes: [], prices: [], currencies: [],
+  });
+  try {
+    render(<Editor access={{ manage: true, price: true, branchId: 'a', branchName: 'الفرع' }} tax={{ categories: [], units: [] }} target={{ kind: 'products', id: 'p' }} close={() => {}} saved={() => {}} />);
+    expect(await screen.findByText('MP-003')).toBeTruthy();
+    expect(screen.getByText('الاسم العلمي')).toBeTruthy();
+    expect(screen.getByText('Medicine')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'أقسام الصنف' })).toBeTruthy();
+    expect(screen.getByText('اسحب لعرض بقية الأقسام ←')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'الباركود' }));
+    expect(screen.getByLabelText('أوافق على استبدال الربط السابق لهذا الباركود إن وُجد.').hasAttribute('required')).toBe(true);
+  } finally {
+    HTMLDialogElement.prototype.showModal = original;
+  }
+});

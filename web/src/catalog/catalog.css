@@ -129,12 +129,23 @@
 .cat-dialog .ui-title {
   position: sticky;
   top: 0;
-  background: white;
+  background: var(--surface);
   padding: 14px 20px;
   border-bottom: 1px solid var(--line);
   z-index: 1;
 }
+.cat-dialog .cat-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scroll-snap-type: inline proximity;
+}
 .cat-dialog .cat-tabs button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  white-space: nowrap;
+  scroll-snap-align: start;
   padding: 7px 10px;
   font-size: var(--text-xs);
 }
@@ -163,7 +174,7 @@
   min-height: 44px;
   border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
@@ -201,9 +212,38 @@
   padding: 12px;
   border-radius: var(--radius-control);
 }
+.cat-summary .cat-meta dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2) var(--s3);
+  margin: 0;
+}
+.cat-summary .cat-meta dl > div {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.cat-summary .cat-meta dt { color: var(--muted); font-size: var(--text-2xs); }
+.cat-summary .cat-meta dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.cat-summary .cat-meta ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-xs);
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+}
+.cat-summary .cat-meta li {
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--text-2xs);
+}
 .cat-summary bdi {
   direction: ltr;
 }
+.cat-tabs-hint { display: none; }
 @media (max-width: 1120px) {
   .cat-tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -268,9 +308,22 @@
   .cat-item {
     min-height: 44px;
   }
+  .cat-dialog {
+    max-height: min(90vh, 90dvh);
+  }
   .cat-dialog fieldset {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s2);
+    gap: var(--s-xs);
+    margin-bottom: var(--s3);
+  }
+  .cat-dialog .cat-tabs {
+    padding-inline: var(--s3);
+  }
+  .cat-tabs-hint {
+    display: block;
+    margin: var(--s1) var(--s3) 0;
+    color: var(--muted);
+    font-size: var(--text-2xs);
   }
   .cat-dialog form,
   .cat-summary {

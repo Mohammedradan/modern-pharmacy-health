@@ -162,10 +162,17 @@ function Summary({ detail: d, tax }: { detail: Detail; tax: Taxonomy }) {
   return (
     <div className="cat-summary">
       <div className="cat-meta">
-        <bdi>{p.sku}</bdi> · {p.genericName || 'لا يوجد اسم علمي'} ·{' '}
-        {tax.categories.find((c) => c.id === p.categoryId)?.name || 'دون تصنيف'} ·{' '}
-        {policies[p.trackingPolicy]} · {p.isSplittable ? 'قابل للتجزئة' : 'غير قابل للتجزئة'} ·{' '}
-        {p.requiresPrescription ? 'بوصفة' : 'دون وصفة'} · {p.isActive ? 'نشط' : 'مؤرشف'}
+        <dl>
+          <div><dt>رمز الصنف</dt><dd><bdi>{p.sku}</bdi></dd></div>
+          <div><dt>الاسم العلمي</dt><dd><bdi>{p.genericName || 'لا يوجد اسم علمي'}</bdi></dd></div>
+          <div><dt>التصنيف</dt><dd>{tax.categories.find((c) => c.id === p.categoryId)?.name || 'دون تصنيف'}</dd></div>
+          <div><dt>التتبع</dt><dd>{policies[p.trackingPolicy]}</dd></div>
+        </dl>
+        <ul aria-label="خصائص الصنف">
+          <li>{p.isSplittable ? 'قابل للتجزئة' : 'غير قابل للتجزئة'}</li>
+          <li>{p.requiresPrescription ? 'بوصفة' : 'دون وصفة'}</li>
+          <li>{p.isActive ? 'نشط' : 'مؤرشف'}</li>
+        </ul>
       </div>
       <h3>الوحدات وإصدارات التحويل</h3>
       {d.units.map((u) => (
@@ -356,7 +363,8 @@ export function Editor({ access, tax, target, close, saved }: Props) {
       ) : (
         <>
           {allowed.length > 1 && (
-            <div className="cat-tabs">
+            <div className="cat-dialog-tabs">
+              <div className="cat-tabs" role="group" aria-label="أقسام الصنف">
               {allowed.map((key) => (
                 <button
                   disabled={busy}
@@ -371,6 +379,8 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                   {tabs[key]}
                 </button>
               ))}
+              </div>
+              <p className="cat-tabs-hint">اسحب لعرض بقية الأقسام ←</p>
             </div>
           )}
           {tab === 'view' && detail ? (
@@ -440,7 +450,7 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                     </label>
                     <label className="check">
                       <input type="checkbox" required />
-                      أوافق على استبدال أي ربط سابق لهذا الباركود.
+                      أوافق على استبدال الربط السابق لهذا الباركود إن وُجد.
                     </label>
                   </>
                 )}
