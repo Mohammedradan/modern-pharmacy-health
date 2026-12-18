@@ -45,7 +45,6 @@ it('renders only timestamps supplied by real administrative order events', () =>
     ]}
   />);
   const stepper = screen.getByRole('region', { name: 'تتبع حالة الطلب' });
-  expect(within(stepper).getAllByRole('time')).toHaveLength(0);
   expect(stepper.querySelectorAll('time')).toHaveLength(3);
-  expect(within(stepper).getByText('2026-12-18T08:30:00.000Z')).toBeTruthy();
+  expect(stepper.querySelector('time[datetime="2026-12-18T08:30:00.000Z"]')).toBeTruthy();
 });
