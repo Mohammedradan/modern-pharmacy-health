@@ -211,6 +211,7 @@ it('keeps long movement locations and references accessible in the mobile card l
 
 
 it('keeps inventory sections easy to identify and switch between', async () => {
+  history.replaceState(null, '', window.location.pathname);
   request.mockResolvedValueOnce(data);
   render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
   await screen.findByText('رادار الصلاحية');
