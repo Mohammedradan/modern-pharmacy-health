@@ -115,12 +115,14 @@ it('groups eligible active stock batches into FEFO expiry windows', async () => 
   request.mockResolvedValueOnce({ ...data, batches });
   render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
   expect(await screen.findByText('رادار الصلاحية')).toBeTruthy();
+  expect(screen.getByText('3 دفعات خلال 90 يومًا')).toBeTruthy();
   expect(screen.getByText('خلال 30 يومًا')).toBeTruthy();
   expect(screen.getByText('31–60 يومًا')).toBeTruthy();
   expect(screen.getByText('61–90 يومًا')).toBeTruthy();
-  expect(screen.getByText('7 يوم')).toBeTruthy();
-  expect(screen.getByText('43 يوم')).toBeTruthy();
-  expect(screen.getByText('78 يوم')).toBeTruthy();
+  expect(screen.getByText('7 أيام')).toBeTruthy();
+  expect(screen.getByText('43 يومًا')).toBeTruthy();
+  expect(screen.getByText('78 يومًا')).toBeTruthy();
+  expect(screen.getAllByText('9,007,199,254,740,993 قرص')).toHaveLength(3);
   expect(screen.queryByText('صنف بلا رصيد')).toBeNull();
   expect(screen.queryByText('صنف محظور')).toBeNull();
 });
