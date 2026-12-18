@@ -112,7 +112,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
           <small>
             <Icon name="pin" />
             {branchName}
-            {courier ? (scope === 'mine' ? ' · المهام المسندة إليك' : ' · طلبات الفرع') : ''}
+            {courier && scope === 'mine' ? (scope === 'mine' ? ' · المهام المسندة إليك' : ' · طلبات الفرع') : ''}
           </small>
         </div>
         <Button className="quiet" icon="refresh" onClick={() => refresh()}>
