@@ -119,12 +119,12 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
         ? /\?v=20261219a$/
         : href.startsWith('/auth.css')
           ? /\?v=20261219b$/
-        : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
-          ? /\?v=20261217b$/
-          : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
-            ? /\?v=20261217c$/
-            : page === 'customer-support.html' && href.startsWith('/support.css')
-              ? /\?v=20261217c$/ : /\?v=20261217b$/;
+          : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
+            ? /\?v=20261217b$/
+            : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
+              ? /\?v=20261217c$/
+              : page === 'customer-support.html' && href.startsWith('/support.css')
+                ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
