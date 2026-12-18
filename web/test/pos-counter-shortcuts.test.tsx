@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';\nimport type { ReactNode } from 'react';
 import { Counter } from '../src/pos/Counter';
 
 const mocks = vi.hoisted(() => ({
@@ -29,7 +29,7 @@ vi.mock('../src/pos/cart-storage', () => ({
   saveCart: mocks.saveCart,
 }));
 vi.mock('../src/pos/shared', () => ({
-  Modal: ({ title, children }: { title: string; children: React.ReactNode }) => (
+  Modal: ({ title, children }: { title: string; children: ReactNode }) => (
     <section role="dialog" aria-label={title}>{children}</section>
   ),
   useCommand: () => ({ send: mocks.send, busy: false, error: '', fail: vi.fn() }),
@@ -63,7 +63,7 @@ it('F1 focuses POS search and F2 selects its current search text', async () => {
   expect(focus.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(search);
 
-  search.value = 'AMOX-500';
+  fireEvent.change(search, { target: { value: 'AMOX-500' } });
   search.setSelectionRange(0, search.value.length);
   const select = new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true });
   window.dispatchEvent(select);
@@ -72,15 +72,31 @@ it('F1 focuses POS search and F2 selects its current search text', async () => {
   expect(search.selectionEnd).toBe('AMOX-500'.length);
 });
 
-it('does not hijack search shortcuts while a lookup is running or a chooser is open', async () => {
-  render(<Counter ctx={context} open={vi.fn()} />);
-  const search = await screen.findByRole('searchbox', { name: 'بحث عن صنف' }) as HTMLInputElement;
-  const marker = document.createElement('button');
-  document.body.append(marker);
-  marker.focus();
+it('leaves keyboard focus unchanged while the credit-customer chooser is open', async () => {
+  render(
+    <Counter
+      ctx={{
+        ...context,
+        permissions: [
+          ...context.permissions,
+          'customer.account.read',
+          'finance.invoice.read',
+          'finance.invoice.issue',
+        ],
+      }}
+      open={vi.fn()}
+    />,
+  );
+  const search = await screen.findByRole('searchbox', { name: 'بحث عن صنف' });
+  await screen.findByRole('button', { name: 'اختيار عميل للآجل' });
+  const trigger = screen.getByRole('button', { name: 'اختيار عميل للآجل' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: 'حساب العميل' })).toBeTruthy();
+
   const shortcut = new KeyboardEvent('keydown', { key: 'F1', bubbles: true, cancelable: true });
   window.dispatchEvent(shortcut);
-  expect(shortcut.defaultPrevented).toBe(true);
-  expect(document.activeElement).toBe(search);
-  marker.remove();
+  expect(shortcut.defaultPrevented).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(document.activeElement).not.toBe(search);
 });
