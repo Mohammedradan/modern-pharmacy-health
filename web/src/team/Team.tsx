@@ -300,7 +300,7 @@ export function Team({
   const count = staff ? shown.length : filtered.length;
   const roles = Array.from(
     new Set([...(matrix?.roles.map((r) => r.code) ?? []), ...members.flatMap((m) => m.roleCodes)]),
-  );
+  ).filter((code) => code !== 'customer');
   const choices = [
     { value: '', label: staff ? 'كل الموظفين' : 'كل الفروع' },
     { value: 'active', label: 'نشط' },
