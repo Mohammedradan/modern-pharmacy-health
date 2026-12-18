@@ -732,7 +732,7 @@
 }
 .shop-address-book li {
   display: grid;
-  gap: 4px;
+  gap: var(--s-2xs);
   min-width: 0;
   padding: var(--s3);
   border: 1px solid var(--line);
