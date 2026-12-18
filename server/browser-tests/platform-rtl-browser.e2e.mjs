@@ -323,15 +323,27 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
             assert.equal(await dialog.count(), 0, 'Escape closes the dialog');
             await page.locator('.customer-layout .shop-dock-account').click();
             await page.locator('dialog.care-account-dialog[open] .care-account-logout').click();
-          } else {
+          } else if (portal === 'supplier') {
             await page.locator('.entity-offer-status').first().waitFor({ state: 'visible' });
             assert.match(await page.locator('.entity-offer-list').innerText(), /منشور/);
+            await page.locator('.entity-account-trigger').click();
+            const dialog = page.locator('dialog.entity-account-dialog[open]');
+            await dialog.getByRole('button', { name: 'تسجيل الخروج' }).click();
+          } else {
+            await page.locator('.customer-layout .shop-dock-account').click();
+            const dialog = page.locator('dialog.care-account-dialog[open]');
+            for (const label of ['طلباتي', 'رعايتي الصحية', 'الدعم والمحادثات', 'بياناتي', 'العودة إلى المتجر'])
+              assert.ok(await dialog.getByRole('link', { name: new RegExp(label) }).isVisible(), label);
+            await page.keyboard.press('Escape');
+            assert.equal(await dialog.count(), 0, 'Escape closes the dialog');
+            await page.locator('.customer-layout .shop-dock-account').click();
+            await page.locator('dialog.care-account-dialog[open] .care-account-logout').click();
           }
           await inspectRtlAndOverflow(page, `${portal} ${width}`);
           assert.doesNotMatch(await page.locator('body').innerText(), /[٠-٩۰-۹]|\bpublished\b|Choose File|No file chosen/);
           const logout = portal === 'owner' ? page.locator('.drawer-account button') : portal === 'supplier'
-            ? page.locator('.entity-header-logout') : page.locator('dialog.care-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' });
-          assert.ok(await logout.isVisible(), 'logout action is visible');
+            ? page.locator('dialog.entity-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' }) : page.locator('dialog.care-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' });
+          assert.ok(await logout.isVisible(), 'logout confirmation action is visible');
           const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/logout') && response.request().method() === 'POST');
           await logout.click();
           const response = await responsePromise;

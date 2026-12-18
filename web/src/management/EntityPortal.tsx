@@ -289,7 +289,6 @@ export function EntityPortal() {
             <a href="#entity-offers">العروض والخدمات</a>}
           <a href="#entity-profile">بيانات الشركة</a>
         </nav>
-        <button type="button" className="entity-header-logout" disabled={accountBusy} onClick={() => void confirmLogout()}><Icon name="logout" /> تسجيل الخروج</button>
         <button
           type="button"
           className="entity-account-trigger"
@@ -315,9 +314,6 @@ export function EntityPortal() {
             <Button icon="refresh" disabled={loading} onClick={() => void load()}>
               {loading ? 'جارٍ التحديث…' : 'تحديث البيانات'}
             </Button>
-            <button type="button" className="entity-account-shortcut" onClick={openAccount}>
-              <Icon name="user" /> حسابي وتسجيل الخروج
-            </button>
           </div>
         </section>
 

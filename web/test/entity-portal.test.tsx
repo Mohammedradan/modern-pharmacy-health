@@ -113,7 +113,11 @@ it('offers an obvious account menu and handles a failed server-backed logout', a
   mocks.logout.mockRejectedValueOnce(new Error('انقطع الاتصال'));
   render(<EntityPortal />);
   await screen.findByText('عرض السنة');
-  await actor.click(screen.getAllByRole('button', { name: 'حسابي' })[0]!);
+  const header = screen.getByRole('banner');
+  expect(within(header).getAllByRole('button', { name: 'حسابي' })).toHaveLength(1);
+  expect(header.querySelector('.entity-header-logout')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'حسابي وتسجيل الخروج' })).toBeNull();
+  await actor.click(within(header).getByRole('button', { name: 'حسابي' }));
   expect(screen.getByRole('dialog', { name: 'حساب الشركة' })).toBeTruthy();
   await actor.click(within(screen.getByRole('dialog', { name: 'حساب الشركة' })).getByRole('button', { name: 'تسجيل الخروج' }));
   expect(screen.getByText('هل تريد إنهاء جلسة حساب الشركة على هذا الجهاز؟')).toBeTruthy();
