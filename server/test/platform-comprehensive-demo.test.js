@@ -84,7 +84,7 @@ test('comprehensive fixture is repeatable, operationally reconciled and uses pro
   assert.ok(dashboard.today.salesCount >= 1);
   assert.equal(dashboard.today.currencyCode, 'YER');
   assert.equal(dashboard.today.minorUnitScale, 2);
-  assert.match(dashboard.today.salesTotalMinor, /^\\d+$/);
+  assert.match(dashboard.today.salesTotalMinor, /^\d+$/);
   assert.ok(dashboard.recentOrders.every(order => typeof order.totalMinor === 'string' && order.currencyCode === 'YER' && order.minorUnitScale === 2));
   assert.ok(dashboard.inventory.nearExpiry >= 1);
   assert.ok(dashboard.orders.submitted >= 1);
