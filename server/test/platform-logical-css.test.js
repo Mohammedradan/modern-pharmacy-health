@@ -62,7 +62,6 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
     'border-right: 1px solid var(--rail-line)',
     'margin-right: var(--s3)'
   ],
-  'web/src/ui/components.css': []
 };
 
 const DECLARATION_PATTERN =
