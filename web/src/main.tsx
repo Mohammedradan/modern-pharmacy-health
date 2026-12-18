@@ -232,6 +232,7 @@ function Dashboard({
             mode={dispatchRoute}
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+            permissions={workspace.permissions ?? []}
           />
         ) : directoryRoute ? (
           <Directory
