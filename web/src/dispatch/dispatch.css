@@ -353,7 +353,7 @@
   display: grid;
   align-content: start;
   justify-items: center;
-  gap: 6px;
+  gap: var(--s-xs);
   min-width: 0;
   color: var(--text-muted);
   text-align: center;
@@ -388,7 +388,7 @@
   display: block;
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
 }
 .order-stepper-state { margin: 0; color: var(--text-secondary); }
