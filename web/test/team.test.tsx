@@ -10,7 +10,7 @@ import {
   type Member,
   type TeamData,
   type MatrixData,
-  type Action,
+  type Action,\n  staffRoleFilterOptions,
 } from '../src/team/model';
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
@@ -128,4 +128,10 @@ it('locks owner grants and the full matrix for read-only viewers', async () => {
   rerender(<Matrix data={{ ...data, canManage: false }} open={vi.fn()} />);
   await user.selectOptions(screen.getByLabelText('اختر الدور'), 'pharmacist');
   expect(locked()).toBe(true);
+});
+
+it('excludes customer-only roles from staff role filters', () => {
+  expect(staffRoleFilterOptions(['customer', 'cashier', 'pharmacist', 'customer'])).toEqual([
+    'cashier', 'pharmacist',
+  ]);
 });
