@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { groupNavigation } from '../src/config/navigation';
+import { mobileDockLinks } from '../src/ui/layouts';
 import { pagesFor } from '../src/lib/session';
 
 it('groups only authorized destinations and never duplicates a path or the home link', () => {
@@ -42,4 +43,20 @@ it('keeps entity navigation isolated to the entity portal', () => {
     permissions: ['users.manage', 'entities.manage'],
   }).filter((page) => page !== undefined);
   expect(pages.map((page) => page.path)).toEqual(['/entity-portal.html']);
+});
+
+it('shows only authorized mobile destinations and prioritizes courier work for courier accounts', () => {
+  const home = { path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard' };
+  const links = [
+    { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
+    { path: '/app/pos', label: 'الكاشير', icon: 'cart' },
+    { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
+    { path: '/app/courier', label: 'مهام التوصيل', icon: 'courier' },
+  ];
+  expect(mobileDockLinks(home, links, '/app/courier').map((item) => item.path)).toEqual([
+    '/app/dashboard', '/app/courier', '/app/orders', '/app/pos',
+  ]);
+  expect(mobileDockLinks(home, links.slice(3), '/app/courier').map((item) => item.path)).toEqual([
+    '/app/dashboard', '/app/courier',
+  ]);
 });
