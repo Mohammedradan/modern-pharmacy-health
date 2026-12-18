@@ -38,7 +38,7 @@ header .account {
   gap: var(--s3);
   padding: 14px;
   width: 100%;
-  text-align: right;
+  text-align: start;
 }
 .workspace-dialog .identity {
   border-radius: var(--radius-panel);
