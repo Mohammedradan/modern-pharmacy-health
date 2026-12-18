@@ -14,6 +14,6 @@ it('shows the exact recent order amount using the currency and minor scale from 
     currencyCode: 'YER',
     minorUnitScale: 2,
   }]} />);
-  expect(screen.getByText('125.00 ر.ي')).toBeTruthy();
+  expect(screen.getAllByText('125.00 ر.ي')).toHaveLength(2);
   expect(screen.queryByText('غير متاح')).toBeNull();
 });
