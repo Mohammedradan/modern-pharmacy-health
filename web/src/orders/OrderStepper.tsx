@@ -1,7 +1,7 @@
-import { orderStatuses, statusLabel } from '../lib/statuses';
+import { orderStatuses, statusLabel } from '../lib/statuses';\nimport { formatDateTime } from '../lib/formatters';
 
 type FulfillmentMethod = 'delivery' | 'pickup' | string;
-type OrderStep = { key: string; label: string; state: 'complete' | 'current' | 'upcoming' | 'issue' };
+type OrderStep = { key: string; label: string; state: 'complete' | 'current' | 'upcoming' | 'issue'; occurredAt?: string };\ntype OrderEventTime = { toStatus: string | null; occurredAt: string };
 
 const deliverySteps = [
   { key: 'submitted', label: 'تم إرسال الطلب' },
@@ -64,12 +64,12 @@ export function OrderStepper({ status, method }: { status: string; method: Fulfi
   const progress = orderProgress(status, method);
   return (
     <section className="order-stepper" aria-label="تتبع حالة الطلب">
-      {progress.steps.length ? (
+      {steps.length ? (
         <ol>
-          {progress.steps.map((step) => (
+          {steps.map((step) => (
             <li key={step.key} data-state={step.state} aria-current={step.state === 'current' || step.state === 'issue' ? 'step' : undefined}>
               <span className="order-step-marker" aria-hidden="true">{step.state === 'complete' ? '✓' : ''}</span>
-              <span>{step.label}</span>
+              <span>{step.label}{step.occurredAt && <time dateTime={step.occurredAt}>{formatDateTime(step.occurredAt)}</time>}</span>
             </li>
           ))}
         </ol>
@@ -77,7 +77,7 @@ export function OrderStepper({ status, method }: { status: string; method: Fulfi
         <p className="order-stepper-state" role="status">{progress.message}</p>
       )}
       {progress.message && progress.steps.length > 0 && <p className="order-stepper-state" role="status">{progress.message}</p>}
-      <small>يعرض هذا المسار الحالة الحالية؛ سجل أوقات انتقال الطلب غير متاح في حساب العميل.</small>
+      <small>{events ? 'تُعرض أوقات المراحل المسجلة في سجل الطلب.' : 'يعرض هذا المسار الحالة الحالية؛ سجل أوقات انتقال الطلب غير متاح في حساب العميل.'}</small>
     </section>
   );
 }
