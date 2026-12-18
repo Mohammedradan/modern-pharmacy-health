@@ -60,6 +60,8 @@ test('audit log listing requires audit.read and returns ordered events with keys
   const read = await handler({ method: 'GET', path: '/api/v1/admin/audit-logs', headers: ownerHeaders });
   assert.equal(read.status, 200);
   assert.ok(read.body.events.length >= 1, 'bootstrap must have produced audit events');
+  assert.match(read.body.baseCurrency.code, /^[A-Z]{3}$/);
+  assert.ok(Number.isInteger(read.body.baseCurrency.scale) && read.body.baseCurrency.scale >= 0 && read.body.baseCurrency.scale <= 6);
   const first = read.body.events[0];
   assert.ok(first.action);
   assert.ok(first.occurredAt);
