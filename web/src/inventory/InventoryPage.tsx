@@ -147,12 +147,13 @@ function Log({
   if (!history) return <Notice kind="loading">تحميل الحركات…</Notice>;
   return (
     <>
-      <DataTable
-        label="بنود الحركات المرحلة"
-        rows={history.rows}
-        rowKey={(r) => r.id}
-        empty="لا توجد حركات مطابقة."
-        columns={[
+      <div className="stock-movement-history">
+        <DataTable
+          label="بنود الحركات المرحلة"
+          rows={history.rows}
+          rowKey={(r) => r.id}
+          empty="لا توجد حركات مطابقة."
+          columns={[
           { label: 'الصنف', cell: (r) => <Item name={r.name} sku={r.sku} /> },
           { label: 'الدفعة', cell: (r) => <bdi>{r.batchNumber ?? '—'}</bdi> },
           {
@@ -184,8 +185,9 @@ function Log({
               </details>
             ),
           },
-        ]}
-      />
+          ]}
+        />
+      </div>
       {(page > 1 || history.hasMore) && (
         <div className="ui-pages">
           <Button disabled={page === 1} className="quiet" onClick={() => setPage(page - 1)}>
