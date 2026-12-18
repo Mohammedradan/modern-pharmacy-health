@@ -278,7 +278,7 @@ function Dashboard({
       value: salesSummary ? (
         <span className="dashboard-sales-value">
           <bdi>{salesSummary.amount}</bdi>
-          <small>{salesSummary.count} عملية بيع</small>
+          <small>{salesSummary.count}</small>
         </span>
       ) : undefined,
       icon: 'reports',
