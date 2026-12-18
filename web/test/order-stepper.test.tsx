@@ -33,3 +33,19 @@ it('does not invent progress when the current state cannot establish prior miles
   render(<OrderStepper status="needs_revalidation" method="delivery" />);
   expect(screen.getByRole('status').textContent).toContain('يحتاج الطلب إلى إعادة التحقق');
 });
+
+it('renders only timestamps supplied by real administrative order events', () => {
+  render(<OrderStepper
+    status="ready"
+    method="delivery"
+    events={[
+      { toStatus: 'submitted', occurredAt: '2026-12-18T08:00:00.000Z' },
+      { toStatus: 'under_review', occurredAt: '2026-12-18T08:05:00.000Z' },
+      { toStatus: 'ready', occurredAt: '2026-12-18T08:30:00.000Z' },
+    ]}
+  />);
+  const stepper = screen.getByRole('region', { name: 'تتبع حالة الطلب' });
+  expect(within(stepper).getAllByRole('time')).toHaveLength(0);
+  expect(stepper.querySelectorAll('time')).toHaveLength(3);
+  expect(within(stepper).getByText('2026-12-18T08:30:00.000Z')).toBeTruthy();
+});
