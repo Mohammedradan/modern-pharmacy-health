@@ -312,3 +312,22 @@
 @media (prefers-reduced-motion: reduce) {
   .dispatch-skeleton span { animation: none; background: var(--surface-muted); }
 }
+
+.dispatch-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.dispatch-scope button {
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+.dispatch-scope button[aria-pressed="true"] {
+  color: var(--text-primary);
+  border-color: var(--brand-primary);
+  background: var(--brand-tonal);
+  font-weight: 700;
+}
