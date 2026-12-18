@@ -26,7 +26,7 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { fai
 
 export function mobileDockLinks(home: Link, shortcuts: Link[], pathname: string): Link[] {
   const available = shortcuts.filter((page) => page.path !== home.path);
-  const priority = [pathname, '/app/courier', '/app/pos', '/app/orders', '/app/inventory'];
+  const priority = [pathname, '/app/courier', '/app/orders', '/app/pos', '/app/inventory'];
   const ordered = [...available].sort((a, b) => {
     const ai = priority.indexOf(a.path);
     const bi = priority.indexOf(b.path);
