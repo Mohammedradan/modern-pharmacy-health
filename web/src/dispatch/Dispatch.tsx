@@ -19,8 +19,8 @@ import './dispatch.css';
 import { useSearchIntent } from '../search/intent';
 import { formatNumber } from '../lib/formatters';
 import { pageTitleForPath } from '../lib/page-titles';
-type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string };
-export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
+type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string; permissions?: string[] };
+export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [] }: Props) {
   const courier = mode === 'courier',
     title = courier ? 'مهام التوصيل' : 'الطلبات والعمليات',
     labels = courier ? tasks : statuses;
@@ -34,7 +34,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
     [error, fail] = useState(''),
     [notice, say] = useState(''),
     [selection, select] = useState<Selection>();
-  const [pending, wait] = useState(true);
+  const [pending, wait] = useState(true);\n  const canViewBranchQueue = courier && permissions.includes('orders.read');\n  const [scope, setScope] = useState<'mine' | 'branch'>('mine');
   useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent, searchIntentRevision]);
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
@@ -43,7 +43,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
     fail('');
     const timer = setTimeout(
       () =>
-        readQueue(branchId, courier, filters)
+        readQueue(branchId, courier && scope === 'mine', filters)
           .then((result) => {
             if (!current) return;
             const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
@@ -67,7 +67,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
       current = false;
       clearTimeout(timer);
     };
-  }, [branchId, courier, filters, version, title]);
+  }, [branchId, courier, scope, filters, version, title]);
   function change(patch: Partial<Filter>) {
     say('');
     set({ ...filters, page: 1, ...patch });
@@ -110,7 +110,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
           <small>
             <Icon name="pin" />
             {branchName}
-            {courier ? ' · المهام المسندة إليك فقط' : ''}
+            {courier ? (scope === 'mine' ? ' · المهام المسندة إليك' : ' · طلبات الفرع') : ''}
           </small>
         </div>
         <Button className="quiet" icon="refresh" onClick={() => refresh()}>
@@ -118,6 +118,12 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
         </Button>
       </div>
       {notice && <Notice kind="success">{notice}</Notice>}
+      {canViewBranchQueue && (
+        <div className="dispatch-scope" role="group" aria-label="نطاق المهام">
+          <button type="button" aria-pressed={scope === 'mine'} onClick={() => { setScope('mine'); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>مهامي</button>
+          <button type="button" aria-pressed={scope === 'branch'} onClick={() => { setScope('branch'); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>الكل في الفرع</button>
+        </div>
+      )}
       {data && (
         <div className="dispatch-metrics">
           {cards.map(([key, label, icon]) => (
@@ -150,7 +156,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
             value={filters.status}
             options={[
               { value: '', label: 'كل الحالات' },
-              ...Object.entries(labels).map(([value, label]) => ({ value, label })),
+              ...Object.entries(courier && scope === 'mine' ? tasks : statuses).map(([value, label]) => ({ value, label })),
             ]}
             onChange={(status) => change({ status })}
           />
