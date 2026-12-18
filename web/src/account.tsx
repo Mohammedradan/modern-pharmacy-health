@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { actionError, changePassword, logout, switchBranch, type Profile } from './dashboard';
 import { Button, Icon, Notice } from './ui/controls';
 import { summarizeRoles } from './lib/role-summary';
@@ -16,6 +16,11 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   const { branches, activeBranchId, name, role } = profile;
   const active = branches.find((b) => b.id === activeBranchId);
   const roleSummary = summarizeRoles(role);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('pharmacy-theme') === 'dark');
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>('profile');
   const [selection, setSelection] = useState(activeBranchId);
@@ -162,6 +167,10 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
                   <Icon name="pin" />
                   {active?.name ?? 'اختيار الفرع'}
                   <Icon name="chevron" />
+                </button>
+                <button type="button" onClick={() => setDarkMode((value) => !value)}>
+                  <Icon name={darkMode ? 'sun' : 'moon'} />
+                  {darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
                 </button>
                 <button onClick={() => open('password')}>
                   <Icon name="lock" />
