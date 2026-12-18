@@ -358,7 +358,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
   if (search) activeFilters.push({
     key: 'query',
     label: 'البحث',
-    value: search,
+    value: query.trim(),
     clear: () => { setQuery(''); setPage(1); },
   });
   if (locationId) {
