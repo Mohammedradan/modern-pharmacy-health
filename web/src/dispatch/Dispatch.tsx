@@ -34,7 +34,9 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     [error, fail] = useState(''),
     [notice, say] = useState(''),
     [selection, select] = useState<Selection>();
-  const [pending, wait] = useState(true);\n  const canViewBranchQueue = courier && permissions.includes('orders.read');\n  const [scope, setScope] = useState<'mine' | 'branch'>('mine');
+  const [pending, wait] = useState(true);
+  const canViewBranchQueue = courier && permissions.includes('orders.read');
+  const [scope, setScope] = useState<'mine' | 'branch'>('mine');
   useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent, searchIntentRevision]);
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
