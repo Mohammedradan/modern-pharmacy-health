@@ -238,7 +238,7 @@
   transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1), background 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 .category-card:hover { transform: translateY(-2px); border-color: var(--brand-line); background: var(--surface); }
-.category-card:focus-visible { box-shadow: var(--focus-ring); outline: 0; border-color: var(--brand); }
+.category-card:focus-visible { box-shadow: var(--focus-ring); outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); }
 .category-card.is-selected {
   border-color: var(--brand);
   background: var(--brand-soft);

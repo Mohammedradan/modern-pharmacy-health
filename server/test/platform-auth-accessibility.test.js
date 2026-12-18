@@ -16,7 +16,7 @@ test('auth controls retain a visible keyboard focus indicator', () => {
   // The shared platform sheet resets input outlines on :focus; the auth rule
   // deliberately has enough specificity to preserve the keyboard-only ring.
   assert.match(design, /body :is\(\.page, \.auth-content, dialog\) :is\(input,select,textarea\):focus/);
-  assert.match(auth, /\.category-card:focus-visible\s*\{[^}]*outline:\s*0/s);
+  assert.match(auth, /\.category-card:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--brand\);[^}]*outline-offset:\s*2px;/s);
 });
 
 test('auth password and action controls meet the 44px touch target floor', () => {
