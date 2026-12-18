@@ -82,7 +82,7 @@ describe('shared design identity', () => {
     }
     // The dashboard body background and the page token stay in sync.
     expect(style).toMatch(/background:\s*var\(--page\)/);
-    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#0f172a"');
+    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#0b2a26"');
   });
 
   it('maps radii, gaps and readable font sizes onto the shared ladders', () => {
@@ -159,9 +159,9 @@ it('defines the requested semantic surface and medical dark palette tokens', () 
     '--status-low-stock', '--status-rx-pending', '--status-success', '--status-info',
     '--status-whatsapp',
   ]) expect(own[name], name).toBeTruthy();
-  expect(style).toContain('--page: #0b1220');
-  expect(style).toContain('--surface: #111b2e');
-  expect(style).toContain('--surface-muted: #1a263e');
+  expect(style).toContain('--page: #0a1715');
+  expect(style).toContain('--surface: #12211e');
+  expect(style).toContain('--surface-muted: #1a2f2b');
 });
 
 it('keeps dark medical surfaces, text and interactive borders above WCAG contrast floors', () => {
