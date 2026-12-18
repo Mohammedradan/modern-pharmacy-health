@@ -32,6 +32,28 @@ function download(data: Sheet, caption: string, tab: Tab) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+export function ReportBars({ rows }: { rows: Row[] }) {
+  const values = rows.filter((row) => row.share !== undefined);
+  if (!values.length) return null;
+  return (
+    <div className="books-report-chart" role="img" aria-label="توزيع الطلبات حسب الحالة">
+      <h3>توزيع الطلبات حسب الحالة</h3>
+      {values.map((row, index) => {
+        const share = Math.max(0, Math.min(1, row.share ?? 0));
+        return (
+          <div className="books-report-bar-row" key={String(row.cells[0] ?? index)}>
+            <span>{row.cells[0]}</span>
+            <div className="books-report-bar-track" aria-hidden="true">
+              <span style={{ width: `${share * 100}%` }} />
+            </div>
+            <bdi>{row.cells[1]}</bdi>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 export default function Books(ctx: Context) {
   const list = tabs(ctx),
     [tab, select] = useState(list[0]),
@@ -274,7 +296,11 @@ function View({
           )}
           {visible.blocks.map((block) => (
             <Panel title={block.title} key={block.title} icon={mode === 'reports' ? 'reports' : 'bank'}>
-              <DataTable
+              <div className={mode === 'reports' && tab === 'sales' && block.title === 'الطلبات حسب الحالة' ? 'books-report-layout' : undefined}>
+                {mode === 'reports' && tab === 'sales' && block.title === 'الطلبات حسب الحالة' && (
+                  <ReportBars rows={block.rows} />
+                )}
+                <DataTable
                 label={block.title}
                 empty="لا توجد نتائج للعرض."
                 rows={block.rows}
@@ -309,7 +335,8 @@ function View({
                     );
                   },
                 }))}
-              />
+                />
+              </div>
             </Panel>
           ))}
           {(page > 1 || visible.more) && (
