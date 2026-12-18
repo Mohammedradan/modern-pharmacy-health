@@ -66,7 +66,7 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
 };
 
 const DECLARATION_PATTERN =
-  /(?:^|[;{])\s*(left|right|inset-left|inset-right|margin-left|margin-right|padding-left|padding-right|border-left(?:-[\\w-]+)?|border-right(?:-[\\w-]+)?|scroll-margin-left|scroll-margin-right|scroll-padding-left|scroll-padding-right|float|clear|text-align)\s*:\s*([^;{}]+)/gi;
+  /(?:^|[;{])\s*(left|right|inset-left|inset-right|margin-left|margin-right|padding-left|padding-right|border-left(?:-[\w-]+)?|border-right(?:-[\w-]+)?|scroll-margin-left|scroll-margin-right|scroll-padding-left|scroll-padding-right|float|clear|text-align)\s*:\s*([^;{}]+)/gi;
 
 function cssFiles(directory) {
   const files = [];
@@ -80,19 +80,19 @@ function cssFiles(directory) {
 
 function physicalDeclarations(source) {
   // Ignore comments so examples and documentation do not become CSS findings.
-  const css = source.replace(/\\*[\\s\\S]*?\\*\\//g, '');
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
   return [...css.matchAll(DECLARATION_PATTERN)]
     .map(([, property, rawValue]) => ({
       property: property.toLowerCase(),
-      value: rawValue.trim().replace(/\\s+/g, ' ').toLowerCase()
+      value: rawValue.trim().replace(/\s+/g, ' ').toLowerCase()
     }))
     .filter(({property, value}) => {
       if (property === 'text-align' || property === 'float' || property === 'clear') {
-        return /^(left|right)(?:\\s|$)/.test(value);
+        return /^(left|right)(?:\s|$)/.test(value);
       }
       return true;
     })
-    .map(({property, value}) => `${property}: ${value}`);
+    .map(({property, value}) => property + ': ' + value);
 }
 
 test('CSS adds no new physical-direction declarations in platform or React styles', () => {
@@ -102,12 +102,12 @@ test('CSS adds no new physical-direction declarations in platform or React style
   for (const root of styleRoots) {
     for (const path of cssFiles(root.directory)) {
       const repositoryPath = relative(repositoryRoot, path).split(sep).join('/');
-      assert.ok(repositoryPath.startsWith(`${root.prefix}/`), repositoryPath);
+      assert.ok(repositoryPath.startsWith(root.prefix + '/'), repositoryPath);
       scannedFiles.push(repositoryPath);
 
       const source = readFileSync(path, 'utf8');
       for (const declaration of physicalDeclarations(source)) {
-        const key = `${repositoryPath}::${declaration}`;
+        const key = repositoryPath + '::' + declaration;
         observed.set(key, (observed.get(key) ?? 0) + 1);
       }
     }
@@ -119,7 +119,7 @@ test('CSS adds no new physical-direction declarations in platform or React style
   const allowed = new Map();
   for (const [path, declarations] of Object.entries(PHYSICAL_DECLARATION_ALLOWLIST)) {
     for (const declaration of declarations) {
-      const key = `${path}::${declaration}`;
+      const key = path + '::' + declaration;
       allowed.set(key, (allowed.get(key) ?? 0) + 1);
     }
   }
@@ -128,7 +128,7 @@ test('CSS adds no new physical-direction declarations in platform or React style
   for (const [key, count] of observed) {
     const permitted = allowed.get(key) ?? 0;
     if (count > permitted) {
-      violations.push(`${key} (found ${count}, allowed ${permitted})`);
+      violations.push(key + ' (found ' + count + ', allowed ' + permitted + ')');
     }
   }
 
