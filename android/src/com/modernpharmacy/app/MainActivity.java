@@ -37,7 +37,7 @@ import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
     private static final int BRAND = 0xff0f766e;
-    private static final int DARK = 0xff12243a;
+    private static final int DARK = 0xff0f172a;
     private static final int INK = 0xff12243a;
     private static final int MUTED = 0xff596b7d;
     private static final int PAGE = 0xfff4f7f8;
