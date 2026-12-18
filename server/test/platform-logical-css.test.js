@@ -35,7 +35,6 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
   ],
   'server/public/treatment-review.css': ['text-align: right'],
   'web/src/access/access.css': ['padding-left: 48px', 'text-align: right', 'left: 1px'],
-  'web/src/account.css': ['text-align: right'],
   'web/src/catalog/catalog.css': ['text-align: right', 'text-align: left'],
   'web/src/inventory/inventory.css': ['text-align: right'],
   'web/src/pos/pos.css': ['margin-right: auto'],
@@ -143,6 +142,10 @@ test('React account header uses logical inline alignment', () => {
   assert.match(
     accountStyles,
     /header \.account\s*\{[^}]*padding-inline-end:\s*0;[^}]*text-align:\s*start;/s
+  );
+  assert.match(
+    accountStyles,
+    /\.workspace-dialog \.identity,[\s\S]*?text-align:\s*start;/s
   );
 });
 
