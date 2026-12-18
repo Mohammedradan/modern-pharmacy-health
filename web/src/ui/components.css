@@ -19,9 +19,17 @@
   background: var(--brand-soft);
   color: var(--brand-hover);
 }
-.ui-button.quiet:hover,
-.ui-title button:hover {
+.ui-button.quiet:hover:not(:disabled),
+.ui-title button:hover:not(:disabled) {
   background: var(--brand-line);
+}
+/* Destructive actions retain their meaning on hover and in dark mode. */
+.ui-button.negative {
+  background: #ba3434;
+  color: #ffffff;
+}
+.ui-button.negative:hover:not(:disabled) {
+  background: #932c2c;
 }
 .ui-button:disabled {
   background: var(--surface-muted);
