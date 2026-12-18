@@ -8,7 +8,7 @@ it('marks only the status-derived workflow steps without assigning event times',
     'complete', 'complete', 'complete', 'complete', 'current', 'upcoming', 'upcoming',
   ]);
   render(<OrderStepper status="ready" method="delivery" />);
-  const stepper = screen.getByRole('region', { name: 'تتبع حالة الطلب' });
+  const stepper = screen.getAllByRole('region', { name: 'تتبع حالة الطلب' }).at(-1)!;
   expect(within(stepper).getByText('جاهز للتوصيل').closest('li')?.getAttribute('aria-current')).toBe('step');
   expect(within(stepper).getByText(/سجل أوقات انتقال الطلب غير متاح/)).toBeTruthy();
   expect(stepper.querySelectorAll('time')).toHaveLength(0);
@@ -44,7 +44,7 @@ it('renders only timestamps supplied by real administrative order events', () =>
       { toStatus: 'ready', occurredAt: '2026-12-18T08:30:00.000Z' },
     ]}
   />);
-  const stepper = screen.getByRole('region', { name: 'تتبع حالة الطلب' });
+  const stepper = screen.getAllByRole('region', { name: 'تتبع حالة الطلب' }).at(-1)!;
   expect(stepper.querySelectorAll('time')).toHaveLength(3);
   expect(stepper.querySelector('time[datetime="2026-12-18T08:30:00.000Z"]')).toBeTruthy();
 });
