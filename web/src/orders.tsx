@@ -15,7 +15,7 @@ const columns: Column<Order>[] = [
     cell: (row) => <span className={'status ' + row.status}>{statusLabel(row.status)}</span>,
   },
   { label: 'الوقت', cell: (row) => <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time> },
-  { label: 'المبلغ', cell: (row) => <bdi>{formatCurrency(row.totalMinor, row.minorUnitScale, row.currencyCode)}</bdi> },
+  { label: 'المبلغ', cell: (row) => <bdi>{row.currencyCode && row.minorUnitScale !== undefined ? formatCurrency(row.totalMinor, row.minorUnitScale, row.currencyCode) : 'غير متاح'}</bdi> },
 ];
 const tableColumns: Column<Order>[] = [
   {
