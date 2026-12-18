@@ -51,3 +51,19 @@ it('explains how to add an address when the customer has no saved addresses', as
   render(<Profile customer={customer} />);
   expect(await screen.findByText(/لا توجد عناوين محفوظة بعد/)).toBeTruthy();
 });
+
+it('supports legacy saved addresses with no label', async () => {
+  mocks.request.mockResolvedValue({
+    viewerId: customer.viewerId,
+    addresses: [{
+      id: 'address-legacy',
+      label: null,
+      city: 'عدن',
+      addressText: 'المنصورة',
+      isDefault: 0,
+    }],
+  });
+  render(<Profile customer={customer} />);
+  expect(await screen.findByText('عنوان توصيل')).toBeTruthy();
+  expect(screen.getByText('عدن · المنصورة')).toBeTruthy();
+});
