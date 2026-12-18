@@ -62,7 +62,7 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
     'border-right: 1px solid var(--rail-line)',
     'margin-right: var(--s3)'
   ],
-  'web/src/ui/components.css': ['margin-left: 8px']
+  'web/src/ui/components.css': []
 };
 
 const DECLARATION_PATTERN =
@@ -144,5 +144,13 @@ test('React account header uses logical inline alignment', () => {
   assert.match(
     accountStyles,
     /header \.account\s*\{[^}]*padding-inline-end:\s*0;[^}]*text-align:\s*start;/s
+  );
+});
+
+test('React mobile table labels use logical spacing', () => {
+  const componentStyles = readFileSync(new URL('../../web/src/ui/components.css', import.meta.url), 'utf8');
+  assert.match(
+    componentStyles,
+    /\.ui-table td:first-child \.cell-label\s*\{[^}]*margin-inline-end:\s*8px;/s
   );
 });
