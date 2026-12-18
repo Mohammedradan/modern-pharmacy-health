@@ -88,15 +88,20 @@ export function Market({ shop }: { shop: Shop }) {
     return () => window.removeEventListener('focus', resume);
   }, [customer]);
   const count = items.length ? <span className="shop-count">{items.length}</span> : null;
-  const navigation = pages.map(([id, icon, label]) => id === 'profile' && customer ? (
-    <PatientMenu key={id} name={customer.displayName} triggerLabel="حسابي" triggerClass="shop-dock-account" />
-  ) : (
-    <a key={id} href={'#' + id} aria-current={view === id ? 'page' : undefined}>
-      <Icon name={icon} />
-      {label}
-      {id === 'cart' && count}
-    </a>
-  ));
+  const navigation = [
+    ...pages.map(([id, icon, label]) => id === 'profile' && customer ? (
+      <PatientMenu key={id} name={customer.displayName} triggerLabel="حسابي" triggerClass="shop-dock-account" />
+    ) : (
+      <a key={id} href={'#' + id} aria-current={view === id ? 'page' : undefined}>
+        <Icon name={icon} />
+        {label}
+        {id === 'cart' && count}
+      </a>
+    )),
+    ...(customer?.staffPortal
+      ? [<a key="staff-portal" className="shop-staff-link" href="/app/dashboard"><Icon name="dashboard" />بوابة الموظفين</a>]
+      : []),
+  ];
   return (
     <div className="market">
       <div className="shop-top">

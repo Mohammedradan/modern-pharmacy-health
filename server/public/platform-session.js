@@ -96,6 +96,10 @@ export function pagesFor(user) {
   return pages;
 }
 
+export function staffPortalAvailable(user) {
+  return pagesFor(user).includes(dashboard);
+}
+
 export function pagePath(pathname) {
   return pathname === '/index.html' ? '/admin.html' : pathname;
 }

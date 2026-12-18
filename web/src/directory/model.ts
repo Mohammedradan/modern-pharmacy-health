@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError } from '../lib/errors';
-import { displayMinor } from '../catalog/model';
+import { formatCurrency, formatDate as sharedFormatDate } from '../lib/formatters';
 const text = z.string(),
   optional = text.nullable(),
   money = text.regex(/^\d+$/),
@@ -153,7 +153,7 @@ export async function readInvoices(branchId: string, id: string) {
   return result.invoices;
 }
 export const amount = (minor: string, scale: number, currency: string) =>
-  displayMinor(minor, scale) + ' ' + currency;
+  formatCurrency(minor, scale, currency);
 export function totals(rows: Invoice[]) {
   const sums = new Map<string, bigint>();
   for (const row of rows) {
@@ -165,8 +165,8 @@ export function totals(rows: Invoice[]) {
     return amount(String(v), Number(scale), currency);
   });
 }
-export const date = (v: string | null) =>
-  v ? new Date(v).toLocaleDateString('ar-YE', { dateStyle: 'medium' }) : '—';
+export const date = (value: string | null) =>
+  value ? sharedFormatDate(value) : '—';
 export function message(e: unknown) {
   if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();

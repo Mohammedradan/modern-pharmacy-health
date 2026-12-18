@@ -5,6 +5,7 @@ import { api } from '../dashboard';
 import { isRecord } from '../lib/errors';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
 import { clear, formatDate, login, money, problem, register, type Customer } from './model';
+import { OrderStepper } from '../orders/OrderStepper';
 const text = z.string();
 const offer = z.object({
   offerId: text,
@@ -189,7 +190,13 @@ export function History({ customer }: { customer: Customer }) {
               </Button>
               <a href={'/app/care#prescriptions/' + encodeURIComponent(o.id)}>إرفاق وصفة بالطلب</a>
               <a href={'/app/help#order/' + encodeURIComponent(o.id)}>تواصل مع الدعم بشأن الطلب</a>
-              {o.id === open && <Lines viewer={customer.viewerId} id={o.id} />}
+              {o.id === open && (
+                <>
+                  <OrderStepper status={o.status} method={o.deliveryMethod} />
+                  <h3>الأصناف</h3>
+                  <Lines viewer={customer.viewerId} id={o.id} />
+                </>
+              )}
             </div>
           ))}
         </div>

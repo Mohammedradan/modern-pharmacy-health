@@ -1,5 +1,6 @@
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError } from '../lib/errors';
+import { formatNumber } from '../lib/formatters';
 import {
   inventoryOverviewSchema,
   stockMovementHistorySchema,
@@ -64,7 +65,7 @@ export function message(error: unknown) {
   }
   return getErrorMessage(error, 'تعذّر تأكيد النتيجة. تحقق من الاتصال وراجع سجل الفرع.');
 }
-export const fmt = (v: string) => BigInt(v).toLocaleString('en-US');
+export const fmt = (value: string) => formatNumber(BigInt(value));
 export type Operation = 'transfer' | 'gain' | 'loss' | 'block' | 'unblock';
 export type Draft = {
   op: Operation;

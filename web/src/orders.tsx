@@ -1,11 +1,11 @@
 import { orderStatuses, statusLabel as localizeStatus, statusLabels } from './lib/statuses';
+import { formatTime } from './lib/formatters';
 import { useState } from 'react';
 import type { Summary } from './dashboard';
 import { Button, Dialog, SearchField, SelectField } from './ui/controls';
 import { DataTable, Panel, Pagination, type Column } from './ui/data';
 export const statuses = statusLabels(orderStatuses);
-export const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('ar-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+export const time = (iso: string) => formatTime(iso);
 type Order = NonNullable<Summary['recentOrders']>[number];
 export const statusLabel = (status: string) => localizeStatus(orderStatuses, status);
 const columns: Column<Order>[] = [

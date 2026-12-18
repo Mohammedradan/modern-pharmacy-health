@@ -5,7 +5,8 @@ import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
 import { Button, Icon, Notice } from '../ui/controls';
 import { entityStatuses, offerStatuses, statusLabel, statusPresentation } from '../lib/statuses';
-import { offerList, priceToMinorUnits, problem, type Offer } from './model';
+import { formatDateTime } from '../lib/formatters';
+import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
 
 const profileSchema = z.object({
   businessName: z.string(),
@@ -40,25 +41,9 @@ const moduleLabels: Record<string, string> = {
   storefront: 'الظهور في المتجر',
 };
 
-function formatAmount(offer: Offer) {
-  if (offer.discountPercent) return `خصم ${new Intl.NumberFormat('en-US').format(offer.discountPercent)}٪`;
-  if (offer.priceMinor == null) return 'السعر غير محدد';
-  const minor = BigInt(String(offer.priceMinor));
-  const amount = `${(minor / 100n).toLocaleString('en-US')}.${String(minor % 100n).padStart(2, '0')}`;
-  const currency = offer.currencyCode === 'YER' ? 'ريال يمني'
-    : offer.currencyCode === 'SAR' ? 'ريال سعودي'
-      : offer.currencyCode === 'USD' ? 'دولار أمريكي' : offer.currencyCode || '';
-  return currency ? `${amount} ${currency}` : amount;
-}
-
 function formatDate(value: string | null | undefined) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return new Intl.DateTimeFormat('ar-YE-u-nu-latn', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
+  if (!value || !Number.isFinite(new Date(value).getTime())) return '';
+  return formatDateTime(value);
 }
 
 export function EntityPortal() {
@@ -94,7 +79,7 @@ export function EntityPortal() {
       setProfile(nextProfile);
 
       if (nextProfile.status === 'approved' && nextProfile.enabledModules.includes('offers')) {
-        const offersResult: unknown = await api.request('/entity/offers?limit=100');
+        const offersResult: unknown = await api.request('/entity/offers?limit=100&workspace=1');
         const result = offerList.parse(offersResult);
         setOffers(result.offers);
         setOfferCounts(result.byStatus ?? {});
@@ -181,7 +166,7 @@ export function EntityPortal() {
     }
     let priceMinor: string | null = null;
     if (price) {
-      try { priceMinor = priceToMinorUnits(price); }
+      try { priceMinor = priceMinorInput(price); }
       catch { setError('تحقق من السعر المدخل.'); return; }
     }
     const discountValue = discount ? Number(discount) : null;
@@ -417,10 +402,10 @@ export function EntityPortal() {
                   </Button>
                 </div>
                 <div className="entity-offer-metrics" aria-label="ملخص العروض">
-                  <div><span>كل العروض</span><strong>{totalOffers}</strong></div>
-                  <div><span>منشورة</span><strong>{offerCounts.published ?? offers.filter((offer) => offer.status === 'published').length}</strong></div>
-                  <div><span>بانتظار المراجعة</span><strong>{offerCounts.pending_review ?? offers.filter((offer) => offer.status === 'pending_review').length}</strong></div>
-                  <div><span>موقوفة</span><strong>{offerCounts.paused ?? offers.filter((offer) => offer.status === 'paused').length}</strong></div>
+                  <div><span>كل العروض</span><strong>{numberText(totalOffers)}</strong></div>
+                  <div><span>منشورة</span><strong>{numberText(offerCounts.published ?? offers.filter((offer) => offer.status === 'published').length)}</strong></div>
+                  <div><span>بانتظار المراجعة</span><strong>{numberText(offerCounts.pending_review ?? offers.filter((offer) => offer.status === 'pending_review').length)}</strong></div>
+                  <div><span>موقوفة</span><strong>{numberText(offerCounts.paused ?? offers.filter((offer) => offer.status === 'paused').length)}</strong></div>
                 </div>
                 {creating && (
                   <form className="management-form entity-create-form" onSubmit={(event) => {
@@ -436,7 +421,7 @@ export function EntityPortal() {
                       <label>نوع المحتوى<select name="kind"><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
                       <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
                       <label>تاريخ بداية العرض<input type="datetime-local" name="startsAt" required /></label>
-                      <label>السعر بالريال اليمني (اختياري)<input name="price" type="number" min="0.01" step="0.01" inputMode="decimal" /></label>
+                      <label>السعر بوحدة العملة الصغرى · YER (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
                       <label>نسبة الخصم ٪ (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
                     </div>
                     <div className="management-actions">
@@ -456,7 +441,7 @@ export function EntityPortal() {
                           </div>
                           <div className="entity-offer-meta">
                             <span>{offerKindLabels[offer.kind]}</span>
-                            <span>{formatAmount(offer)}</span>
+                            <span>{formatOfferPrice(offer)}</span>
                             {offer.startsAt && <span>يبدأ: {formatDate(offer.startsAt)}</span>}
                             {offer.endsAt && <span>ينتهي: {formatDate(offer.endsAt)}</span>}
                           </div>

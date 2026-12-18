@@ -39,6 +39,12 @@ function readCookie(header, name) {
   return null;
 }
 
+function withOfferCurrencyScales(db, offers) {
+  const scales = new Map(db.prepare('SELECT code, minor_unit_scale FROM currencies').all()
+    .map(row => [row.code, row.minor_unit_scale]));
+  return offers.map(offer => ({ ...offer, minorUnitScale: scales.get(offer.currencyCode) ?? null }));
+}
+
 const STATUS_BY_CODE = Object.freeze({
   CATEGORY_EXISTS: 409, CATEGORY_NOT_FOUND: 404, CATEGORY_DISABLED: 403,
   USE_CUSTOMER_FLOW: 400, REGISTRATION_DISABLED: 403,
@@ -199,11 +205,7 @@ export function createEntityHttpHandlers(db, {
           ? query.category.trim() : null;
         const featured = query.featured === '1' || query.featured === 'true';
         const result = publicOffers(db, { categoryCode, featured, now, limit: query.limit === undefined ? 60 : Number(query.limit) });
-        if (query.workspace === '1') {
-          const scales = new Map(db.prepare('SELECT code, minor_unit_scale FROM currencies').all()
-            .map(row => [row.code, row.minor_unit_scale]));
-          for (const offer of result.offers) offer.minorUnitScale = scales.get(offer.currencyCode) ?? null;
-        }
+        if (query.workspace === '1') result.offers = withOfferCurrencyScales(db, result.offers);
         return response(200, result);
       }
 
@@ -289,6 +291,7 @@ export function createEntityHttpHandlers(db, {
             limit: query.limit === undefined ? 100 : Number(query.limit),
             offset: query.offset === undefined ? 0 : Number(query.offset)
           });
+          if (query.workspace === '1') result.offers = withOfferCurrencyScales(db, result.offers);
           return response(200, result);
         }
         const created = createOffer(db, {
@@ -404,6 +407,7 @@ export function createEntityHttpHandlers(db, {
           limit: query.limit === undefined ? 100 : Number(query.limit),
           offset: query.offset === undefined ? 0 : Number(query.offset)
         });
+        if (query.workspace === '1') list.offers = withOfferCurrencyScales(db, list.offers);
         return response(200, list);
       }
 

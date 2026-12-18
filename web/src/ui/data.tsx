@@ -74,29 +74,31 @@ export function DataTable<T>({
 }) {
   if (!rows.length) return <Notice kind="empty">{empty}</Notice>;
   return (
-    <table className="ui-table" aria-label={label}>
-      <thead>
-        <tr>
-          {columns.map((c) => (
-            <th scope="col" key={c.label}>
-              {c.label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={rowKey(row)}>
-            {columns.map((c) => (
-              <td key={c.label}>
-                <span className="cell-label">{c.label}</span>
-                {c.cell(row)}
-              </td>
+    <div className="ui-table-viewport" role="region" aria-label={`جدول ${label}`} tabIndex={0}>
+      <table className="ui-table" aria-label={label}>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th scope="col" key={column.label}>
+                {column.label}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((column) => (
+                <td key={column.label}>
+                  <span className="cell-label">{column.label}</span>
+                  {column.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

@@ -15,6 +15,8 @@ import {
 } from './model';
 import { Audit } from './Audit';
 import './settings.css';
+import { formatNumber } from '../lib/formatters';
+import { pageTitleForPath } from '../lib/page-titles';
 
 export default function Settings({ workspace, mode }: { workspace: Workspace; mode: 'audit' | 'settings' }) {
   const service = useMemo(() => connect(workspace), [workspace]);
@@ -23,7 +25,7 @@ export default function Settings({ workspace, mode }: { workspace: Workspace; mo
     title = audit ? 'سجل الرقابة' : 'إعدادات النظام';
   const pages = workspace.pages.map((p) => p.path);
   useEffect(() => {
-    document.title = title + ' | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
   }, [title]);
   return (
     <div className="prefs">
@@ -235,7 +237,7 @@ function Editor({
                     )}
                     {f.max && (
                       <small>
-                        من {f.min ?? 0} إلى {f.max.toLocaleString('en-US')}
+                        من {formatNumber(f.min ?? 0)} إلى {formatNumber(f.max)}
                       </small>
                     )}
                     {f.hint && <small>{f.hint}</small>}

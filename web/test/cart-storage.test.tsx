@@ -33,7 +33,7 @@ it('revalidates product and price on restoration and blocks a lost response from
   });
   render(<Counter ctx={ctx} open={vi.fn()} />);
   await screen.findByDisplayValue('2');
-  expect(screen.getByText(/15\.00 YER/)).toBeTruthy();
+  expect(screen.getByText(/15\.00 ر\.ي/)).toBeTruthy();
   await userEvent.click(screen.getByRole('button', {name:'حفظ المسودة ومراجعتها'}));
   await screen.findByText(/قد تكون مسودة البيع قد حُفظت/);
   expect(readCart('u', 'b')).toEqual({state:'pending'});

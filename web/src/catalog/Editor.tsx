@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { Button, Icon, Notice } from '../ui/controls';
 import { isRecord } from '../lib/errors';
+import { formatCurrency } from '../lib/formatters';
 import {
   type Access,
   type Change,
@@ -13,7 +14,6 @@ import {
   pathFor,
   message,
   writer,
-  displayMinor,
   toMinor,
   readProduct,
 } from './model';
@@ -199,7 +199,7 @@ function Summary({ detail: d, tax }: { detail: Detail; tax: Taxonomy }) {
             {r.unitName} · {r.source === 'branch' ? 'سعر الفرع' : 'سعر عام'}
           </span>
           <bdi>
-            {displayMinor(r.amountMinor, r.minorUnitScale)} {r.currencyCode}
+            {formatCurrency(r.amountMinor, r.minorUnitScale, r.currencyCode)}
           </bdi>
         </div>
       ))}

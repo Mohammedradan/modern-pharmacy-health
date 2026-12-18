@@ -15,6 +15,7 @@ import {
   restore,
   save,
   step,
+  start,
   total,
   type Branch,
   type Product,
@@ -24,10 +25,12 @@ import {
 } from '../src/store/model';
 import { Cart } from '../src/store/Cart';
 const request = vi.hoisted(() => vi.fn());
-vi.mock('../src/dashboard', () => ({ api: { request } }));
+const session = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request, session } }));
 afterEach(() => {
   cleanup();
   request.mockReset();
+  session.mockReset();
   sessionStorage.clear();
 });
 const branch: Branch = {
@@ -121,6 +124,21 @@ it('combines matching units only and refuses unavailable units or a 51st line', 
   expect(() => add(items, product, { ...unit, isAvailable: false })).toThrow();
   expect(() => add(Array(50).fill(items[0]), product, { ...unit, productUnitId: 'u2' })).toThrow();
 });
+it('keeps the customer storefront available to a multi-role user and exposes staff access separately', async () => {
+  session.mockResolvedValue({
+    authenticated: true,
+    user: { id: 'v', roles: ['courier', 'customer'], permissions: ['customer.self.read', 'fulfillment.deliver.assigned'] },
+  });
+  request
+    .mockResolvedValueOnce({ branches: [branch] })
+    .mockResolvedValueOnce({ settings: { pharmacyName: 'متجر', announcement: null, workingHours: '', contactPhone: '', ordersEnabled: true, maintenanceMode: false } })
+    .mockResolvedValueOnce({ viewerId: 'v', canOrder: true, customer: { id: 'c', displayName: 'عميل' } });
+
+  const result = await start();
+  expect(result.customer).toMatchObject({ id: 'c', viewerId: 'v', staffPortal: true });
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 it('restores guest checkout but isolates a signed basket by account and enabled branch', () => {
   save('b', items, null);
   expect(restore(shop).items).toEqual(items);

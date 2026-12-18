@@ -3,6 +3,8 @@ import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
 import type { Workspace } from '../dashboard';
 import { isApiError } from '../lib/errors';
+import { formatDate } from '../lib/formatters';
+import { pageTitleForPath } from '../lib/page-titles';
 import {
   branchChange,
   branchEditor,
@@ -72,7 +74,7 @@ function TeamDialog({
             {[
               ['الهاتف', member.phone],
               ['البريد', member.email],
-              ['تاريخ العضوية', new Date(member.assignedAt).toLocaleDateString('ar-YE')],
+              ['تاريخ العضوية', formatDate(member.assignedAt)],
               ['حالة الحساب', member.accountActive ? 'نشط' : 'معطّل'],
               ['عضوية الفرع', member.memberActive ? 'نشطة' : 'موقوفة'],
               ['أدوار الفرع', member.roleCodes.map(roleName).join('، ')],
@@ -241,7 +243,7 @@ export function Team({
     [role, pick] = useState(''),
     [page, go] = useState(1);
   useEffect(() => {
-    document.title = title + ' | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
     let live = true;
     async function load() {
       if (!staff) {

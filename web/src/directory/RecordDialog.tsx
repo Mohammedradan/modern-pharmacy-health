@@ -4,6 +4,7 @@ import { api } from '../dashboard';
 import { invalidateSummaryCache } from '../summary-cache';
 import { writer } from '../command';
 import { isApiError, isRecord } from '../lib/errors';
+import { formatDateTime } from '../lib/formatters';
 import type { PlatformRequestOptions } from '../lib/api-client';
 import { Button, Icon, Notice } from '../ui/controls';
 import { statusLabel } from '../orders';
@@ -340,7 +341,7 @@ export function RecordDialog({
               }
             />
           </label>
-          <small>ينتهي في {new Date(activation.expiresAt).toLocaleString('ar-YE')}</small>
+          <small>ينتهي في {formatDateTime(activation.expiresAt)}</small>
           <Button onClick={dismiss}>تم</Button>
         </>
       ) : view === 'detail' && row && current ? (

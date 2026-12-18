@@ -75,7 +75,7 @@ it('parses Arabic integer units and submits only changed general fields with the
   expect(patch).toEqual({ taxRateBp: 500, deliveryFeeMinor: 25050, ordersEnabled: false });
   expect(payload('global', settings, patch)).toEqual({ ...patch, expectedSettings: settings });
   expect(display('deliveryFeeMinor', { ...settings, ...patch }, config)).toContain('250.50');
-  expect(display('taxRateBp', patch)).toContain('5 %');
+  expect(display('taxRateBp', patch)).toContain('5٪');
 });
 it('does not coerce a missing threshold or round a fraction into an integer', () => {
   for (const v of ['', '٣٫١', '1e2', '-2', '366'])

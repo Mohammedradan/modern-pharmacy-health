@@ -4,6 +4,7 @@ import { DataTable } from '../ui/data';
 import { Counter } from './Counter';
 import { Document } from './Document';
 import { Shifts } from './Shifts';
+import { pageTitleForPath } from '../lib/page-titles';
 import { history, date, labels, message, money, type Context } from './model';
 import './pos.css';
 const tabs = {
@@ -17,7 +18,7 @@ export function Pos(ctx: Context) {
   const [tab, select] = useState<keyof typeof tabs>(sell ? 'sell' : 'sales'),
     [id, open] = useState('');
   useEffect(() => {
-    document.title = 'المبيعات والكاشير | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
   }, []);
   return (
     <div className="till">
