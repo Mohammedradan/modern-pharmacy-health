@@ -163,3 +163,13 @@ it('defines the requested semantic surface and medical dark palette tokens', () 
   expect(style).toContain('--surface: #111b2e');
   expect(style).toContain('--surface-muted: #1a263e');
 });
+
+it('keeps dark medical surfaces, text and interactive borders above WCAG contrast floors', () => {
+  const darkStart = style.indexOf(':root:is([data-theme="dark"], .theme-dark)');
+  expect(darkStart).toBeGreaterThan(-1);
+  const dark = tokens(style.slice(darkStart));
+  expect(contrastRatio(dark['--ink']!, dark['--page']!)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(dark['--muted']!, dark['--page']!)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(dark['--line-control']!, dark['--surface']!)).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(dark['--brand']!, dark['--surface']!)).toBeGreaterThanOrEqual(4.5);
+});
