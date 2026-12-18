@@ -33,6 +33,26 @@ function expiryDays(asOf: string, expiry: string) {
   const end = Date.parse(expiry + 'T00:00:00.000Z');
   return Number.isFinite(start) && Number.isFinite(end) ? Math.floor((end - start) / 86400000) : null;
 }
+function expiryDaysLabel(days: number) {
+  return formatArabicCount(days, {
+    zero: 'اليوم',
+    one: 'يوم واحد',
+    two: 'يومان',
+    few: '{count} أيام',
+    many: '{count} يومًا',
+    other: '{count} يومًا',
+  });
+}
+function expiryBatchCount(count: number) {
+  return formatArabicCount(count, {
+    zero: 'لا توجد دفعات خلال 90 يومًا',
+    one: 'دفعة واحدة خلال 90 يومًا',
+    two: 'دفعتان خلال 90 يومًا',
+    few: '{count} دفعات خلال 90 يومًا',
+    many: '{count} دفعة خلال 90 يومًا',
+    other: '{count} دفعة خلال 90 يومًا',
+  });
+}
 function ExpiryRadar({ batches, asOf, onOpen }: { batches: Batch[]; asOf: string; onOpen: (sku: string) => void }) {
   const eligible = batches.flatMap((batch) => {
     const days = batch.expiry_date ? expiryDays(asOf, batch.expiry_date) : null;
@@ -48,7 +68,7 @@ function ExpiryRadar({ batches, asOf, onOpen }: { batches: Batch[]; asOf: string
     <section className="stock-expiry-radar" aria-labelledby="stock-expiry-title">
       <div className="stock-expiry-heading">
         <div><h2 id="stock-expiry-title">رادار الصلاحية</h2><p>دفعات نشطة ذات كمية متاحة، مرتبة حسب أقرب تاريخ انتهاء.</p></div>
-        <span>{eligible.length} دفعة خلال 90 يومًا</span>
+        <span>{expiryBatchCount(eligible.length)}</span>
       </div>
       <div className="stock-expiry-grid">
         {ranges.map((range) => {
@@ -59,8 +79,12 @@ function ExpiryRadar({ batches, asOf, onOpen }: { batches: Batch[]; asOf: string
               {rows.length ? (
                 <ul>{rows.slice(0, 4).map(({ batch, days }) => (
                   <li key={batch.id}><button type="button" onClick={() => onOpen(batch.sku)}>
-                    <span>{batch.product_name}<small><bdi>{batch.batch_number ?? 'بلا رقم'} · {batch.expiry_date}</bdi></small></span>
-                    <b>{days === 0 ? 'اليوم' : days + ' يوم'}</b>
+                    <span>
+                      {batch.product_name}
+                      <small><bdi>{batch.batch_number ?? 'بلا رقم'} · {batch.expiry_date}</bdi></small>
+                      <small>المتاح: <bdi>{fmt(batch.available_base)} {batch.unit}</bdi></small>
+                    </span>
+                    <b>{expiryDaysLabel(days)}</b>
                   </button></li>
                 ))}{rows.length > 4 && <li className="stock-expiry-more">و{rows.length - 4} دفعات أخرى</li>}</ul>
               ) : <p className="stock-expiry-empty">لا توجد دفعات في هذه الفترة.</p>}
