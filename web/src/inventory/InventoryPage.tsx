@@ -354,6 +354,41 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
     ['expired', 'pause', 'دفعات منتهية', data.batches.filter((b) => stateOf(b) === 'expired').length],
   ] as const;
   const count = tab === 'alerts' ? alerts.length : stockRows.length;
+  const activeFilters: { key: string; label: string; value: string; clear: () => void }[] = [];
+  if (search) activeFilters.push({
+    key: 'query',
+    label: 'البحث',
+    value: search,
+    clear: () => { setQuery(''); setPage(1); },
+  });
+  if (locationId) {
+    const selectedLocation = data.locations.find((item) => item.id === locationId);
+    activeFilters.push({
+      key: 'location',
+      label: 'الموقع',
+      value: selectedLocation ? selectedLocation.name + ' · ' + selectedLocation.code : locationId,
+      clear: () => { setLocationId(''); setPage(1); },
+    });
+  }
+  if (filter) {
+    const selectedFilter = tab === 'alerts'
+      ? alertLabels[filter as keyof typeof alertLabels]
+      : tab === 'movements'
+        ? types[filter as keyof typeof types]
+        : states[filter as keyof typeof states];
+    activeFilters.push({
+      key: 'filter',
+      label: tab === 'alerts' ? 'نوع التنبيه' : tab === 'movements' ? 'نوع الحركة' : 'الحالة',
+      value: selectedFilter ?? filter,
+      clear: () => { setFilter(''); setPage(1); },
+    });
+  }
+  function clearFilters() {
+    setQuery('');
+    setFilter('');
+    setLocationId('');
+    setPage(1);
+  }
   return (
     <div className="stock-page">
       <div className="stock-top">
@@ -480,6 +515,27 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
             }}
           />
         </div>
+        <section className="stock-active-filters" aria-label="الفلاتر المطبقة">
+          <div className="stock-active-filter-list">
+            {activeFilters.length ? activeFilters.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className="stock-filter-chip"
+                aria-label={'إزالة فلتر ' + item.label}
+                onClick={item.clear}
+              >
+                <span>{item.label}: <bdi>{item.value}</bdi></span>
+                <Icon name="close" />
+              </button>
+            )) : <span className="stock-no-filters">لا توجد فلاتر مطبقة</span>}
+          </div>
+          {activeFilters.length > 0 && (
+            <Button className="quiet stock-clear-filters" onClick={clearFilters}>
+              مسح الفلاتر
+            </Button>
+          )}
+        </section>
         <small className="stock-hint">
           {tab === 'alerts'
             ? `تنبيهات مواقع البيع · حد النقص ${data.alerts.lowStockBase} وحدة أساسية · قرب الانتهاء خلال ${data.alerts.expiryDays} يومًا`
