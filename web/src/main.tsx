@@ -505,7 +505,7 @@ export function App() {
       shortcuts={workspace.pages}
       onNavigate={navigate}
       routeKey={url}
-      toolbar={<><OmniSearch key={workspace.viewerId + ":" + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={workspace.viewerId + ":" + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
+      toolbar={<><OmniSearch key={'search:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={'notifications:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
     >
       {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} refresh={refresh} updated={attempt > 0} pathname={pathname} />}
     </StaffLayout>
