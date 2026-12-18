@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { pageTitleForPath } from '../lib/page-titles';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
 import {
@@ -56,7 +57,7 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
     [exportError, setExportError] = useState('');
   const download = useRef<AbortController | null>(null);
   useEffect(() => {
-    document.title = title + ' | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
     return () => download.current?.abort();
   }, [title]);
   const permissions = useRead(

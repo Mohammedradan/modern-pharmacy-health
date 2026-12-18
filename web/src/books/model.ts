@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { csvCell } from '../directory/model';
 import { isApiError } from '../lib/errors';
+import { formatCurrency } from '../lib/formatters';
 export const labels = {
   sales: 'المبيعات',
   purchasing: 'المشتريات',
@@ -42,14 +43,7 @@ export const text = z.string(),
   count = z.int().nonnegative();
 export const base = z.object({ code: text.min(1), scale: count.max(6) });
 export function formatter({ scale }: z.infer<typeof base>) {
-  return (value: string) => {
-    const whole = value.replace(/^-/, '').padStart(scale + 1, '0');
-    return (
-      (value.startsWith('-') ? '-' : '') +
-      BigInt(scale ? whole.slice(0, -scale) : whole).toLocaleString('en-US') +
-      (scale ? '.' + whole.slice(-scale) : '')
-    );
-  };
+  return (value: string) => formatCurrency(value, scale, '');
 }
 export const period = z.object({
   id: text,

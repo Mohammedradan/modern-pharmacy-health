@@ -13,6 +13,7 @@ export {
   preparePage,
   roleLabel,
   safeReturnTo,
+  staffPortalAvailable,
   sessionUser,
 } from '../../../server/public/platform-session.js';
 export type {

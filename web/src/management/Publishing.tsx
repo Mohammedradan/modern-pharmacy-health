@@ -4,7 +4,7 @@ import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
-import { numberText, offerList, pageCount, pageSize, priceToMinorUnits, problem, type Offer } from './model';
+import { formatOfferPrice, numberText, offerList, pageCount, pageSize, priceMinorInput, problem, type Offer } from './model';
 
 const statusLabels = labelsFor(offerStatuses);
 const labels: Record<string, string> = { approve: 'اعتماد ونشر', reject: 'رفض', publish: 'نشر', pause: 'إيقاف مؤقت' };
@@ -15,16 +15,6 @@ const localDateTime = (value: string | null | undefined) => {
   const pad = (part: number) => String(part).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
-const minorToMajor = (value: number | string | null | undefined) => {
-  if (value == null) return '';
-  const minor = String(value).padStart(3, '0');
-  return `${minor.slice(0, -2)}.${minor.slice(-2)}`;
-};
-const formatMinor = (value: number | string) => {
-  const digits = String(value).padStart(3, '0');
-  return `${BigInt(digits.slice(0, -2)).toLocaleString('en-US')}.${digits.slice(-2)}`;
-};
-
 export function Publishing({ workspace }: { workspace: Workspace }) {
   const [rows, setRows] = useState<Offer[]>([]);
   const [total, setTotal] = useState(0);
@@ -45,7 +35,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
   async function load() {
     setError('');
     try {
-      const params = new URLSearchParams({ status, limit: String(pageSize), offset: String((page - 1) * pageSize) });
+      const params = new URLSearchParams({ status, limit: String(pageSize), offset: String((page - 1) * pageSize), workspace: '1' });
       if (category) params.set('category', category);
       if (query.trim()) params.set('q', query.trim());
       const raw: unknown = await api.request('/admin/offers?' + params.toString());
@@ -92,7 +82,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
     if (title.length < 2 || !Number.isInteger(order) || order < 0 || !startsAt || (!price && !discountRaw)) { setError('تحقق من العنوان والترتيب والتاريخ والسعر أو الخصم.'); return; }
     let priceMinor: string | null = null;
     if (price) {
-      try { priceMinor = priceToMinorUnits(price); }
+      try { priceMinor = priceMinorInput(price); }
       catch { setError('السعر غير صالح.'); return; }
     }
     const discountPercent = discountRaw ? Number(discountRaw) : null;
@@ -106,7 +96,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
   }
-  const amount = (offer: Offer) => offer.discountPercent ? `خصم ${numberText(offer.discountPercent)}٪` : offer.priceMinor != null ? `${formatMinor(offer.priceMinor)} ${offer.currencyCode ?? ''}` : '—';
+  const amount = (offer: Offer) => formatOfferPrice(offer);
   function actions(offer: Offer) {
     if (!canPublish) return '—';
     return <span className="management-row-actions">
@@ -139,7 +129,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
       <div className="management-fields">
         <label className="wide">العنوان<input name="title" required minLength={2} maxLength={160} defaultValue={editing.title} /></label>
         <label>النوع<select name="kind" defaultValue={editing.kind}><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
-        <label>السعر بالريال<input name="price" type="number" min="0.01" step="0.01" inputMode="decimal" defaultValue={minorToMajor(editing.priceMinor)} /></label>
+        <label>السعر بوحدة العملة الصغرى ({editing.currencyCode ?? 'العملة غير محددة'})<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
         <label>نسبة الخصم ٪<input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></label>
         <label>يبدأ في<input name="startsAt" type="datetime-local" required defaultValue={localDateTime(editing.startsAt)} /></label>
         <label>ينتهي في<input name="endsAt" type="datetime-local" defaultValue={localDateTime(editing.endsAt)} /></label>

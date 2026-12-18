@@ -32,6 +32,8 @@ export declare function roleLabel(user: SessionNavigationUser): string;
  */
 export declare function pagesFor(user: SessionNavigationUser): Array<PageDescriptor | undefined>;
 
+export declare function staffPortalAvailable(user: SessionNavigationUser): boolean;
+
 export declare function pagePath(pathname: string): string;
 
 /** Only literal, known local paths are allowed as return targets. */

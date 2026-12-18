@@ -105,7 +105,8 @@
   gap: var(--s-xs);
 }
 .shop-links a[aria-current],
-.shop-links a:hover {
+.shop-links a:hover,
+.shop-links .shop-staff-link {
   color: var(--brand);
   box-shadow: inset 0 -2px;
 }

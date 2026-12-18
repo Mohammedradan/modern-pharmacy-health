@@ -110,7 +110,7 @@ it('allocates exact minor units and separates currencies without loss of precisi
       [b, { ...b, total_minor: '9007199254740993' }, { ...b, currency_code: 'USD' }],
       'total_minor',
     ),
-  ).toBe('90071992547419.43 YER · 9.50 USD');
+  ).toBe('90,071,992,547,419.43 ر.ي · 9.50 USD');
 });
 it('rounds supplier credit once and enforces both remaining stock and outstanding balance', () => {
   expect(credit(b, line, '1').minor).toBe('101');

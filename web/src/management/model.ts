@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api } from '../dashboard';
 import type { PlatformRequestOptions } from '../lib/api-client';
+import { formatCurrency, formatNumber } from '../lib/formatters';
 
 const text = z.string();
 const categorySchema = z.object({
@@ -43,6 +44,7 @@ const offerSchema = z.object({
   priceMinor: z.union([z.number(), z.string()]).nullish(),
   discountPercent: z.number().nullish(),
   currencyCode: text.nullish(),
+  minorUnitScale: z.int().min(0).max(6).nullable().optional(),
   startsAt: text.nullish(),
   endsAt: text.nullish(),
   targetCategories: z.array(text).optional(),
@@ -64,15 +66,29 @@ export const offerList = z.object({
   byStatus: z.record(text, z.number().int().nonnegative()).optional(),
   featured: z.number().int().nonnegative().optional(),
 });
-export function priceToMinorUnits(value: string) {
-  if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(value)) throw new Error('السعر غير صالح.');
-  const [whole = '0', fraction = ''] = value.split('.');
-  return (BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0') || '0')).toString();
+export function priceMinorInput(value: string) {
+  const digits = value.trim().replace(/[٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String.fromCharCode(code - (code >= 0x06f0 ? 0x06f0 : 0x0660) + 0x30);
+  });
+  if (!/^\d{1,10}$/.test(digits) || BigInt(digits) > 1_000_000_000n) throw new Error('أدخل مبلغًا صحيحًا بوحدة العملة الصغرى.');
+  return String(BigInt(digits));
+}
+export function formatOfferPrice(offer: Offer) {
+  if (offer.discountPercent != null) return `خصم ${formatNumber(offer.discountPercent)}٪`;
+  if (offer.priceMinor == null) return '—';
+  if (typeof offer.priceMinor === 'number' && !Number.isSafeInteger(offer.priceMinor)) return 'السعر غير متاح بدقة آمنة';
+  const value = String(offer.priceMinor);
+  if (!/^\d+$/.test(value)) return 'السعر غير متاح';
+  const code = offer.currencyCode ?? '';
+  if (offer.minorUnitScale != null) return formatCurrency(value, offer.minorUnitScale, code);
+  const amount = formatNumber(BigInt(value));
+  return `${amount}${code ? ' ' + code : ''} · بوحدة صغرى؛ مقياس العملة غير متاح`;
 }
 export const pageSize = 25;
 export const pageCount = (total: number | undefined, current: number, loaded: number) =>
   Math.max(current, Math.ceil((total ?? (current - 1) * pageSize + loaded) / pageSize));
-export const numberText = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
+export const numberText = (value: number) => formatNumber(value, { maximumFractionDigits: 0 });
 export function problem(error: unknown) {
   return error instanceof Error ? error.message : 'تعذّر إكمال الطلب. حاول مجددًا.';
 }

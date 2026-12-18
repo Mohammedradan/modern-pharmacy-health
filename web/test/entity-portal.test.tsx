@@ -60,6 +60,7 @@ const offer = {
   priceMinor: '125000',
   discountPercent: null,
   currencyCode: 'YER',
+  minorUnitScale: 2,
   startsAt: '2026-12-01T08:00:00.000Z',
   endsAt: null,
 };
@@ -68,7 +69,7 @@ function mockApprovedEntity() {
   mocks.sessionUser.mockResolvedValue(user);
   mocks.request.mockImplementation(async (path: string) => {
     if (path === '/entity/profile') return { profile };
-    if (path === '/entity/offers?limit=100') {
+    if (path === '/entity/offers?limit=100&workspace=1') {
       return { total: 1, byStatus: { draft: 0, pending_review: 0, published: 1, paused: 0, rejected: 0 }, offers: [offer] };
     }
     throw new Error('Unexpected request: ' + path);
@@ -138,7 +139,7 @@ it('requests review after creating an offer when the category does not auto-publ
   const actor = userEvent.setup();
   mocks.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (path === '/entity/profile') return { profile };
-    if (path === '/entity/offers?limit=100') {
+    if (path === '/entity/offers?limit=100&workspace=1') {
       return { total: 0, byStatus: { draft: 0, pending_review: 0, published: 0, paused: 0, rejected: 0 }, offers: [] };
     }
     if (path === '/entity/offers' && options?.method === 'POST') return { offer: { ...offer, status: 'pending_review' } };
@@ -149,11 +150,11 @@ it('requests review after creating an offer when the category does not auto-publ
   await actor.type(screen.getByLabelText('عنوان العرض'), 'عرض تجريبي');
   await actor.selectOptions(screen.getByLabelText('نوع المحتوى'), 'offer');
   fireEvent.change(screen.getByLabelText('تاريخ بداية العرض'), { target: { value: '2026-12-20T10:00' } });
-  await actor.type(screen.getByLabelText('السعر بالريال اليمني (اختياري)'), '25');
+  await actor.type(screen.getByLabelText(/السعر بوحدة العملة الصغرى · YER/), '25');
   await actor.click(screen.getByRole('button', { name: 'حفظ وإرسال العرض' }));
   expect(await screen.findByText(/تم إرسال العرض إلى إدارة المنصة للمراجعة/)).toBeTruthy();
   expect(mocks.request).toHaveBeenCalledWith('/entity/offers', expect.objectContaining({
     method: 'POST',
-    body: expect.objectContaining({ title: 'عرض تجريبي', priceMinor: '2500' }),
+    body: expect.objectContaining({ title: 'عرض تجريبي', priceMinor: '25' }),
   }));
 });

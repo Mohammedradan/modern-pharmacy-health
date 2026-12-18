@@ -8,6 +8,7 @@ import {
   message,
   methodName,
   readQueue,
+  resultCount,
   tasks,
   type Filter,
   type Queue,
@@ -16,6 +17,8 @@ import {
 import { OrderDialog, Contact, type Selection } from './OrderDialog';
 import './dispatch.css';
 import { useSearchIntent } from '../search/intent';
+import { formatNumber } from '../lib/formatters';
+import { pageTitleForPath } from '../lib/page-titles';
 type Props = { viewerId: string; mode: 'orders' | 'courier'; branchName: string; branchId: string };
 export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
   const courier = mode === 'courier',
@@ -34,7 +37,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
   const [pending, wait] = useState(true);
   useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent, searchIntentRevision]);
   useEffect(() => {
-    document.title = title + ' | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
     let current = true;
     wait(true);
     fail('');
@@ -128,7 +131,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
               </span>
               <div>
                 {label}
-                <strong>{key ? (data.counts[key] ?? 0) : all}</strong>
+                <strong>{formatNumber(key ? (data.counts[key] ?? 0) : all)}</strong>
               </div>
             </button>
           ))}
@@ -176,7 +179,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId }: Props) {
         ) : (
           <>
             <small className="dispatch-note">
-              {data.total} نتيجة · {courier ? 'الطلبات في الطريق أولًا' : 'الأحدث إرسالًا أولًا'} · المؤشرات
+              {resultCount(data.total)} · {courier ? 'الطلبات في الطريق أولًا' : 'الأحدث إرسالًا أولًا'} · المؤشرات
               قبل التصفية
             </small>
             {courier ? (

@@ -16,6 +16,8 @@ import {
   type Returned,
 } from './model';
 import { Editor, type Task } from './Editor';
+import { formatDateTime } from '../lib/formatters';
+import { pageTitleForPath } from '../lib/page-titles';
 import './supply.css';
 const labels = {
   bills: 'الفواتير',
@@ -87,7 +89,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
     [task, edit] = useState<Task>(),
     [resume, focus] = useState('');
   useEffect(() => {
-    document.title = title + ' | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
     let active = true;
     show(undefined);
     fail('');
@@ -306,7 +308,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                   )}
                   columns={[
                     { label: 'المورد', cell: (p) => p.supplier_name },
-                    { label: 'وقت الدفع', cell: (p) => new Date(p.paid_at).toLocaleString('ar-YE') },
+                    { label: 'وقت الدفع', cell: (p) => formatDateTime(p.paid_at) },
                     {
                       label: 'الطريقة',
                       cell: (p) => (p.payment_method === 'cash' ? 'نقدًا' : 'تحويل بنكي'),

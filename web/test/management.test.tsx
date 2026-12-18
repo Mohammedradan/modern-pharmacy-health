@@ -7,7 +7,7 @@ import type { Workspace } from '../src/dashboard';
 import { Categories } from '../src/management/Categories';
 import { Entities } from '../src/management/Entities';
 import { Publishing } from '../src/management/Publishing';
-import { priceToMinorUnits } from '../src/management/model';
+import { formatOfferPrice, priceMinorInput } from '../src/management/model';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
@@ -21,13 +21,25 @@ const category = { code: 'clinic', nameAr: 'عيادة', description: 'خدما�
 const profile = { profileId: 'profile-a', businessName: 'مركز الشفاء', ownerName: 'صاحب المركز', phone: '+967770000000', categoryCode: 'clinic', categoryName: 'عيادة', status: 'pending' as const, offersCount: 2, publishedOffersCount: 1 };
 const offer = { offerId: 'offer-a', title: 'فحص مجاني', description: 'عرض ترويجي', kind: 'offer' as const, status: 'pending_review' as const, isFeatured: false, displayOrder: 2, priceMinor: null, discountPercent: 15, currencyCode: 'YER', entity: { businessName: 'مركز الشفاء', categoryCode: 'clinic', categoryName: 'عيادة' } };
 
-it('converts entered amounts to exact minor units and rejects malformed values', () => {
-  expect(priceToMinorUnits('0.01')).toBe('1');
-  expect(priceToMinorUnits('12')).toBe('1200');
-  expect(priceToMinorUnits('12.5')).toBe('1250');
-  expect(priceToMinorUnits('999999999999.99')).toBe('99999999999999');
-  expect(() => priceToMinorUnits('1.999')).toThrow();
-  expect(() => priceToMinorUnits('1e3')).toThrow();
+it('accepts exact minor-unit integers without guessing a currency scale', () => {
+  expect(priceMinorInput('0')).toBe('0');
+  expect(priceMinorInput('1250')).toBe('1250');
+  expect(priceMinorInput('١٢٥٠')).toBe('1250');
+  expect(priceMinorInput('1000000000')).toBe('1000000000');
+  for (const value of ['1.25', '1e3', '-2', '1000000001', ''])
+    expect(() => priceMinorInput(value)).toThrow();
+  expect(formatOfferPrice({ ...offer, priceMinor: 1250, discountPercent: null })).toContain('وحدة صغرى');
+  expect(formatOfferPrice({ ...offer, priceMinor: 1250, discountPercent: null, minorUnitScale: 2 })).toBe('12.50 ر.ي');
+});
+
+it('loads offer currency scales for precise administrative price display', async () => {
+  request.mockResolvedValueOnce({
+    offers: [{ ...offer, priceMinor: 1250, discountPercent: null, minorUnitScale: 2 }],
+    total: 1, byStatus: { pending_review: 1 }, featured: 0,
+  });
+  render(<Publishing workspace={workspace('offers.publish')} />);
+  expect(await screen.findByText('12.50 ر.ي')).toBeTruthy();
+  expect(request.mock.calls[0]?.[0]).toContain('workspace=1');
 });
 
 it('loads categories and updates a selected category through the protected API', async () => {

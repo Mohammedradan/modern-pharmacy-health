@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
+import { pageTitleForPath } from '../lib/page-titles';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable } from '../ui/data';
 import { Editor, type Target } from './Editor';
@@ -50,7 +51,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
   const [finding, setFinding] = useState(false);
   const [missing, setMissing] = useState('');
   useEffect(() => {
-    document.title = 'دليل الأصناف | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
   }, []);
   useEffect(() => {
     let current = true;

@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { api } from '../dashboard';
 import { invalidateSummaryCache } from '../summary-cache';
 import { convertToBase } from '../lib/quantity';
-import { authPath, sessionUser, destinationFor } from '../lib/session';
+import { authPath, sessionUser, destinationFor, staffPortalAvailable } from '../lib/session';
 import { isApiError, isRecord } from '../lib/errors';
+import { formatCurrency, formatDate as sharedFormatDate } from '../lib/formatters';
 import type { PlatformRequestOptions } from '../lib/api-client';
 const text = z.string(),
   id = text.min(1).max(128),
@@ -51,7 +52,7 @@ const product = z.object({
 export type Branch = z.infer<typeof branch>;
 export type Product = z.infer<typeof product>;
 export type Unit = z.infer<typeof unit>;
-export type Customer = { viewerId: string; id: string; displayName: string; canOrder: boolean };
+export type Customer = { viewerId: string; id: string; displayName: string; canOrder: boolean; staffPortal?: boolean };
 export const login = authPath('/app/login', '/app/store#cart');
 export const register = authPath('/app/register', '/app/store#cart');
 export async function start() {
@@ -65,7 +66,6 @@ export async function start() {
     if (
       user.entity ||
       !user.roles.includes('customer') ||
-      user.roles.some((r: string) => r !== 'customer') ||
       !user.permissions.includes('customer.self.read')
     ) {
       location.replace(destinationFor(user));
@@ -78,7 +78,12 @@ export async function start() {
         customer: z.object({ id, displayName: text }),
       })
       .parse(await api.request('/customer/me?workspace=1'));
-    customer = { ...me.customer, viewerId: me.viewerId, canOrder: me.canOrder };
+    customer = {
+      ...me.customer,
+      viewerId: me.viewerId,
+      canOrder: me.canOrder,
+      staffPortal: staffPortalAvailable(user),
+    };
   }
   return {
     branches: z.array(branch).parse(isRecord(list) ? list.branches : undefined),
@@ -115,21 +120,11 @@ export async function catalog(
     throw Error();
   return data;
 }
-export function money(value: string, scale: number, code: string) {
-  const padded = value.padStart(scale + 1, '0');
-  return (
-    BigInt(scale ? padded.slice(0, -scale) : padded).toLocaleString('en-US') +
-    (scale && !/^0+$/.test(padded.slice(-scale)) ? '.' + padded.slice(-scale) : '') +
-    ' ' +
-    (code === 'YER' ? 'ر.ي' : code)
-  );
-}
+export const money = (value: string, scale: number, code: string) => formatCurrency(value, scale, code);
 
 export function formatDate(value: string) {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium' }).format(parsed);
+  if (!value || Number.isNaN(new Date(value).getTime())) return '—';
+  return sharedFormatDate(value);
 }
 const item = z.object({
   productId: id,

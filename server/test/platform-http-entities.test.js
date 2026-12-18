@@ -116,6 +116,16 @@ test('entity self-registration, admin approval and public publishing end-to-end'
   assert.equal(created.status, 201);
   assert.equal(created.body.offer.status, 'pending_review');
   const offerId = created.body.offer.offerId;
+  const legacyEntityOffers = await call(handler, { path: '/api/v1/entity/offers', headers: entityHeaders });
+  assert.equal('minorUnitScale' in legacyEntityOffers.body.offers[0], false);
+  const entityOffers = await call(handler, {
+    path: '/api/v1/entity/offers', headers: entityHeaders, query: { workspace: '1' }
+  });
+  assert.equal(entityOffers.body.offers.find(offer => offer.offerId === offerId).minorUnitScale, 2);
+  const adminOffers = await call(handler, {
+    path: '/api/v1/admin/offers', headers: ownerHeaders, query: { workspace: '1' }
+  });
+  assert.equal(adminOffers.body.offers.find(offer => offer.offerId === offerId).minorUnitScale, 2);
 
   const pendingPublic = await call(handler, { path: '/api/v1/public/offers' });
   assert.equal(pendingPublic.status, 200);

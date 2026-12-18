@@ -1,74 +1,50 @@
 import { useState, useEffect } from 'react';
 import { Button, Notice, Icon } from '../ui/controls';
+import { formatDateTime } from '../lib/formatters';
+import { auditEntityLabels, auditEventLabels, auditFieldLabels } from './audit-events';
 import { problem, sections, type Page, type Service } from './model';
-const labels: Record<string, string> = {
-  'auth.login': 'تسجيل دخول',
-  'auth.logout': 'تسجيل خروج',
-  'auth.enrollment.complete': 'اكتمال تفعيل الحساب',
-  'auth.credential.changed': 'تغيير كلمة مرور',
-  'staff.created': 'إنشاء موظف',
-  'staff.updated': 'تعديل موظف',
-  'staff.password_reset': 'إعادة تعيين كلمة مرور',
-  'user.role.assigned': 'إسناد دور',
-  'user.role.revoked': 'سحب دور',
-  'branch.member.added': 'إضافة عضو فرع',
-  'branch.member.deactivated': 'إيقاف عضوية',
-  'branch.member.reactivated': 'تفعيل عضوية',
-  'user.account.deactivated': 'تعطيل حساب',
-  'user.account.reactivated': 'تفعيل حساب',
-  'branch.created': 'إنشاء فرع',
-  'branch.updated': 'تعديل فرع',
-  'settings.updated': 'تعديل إعدادات',
-  'role.permissions.updated': 'تعديل صلاحيات دور',
-  'user.branch_context.changed': 'تغيير الفرع النشط',
-  'order.submitted': 'طلب جديد',
-  'order.status.changed': 'تغيير حالة طلب',
-  'catalog.price.changed': 'تعديل سعر',
-  'inventory.adjustment.posted': 'تسوية مخزون',
-  'storefront.settings.updated': 'تعديل إعدادات المتجر',
-  'customer.registration.mode_changed': 'تغيير وضع التسجيل',
+
+const names = {
+  ...auditFieldLabels,
+  ...Object.fromEntries(sections.flatMap((section) => section.fields.map((field) => [field.key, field.label]))),
 };
-const names = Object.fromEntries(sections.flatMap((s) => s.fields.map((f) => [f.key, f.label])));
-names.currencyCode = 'العملة';
 function record(value: unknown): Record<string, unknown> {
   if (value === null || value === undefined) return {};
   return typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : { value };
 }
-function show(v: unknown) {
-  return v === undefined
+function show(value: unknown) {
+  return value === undefined
     ? '—'
-    : typeof v === 'boolean'
-      ? v
-        ? 'نعم'
-        : 'لا'
-      : typeof v === 'string'
-        ? v || 'فارغ'
-        : JSON.stringify(v);
+    : typeof value === 'boolean'
+      ? value ? 'نعم' : 'لا'
+      : typeof value === 'string'
+        ? value || 'فارغ'
+        : JSON.stringify(value);
 }
-export function Diff({ event: e }: { event: Page['events'][number] }) {
-  const a = record(e.before),
-    b = record(e.after);
-  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
-    (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
+export function Diff({ event }: { event: Page['events'][number] }) {
+  const before = record(event.before),
+    after = record(event.after);
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
   );
   return (
     <div className="audit-data">
       <p>
         السجل:{' '}
         <bdi>
-          {e.entityType} · {e.entityId}
+          {auditEntityLabels[event.entityType] ?? event.entityType} · {event.entityId}
         </bdi>
       </p>
-      {e.reason && <p>السبب: {e.reason}</p>}
+      {event.reason && <p>السبب: {event.reason}</p>}
       {!keys.length && <p>لا توجد فروق مسجّلة.</p>}
-      {keys.map((k) => (
-        <div key={k} className="pref-change">
-          <strong>{Object.hasOwn(names, k) ? names[k] : k}</strong>
+      {keys.map((key) => (
+        <div key={key} className="pref-change">
+          <strong>{Object.hasOwn(names, key) ? names[key] : key}</strong>
           <p>
-            قبل: <bdi>{show(a[k])}</bdi>
+            قبل: <bdi>{show(before[key])}</bdi>
           </p>
           <p>
-            بعد: <bdi>{show(b[k])}</bdi>
+            بعد: <bdi>{show(after[key])}</bdi>
           </p>
         </div>
       ))}
@@ -95,8 +71,8 @@ export function Audit({ service }: { service: Service }) {
             cursor && previous ? { ...result, events: [...previous.events, ...result.events] } : result,
           );
       })
-      .catch((e) => {
-        if (live) fail(problem(e));
+      .catch((cause) => {
+        if (live) fail(problem(cause));
       })
       .finally(() => {
         if (live) wait(false);
@@ -124,23 +100,23 @@ export function Audit({ service }: { service: Service }) {
           تحديث السجل
         </Button>
       </div>
-      <p>التواريخ والأوقات بالتوقيت العالمي UTC. افتح الحدث لمراجعة الفروق.</p>
+      <p>التواريخ والأوقات بتوقيت عدن. افتح الحدث لمراجعة الفروق المسجّلة.</p>
       <form
         onReset={() => apply({})}
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply(Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>);
+        onSubmit={(event) => {
+          event.preventDefault();
+          apply(Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>);
         }}
         autoComplete="off"
       >
         <fieldset className="pref-fields audit-filters" disabled={busy}>
           <label>
             نوع الإجراء
-            <input list="action-options" name="action" placeholder="رمز الإجراء" maxLength={120} />
+            <input list="action-options" name="action" placeholder="ابحث باسم الإجراء" maxLength={120} />
             <datalist id="action-options">
-              {Object.entries(labels).map(([k, v]) => (
-                <option value={k} key={k}>
-                  {v}
+              {Object.entries(auditEventLabels).map(([key, label]) => (
+                <option value={key} key={key}>
+                  {label}
                 </option>
               ))}
             </datalist>
@@ -162,12 +138,8 @@ export function Audit({ service }: { service: Service }) {
             <input type="date" name="to" />
           </label>
           <div className="pref-actions">
-            <Button icon="search" type="submit">
-              تصفية
-            </Button>
-            <Button className="quiet" type="reset">
-              مسح
-            </Button>
+            <Button icon="search" type="submit">تصفية</Button>
+            <Button className="quiet" type="reset">مسح</Button>
           </div>
         </fieldset>
       </form>
@@ -175,29 +147,27 @@ export function Audit({ service }: { service: Service }) {
       {error && (
         <Notice kind="error">
           {error}
-          <Button className="quiet" onClick={() => retry((v) => v + 1)}>
-            إعادة المحاولة
-          </Button>
+          <Button className="quiet" onClick={() => retry((value) => value + 1)}>إعادة المحاولة</Button>
         </Notice>
       )}
       {page && !page.events.length && <Notice kind="empty">لا توجد أحداث مطابقة.</Notice>}
-      {page?.events.map((e) => (
-        <details key={e.id} className="audit-item">
+      {page?.events.map((event) => (
+        <details key={event.id} className="audit-item">
           <summary>
             <Icon name="audit" />
             <div>
-              <strong>{Object.hasOwn(labels, e.action) ? labels[e.action] : e.action}</strong>
-              <small>
-                <bdi>{e.action}</bdi>
-              </small>
+              <strong>{auditEventLabels[event.action] ?? event.action}</strong>
+              <small><bdi>{event.action}</bdi></small>
             </div>
             <div>
-              {e.actorName}
-              <small>{e.branchId ? e.branchName || e.branchId : 'عام · النظام'}</small>
+              {event.actorName}
+              <small>{event.branchId ? event.branchName || event.branchId : 'عام · النظام'}</small>
             </div>
-            <time dir="ltr">{e.occurredAt.slice(0, 19).replace('T', ' ')}</time>
+            <time dateTime={event.occurredAt} title="بتوقيت عدن">
+              {formatDateTime(event.occurredAt, { dateStyle: 'medium', timeStyle: 'short' }, 'Asia/Aden')}
+            </time>
           </summary>
-          <Diff event={e} />
+          <Diff event={event} />
         </details>
       ))}
       {busy ? (

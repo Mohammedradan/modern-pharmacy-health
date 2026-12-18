@@ -13,6 +13,8 @@ import {
   message,
 } from './model';
 import { MovementDialog, type Action } from './MovementDialog';
+import { formatDateTime } from '../lib/formatters';
+import { pageTitleForPath } from '../lib/page-titles';
 import './inventory.css';
 
 const tabs = { balances: 'الأرصدة', batches: 'الدفعات', alerts: 'التنبيهات', movements: 'الحركات' };
@@ -134,7 +136,7 @@ function Log({
             cell: (r) => (
               <>
                 {types[r.type]}
-                <small>{new Date(r.postedAt).toLocaleString('ar-YE')}</small>
+                <small>{formatDateTime(r.postedAt)}</small>
               </>
             ),
           },
@@ -201,7 +203,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
     else select(Object.hasOwn(tabs, key) ? (key as Tab) : 'balances');
   }
   useEffect(() => {
-    document.title = 'المخزون والدفعات | الصيدلية الحديثة';
+    document.title = pageTitleForPath(location.pathname);
     readHash();
     window.addEventListener('hashchange', readHash);
     return () => window.removeEventListener('hashchange', readHash);

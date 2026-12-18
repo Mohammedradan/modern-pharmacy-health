@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
 import { Icon } from '../ui/controls';
+import { formatDateTime } from '../lib/formatters';
 import './notifications.css';
 
 const requestRow = z.object({
@@ -21,7 +22,7 @@ const labels: Record<string, string> = {
   prescription_image: 'طلب بوصفة أو صورة',
 };
 function date(value: string) {
-  return new Date(value).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(value);
 }
 
 export function NotificationCenter({ workspace, enabled }: { workspace: Workspace; enabled: boolean }) {

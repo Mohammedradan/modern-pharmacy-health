@@ -2,7 +2,8 @@ import type { SaleLineInput } from '../../../server/contracts/sales';
 import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
-import { displayMinor, list, toMinor } from '../catalog/model';
+import { list, toMinor } from '../catalog/model';
+import { formatCurrency, formatDateTime } from '../lib/formatters';
 import type { Change } from '../command';
 const text = z.string(),
   digits = text.regex(/^\d+$/),
@@ -94,18 +95,9 @@ export type Invoice = z.infer<typeof invoice>;
 export type Options = z.infer<typeof options>;
 export type Row = z.infer<typeof price> & { productId: string; name: string; quantity: string };
 export type Context = { branch: string; name: string; permissions: string[]; viewerId: string };
-export const date = (s: string) =>
-  new Date(s).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
-export const money = (value: string, precision: number, code: string) => {
-  const [whole = '0', part] = displayMinor(value.replace(/^-/, ''), precision).split('.');
-  return (
-    (value.startsWith('-') ? '-' : '') +
-    BigInt(whole).toLocaleString('en-US') +
-    (part ? '.' + part : '') +
-    ' ' +
-    code
-  );
-};
+export const date = (value: string) => formatDateTime(value);
+export const money = (value: string, precision: number, code: string) =>
+  formatCurrency(value, precision, code);
 export const format = (item: Box, value: string) => money(value, item.scale, item.currency);
 export function message(e: unknown) {
   if (isApiError(e)) {

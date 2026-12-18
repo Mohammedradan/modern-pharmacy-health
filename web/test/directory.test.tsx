@@ -50,7 +50,7 @@ it('adds only server outstanding amounts with identical currency and scale', () 
       { ...invoice, currency_code: 'USD', outstanding_minor: '7' },
       { ...invoice, currency_minor_scale: 0, outstanding_minor: '1' },
     ]),
-  ).toEqual(['90071992547410.01 YER', '0.07 USD', '1 YER']);
+  ).toEqual(['90,071,992,547,410.01 ر.ي', '0.07 USD', '1 ر.ي']);
 });
 it('rejects stale branches and unrelated supplier invoices', async () => {
   request

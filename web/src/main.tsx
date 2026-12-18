@@ -31,6 +31,8 @@ import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
 import { invalidateSummaryCache, summaryContextKey } from './summary-cache';
 import { Orders, time } from './orders';
+import { formatDateTime, formatNumber } from './lib/formatters';
+import { pageTitleForPath } from './lib/page-titles';
 import './ui/components.css';
 import { AccountControls } from './account';
 import { NotificationCenter } from './notifications/NotificationCenter';
@@ -128,10 +130,10 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
     >
       <div className="totals">
         <a href="/app/inventory#lowStock">
-          مخزون منخفض (عتبة {stock.lowStockBase} بوحدة الأساس) <strong>{stock.lowStock}</strong>
+          مخزون منخفض (عتبة {formatNumber(stock.lowStockBase)} بوحدة الأساس) <strong>{formatNumber(stock.lowStock)}</strong>
         </a>
         <a href="/app/inventory#nearExpiry">
-          دفعات تنتهي خلال {stock.expiryDays} يومًا <strong>{stock.nearExpiry}</strong>
+          دفعات تنتهي خلال {formatNumber(stock.expiryDays)} يومًا <strong>{formatNumber(stock.nearExpiry)}</strong>
         </a>
       </div>
       {!stock.alerts.length && <Notice kind="empty">المخزون متوازن: لا توجد تنبيهات مخزون حاليًا.</Notice>}
@@ -270,28 +272,28 @@ function Dashboard({
   const metrics = [
     {
       title: 'عمليات البيع اليوم',
-      value: data.today?.salesCount,
+      value: data.today?.salesCount === undefined ? undefined : formatNumber(data.today.salesCount),
       icon: 'reports',
       path: '/app/reports',
       tone: 'green',
     },
     {
       title: 'طلبات اليوم',
-      value: data.today?.orders,
+      value: data.today?.orders === undefined ? undefined : formatNumber(data.today.orders),
       icon: 'orders',
       path: '/app/orders',
       tone: 'blue',
     },
     {
       title: 'وصفات بانتظار المراجعة',
-      value: data.pendingPrescriptions,
+      value: data.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
       path: '/app/review',
       tone: 'violet',
     },
     {
       title: 'العملاء النشطون',
-      value: data.activeCustomers,
+      value: data.activeCustomers === undefined ? undefined : formatNumber(data.activeCustomers),
       icon: 'customers',
       path: '/app/customers',
       tone: 'orange',
@@ -336,12 +338,7 @@ function Dashboard({
         <section className="hero dashboard-hero" aria-label="ملخص الفرع">
           <span>
             <Icon name="calendar" />
-            {new Date(data.asOf).toLocaleDateString('ar-u-nu-latn', { calendar: 'gregory',
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
+            {formatDateTime(data.asOf, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </span>
           <h1>مرحبًا، {name}</h1>
           <p>
@@ -363,7 +360,7 @@ function Dashboard({
               <a href={t.path} key={t.path}>
                 <Icon name={t.icon} />
                 {t.label}
-                <strong>{t.count}</strong>
+                <strong>{t.count === undefined ? '—' : formatNumber(t.count)}</strong>
               </a>
             ))}
           </section>
@@ -410,6 +407,9 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   const pathname = url.split(/[?#]/, 1)[0] ?? '/app/dashboard';
+  useEffect(() => {
+    document.title = pageTitleForPath(pathname);
+  }, [pathname]);
   function refresh() {
     if (pathname === '/app/dashboard' && loaded?.workspace.summaryStale) {
       void revalidateDashboardSummary(loaded.workspace);
@@ -526,10 +526,7 @@ const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
 if (access || entityPortal) preparePage();
-if (help) document.title = 'الدعم والمحادثات';
-if (patient) document.title = 'الوصفات وطلبات العلاج';
-if (storefront) document.title = 'متجر الصيدلية الحديثة';
-if (entityPortal) document.title = 'بوابة الجهة | الصيدلية الحديثة';
+if (help || patient || storefront || entityPortal) document.title = pageTitleForPath(location.pathname);
 createRoot(document.getElementById('root')!).render(
   access ? (
     <Suspense fallback={<Notice kind="loading">تحميل خدمات الحساب…</Notice>}>

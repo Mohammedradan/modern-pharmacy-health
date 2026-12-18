@@ -1,6 +1,7 @@
 import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { z } from 'zod';
 import { isRecord } from '../lib/errors';
+import { formatNumber } from '../lib/formatters';
 import { ages, types, valid, inline, retryKey, errorText, type Client, type Orders } from './model';
 export function Preview({ file }: { file: Blob }) {
   const [url, set] = useState('');
@@ -133,7 +134,7 @@ export function Upload({
       </div>
       {bad && <p role="alert">تحقق من نوع المرفق وحجمه.</p>}
       {required && !file && <small>المرفق مطلوب لإرسال هذا الطلب.</small>}
-      {file && <div><small dir="auto">{file.name} · {new Intl.NumberFormat('ar-u-nu-latn', { maximumFractionDigits: 2 }).format(file.size / 1048576)} ميغابايت</small>
+      {file && <div><small dir="auto">{file.name} · {formatNumber(file.size / 1048576, { maximumFractionDigits: 2 })} ميغابايت</small>
         {file.type !== 'application/pdf' && <Preview file={file} />}
         <button type="button" onClick={() => { clear(); invalid(false); }}>إزالة الملف</button>
       </div>}

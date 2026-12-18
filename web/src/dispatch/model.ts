@@ -1,5 +1,6 @@
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
+import { formatArabicCount, formatDateTime } from '../lib/formatters';
 import {
   courierRosterSchema,
   orderDetailSchema,
@@ -33,8 +34,15 @@ export const actions = {
   revalidate: 'إعادة للمراجعة',
 };
 export type Action = keyof typeof actions;
-export const date = (v: string) =>
-  new Date(v).toLocaleString('ar-YE', { dateStyle: 'medium', timeStyle: 'short' });
+export const date = (value: string) => formatDateTime(value);
+export const resultCount = (value: number) => formatArabicCount(value, {
+  zero: 'لا توجد نتائج',
+  one: 'نتيجة واحدة',
+  two: 'نتيجتان',
+  few: '{count} نتائج',
+  many: '{count} نتيجة',
+  other: '{count} نتيجة',
+});
 export const methodName = (v: string) => (v === 'delivery' ? 'توصيل' : 'استلام من الفرع');
 export const quantity = (n: string, d: string) => (d === '1' ? n : n + '/' + d);
 export function message(e: unknown) {

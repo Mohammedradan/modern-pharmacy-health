@@ -4,6 +4,7 @@ import { api, type Workspace } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
 import { digits, money } from '../store/model';
+import { formatNumber } from '../lib/formatters';
 const text = z.string(),
   id = text.min(1),
   flag = z.boolean(),
@@ -161,7 +162,7 @@ export function display(key: string, values: Values, config?: Config) {
   const value = values[key];
   if (typeof value === 'boolean') return value ? 'مفعّل' : 'متوقف';
   if (key === 'mode') return modes[String(value)];
-  if (key === 'taxRateBp') return `${value} (${money(String(value), 2, '%')})`;
+  if (key === 'taxRateBp') return `${value} (${formatNumber(Number(value) / 100, { maximumFractionDigits: 2 })}٪)`;
   if (key === 'deliveryFeeMinor' || key === 'minimumOrderMinor') {
     const currency = config?.currencies.find((c) => c.code === values.currencyCode);
     if (currency) return `${value} (${money(String(value), currency.scale, currency.code)})`;

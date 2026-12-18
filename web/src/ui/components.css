@@ -70,6 +70,16 @@
   padding-block: 10px 0;
   color: var(--muted);
 }
+.ui-table-viewport {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.ui-table-viewport:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
 .ui-table td {
   padding-block: 5px;
 }
