@@ -149,3 +149,17 @@ describe('shared design identity', () => {
     expect(style).toContain('z-index: var(--z-mobile-dock)');
   });
 });
+
+it('defines the requested semantic surface and medical dark palette tokens', () => {
+  const own = tokens(style);
+  for (const name of [
+    '--surface-base', '--surface-1', '--surface-2', '--text-primary',
+    '--text-secondary', '--text-muted', '--border-interactive', '--focus-ring',
+    '--brand-primary', '--brand-tonal', '--status-fefo-critical', '--status-fefo-warn',
+    '--status-low-stock', '--status-rx-pending', '--status-success', '--status-info',
+    '--status-whatsapp',
+  ]) expect(own[name], name).toBeTruthy();
+  expect(style).toContain('--page: #0b1220');
+  expect(style).toContain('--surface: #111b2e');
+  expect(style).toContain('--surface-muted: #1a263e');
+});
