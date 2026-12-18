@@ -84,7 +84,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     say(text);
     reload((n) => n + 1);
   }
-  const cards: [string, string, string][] = courier
+  const cards: [string, string, string][] = courier && scope === 'mine'
     ? [
         ['', 'مهامي', 'courier'],
         ['dispatched', 'في الطريق', 'courier'],
@@ -101,8 +101,8 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
   const all = Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0);
   const filtered = !!(filters.search.trim() || filters.status || filters.method);
   const empty = filtered
-    ? courier ? 'لا توجد مهام تطابق البحث أو التصفية الحالية.' : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'
-    : courier ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
+    ? courier && scope === 'mine' ? 'لا توجد مهام تطابق البحث أو التصفية الحالية.' : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'
+    : courier && scope === 'mine' ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
   const details = (row: Row) => select({ row, action: undefined });
   return (
     <div className={'dispatch-page ' + mode}>
