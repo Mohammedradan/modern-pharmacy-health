@@ -65,23 +65,30 @@
 
 ## 4. مسح CSS والاتجاه
 
-فُحصت 48 ورقة CSS: 28 في `server/public/` و20 في `web/src/`. رُصدت 38 حالة left/right أو محاذاة فيزيائية في 13 ملفًا:
+فُحصت 48 ورقة CSS: 28 في `server/public/` و20 في `web/src/`. رُصدت **46 تصريحًا فيزيائيًا في 18 ملفًا** (10 في ملفات المنصة و8 في ملفات React). ثُبّتت هذه الحالات بقائمة سماح مقيدة بالملف والخاصية والقيمة والعدد في `server/test/platform-logical-css.test.js`. يسمح الاختبار بإزالة أي استثناء، لكنه يفشل عند إضافة حالة جديدة أو زيادة عدد حالة قائمة.
 
-| الملف | النمط المرصود |
+| الملف | النمط المرصود والسبب الذي يتطلب مراجعة قبل تغييره |
 |---|---|
-| `server/public/design.css` | `direction:ltr` و`text-align:right` لمدخلات أرقام/هاتف/بريد وتواريخ ومعرّفات؛ سياق BiDi خاص يحتاج اختبارًا لا تحويلًا آليًا. |
-| `server/public/platform-shell.css` | `right:0; left:auto` مع `inset-inline-*` لدرج الهاتف؛ الاختبارات الحالية تثبّت هذه الصيغة. |
-| `server/public/purchasing.css`, `server/public/treatment-review.css` | محاذاة `text-align:right` في قواعد محلية. |
-| `server/public/storefront.css` | نص إنجليزي بمحاذاة يسار وحد تنبيه `border-right` مع قيمة لون ثابتة. |
-| `web/src/access/access.css` | حشو يساري لحقل كلمة المرور، وزر إظهار/إخفاء موضوع بـ`left:1px`، ومحاذاة يمين. |
+| `server/public/admin-shell.css` | موضعا `left/right:0` ضمن قواعد غلاف الدرج/الشريط؛ يجب التحقق من نقطة تثبيت العنصر في RTL/LTR قبل استبدالهما. |
+| `server/public/care.css` | موضعان `left` لإزاحة عناصر صغيرة/مؤشرات داخل واجهة الرعاية؛ افحص موضع الأيقونة/العلامة في العرض الفعلي. |
+| `server/public/catalog-browser.css` | محاذاة `text-align:right` في حقول/محتوى كتالوج؛ راجع ما إذا كان المحتوى عربيًا أم رقمًا/رمزًا مختلطًا. |
+| `server/public/design.css` | `direction:ltr` مع `text-align:right` لمدخلات أرقام/هاتف/بريد وتواريخ ومعرّفات؛ لا تزل العزل الاتجاهي أو تقلب ترتيب الرقم. |
+| `server/public/entity-portal.css` | محاذاة `text-align:right` لمحتوى بوابة الجهة. |
+| `server/public/inventory.css` | محاذاة `text-align:right`؛ افحص حقول الأرقام/الأرصدة قبل استبدالها بمحاذاة منطقية. |
+| `server/public/platform-shell.css` | `right:0; left:auto` مع `inset-inline-*` لدرج الهاتف؛ اختبارات الغلاف الحالية تثبّت هذه الصيغة. |
+| `server/public/purchasing.css` | محاذاة `text-align:right` لمحتوى المشتريات. |
+| `server/public/storefront.css` | نص إنجليزي بمحاذاة يسار وحد تنبيه `border-right` مع لون ثابت؛ هذه ورقة مستقلة قديمة، ولها ترتيب تحميل مع `design.css` يحتاج مراجعة التأثير المحسوب. |
+| `server/public/treatment-review.css` | محاذاة `text-align:right` في ورقة مراجعة العلاج. |
+| `web/src/access/access.css` | حشو يساري لحقل كلمة المرور، وزر إظهار/إخفاء موضوع بـ`left:1px`، ومحاذاة يمين؛ راجع موضع الزر داخل الحقل قبل تحويله. |
 | `web/src/account.css` | `padding-left:0` ومحاذاة يمين في ترويسة الحساب. |
-| `web/src/catalog/catalog.css`, `web/src/inventory/inventory.css` | محاذاة يمين/يسار لبعض الحقول أو النصوص؛ يلزم تمييز المحتوى العربي من LTR. |
+| `web/src/catalog/catalog.css` | محاذاة يمين ويسار؛ بعض النصوص إنجليزية/أو ذات اتجاه محدد. |
+| `web/src/inventory/inventory.css` | محاذاة يمين؛ افحص عرض الكمية/القيمة والنص المحيط. |
 | `web/src/pos/pos.css` | `margin-right:auto` لدفع عنصر SVG إلى طرف صف. |
 | `web/src/store/store.css` | مواضع يمين/يسار لشارات المتجر وعدّاد السلة، مع هامش يميني ومحاذاة نصية. |
 | `web/src/style.css` | هوامش جانبية للشريط، حدود يمين، حشو أول خلية، موضع زر الدرج، ومحاذاة نصية. |
 | `web/src/ui/components.css` | `margin-left:8px` لوسم أول خلية جدول. |
 
-لم تُحسب `float:inline-end` ضمن المخالفات لأنها قيمة منطقية. لا تشمل هذه النتيجة كل خصائص الاتجاه في HTML/JS؛ إنها مسح أوراق CSS. قبل ترحيل الحالات أعلاه، يجب تحديث الاختبارات التي تتحقق حرفيًا من `right/left` فقط بعد إثبات أن الموضع المنطقي يعطي السلوك نفسه في RTL/LTR.
+لم تُحسب `float:inline-end` ضمن المخالفات لأنها قيمة منطقية. لا تشمل النتيجة كل خصائص الاتجاه في HTML/JS؛ إنها مسح أوراق CSS فقط. الاختبار الجديد لا يحوّل الاستثناءات تلقائيًا ولا يثبت أنها صحيحة بصريًا؛ إنه يمنع زيادة الانحراف دون مراجعة. ترحيل الحالات القديمة سيتم في دفعات مستقلة، مع تحديث الاختبارات التي تتحقق حرفيًا من `right/left` فقط بعد إثبات تكافؤ السلوك في RTL/LTR.
 
 ## 5. الأرقام وBiDi
 
