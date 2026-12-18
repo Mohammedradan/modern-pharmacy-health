@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Button, Notice, Icon } from '../ui/controls';
 import { formatCurrency, formatDateTime, formatNumber } from '../lib/formatters';
 import { auditEntityLabels, auditEventLabels, auditFieldLabels } from './audit-events';
-import { problem, sections, type Page, type Service } from './model';\nimport { careStatuses, entityStatuses, offerStatuses, orderStatuses, statusLabels, ticketStatuses } from '../lib/statuses';
+import { problem, sections, type Page, type Service } from './model';
+import { careStatuses, entityStatuses, offerStatuses, orderStatuses, statusLabels, ticketStatuses } from '../lib/statuses';
 
 const names = {
   ...auditFieldLabels,
