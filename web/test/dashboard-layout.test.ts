@@ -52,3 +52,8 @@ describe('responsive dashboard composition', () => {
     expect(styles).toMatch(/@media \(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.dashboard-metrics\s*>\s*a[\s\S]*?transition:\s*none/);
   });
 });
+
+it('keeps the courier empty state full-width and readable', () => {
+  expect(styles).toMatch(/\.dashboard-overview\s*>\s*p\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
+  expect(styles).toContain('overflow-wrap: anywhere');
+});
