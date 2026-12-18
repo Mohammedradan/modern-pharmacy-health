@@ -272,7 +272,7 @@
 .shop-rx {
   position: absolute;
   top: 9px;
-  right: 9px;
+  inset-inline-start: 9px;
   padding: 4px 9px;
   font-size: var(--text-2xs);
   font-weight: 600;
