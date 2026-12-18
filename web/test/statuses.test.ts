@@ -10,3 +10,13 @@ it('localizes supported statuses and never echoes unknown status strings', () =>
     for (const value of Object.values(map)) expect(value.labelAr).not.toMatch(/^[a-z_]+$/i);
   }
 });
+
+it('uses semantic status tones rather than embedding palette values in status data', () => {
+  for (const map of [entityStatuses, offerStatuses, orderStatuses, ticketStatuses, careStatuses]) {
+    for (const value of Object.values(map)) {
+      expect(['neutral', 'success', 'warning', 'danger']).toContain(value.tone);
+      expect(value).not.toHaveProperty('bg');
+      expect(value).not.toHaveProperty('text');
+    }
+  }
+});
