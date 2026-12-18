@@ -15,12 +15,12 @@ it("does not render a false total when the day's posted sales use multiple curre
     salesTotalMinor: null,
     salesCount: 4,
     salesMixedCurrency: true,
-  })).toEqual({ amount: 'عملات متعددة؛ راجع التقرير', count: '4' });
+  })).toEqual({ amount: 'عملات متعددة؛ راجع التقرير', count: '4 عمليات بيع' });
 });
 
 it('does not guess a currency or scale when metadata is missing', () => {
   expect(salesSummaryLabels({
     salesTotalMinor: '12500',
     salesCount: 1,
-  })).toEqual({ amount: 'قيمة المبيعات غير متاحة', count: '1' });
+  })).toEqual({ amount: 'قيمة المبيعات غير متاحة', count: 'عملية بيع واحدة' });
 });
