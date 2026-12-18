@@ -331,3 +331,69 @@
   background: var(--brand-tonal);
   font-weight: 700;
 }
+
+.order-stepper {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+.order-stepper ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.order-stepper li {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: var(--text-xs);
+}
+.order-step-marker {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line-control);
+  border-radius: 50%;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-weight: 800;
+}
+.order-stepper li[data-state="complete"] .order-step-marker {
+  border-color: var(--status-success);
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+.order-stepper li[data-state="current"] .order-step-marker {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-tonal);
+}
+.order-stepper li[data-state="issue"] .order-step-marker {
+  border-color: var(--status-fefo-critical);
+  background: var(--status-danger-bg);
+}
+.order-stepper li[aria-current="step"] { color: var(--text-primary); font-weight: 750; }
+.order-stepper li time {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.order-stepper-state { margin: 0; color: var(--text-secondary); }
+.order-stepper > small { color: var(--text-muted); }
+.dispatch-scope button { cursor: pointer; }
+@media (max-width: 520px) {
+  .order-stepper ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
