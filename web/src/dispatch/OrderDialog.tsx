@@ -62,6 +62,7 @@ function Details({ order: o }: { order: Order }) {
         <span className={'status ' + o.status}>{statusLabel(o.status)}</span>
         {methodName(o.delivery_method)} · {date(o.submitted_at)}
       </div>
+      <OrderStepper status={o.status} method={o.delivery_method} events={o.events} />
       <Contact
         name={o.contact_name}
         phone={o.contact_phone}
