@@ -77,6 +77,13 @@
   box-shadow: var(--focus-ring);
   outline: 0;
 }
+
+/* Preserve a high-contrast keyboard ring after shared :focus rules reset outlines. */
+.auth-page .auth-content :where(input, select, textarea, button, a, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
 .auth-input {
   display: flex;
   align-items: center;
@@ -98,18 +105,29 @@
   position: absolute;
   inset-inline-end: 6px;
   padding: 0;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: transparent;
   color: inherit;
   border: 0;
   border-radius: var(--radius-sm);
-  min-height: 0;
+  min-height: 44px;
 }
 #toggle-password:hover { color: var(--brand-hover); background: var(--surface-muted); }
 #toggle-password .icon { width: 19px; height: 19px; }
+
+/* Keep auth actions and inline links comfortably tappable on touch screens. */
+@media (pointer: coarse) {
+  .auth-page .auth-content :where(button, a, [role="button"]) {
+    min-height: 44px;
+  }
+  .auth-page .auth-content a {
+    display: inline-flex;
+    align-items: center;
+  }
+}
 .auth-submit {
   display: flex;
   justify-content: center;
@@ -220,7 +238,7 @@
   transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1), box-shadow 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1), background 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 .category-card:hover { transform: translateY(-2px); border-color: var(--brand-line); background: var(--surface); }
-.category-card:focus-visible { box-shadow: var(--focus-ring); outline: 0; border-color: var(--brand); }
+.category-card:focus-visible { box-shadow: var(--focus-ring); outline: 2px solid var(--brand); outline-offset: 2px; border-color: var(--brand); }
 .category-card.is-selected {
   border-color: var(--brand);
   background: var(--brand-soft);
