@@ -304,8 +304,8 @@ h2 svg,
   border: 1px solid var(--line);
 }
 .account {
-  padding-right: 20px;
-  border-right: 1px solid var(--line);
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid var(--line);
 }
 .account span,
 .green {
@@ -450,7 +450,7 @@ main {
   font-size: var(--text-sm);
 }
 .tasks a + a {
-  border-right: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
 .tasks strong {
   background: var(--brand-soft);
@@ -528,7 +528,7 @@ tbody tr:hover td {
   background: var(--surface-muted);
 }
 tr > :first-child {
-  padding-right: 20px;
+  padding-inline-start: 20px;
 }
 td:first-child {
   color: var(--ink);
@@ -578,7 +578,7 @@ td:first-child {
 }
 .totals strong {
   font-size: var(--text-lg);
-  margin-right: 5px;
+  margin-inline-start: 5px;
 }
 .alert {
   margin: 0 16px;
@@ -664,7 +664,7 @@ footer {
   .drawer > button {
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-end: 0;
   }
   .drawer .brand {
     margin-top: 16px;
@@ -674,7 +674,7 @@ footer {
     padding: 10px 2%;
   }
   .account {
-    padding-right: 12px;
+    padding-inline-start: 12px;
   }
   .branch {
     display: none;
@@ -1231,8 +1231,8 @@ footer {
   display: grid;
   gap: var(--s-2xs);
   padding: var(--s1) var(--s1) var(--s2);
-  border-right: 1px solid var(--rail-line);
-  margin-right: var(--s3);
+  border-inline-start: 1px solid var(--rail-line);
+  margin-inline-start: var(--s3);
 }
 .staff-navigation .nav-group-links[hidden] {
   display: none;
