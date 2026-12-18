@@ -102,7 +102,7 @@ it('keeps staff shortcuts supplied by the caller separate from checkout and cust
   expect(screen.queryByText('السلة')).toBeNull();
 });
 
-it('keeps mobile destinations in a fixed order and respects permitted pages', () => {
+it('keeps mobile destinations permission-filtered and uses the available page labels', () => {
   const pages = [
     {path: '/app/inventory', label: 'المخزون', icon: 'inventory'},
     {path: '/app/pos', label: 'المبيعات', icon: 'cart'},
@@ -110,10 +110,10 @@ it('keeps mobile destinations in a fixed order and respects permitted pages', ()
   ];
   const { rerender } = render(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={pages} navigation="القائمة" toolbar="الأدوات">صفحة</StaffLayout>);
   const dock = screen.getByRole('navigation', {name:'الوصول السريع'});
-  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','الطلبات','الكاشير','المخزون','المزيد']);
+  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','العمليات','المبيعات','المخزون','المزيد']);
   rerender(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={pages.slice(0, 1)} navigation="القائمة" toolbar="الأدوات">صفحة</StaffLayout>);
-  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','الطلبات','الكاشير','المخزون','المزيد']);
-  expect(dock.querySelectorAll('button:disabled')).toHaveLength(2);
+  expect(Array.from(dock.querySelectorAll('a, button')).map((node) => node.textContent)).toEqual(['الرئيسية','المخزون','المزيد']);
+  expect(dock.querySelectorAll('button:disabled')).toHaveLength(0);
 });
 
 it('contains a render error inside the staff shell and allows retry', async () => {
