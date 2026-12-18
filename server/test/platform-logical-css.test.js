@@ -28,11 +28,7 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
   'server/public/inventory.css': ['text-align: right'],
   'server/public/platform-shell.css': ['right: 0', 'left: auto'],
   'server/public/purchasing.css': ['text-align: right'],
-  'server/public/storefront.css': [
-    'text-align: left',
-    'border-right: 4px solid #d5a34b',
-    'border-right-color: #b48a3e'
-  ],
+  'server/public/storefront.css': ['text-align: left'],
   'server/public/treatment-review.css': ['text-align: right'],
   'web/src/access/access.css': ['padding-left: 48px', 'text-align: right', 'left: 1px'],
   'web/src/catalog/catalog.css': ['text-align: right', 'text-align: left'],
@@ -155,7 +151,7 @@ test('React shell separators and first table cell use logical start edges', () =
   assert.match(shellStyles, /tr > :first-child\s*\{\s*padding-inline-start:\s*20px;/);
   assert.match(shellStyles, /\.totals strong\s*\{[^}]*margin-inline-start:\s*5px;/s);
   assert.match(shellStyles, /\.drawer > button\s*\{[^}]*inset-inline-end:\s*0;/s);
-  assert.match(shellStyles, /@media \(max-width: 740px\)[\s\S]*?\.account\s*\{\s*padding:\s*0;\s*border:\s*none;/);
+  assert.match(shellStyles, /@media \(max-width: 740px\)[\s\S]*?\.account\s*\{\s*padding-inline-start:\s*12px;/);
   assert.match(shellStyles, /\.staff-navigation \.nav-group-links\s*\{[^}]*border-inline-start:\s*1px solid var\(--rail-line\);[^}]*margin-inline-start:\s*var\(--s3\);/s);
 });
 
