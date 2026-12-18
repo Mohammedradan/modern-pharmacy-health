@@ -141,7 +141,7 @@ header .account {
 .account-role {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s-xs);
   min-width: 0;
   max-width: min(34vw, 360px);
   white-space: nowrap;
