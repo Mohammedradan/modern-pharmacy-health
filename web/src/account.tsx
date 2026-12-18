@@ -16,7 +16,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   const { branches, activeBranchId, name, role } = profile;
   const active = branches.find((b) => b.id === activeBranchId);
   const roleSummary = summarizeRoles(role);
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('pharmacy-theme') === 'dark');
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light');
