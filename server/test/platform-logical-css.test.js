@@ -40,13 +40,11 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
   'web/src/pos/pos.css': ['margin-right: auto'],
   'web/src/store/store.css': [
     'text-align: right',
-    'right: 9px',
     'text-align: right',
     'left: 50%',
     'margin-right: 4px'
   ],
   'web/src/style.css': [
-    'margin-right: var(--rail)',
     'margin-left: auto',
     'padding-right: 20px',
     'border-right: 1px solid var(--line)',
@@ -155,4 +153,11 @@ test('React mobile table labels use logical spacing', () => {
     componentStyles,
     /\.ui-table td:first-child \.cell-label\s*\{[^}]*margin-inline-end:\s*8px;/s
   );
+});
+
+test('React shell and prescription badge use logical inline positioning', () => {
+  const shellStyles = readFileSync(new URL('../../web/src/style.css', import.meta.url), 'utf8');
+  const storeStyles = readFileSync(new URL('../../web/src/store/store.css', import.meta.url), 'utf8');
+  assert.match(shellStyles, /header,\s*main\s*\{\s*margin-inline-start:\s*var\(--rail\);/);
+  assert.match(storeStyles, /\.shop-rx\s*\{[^}]*inset-inline-start:\s*9px;/s);
 });
