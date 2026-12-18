@@ -131,6 +131,6 @@ it('uses correct Arabic location-count forms and disables transfer with one acti
   render(<InventoryPage branchId="a" branchName="فرع" canAdjust />);
   expect(await screen.findByText(/موقع نشط واحد/)).toBeTruthy();
   expect((screen.getByRole('button', { name: 'تحويل مخزون' }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByRole('button', { name: 'تحويل' })).toBeDisabled();
+  expect((screen.getByRole('button', { name: 'تحويل' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText('يلزم موقعان نشطان في الفرع لإجراء تحويل.')).toBeTruthy();
 });
