@@ -171,7 +171,7 @@ export function EntityPortal() {
     }
     const discountValue = discount ? Number(discount) : null;
     if (discountValue !== null && (!Number.isInteger(discountValue) || discountValue < 1 || discountValue > 100)) {
-      setError('أدخل خصماً بين 1 و100٪.');
+      setError('أدخل خصماً بين 1 و100%.');
       return;
     }
     const startDate = new Date(startsAt);
@@ -422,7 +422,7 @@ export function EntityPortal() {
                       <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
                       <label>تاريخ بداية العرض<input type="datetime-local" name="startsAt" required /></label>
                       <label>السعر بوحدة العملة الصغرى · YER (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
-                      <label>نسبة الخصم ٪ (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
+                      <label>نسبة الخصم % (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
                     </div>
                     <div className="management-actions">
                       <Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}</Button>
