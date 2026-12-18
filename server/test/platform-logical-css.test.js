@@ -46,18 +46,9 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
   ],
   'web/src/style.css': [
     'margin-left: auto',
-    'padding-right: 20px',
-    'border-right: 1px solid var(--line)',
     'text-align: right',
-    'border-right: 1px solid var(--line)',
     'text-align: right',
-    'padding-right: 20px',
-    'margin-right: 5px',
-    'left: 0',
-    'padding-right: 12px',
-    'text-align: right',
-    'border-right: 1px solid var(--rail-line)',
-    'margin-right: var(--s3)'
+    'text-align: right'
   ],
 };
 
@@ -160,4 +151,15 @@ test('React shell and prescription badge use logical inline positioning', () => 
   const storeStyles = readFileSync(new URL('../../web/src/store/store.css', import.meta.url), 'utf8');
   assert.match(shellStyles, /header,\s*main\s*\{\s*margin-inline-start:\s*var\(--rail\);/);
   assert.match(storeStyles, /\.shop-rx\s*\{[^}]*inset-inline-start:\s*9px;/s);
+});
+
+test('React shell separators and first table cell use logical start edges', () => {
+  const shellStyles = readFileSync(new URL('../../web/src/style.css', import.meta.url), 'utf8');
+  assert.match(shellStyles, /\.account\s*\{\s*padding-inline-start:\s*20px;\s*border-inline-start:\s*1px solid var\(--line\);/);
+  assert.match(shellStyles, /\.tasks a \+ a\s*\{\s*border-inline-start:\s*1px solid var\(--line\);/);
+  assert.match(shellStyles, /tr > :first-child\s*\{\s*padding-inline-start:\s*20px;/);
+  assert.match(shellStyles, /\.totals strong\s*\{[^}]*margin-inline-start:\s*5px;/s);
+  assert.match(shellStyles, /\.drawer > button\s*\{[^}]*inset-inline-end:\s*0;/s);
+  assert.match(shellStyles, /@media \(max-width: 740px\)[\s\S]*?\.account\s*\{\s*padding-inline-start:\s*12px;/);
+  assert.match(shellStyles, /\.staff-navigation \.nav-group-links\s*\{[^}]*border-inline-start:\s*1px solid var\(--rail-line\);[^}]*margin-inline-start:\s*var\(--s3\);/s);
 });
