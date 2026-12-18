@@ -35,6 +35,11 @@ export function mobileDockLinks(home: Link, shortcuts: Link[], pathname: string)
   return [home, ...ordered.slice(0, 3)];
 }
 
+const dockLabels: Record<string, string> = {
+  'الطلبات والعمليات': 'الطلبات',
+  'المبيعات والكاشير': 'المبيعات',
+};
+
 export function StaffLayout({ navigation, toolbar, home, shortcuts, children, onNavigate, routeKey, drawerFooter }: StaffProps) {
   const drawer = useRef<HTMLDialogElement>(null);
   const open = () => drawer.current?.showModal();
@@ -71,13 +76,13 @@ export function StaffLayout({ navigation, toolbar, home, shortcuts, children, on
       <main><RouteErrorBoundary key={routeKey}>{children}</RouteErrorBoundary></main>
       <div className="dock" role="navigation" aria-label="الوصول السريع">
         {mobileDockLinks(home, shortcuts, location.pathname).map((p) => (
-          <a key={p.path} href={p.path} aria-current={location.pathname === p.path ? 'page' : undefined}>
-            <Icon name={p.icon} />{p.label}
+          <a key={p.path} href={p.path} aria-label={p.label} aria-current={location.pathname === p.path ? 'page' : undefined}>
+            <Icon name={p.icon} /><span>{dockLabels[p.label] ?? p.label}</span>
           </a>
         ))}
         <button aria-haspopup="dialog" onClick={open}>
           <Icon name="menu" />
-          المزيد
+          <span>المزيد</span>
         </button>
       </div>
     </div>
