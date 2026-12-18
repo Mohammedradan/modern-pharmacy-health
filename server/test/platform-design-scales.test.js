@@ -17,8 +17,8 @@ const RADIUS_LADDER = {
   '--radius-pill:': '999px'
 };
 const TYPE_LADDER = {
-  '--text-2xs:': '.7rem', '--text-xs:': '.75rem', '--text-sm:': '.8rem',
-  '--text-md:': '.85rem', '--text-base:': '.9rem', '--text-lg:': '1rem'
+  '--text-2xs:': '.75rem', '--text-xs:': '.8125rem', '--text-sm:': '.875rem',
+  '--text-md:': '.9375rem', '--text-base:': '1rem', '--text-lg:': '1.0625rem'
 };
 const SPACE_LADDER = {
   '--s-2xs:': '2px', '--s1:': '4px', '--s-xs:': '6px', '--s2:': '8px', '--s-sm:': '10px',
