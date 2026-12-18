@@ -527,6 +527,11 @@ const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
 if (access || entityPortal) preparePage();
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('pharmacy-theme') === 'dark' ? 'dark' : 'light';
+} catch {
+  document.documentElement.dataset.theme = 'light';
+}
 if (help || patient || storefront || entityPortal) document.title = pageTitleForPath(location.pathname);
 createRoot(document.getElementById('root')!).render(
   access ? (
