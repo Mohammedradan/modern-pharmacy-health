@@ -92,6 +92,18 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
   const input = useRef<HTMLInputElement>(null),
     { send, busy, error, fail } = useCommand(branch);
   useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if (event.key !== 'F1' && event.key !== 'F2') return;
+      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (busy || lookup || restore !== 'ready' || options || accounts) return;
+      event.preventDefault();
+      input.current?.focus();
+      if (event.key === 'F2') input.current?.select();
+    }
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [accounts, busy, lookup, options, restore]);
+  useEffect(() => {
     let live = true;
     async function recover() {
       try {
