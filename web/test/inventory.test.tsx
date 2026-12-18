@@ -164,3 +164,47 @@ it('summarizes applied inventory filters and supports individual and full cleari
   expect((screen.getByRole('combobox', { name: 'نوع السجل' }) as HTMLSelectElement).value).toBe('');
   expect(screen.queryByRole('button', { name: 'مسح الفلاتر' })).toBeNull();
 });
+
+
+it('keeps long movement locations and references accessible in the mobile card layout', async () => {
+  const movementId = 'MOV-2026-' + 'A'.repeat(48);
+  const origin = 'موقع التخزين الرئيسي للقسم الشرقي والرفوف العلوية';
+  const destination = 'موقع الصرف الخارجي للفرع والمخزن الملحق';
+  const reason = 'نقل رصيد بين المواقع بعد مراجعة الطلب التشغيلي والتحقق من الكمية المتاحة.';
+  request
+    .mockResolvedValueOnce(data)
+    .mockResolvedValueOnce({
+      branchId: 'a',
+      hasMore: false,
+      rows: [{
+        id: 'movement-row',
+        movementId,
+        type: 'transfer',
+        postedAt: '2026-12-18T08:30:00.000Z',
+        reason,
+        name: 'صنف مرجعي طويل',
+        sku: 'MP-REF-01',
+        batchNumber: 'LOT-REF-01',
+        unit: 'قرص',
+        origin,
+        destination,
+        quantity: '9007199254740993',
+      }],
+    });
+
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+  await screen.findByText('رادار الصلاحية');
+  fireEvent.click(screen.getByRole('button', { name: 'الحركات' }));
+
+  expect(await screen.findByText(movementId)).toBeTruthy();
+  expect(screen.getByText(origin)).toBeTruthy();
+  expect(screen.getByText(destination)).toBeTruthy();
+  expect(screen.getByText('9,007,199,254,740,993 قرص')).toBeTruthy();
+
+  const region = screen.getByRole('region', { name: 'جدول بنود الحركات المرحلة' });
+  expect(region.parentElement?.className).toContain('stock-movement-history');
+  const reference = screen.getByText('عرض');
+  fireEvent.click(reference);
+  expect((reference.parentElement as HTMLDetailsElement).open).toBe(true);
+  expect(screen.getByText(reason)).toBeTruthy();
+});
