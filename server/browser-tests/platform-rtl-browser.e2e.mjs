@@ -342,7 +342,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           await inspectRtlAndOverflow(page, `${portal} ${width}`);
           assert.doesNotMatch(await page.locator('body').innerText(), /[٠-٩۰-۹]|\\bpublished\\b|Choose File|No file chosen/);
           const logout = portal === 'owner' ? page.locator('.drawer-account button') : portal === 'supplier'
-            ? page.locator('dialog.entity-account-dialog[open] .entity-logout-confirm button:not(.quiet)') : page.locator('dialog.care-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' });
+            ? page.locator('dialog.entity-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' }) : page.locator('dialog.care-account-dialog[open]').getByRole('button', { name: 'تأكيد تسجيل الخروج' });
           assert.ok(await logout.isVisible(), 'logout confirmation action is visible');
           const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/logout') && response.request().method() === 'POST');
           await logout.click();
