@@ -187,7 +187,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
         ) : (
           <>
             <small className="dispatch-note">
-              {resultCount(data.total)} · {courier ? 'الطلبات في الطريق أولًا' : 'الأحدث إرسالًا أولًا'} · المؤشرات
+              {resultCount(data.total)} · {courier && scope === 'mine' ? 'الطلبات في الطريق أولًا' : 'الأحدث إرسالًا أولًا'} · المؤشرات
               قبل التصفية
             </small>
             {courier ? (
