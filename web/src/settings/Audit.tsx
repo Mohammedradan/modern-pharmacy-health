@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Button, Notice, Icon } from '../ui/controls';
 import { formatCurrency, formatDateTime, formatNumber } from '../lib/formatters';
 import { auditEntityLabels, auditEventLabels, auditFieldLabels } from './audit-events';
-import { problem, sections, type Page, type Service } from './model';
+import { problem, sections, type Page, type Service } from './model';\nimport { careStatuses, entityStatuses, offerStatuses, orderStatuses, statusLabels, ticketStatuses } from '../lib/statuses';
 
 const names = {
   ...auditFieldLabels,
@@ -18,6 +18,11 @@ const roleValues: Record<string, string> = {
   system: 'النظام',
 };
 const statusValues: Record<string, string> = {
+  ...statusLabels(orderStatuses),
+  ...statusLabels(careStatuses),
+  ...statusLabels(entityStatuses),
+  ...statusLabels(offerStatuses),
+  ...statusLabels(ticketStatuses),
   submitted: 'جديد',
   under_review: 'قيد المراجعة',
   accepted: 'مقبول',
@@ -214,7 +219,7 @@ export function Audit({ service }: { service: Service }) {
               {formatDateTime(event.occurredAt, { dateStyle: 'medium', timeStyle: 'short' }, 'Asia/Aden')}
             </time>
           </summary>
-          <Diff event={event} baseCurrency={page.baseCurrency} />
+          <Diff event={event} baseCurrency={page?.baseCurrency} />
         </details>
       ))}
       {busy ? (
