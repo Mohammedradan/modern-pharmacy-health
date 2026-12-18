@@ -62,8 +62,25 @@ export function orderProgress(status: string, method: FulfillmentMethod) {
   };
 }
 
-export function OrderStepper({ status, method }: { status: string; method: FulfillmentMethod }) {
+export function OrderStepper({
+  status,
+  method,
+  events,
+}: {
+  status: string;
+  method: FulfillmentMethod;
+  events?: OrderEventTime[];
+}) {
   const progress = orderProgress(status, method);
+  const eventTimes = new Map(
+    (events ?? [])
+      .filter((event) => event.toStatus)
+      .map((event) => [event.toStatus as string, event.occurredAt]),
+  );
+  const steps = progress.steps.map((step) => ({
+    ...step,
+    occurredAt: eventTimes.get(step.key),
+  }));
   return (
     <section className="order-stepper" aria-label="تتبع حالة الطلب">
       {steps.length ? (
