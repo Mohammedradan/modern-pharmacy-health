@@ -4,7 +4,7 @@ import { actionError, api, changePassword, logout } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
 import { Button, Icon, Notice } from '../ui/controls';
-import { entityStatuses, offerStatuses, statusLabel, statusPresentation } from '../lib/statuses';
+import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
 import { formatDateTime } from '../lib/formatters';
 import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
 
@@ -437,7 +437,7 @@ export function EntityPortal() {
                         <div className="entity-offer-main">
                           <div className="entity-offer-title-row">
                             <strong>{offer.title}</strong>
-                            <span className={'entity-offer-status ' + offer.status} style={{ color: statusPresentation(offerStatuses, offer.status).text, backgroundColor: statusPresentation(offerStatuses, offer.status).bg }}>{statusLabel(offerStatuses, offer.status)}</span>
+                            <span className={'entity-offer-status ' + offer.status}>{statusLabel(offerStatuses, offer.status)}</span>
                           </div>
                           <div className="entity-offer-meta">
                             <span>{offerKindLabels[offer.kind]}</span>
