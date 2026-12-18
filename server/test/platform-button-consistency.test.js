@@ -9,10 +9,11 @@ const read = name => readFileSync(join(publicDir, name), 'utf8');
 
 test('control heights are declared once as tokens and used by the button set', () => {
   const design = read('design.css');
+  const tokens = read('design-tokens.css');
   for (const [token, value] of [['--control-h:', '44px'], ['--control-h-sm:', '40px'], ['--control-h-xs:', '36px']]) {
-    const count = design.split(token).length - 1;
-    assert.equal(count, 1, `${token} must be declared exactly once`);
-    assert.match(design, new RegExp(`${token}\\s*${value.replace('.', '\\.')}`), `${token} must equal ${value}`);
+    const count = tokens.split(token).length - 1;
+    assert.equal(count, 1, `${token} must be declared exactly once in design-tokens.css`);
+    assert.match(tokens, new RegExp(`${token}\\s*${value.replace('.', '\\.')}`), `${token} must equal ${value}`);
   }
   // Primary/secondary/danger/ghost actions use the token ladder; view-tabs
   // and touch targets share the same 44px control height.
