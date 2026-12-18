@@ -124,3 +124,13 @@ it('groups eligible active stock batches into FEFO expiry windows', async () => 
   expect(screen.queryByText('صنف بلا رصيد')).toBeNull();
   expect(screen.queryByText('صنف محظور')).toBeNull();
 });
+
+it('uses correct Arabic location-count forms and disables transfer with one active location', async () => {
+  const oneLocation = { ...data, locations: [data.locations[0]!] };
+  request.mockResolvedValueOnce(oneLocation);
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust />);
+  expect(await screen.findByText(/موقع نشط واحد/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'تحويل مخزون' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'تحويل' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText('يلزم موقعان نشطان في الفرع لإجراء تحويل.')).toBeTruthy();
+});

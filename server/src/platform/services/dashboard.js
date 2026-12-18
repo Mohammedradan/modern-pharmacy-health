@@ -46,16 +46,41 @@ export function stockAlerts(db, branchId, now, settings, {all = false} = {}) {
   };
 }
 
-function todaySummary(db, branchId, now) {
+export function summarizeSalesTotals(rows, fallbackCurrency = null) {
+  const salesCount = rows.reduce((total, row) => total + row.count, 0);
+  if (rows.length > 1) {
+    return { salesTotalMinor: null, salesCount, salesMixedCurrency: true };
+  }
+  const currency = rows[0] ?? fallbackCurrency;
+  return {
+    salesTotalMinor: rows[0]?.totalMinor ?? '0',
+    salesCount,
+    ...(currency ? {
+      currencyCode: currency.currencyCode,
+      minorUnitScale: Number(currency.minorUnitScale),
+    } : {}),
+  };
+}
+
+function todaySummary(db, branchId, now, settings) {
   const today = now.slice(0, 10);
   const orders = db.prepare(`
     SELECT count(*) AS count FROM orders
     WHERE branch_id = ? AND substr(submitted_at, 1, 10) = ?`).get(branchId, today).count;
   const sales = db.prepare(`
-    SELECT CAST(COALESCE(sum(total_minor), 0) AS INTEGER) AS totalMinor, count(*) AS count
-    FROM sales WHERE branch_id = ? AND status = 'posted' AND substr(posted_at, 1, 10) = ?`)
-    .get(branchId, today);
-  return { orders, salesTotalMinor: String(sales.totalMinor), salesCount: sales.count };
+    SELECT currency_code AS currencyCode, currency_minor_scale AS minorUnitScale,
+      CAST(COALESCE(sum(total_minor), 0) AS TEXT) AS totalMinor, count(*) AS count
+    FROM sales
+    WHERE branch_id = ? AND status = 'posted' AND substr(posted_at, 1, 10) = ?
+    GROUP BY currency_code, currency_minor_scale`).all(branchId, today);
+  const fallbackCurrency = db.prepare(`
+    SELECT code AS currencyCode, minor_unit_scale AS minorUnitScale
+    FROM currencies WHERE code = ? AND is_active = 1
+  `).get(settings.currencyCode) ?? db.prepare(`
+    SELECT code AS currencyCode, minor_unit_scale AS minorUnitScale
+    FROM currencies WHERE is_base = 1 AND is_active = 1
+  `).get();
+  return { orders, ...summarizeSalesTotals(sales, fallbackCurrency) };
 }
 
 export function readDashboard(db, { userId, now = new Date().toISOString() }) {
@@ -72,12 +97,14 @@ export function readDashboard(db, { userId, now = new Date().toISOString() }) {
       FROM orders WHERE branch_id=?`).get(branchId);
     result.recentOrders = db.prepare(`SELECT o.order_number AS orderNumber, o.contact_name AS name,
         o.status, o.delivery_method AS deliveryMethod, o.submitted_at AS submittedAt,
+        o.currency_code AS currencyCode, c.minor_unit_scale AS minorUnitScale,
         (SELECT CAST(COALESCE(sum((ol.quoted_unit_price_minor * ol.entered_quantity_numerator
-          + ol.entered_quantity_denominator / 2) / ol.entered_quantity_denominator), 0) AS INTEGER)
+          + ol.entered_quantity_denominator / 2) / ol.entered_quantity_denominator), 0) AS TEXT)
          FROM order_lines ol WHERE ol.order_id = o.id AND ol.quoted_unit_price_minor IS NOT NULL)
         AS totalMinor
-      FROM orders o WHERE o.branch_id=? ORDER BY o.submitted_at DESC, o.id DESC LIMIT 6`).all(branchId);
-    result.today = todaySummary(db, branchId, now);
+      FROM orders o JOIN currencies c ON c.code=o.currency_code
+      WHERE o.branch_id=? ORDER BY o.submitted_at DESC, o.id DESC LIMIT 6`).all(branchId);
+    result.today = todaySummary(db, branchId, now, settings);
   }
   if (can('inventory.read')) result.inventory = stockAlerts(db, branchId, now, settings);
   const clinical = can('prescriptions.read');

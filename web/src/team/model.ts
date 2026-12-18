@@ -287,3 +287,8 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
     });
   return actions;
 }
+
+/** Customer-only accounts are not staff role filter choices. */
+export function staffRoleFilterOptions(roles: readonly string[]) {
+  return Array.from(new Set(roles)).filter((code) => code !== 'customer');
+}

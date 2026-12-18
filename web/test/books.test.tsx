@@ -162,3 +162,28 @@ it('period close requires review; an unconfirmed response preserves the key for 
     expectedUpdatedAt: 'reviewed',
   });
 });
+
+it('renders a distribution chart beside the order-status table using the real report counts', async () => {
+  const reportRange = {
+    from: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10),
+    to: new Date().toISOString().slice(0, 10),
+  };
+  request.mockResolvedValueOnce({
+    report: {
+      ...meta,
+      tab: 'sales',
+      range: reportRange,
+      orders: { count: 7, valueMinor: '7000', byStatus: { submitted: 4, delivered: 3 } },
+      postedCount: 3,
+      postedTotalMinor: '8000',
+      sales: [{ status: 'posted', count: 3, totalMinor: '8000', discountMinor: '0', taxMinor: '0' }],
+    },
+  });
+  render(<Books {...ctx} mode="reports" permissions={['reports.read']} />);
+  const chart = await screen.findByRole('img', { name: 'توزيع الطلبات حسب الحالة' });
+  expect(chart.textContent).toContain('جديد');
+  expect(chart.textContent).toContain('تم التسليم');
+  expect(chart.textContent).toContain('4');
+  expect(chart.textContent).toContain('3');
+  expect(chart.querySelectorAll('.books-report-bar-track > span')).toHaveLength(2);
+});

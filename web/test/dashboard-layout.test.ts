@@ -28,7 +28,8 @@ describe('responsive dashboard composition', () => {
   it('uses a five-slot desktop metric rhythm without inventing additional values', () => {
     expect(styles).toMatch(/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s);
     expect(styles).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*span 2/s);
-    expect(main).toContain('value: data.today?.salesCount');
+    expect(main).toContain('const salesSummary = data.today ? salesSummaryLabels(data.today) : undefined;');
+    expect(main).toContain('title: \'مبيعات اليوم\'');
     expect(main).toContain('value: data.today?.orders');
     expect(main).not.toMatch(/trend|forecast|growthRate|sparkline/i);
   });

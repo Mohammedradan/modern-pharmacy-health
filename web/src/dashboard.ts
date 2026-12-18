@@ -18,7 +18,14 @@ const summary = z.object({
   branchName: z.string(),
   asOf: timestamp,
   today: z
-    .object({ orders: count, salesTotalMinor: z.string().regex(/^\d+$/).optional(), salesCount: count })
+    .object({
+      orders: count,
+      salesTotalMinor: z.string().regex(/^\d+$/).nullable().optional(),
+      salesCount: count,
+      currencyCode: z.string().regex(/^[A-Z]{3}$/).optional(),
+      minorUnitScale: z.int().min(0).max(6).optional(),
+      salesMixedCurrency: z.boolean().optional(),
+    })
     .optional(),
   orders: z.object({ submitted: count, underReview: count }).optional(),
   recentOrders: z
@@ -28,7 +35,9 @@ const summary = z.object({
         name: z.string().nullable(),
         status: z.string(),
         submittedAt: timestamp,
-        totalMinor: count,
+        totalMinor: z.string().regex(/^\d+$/),
+        currencyCode: z.string().regex(/^[A-Z]{3}$/),
+        minorUnitScale: z.int().min(0).max(6),
       }),
     )
     .optional(),

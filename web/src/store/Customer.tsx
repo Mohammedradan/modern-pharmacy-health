@@ -28,6 +28,13 @@ const order = z.object({
   status: text,
 });
 const line = z.object({ name: text, quantityNumerator: text, quantityDenominator: text });
+const savedAddress = z.object({
+  id: text,
+  label: text.nullable(),
+  city: text.nullable(),
+  addressText: text,
+  isDefault: z.union([z.boolean(), z.int()]),
+});
 function useLoad<T>(load: () => Promise<T>, key: string) {
   const [data, set] = useState<T>(),
     [error, fail] = useState(''),
@@ -206,6 +213,16 @@ export function History({ customer }: { customer: Customer }) {
 }
 export function Profile({ customer }: { customer: Customer | null }) {
   const [error, fail] = useState('');
+  const { data: addresses, pending: addressesPending } = useLoad(
+    async () => {
+      if (!customer) return [];
+      return z.object({
+        viewerId: z.literal(customer.viewerId),
+        addresses: z.array(savedAddress),
+      }).parse(await api.request('/customer/addresses?workspace=1')).addresses;
+    },
+    customer?.viewerId ?? 'guest-addresses',
+  );
   async function logout() {
     try {
       await api.logout();
@@ -232,10 +249,25 @@ export function Profile({ customer }: { customer: Customer | null }) {
             <Icon name="support" />
             الدعم والمحادثات
           </a>
-          <a href="/app/store#cart">
-            <Icon name="pin" />
-            عناوين التوصيل عند إتمام الطلب
-          </a>
+          <section className="shop-address-book" aria-labelledby="saved-addresses-title">
+            <h3 id="saved-addresses-title">عناوين التوصيل المحفوظة</h3>
+            {!addresses ? addressesPending : addresses.length ? (
+              <ul>
+                {addresses.map((address) => (
+                  <li key={address.id}>
+                    <strong>{address.label || 'عنوان توصيل'}</strong>
+                    {Boolean(address.isDefault) && <span className="shop-address-default">العنوان الافتراضي</span>}
+                    <span>{[address.city, address.addressText].filter(Boolean).join(' · ')}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Notice kind="empty">لا توجد عناوين محفوظة بعد. يمكنك إدخال عنوان التوصيل عند إتمام طلبك.</Notice>
+            )}
+            <a className="shop-address-continue" href="#shop">
+              اختيار المنتجات ثم تحديد عنوان التوصيل
+            </a>
+          </section>
           <Button className="quiet" icon="logout" onClick={logout}>
             تسجيل الخروج
           </Button>

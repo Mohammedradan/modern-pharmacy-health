@@ -11,6 +11,10 @@ it('localizes audit actions from authentication, sales, inventory, finance, orde
     'sales.sale.posted',
     'finance.invoice.payment.posted',
     'order.under_review',
+    'fulfillment.ready',
+    'accounting.journal.posted',
+    'inventory.stock.adjusted',
+    'finance.invoice.issued',
     'fulfillment.delivery_failed',
     'customer.registration.approved',
     'support.ticket.status_changed',
@@ -26,5 +30,7 @@ it('provides Arabic names for record types and common money fields without chang
   expect(auditEntityLabels.order).toBe('طلب');
   expect(auditEntityLabels.app_settings).toBe('إعدادات النظام');
   expect(auditFieldLabels.deliveryFeeMinor).toContain('الوحدة الصغرى');
+  expect(auditFieldLabels.debitBaseMinor).toContain('العملة الأساسية');
+  expect(auditFieldLabels.senderRole).toBe('صفة المرسل');
   expect(auditEntityLabels.unknown_record_type).toBeUndefined();
 });

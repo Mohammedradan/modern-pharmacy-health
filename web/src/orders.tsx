@@ -1,5 +1,5 @@
 import { orderStatuses, statusLabel as localizeStatus, statusLabels } from './lib/statuses';
-import { formatTime } from './lib/formatters';
+import { formatCurrency, formatTime } from './lib/formatters';
 import { useState } from 'react';
 import type { Summary } from './dashboard';
 import { Button, Dialog, SearchField, SelectField } from './ui/controls';
@@ -15,7 +15,7 @@ const columns: Column<Order>[] = [
     cell: (row) => <span className={'status ' + row.status}>{statusLabel(row.status)}</span>,
   },
   { label: 'الوقت', cell: (row) => <time dateTime={row.submittedAt}>{time(row.submittedAt)}</time> },
-  { label: 'المبلغ', cell: () => <span title="لا تتوفر العملة ومقياس الوحدة الصغرى في ملخص الطلب">غير متاح</span> },
+  { label: 'المبلغ', cell: (row) => <bdi>{row.currencyCode && row.minorUnitScale !== undefined ? formatCurrency(row.totalMinor, row.minorUnitScale, row.currencyCode) : 'غير متاح'}</bdi> },
 ];
 const tableColumns: Column<Order>[] = [
   {

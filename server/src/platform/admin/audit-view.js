@@ -104,9 +104,13 @@ export function listAuditLogs(db, {
     occurredAt: row.occurredAt
   }));
   const last = events.at(-1);
+  const baseCurrency = db.prepare(
+    'SELECT code, minor_unit_scale AS scale FROM currencies WHERE is_base = 1 AND is_active = 1'
+  ).get() ?? null;
   return {
     events,
-    nextCursor: hasMore && last ? `${last.occurredAt}|${last.id}` : null
+    nextCursor: hasMore && last ? `${last.occurredAt}|${last.id}` : null,
+    ...(baseCurrency ? { baseCurrency: { code: baseCurrency.code, scale: Number(baseCurrency.scale) } } : {})
   };
 }
 
