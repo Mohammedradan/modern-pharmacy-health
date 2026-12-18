@@ -19,7 +19,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   const [darkMode, setDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
-    localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light');
+    try { localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light'); } catch { /* Theme remains active for this page session. */ }
   }, [darkMode]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>('profile');
