@@ -1,11 +1,11 @@
 import { formatCurrency, formatNumber } from './formatters';
 
 export type SalesSummaryInput = {
-  salesTotalMinor?: string | null;
+  salesTotalMinor?: string | null | undefined;
   salesCount: number;
-  currencyCode?: string;
-  minorUnitScale?: number;
-  salesMixedCurrency?: boolean;
+  currencyCode?: string | undefined;
+  minorUnitScale?: number | undefined;
+  salesMixedCurrency?: boolean | undefined;
 };
 
 export function salesSummaryLabels(today: SalesSummaryInput) {
