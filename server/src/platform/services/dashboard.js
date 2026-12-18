@@ -46,6 +46,22 @@ export function stockAlerts(db, branchId, now, settings, {all = false} = {}) {
   };
 }
 
+export function summarizeSalesTotals(rows, fallbackCurrency = null) {
+  const salesCount = rows.reduce((total, row) => total + row.count, 0);
+  if (rows.length > 1) {
+    return { salesTotalMinor: null, salesCount, salesMixedCurrency: true };
+  }
+  const currency = rows[0] ?? fallbackCurrency;
+  return {
+    salesTotalMinor: rows[0]?.totalMinor ?? '0',
+    salesCount,
+    ...(currency ? {
+      currencyCode: currency.currencyCode,
+      minorUnitScale: Number(currency.minorUnitScale),
+    } : {}),
+  };
+}
+
 function todaySummary(db, branchId, now, settings) {
   const today = now.slice(0, 10);
   const orders = db.prepare(`
@@ -57,26 +73,14 @@ function todaySummary(db, branchId, now, settings) {
     FROM sales
     WHERE branch_id = ? AND status = 'posted' AND substr(posted_at, 1, 10) = ?
     GROUP BY currency_code, currency_minor_scale`).all(branchId, today);
-  const salesCount = sales.reduce((total, row) => total + row.count, 0);
-  if (sales.length > 1) {
-    return { orders, salesTotalMinor: null, salesCount, salesMixedCurrency: true };
-  }
-  const currency = sales[0] ?? db.prepare(`
+  const fallbackCurrency = db.prepare(`
     SELECT code AS currencyCode, minor_unit_scale AS minorUnitScale
     FROM currencies WHERE code = ? AND is_active = 1
   `).get(settings.currencyCode) ?? db.prepare(`
     SELECT code AS currencyCode, minor_unit_scale AS minorUnitScale
     FROM currencies WHERE is_base = 1 AND is_active = 1
   `).get();
-  return {
-    orders,
-    salesTotalMinor: sales[0]?.totalMinor ?? '0',
-    salesCount,
-    ...(currency ? {
-      currencyCode: currency.currencyCode,
-      minorUnitScale: Number(currency.minorUnitScale),
-    } : {}),
-  };
+  return { orders, ...summarizeSalesTotals(sales, fallbackCurrency) };
 }
 
 export function readDashboard(db, { userId, now = new Date().toISOString() }) {
