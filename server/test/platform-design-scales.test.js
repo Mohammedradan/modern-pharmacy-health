@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const read = name => readFileSync(join(publicDir, name), 'utf8');
 const styles = () => readdirSync(publicDir).filter(name => name.endsWith('.css'));
-// storefront.css is the standalone stylesheet: it keeps literal fallback values
-// next to its tokens, so the raw-value scans below skip it.
-const linkedStyles = () => styles().filter(name => name !== 'storefront.css');
+// Both storefront entry points load design.css after storefront.css, so the
+// storefront follows the shared radius/spacing ladders. Display type sizes remain
+// page-specific and are assessed separately from the compact dashboard scale.
+const linkedStyles = () => styles();
+const typeScaleStyles = () => linkedStyles().filter(name => name !== 'storefront.css');
 
 const RADIUS_LADDER = {
   '--radius-dot:': '3px', '--radius-sm:': '8px', '--radius-control:': '11px',
@@ -56,7 +58,7 @@ test('no raw pixel radii or gaps remain outside the standalone storefront sheet'
 });
 
 test('readable font sizes use the type scale; display sizes stay literal', () => {
-  for (const name of linkedStyles()) {
+  for (const name of typeScaleStyles()) {
     const source = read(name);
     for (const match of source.matchAll(/font-size\s*:\s*([0-9]*\.?[0-9]+)rem/g)) {
       const size = Number(match[1]);
@@ -65,20 +67,42 @@ test('readable font sizes use the type scale; display sizes stay literal', () =>
   }
 });
 
-test('storefront token fallbacks mirror the design.css values', () => {
+test('storefront uses shared design tokens instead of a parallel palette', () => {
   const design = read('design.css');
-  const tokens = {};
-  for (const match of design.matchAll(/(--(?:radius|s)[a-z0-9-]*)\s*:\s*([^;]+);/g)) {
-    tokens[match[1]] = match[2].trim();
-  }
   const storefront = read('storefront.css');
-  for (const match of storefront.matchAll(/var\((--(?:radius|s)[a-z0-9-]*),\s*([^)]+)\)/g)) {
-    const [, token, fallback] = match;
-    const expected = tokens[token];
-    if (!expected) continue; // tokens owned by the standalone sheet only
-    assert.equal(fallback.trim(), expected, `${token} fallback in storefront.css must match design.css`);
+  const palette = [
+    '--ink', '--muted', '--brand', '--brand-hover', '--brand-soft', '--brand-line',
+    '--line', '--line-strong', '--surface', '--page', '--danger', '--warning',
+    '--warning-soft', '--success', '--accent', '--accent-soft', '--accent-dark',
+    '--info-soft', '--focus-ring', '--teal'
+  ];
+  const root = storefront.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
+  for (const token of palette) {
+    assert.match(design, new RegExp(token + '\\s*:'),
+      'design.css must define ' + token);
+    assert.doesNotMatch(root, new RegExp(token + '\\s*:'),
+      'storefront.css must not redefine ' + token);
+    assert.ok(storefront.includes('var(' + token + ')'),
+      'storefront.css must consume ' + token);
+  }
+  assert.doesNotMatch(storefront, /var\(--(?:radius|s)[\w-]*\s*,/,
+    'storefront must consume shared radius and spacing tokens directly, without duplicate fallbacks');
+  for (const page of ['storefront.html', 'index.html']) {
+    const html = read(page);
+    assert.ok(html.indexOf('/storefront.css') < html.indexOf('/design.css'),
+      page + ' must load design.css after storefront.css');
   }
 });
+
+test('storefront RTL accents and English product labels use explicit logical direction', () => {
+  const storefront = read('storefront.css');
+  assert.match(storefront, /\.product-english\s*\{[^}]*direction:ltr;[^}]*text-align:left/s,
+    'English product labels remain intentionally LTR and left aligned');
+  assert.match(storefront, /\.notice\{[^}]*border-inline-start:4px solid var\(--accent\)/);
+  assert.doesNotMatch(storefront, /border-right(?:-color)?\s*:/,
+    'storefront notice accent edge must use logical inline positioning');
+});
+
 
 test('support-review and treatment-request headings share the design.css recipe', () => {
   const design = read('design.css');
