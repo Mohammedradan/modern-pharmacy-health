@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
 import { writer } from '../command';
 import { amount } from '../directory/model';
-import { statusLabel } from '../orders';\nimport { OrderStepper } from '../orders/OrderStepper';
+import { statusLabel } from '../orders';
+import { OrderStepper } from '../orders/OrderStepper';
 import {
   actions,
   available,
