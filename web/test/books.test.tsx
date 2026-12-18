@@ -164,11 +164,15 @@ it('period close requires review; an unconfirmed response preserves the key for 
 });
 
 it('renders a distribution chart beside the order-status table using the real report counts', async () => {
+  const reportRange = {
+    from: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10),
+    to: new Date().toISOString().slice(0, 10),
+  };
   request.mockResolvedValueOnce({
     report: {
       ...meta,
       tab: 'sales',
-      range,
+      range: reportRange,
       orders: { count: 7, valueMinor: '7000', byStatus: { submitted: 4, delivered: 3 } },
       postedCount: 3,
       postedTotalMinor: '8000',
