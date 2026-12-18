@@ -1380,3 +1380,19 @@ footer {
   background: linear-gradient(135deg, #174b49, #176b66);
 }
 :root[data-theme="dark"] :where(.entity-account-shortcut) { background: var(--surface-1); }
+
+.dashboard-sales-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-sales-value > bdi { overflow-wrap: anywhere; }
+.dashboard-sales-value > small {
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  opacity: .92;
+}
