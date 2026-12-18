@@ -715,3 +715,48 @@
 
 .shop-whatsapp { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; color: #166534; background: #f0fdf4; border-radius: var(--radius-control); }
 .shop-price, .shop-count { font-variant-numeric: tabular-nums; }
+
+.shop-address-book {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding-block: var(--s2);
+}
+.shop-address-book h3 { margin: 0; font-size: var(--text-md); }
+.shop-address-book ul {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shop-address-book li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.shop-address-book li > span:not(.shop-address-default) {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.shop-address-default {
+  width: fit-content;
+  color: var(--status-success-text, var(--success));
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.shop-address-continue {
+  width: fit-content;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--s3);
+  border-radius: var(--radius-control);
+  background: var(--brand-tonal, var(--brand-soft));
+  color: var(--text-primary, var(--ink));
+  text-decoration: none;
+}
