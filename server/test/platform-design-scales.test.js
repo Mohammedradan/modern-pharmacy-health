@@ -29,7 +29,7 @@ const SPACE_LADDER = {
 };
 
 test('radius, type and spacing ladders are declared once in design.css with their values', () => {
-  const design = read('design.css');
+  const design = read('design-tokens.css');
   for (const ladder of [RADIUS_LADDER, TYPE_LADDER, SPACE_LADDER]) {
     for (const [token, value] of Object.entries(ladder)) {
       const count = design.split(token).length - 1;
