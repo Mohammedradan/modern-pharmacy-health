@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { InventoryPage } from '../src/inventory/InventoryPage';
 import { prepare, movements, readStock, type Draft, type Stock } from '../src/inventory/model';
 import { writer } from '../src/command';
@@ -135,4 +135,32 @@ it('uses correct Arabic location-count forms and disables transfer with one acti
   expect((screen.getByRole('button', { name: 'تحويل مخزون' }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole('button', { name: 'تحويل' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText('يلزم موقعان نشطان في الفرع لإجراء تحويل.')).toBeTruthy();
+});
+
+
+it('summarizes applied inventory filters and supports individual and full clearing', async () => {
+  request.mockResolvedValueOnce(data);
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+  expect(await screen.findByText('لا توجد فلاتر مطبقة')).toBeTruthy();
+
+  const search = screen.getByRole('searchbox', { name: 'بحث في المخزون' }) as HTMLInputElement;
+  fireEvent.change(search, { target: { value: 'MP-01' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'موقع التخزين' }), { target: { value: 'A' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'نوع السجل' }), { target: { value: 'active' } });
+
+  const searchChip = screen.getByRole('button', { name: 'إزالة فلتر البحث' });
+  expect(searchChip.textContent).toContain('البحث: MP-01');
+  expect(screen.getByRole('button', { name: 'إزالة فلتر الموقع' }).textContent).toContain('الموقع: A · A');
+  expect(screen.getByRole('button', { name: 'إزالة فلتر الحالة' }).textContent).toContain('الحالة: نشط');
+
+  fireEvent.click(searchChip);
+  expect(search.value).toBe('');
+  expect(screen.queryByRole('button', { name: 'إزالة فلتر البحث' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'إزالة فلتر الموقع' })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'مسح الفلاتر' }));
+  expect(await screen.findByText('لا توجد فلاتر مطبقة')).toBeTruthy();
+  expect((screen.getByRole('combobox', { name: 'موقع التخزين' }) as HTMLSelectElement).value).toBe('');
+  expect((screen.getByRole('combobox', { name: 'نوع السجل' }) as HTMLSelectElement).value).toBe('');
+  expect(screen.queryByRole('button', { name: 'مسح الفلاتر' })).toBeNull();
 });
