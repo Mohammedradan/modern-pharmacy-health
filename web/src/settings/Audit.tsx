@@ -59,7 +59,7 @@ function show(key: string, value: unknown, source: Record<string, unknown>, base
   if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
   if (key === 'senderRole' && typeof value === 'string') return roleValues[value] ?? 'طرف غير معروف';
   if (key === 'status' && typeof value === 'string') return statusValues[value] ?? value;
-  if (typeof value === 'string' && /^-?\\d+$/.test(value) && (key.endsWith('Minor') || baseAmountFields.has(key))) {
+  if (typeof value === 'string' && /^-?\d+$/.test(value) && (key.endsWith('Minor') || baseAmountFields.has(key))) {
     if (baseAmountFields.has(key) && baseCurrency) {
       return formatCurrency(value, baseCurrency.scale, baseCurrency.code);
     }
