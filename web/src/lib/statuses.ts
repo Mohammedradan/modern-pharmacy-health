@@ -2,11 +2,12 @@ import type { OrderStatus } from '../../../server/contracts/orders.js';
 import type { TreatmentRequestStatus } from '../../../server/contracts/treatment-requests.js';
 import type { EntityProfile, Offer } from '../management/model';
 
-export type StatusPresentation = { labelAr: string; bg: string; text: string; icon: string };
-const neutral = (labelAr: string): StatusPresentation => ({ labelAr, bg: '#F1F5F9', text: '#334155', icon: 'info' });
-const success = (labelAr: string): StatusPresentation => ({ labelAr, bg: '#ECFDF5', text: '#047857', icon: 'check' });
-const warning = (labelAr: string): StatusPresentation => ({ labelAr, bg: '#FFFBEB', text: '#92400E', icon: 'clock' });
-const danger = (labelAr: string): StatusPresentation => ({ labelAr, bg: '#FEF2F2', text: '#B91C1C', icon: 'alert' });
+export type StatusTone = 'neutral' | 'success' | 'warning' | 'danger';
+export type StatusPresentation = { labelAr: string; tone: StatusTone; icon: string };
+const neutral = (labelAr: string): StatusPresentation => ({ labelAr, tone: 'neutral', icon: 'info' });
+const success = (labelAr: string): StatusPresentation => ({ labelAr, tone: 'success', icon: 'check' });
+const warning = (labelAr: string): StatusPresentation => ({ labelAr, tone: 'warning', icon: 'clock' });
+const danger = (labelAr: string): StatusPresentation => ({ labelAr, tone: 'danger', icon: 'alert' });
 export const offerStatuses = {
   draft: neutral('مسودة'), pending_review: warning('بانتظار المراجعة'), published: success('منشور'),
   paused: warning('متوقف مؤقتاً'), rejected: danger('مرفوض'),

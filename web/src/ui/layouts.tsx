@@ -24,6 +24,17 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { fai
   }
 }
 
+export function mobileDockLinks(home: Link, shortcuts: Link[], pathname: string): Link[] {
+  const available = shortcuts.filter((page) => page.path !== home.path);
+  const priority = [pathname, '/app/courier', '/app/orders', '/app/pos', '/app/inventory'];
+  const ordered = [...available].sort((a, b) => {
+    const ai = priority.indexOf(a.path);
+    const bi = priority.indexOf(b.path);
+    return (ai < 0 ? priority.length : ai) - (bi < 0 ? priority.length : bi);
+  });
+  return [home, ...ordered.slice(0, 3)];
+}
+
 export function StaffLayout({ navigation, toolbar, home, shortcuts, children, onNavigate, routeKey, drawerFooter }: StaffProps) {
   const drawer = useRef<HTMLDialogElement>(null);
   const open = () => drawer.current?.showModal();
@@ -59,16 +70,10 @@ export function StaffLayout({ navigation, toolbar, home, shortcuts, children, on
       </header>
       <main><RouteErrorBoundary key={routeKey}>{children}</RouteErrorBoundary></main>
       <div className="dock" role="navigation" aria-label="الوصول السريع">
-        {[home, ...[
-          { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
-          { path: '/app/pos', label: 'الكاشير', icon: 'cart' },
-          { path: '/app/inventory', label: 'المخزون', icon: 'inventory' },
-        ]].map((p) => p.path === home.path || shortcuts.some((page) => page.path === p.path) ? (
+        {mobileDockLinks(home, shortcuts, location.pathname).map((p) => (
           <a key={p.path} href={p.path} aria-current={location.pathname === p.path ? 'page' : undefined}>
             <Icon name={p.icon} />{p.label}
           </a>
-        ) : (
-          <button key={p.path} disabled title="غير متاح لهذا الحساب"><Icon name={p.icon} />{p.label}</button>
         ))}
         <button aria-haspopup="dialog" onClick={open}>
           <Icon name="menu" />

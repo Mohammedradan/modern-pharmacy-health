@@ -120,7 +120,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
         { label: 'الجهة', cell: (row) => <>{row.entity?.businessName ?? '—'}<small>{row.entity?.categoryName ?? ''}</small></> },
         { label: 'السعر / الخصم', cell: (row) => <span className="tabular-nums">{amount(row)}</span> },
         { label: 'الحالة', cell: (row) => <span className={'management-status ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
-        { label: 'الظهور', cell: (row) => <span className="tabular-nums">{row.isFeatured ? 'مميزة · ' : ''}{numberText(row.displayOrder ?? 0)}</span> },
+        { label: 'ترتيب الظهور', cell: (row) => <span className="tabular-nums">{row.isFeatured ? 'مميزة · ' : ''}{numberText(row.displayOrder ?? 0)}</span> },
         { label: 'الإجراء', cell: (row) => actions(row) },
       ]} />
     <Pagination page={page} pages={pageCount(total, page, rows.length)} onChange={setPage} />
@@ -130,7 +130,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
         <label className="wide">العنوان<input name="title" required minLength={2} maxLength={160} defaultValue={editing.title} /></label>
         <label>النوع<select name="kind" defaultValue={editing.kind}><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
         <label>السعر بوحدة العملة الصغرى ({editing.currencyCode ?? 'العملة غير محددة'})<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
-        <label>نسبة الخصم ٪<input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></label>
+        <label>نسبة الخصم %<input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></label>
         <label>يبدأ في<input name="startsAt" type="datetime-local" required defaultValue={localDateTime(editing.startsAt)} /></label>
         <label>ينتهي في<input name="endsAt" type="datetime-local" defaultValue={localDateTime(editing.endsAt)} /></label>
         <label>ترتيب الظهور<input name="displayOrder" type="number" min={0} step={1} className="tabular-nums" defaultValue={editing.displayOrder ?? 0} /></label>

@@ -232,6 +232,7 @@ function Dashboard({
             mode={dispatchRoute}
             branchId={workspace.activeBranchId}
             branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+            permissions={workspace.permissions ?? []}
           />
         ) : directoryRoute ? (
           <Directory
@@ -526,6 +527,11 @@ const storefront = location.pathname === '/app/store';
 const patient = location.pathname === '/app/care';
 const help = location.pathname === '/app/help';
 if (access || entityPortal) preparePage();
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('pharmacy-theme') === 'dark' ? 'dark' : 'light';
+} catch {
+  document.documentElement.dataset.theme = 'light';
+}
 if (help || patient || storefront || entityPortal) document.title = pageTitleForPath(location.pathname);
 createRoot(document.getElementById('root')!).render(
   access ? (

@@ -137,3 +137,28 @@ header .account {
     padding: 16px;
   }
 }
+
+.account-role {
+  display: flex;
+  align-items: center;
+  gap: var(--s-xs);
+  min-width: 0;
+  max-width: min(34vw, 360px);
+  white-space: nowrap;
+}
+.account-role > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-role-count {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 740px) {
+  .account-role { max-width: 42vw; }
+}

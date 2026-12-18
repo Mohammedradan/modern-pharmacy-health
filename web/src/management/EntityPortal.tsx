@@ -4,7 +4,7 @@ import { actionError, api, changePassword, logout } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
 import { Button, Icon, Notice } from '../ui/controls';
-import { entityStatuses, offerStatuses, statusLabel, statusPresentation } from '../lib/statuses';
+import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
 import { formatDateTime } from '../lib/formatters';
 import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
 
@@ -171,7 +171,7 @@ export function EntityPortal() {
     }
     const discountValue = discount ? Number(discount) : null;
     if (discountValue !== null && (!Number.isInteger(discountValue) || discountValue < 1 || discountValue > 100)) {
-      setError('أدخل خصماً بين 1 و100٪.');
+      setError('أدخل خصماً بين 1 و100%.');
       return;
     }
     const startDate = new Date(startsAt);
@@ -422,7 +422,7 @@ export function EntityPortal() {
                       <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
                       <label>تاريخ بداية العرض<input type="datetime-local" name="startsAt" required /></label>
                       <label>السعر بوحدة العملة الصغرى · YER (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
-                      <label>نسبة الخصم ٪ (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
+                      <label>نسبة الخصم % (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
                     </div>
                     <div className="management-actions">
                       <Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}</Button>
@@ -437,7 +437,7 @@ export function EntityPortal() {
                         <div className="entity-offer-main">
                           <div className="entity-offer-title-row">
                             <strong>{offer.title}</strong>
-                            <span className={'entity-offer-status ' + offer.status} style={{ color: statusPresentation(offerStatuses, offer.status).text, backgroundColor: statusPresentation(offerStatuses, offer.status).bg }}>{statusLabel(offerStatuses, offer.status)}</span>
+                            <span className={'entity-offer-status ' + offer.status}>{statusLabel(offerStatuses, offer.status)}</span>
                           </div>
                           <div className="entity-offer-meta">
                             <span>{offerKindLabels[offer.kind]}</span>
