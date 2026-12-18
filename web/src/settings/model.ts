@@ -188,6 +188,7 @@ export function problem(e: unknown) {
   return 'تعذّر إتمام العملية. حدّث البيانات وتحقق من السجل قبل إعادة المحاولة.';
 }
 export const auditPage = z.object({
+  baseCurrency: z.object({ code: text.min(3).max(3), scale: z.int().min(0).max(6) }).optional(),
   events: z.array(
     z.object({
       id,
