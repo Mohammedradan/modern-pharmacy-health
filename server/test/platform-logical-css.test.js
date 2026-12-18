@@ -35,7 +35,7 @@ const PHYSICAL_DECLARATION_ALLOWLIST = {
   ],
   'server/public/treatment-review.css': ['text-align: right'],
   'web/src/access/access.css': ['padding-left: 48px', 'text-align: right', 'left: 1px'],
-  'web/src/account.css': ['padding-left: 0', 'text-align: right', 'text-align: right'],
+  'web/src/account.css': ['text-align: right'],
   'web/src/catalog/catalog.css': ['text-align: right', 'text-align: left'],
   'web/src/inventory/inventory.css': ['text-align: right'],
   'web/src/pos/pos.css': ['margin-right: auto'],
@@ -136,5 +136,13 @@ test('CSS adds no new physical-direction declarations in platform or React style
     violations,
     [],
     'Use logical CSS properties for new styles. Review the existing exception and add a documented allowlist entry only when physical direction is intentional.'
+  );
+});
+
+test('React account header uses logical inline alignment', () => {
+  const accountStyles = readFileSync(new URL('../../web/src/account.css', import.meta.url), 'utf8');
+  assert.match(
+    accountStyles,
+    /header \.account\s*\{[^}]*padding-inline-end:\s*0;[^}]*text-align:\s*start;/s
   );
 });
