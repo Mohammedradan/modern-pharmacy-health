@@ -1,4 +1,4 @@
-import { formatCurrency, formatNumber } from './formatters';
+import { formatArabicCount, formatCurrency } from './formatters';
 
 export type SalesSummaryInput = {
   salesTotalMinor?: string | null | undefined;
@@ -19,6 +19,13 @@ export function salesSummaryLabels(today: SalesSummaryInput) {
       : 'قيمة المبيعات غير متاحة';
   return {
     amount,
-    count: formatNumber(today.salesCount),
+    count: formatArabicCount(today.salesCount, {
+      zero: 'لا توجد عمليات بيع',
+      one: 'عملية بيع واحدة',
+      two: 'عمليتا بيع',
+      few: '{count} عمليات بيع',
+      many: '{count} عملية بيع',
+      other: '{count} عملية بيع',
+    }),
   };
 }
