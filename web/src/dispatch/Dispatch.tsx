@@ -122,8 +122,8 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
       {notice && <Notice kind="success">{notice}</Notice>}
       {canViewBranchQueue && (
         <div className="dispatch-scope" role="group" aria-label="نطاق المهام">
-          <button type="button" aria-pressed={scope === 'mine'} onClick={() => { setScope('mine'); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>مهامي</button>
-          <button type="button" aria-pressed={scope === 'branch'} onClick={() => { setScope('branch'); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>الكل في الفرع</button>
+          <button type="button" aria-pressed={scope === 'mine'} onClick={() => { setScope('mine'); history.replaceState(null, '', location.pathname); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>مهامي</button>
+          <button type="button" aria-pressed={scope === 'branch'} onClick={() => { setScope('branch'); history.replaceState(null, '', location.pathname); set({ ...filters, status: '', method: '', search: '', page: 1 }); }}>الكل في الفرع</button>
         </div>
       )}
       {data && (
