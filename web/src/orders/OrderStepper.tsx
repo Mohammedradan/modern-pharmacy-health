@@ -1,7 +1,9 @@
-import { orderStatuses, statusLabel } from '../lib/statuses';\nimport { formatDateTime } from '../lib/formatters';
+import { orderStatuses, statusLabel } from '../lib/statuses';
+import { formatDateTime } from '../lib/formatters';
 
 type FulfillmentMethod = 'delivery' | 'pickup' | string;
-type OrderStep = { key: string; label: string; state: 'complete' | 'current' | 'upcoming' | 'issue'; occurredAt?: string };\ntype OrderEventTime = { toStatus: string | null; occurredAt: string };
+type OrderStep = { key: string; label: string; state: 'complete' | 'current' | 'upcoming' | 'issue'; occurredAt?: string };
+type OrderEventTime = { toStatus: string | null; occurredAt: string };
 
 const deliverySteps = [
   { key: 'submitted', label: 'تم إرسال الطلب' },
