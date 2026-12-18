@@ -463,7 +463,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         }}
       />
       <section className="panel">
-        <div className="stock-tabs">
+        <div className="stock-tabs" role="group" aria-label="أقسام المخزون">
           {(Object.keys(tabs) as Tab[]).map((key) => (
             <button
               key={key}
