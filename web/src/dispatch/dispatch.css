@@ -399,3 +399,102 @@
 }
 
 .order-step-marker svg { width: 14px; height: 14px; }
+
+/* Assignment needs the same full-width, clearly labelled control as the forms. */
+.dispatch-assignment {
+  display: grid;
+  gap: var(--s1);
+  margin-block: var(--s3);
+}
+.dispatch-dialog .dispatch-assignment select {
+  width: 100%;
+  max-width: none;
+  min-height: 44px;
+  background-color: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-control);
+}
+
+/* A single ordered timeline keeps event times legible on a narrow screen. */
+@media (max-width: 740px) {
+  .dispatch-dialog.ui-dialog {
+    max-height: 90vh;
+    max-height: 90dvh;
+    line-height: 1.6;
+  }
+  .dispatch-dialog .order-stepper ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .dispatch-dialog .order-stepper li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: var(--s3);
+    align-items: start;
+    justify-items: start;
+    text-align: start;
+    padding-block: var(--s1) var(--s2);
+  }
+  .dispatch-dialog .order-stepper li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 13px;
+    top: 32px;
+    bottom: 0;
+    width: 2px;
+    background: var(--line-strong);
+  }
+  .dispatch-dialog .order-stepper li > span:last-child {
+    min-width: 0;
+    padding-top: var(--s1);
+  }
+  .dispatch-dialog .order-stepper li time {
+    margin-top: 0;
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    overflow-wrap: normal;
+  }
+  .dispatch-dialog .dispatch-contact {
+    margin-block: var(--s2);
+    padding: var(--s3);
+    line-height: 1.5;
+  }
+  .dispatch-dialog .dispatch-contact a {
+    line-height: 1.5;
+    display: inline-flex;
+    align-items: center;
+  }
+  .dispatch-dialog .dispatch-actions {
+    gap: var(--s2);
+  }
+  .dispatch-dialog .dispatch-actions .ui-button {
+    min-width: min(100%, 130px);
+    min-height: 44px;
+  }
+
+  /* Preserve the table and its accessible headings while presenting compact rows. */
+  .dispatch-page.orders .ui-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'number status' 'customer method' 'time action';
+    align-items: center;
+    column-gap: var(--s3);
+    row-gap: var(--s1);
+    padding: 12px 14px;
+  }
+  .dispatch-page.orders .ui-table td { min-width: 0; padding: 0; }
+  .dispatch-page.orders .ui-table td:nth-child(1) { grid-area: number; }
+  .dispatch-page.orders .ui-table td:nth-child(2) { grid-area: customer; }
+  .dispatch-page.orders .ui-table td:nth-child(3) { grid-area: method; }
+  .dispatch-page.orders .ui-table td:nth-child(4) { grid-area: status; }
+  .dispatch-page.orders .ui-table td:nth-child(5) { grid-area: time; }
+  .dispatch-page.orders .ui-table td:nth-child(6) { grid-area: action; }
+  .dispatch-page.orders .ui-table td:nth-child(1) .cell-label,
+  .dispatch-page.orders .ui-table td:nth-child(4) .cell-label,
+  .dispatch-page.orders .ui-table td:nth-child(6) .cell-label { display: none; }
+  .dispatch-page.orders .dispatch-number { min-height: 44px; padding: 0; font-weight: 750; }
+  .dispatch-page.orders .dispatch-method { justify-content: flex-end; }
+  .dispatch-page.orders .ui-table td:nth-child(3),
+  .dispatch-page.orders .ui-table td:nth-child(4),
+  .dispatch-page.orders .ui-table td:nth-child(6) { text-align: end; }
+}

@@ -138,3 +138,31 @@ it('distinguishes an empty branch queue from empty filtered results and can rese
   await user.click(screen.getByRole('button', { name: 'إعادة ضبط التصفية' }));
   await screen.findByText('لا توجد طلبات في هذا الفرع حاليًا.');
 });
+
+it('explains why courier assignment is disabled and enables confirmation only after a choice', async () => {
+  const { OrderDialog } = await import('../src/dispatch/OrderDialog');
+  const show = HTMLDialogElement.prototype.showModal;
+  const close = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  request.mockImplementation(async (path) => path.startsWith('/orders/')
+    ? { order }
+    : { branchId: 'B', couriers: [{ id: 'courier-1', displayName: 'مندوب', phone: null }] });
+  try {
+    const user = userEvent.setup();
+    render(<OrderDialog selection={{ row: { ...row, id: 'o' }, action: undefined }} branchId="B" branchName="الفرع" rights={rights} close={() => {}} refresh={() => {}} />);
+    await user.click(await screen.findByRole('button', { name: 'إسناد المندوب' }));
+    const select = await screen.findByRole('combobox', { name: 'المندوب' });
+    const confirm = screen.getByRole('button', { name: 'تأكيد العملية' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByText('اختر مندوبًا لتفعيل تأكيد العملية.')).toBeTruthy();
+    await user.selectOptions(select, 'courier-1');
+    expect(confirm.disabled).toBe(false);
+    expect(screen.queryByText('اختر مندوبًا لتفعيل تأكيد العملية.')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    cleanup();
+    HTMLDialogElement.prototype.showModal = show;
+    HTMLDialogElement.prototype.close = close;
+  }
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Icon, Notice, SelectField } from '../ui/controls';
+import { Button, Icon, Notice } from '../ui/controls';
 import { writer } from '../command';
 import { amount } from '../directory/model';
 import { statusLabel } from '../orders';
@@ -246,18 +246,16 @@ export function OrderDialog({
           {action === 'assign-courier' &&
             (roster ? (
               roster.length ? (
-                <SelectField
-                  label="المندوب"
-                  options={[
-                    { value: '', label: 'اختر المندوب' },
-                    ...roster.map((c) => ({
-                      value: c.id,
-                      label: c.displayName + (c.phone ? ` · ${c.phone}` : ''),
-                    })),
-                  ]}
-                  value={courier}
-                  onChange={setCourier}
-                />
+                <div className="dispatch-assignment">
+                  <label htmlFor="dispatch-courier">المندوب</label>
+                  <select id="dispatch-courier" className="ui-select" value={courier} onChange={(e) => setCourier(e.target.value)} disabled={busy}>
+                    <option value="">اختر المندوب</option>
+                    {roster.map((c) => (
+                      <option key={c.id} value={c.id}>{c.displayName}{c.phone ? ` · ${c.phone}` : ''}</option>
+                    ))}
+                  </select>
+                  {!courier && <small>اختر مندوبًا لتفعيل تأكيد العملية.</small>}
+                </div>
               ) : (
                 <Notice kind="empty">لا يوجد مندوب آخر متاح في الفرع.</Notice>
               )
