@@ -1,5 +1,6 @@
 import { orderStatuses, statusLabel } from '../lib/statuses';
 import { formatDateTime } from '../lib/formatters';
+import { Icon } from '../ui/controls';
 
 type FulfillmentMethod = 'delivery' | 'pickup' | string;
 type OrderStep = { key: string; label: string; state: 'complete' | 'current' | 'upcoming' | 'issue'; occurredAt?: string };
@@ -87,7 +88,7 @@ export function OrderStepper({
         <ol>
           {steps.map((step) => (
             <li key={step.key} data-state={step.state} aria-current={step.state === 'current' || step.state === 'issue' ? 'step' : undefined}>
-              <span className="order-step-marker" aria-hidden="true">{step.state === 'complete' ? '✓' : ''}</span>
+              <span className="order-step-marker" aria-hidden="true">{step.state === 'complete' ? <Icon name="check" /> : null}</span>
               <span>{step.label}{step.occurredAt && <time dateTime={step.occurredAt}>{formatDateTime(step.occurredAt)}</time>}</span>
             </li>
           ))}
