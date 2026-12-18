@@ -208,3 +208,27 @@ it('keeps long movement locations and references accessible in the mobile card l
   expect((reference.parentElement as HTMLDetailsElement).open).toBe(true);
   expect(screen.getByText(reason)).toBeTruthy();
 });
+
+
+it('keeps inventory sections easy to identify and switch between', async () => {
+  request.mockResolvedValueOnce(data);
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+  await screen.findByText('رادار الصلاحية');
+
+  const tabs = screen.getByRole('group', { name: 'أقسام المخزون' });
+  expect(tabs).toBeTruthy();
+  const balances = screen.getByRole('button', { name: 'الأرصدة' });
+  const batches = screen.getByRole('button', { name: 'الدفعات' });
+  const alerts = screen.getByRole('button', { name: 'التنبيهات' });
+
+  expect(balances.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(batches);
+  expect(batches.getAttribute('aria-pressed')).toBe('true');
+  expect(balances.getAttribute('aria-pressed')).toBe('false');
+  expect(window.location.hash).toBe('#batches');
+
+  fireEvent.click(alerts);
+  expect(alerts.getAttribute('aria-pressed')).toBe('true');
+  expect(batches.getAttribute('aria-pressed')).toBe('false');
+  expect(window.location.hash).toBe('#alerts');
+});
