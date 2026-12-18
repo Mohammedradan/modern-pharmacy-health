@@ -12,7 +12,9 @@ it('omits customer/order details and payment totals from the browser summary cac
       name: 'اسم عميل تجريبي',
       status: 'submitted',
       submittedAt: '2026-12-16T07:55:00.000Z',
-      totalMinor: '12500',\n      currencyCode: 'YER',\n      minorUnitScale: 2,
+      totalMinor: '12500',
+      currencyCode: 'YER',
+      minorUnitScale: 2,
     }],
   };
   const cached = cacheSafeSummary(live);
