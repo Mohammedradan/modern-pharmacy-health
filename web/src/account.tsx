@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { actionError, changePassword, logout, switchBranch, type Profile } from './dashboard';
 import { Button, Icon, Notice } from './ui/controls';
+import { summarizeRoles } from './lib/role-summary';
 import './account.css';
 
 type View = 'branches' | 'profile' | 'password' | 'logout';
@@ -14,6 +15,7 @@ const titles = {
 export function AccountControls({ profile, refresh }: { profile: Profile; refresh: () => void }) {
   const { branches, activeBranchId, name, role } = profile;
   const active = branches.find((b) => b.id === activeBranchId);
+  const roleSummary = summarizeRoles(role);
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<View>('profile');
   const [selection, setSelection] = useState(activeBranchId);
@@ -79,7 +81,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
         <span>{name.slice(0, 1)}</span>
         <div>
           {name}
-          <small>{role}</small>
+          <small className="account-role" title={roleSummary.title} aria-label={roleSummary.title}><span>{roleSummary.visible}</span>{roleSummary.remaining > 0 && <span className="account-role-count">+{roleSummary.remaining}</span>}</small>
         </div>
       </button>
       <dialog
