@@ -10,7 +10,7 @@ it('formats the daily dashboard amount in its returned currency and scale', () =
   })).toEqual({ amount: '125.00 ر.ي', count: '3 عمليات بيع' });
 });
 
-it('does not render a false total when the day's posted sales use multiple currencies', () => {
+it("does not render a false total when the day's posted sales use multiple currencies", () => {
   expect(salesSummaryLabels({
     salesTotalMinor: null,
     salesCount: 4,
