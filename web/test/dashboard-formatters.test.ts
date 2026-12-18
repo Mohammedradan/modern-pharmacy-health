@@ -7,7 +7,7 @@ it('formats the daily dashboard amount in its returned currency and scale', () =
     salesCount: 3,
     currencyCode: 'YER',
     minorUnitScale: 2,
-  })).toEqual({ amount: '125.00 ر.ي', count: '3' });
+  })).toEqual({ amount: '125.00 ر.ي', count: '3 عمليات بيع' });
 });
 
 it('does not render a false total when the day's posted sales use multiple currencies', () => {
