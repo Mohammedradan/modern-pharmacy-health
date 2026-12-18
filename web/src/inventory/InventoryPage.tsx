@@ -147,45 +147,47 @@ function Log({
   if (!history) return <Notice kind="loading">تحميل الحركات…</Notice>;
   return (
     <>
-      <DataTable
-        label="بنود الحركات المرحلة"
-        rows={history.rows}
-        rowKey={(r) => r.id}
-        empty="لا توجد حركات مطابقة."
-        columns={[
-          { label: 'الصنف', cell: (r) => <Item name={r.name} sku={r.sku} /> },
-          { label: 'الدفعة', cell: (r) => <bdi>{r.batchNumber ?? '—'}</bdi> },
-          {
-            label: 'الحركة',
-            cell: (r) => (
-              <>
-                {types[r.type]}
-                <small>{formatDateTime(r.postedAt)}</small>
-              </>
-            ),
-          },
-          { label: 'من', cell: (r) => r.origin ?? '—' },
-          { label: 'إلى', cell: (r) => r.destination ?? '—' },
-          {
-            label: 'الكمية',
-            cell: (r) => (
-              <b>
-                {fmt(r.quantity)} {r.unit}
-              </b>
-            ),
-          },
-          {
-            label: 'المرجع',
-            cell: (r) => (
-              <details>
-                <summary>عرض</summary>
-                <bdi>{r.movementId}</bdi>
-                <small>{r.reason}</small>
-              </details>
-            ),
-          },
-        ]}
-      />
+      <div className="stock-movement-history">
+        <DataTable
+          label="بنود الحركات المرحلة"
+          rows={history.rows}
+          rowKey={(r) => r.id}
+          empty="لا توجد حركات مطابقة."
+          columns={[
+            { label: 'الصنف', cell: (r) => <Item name={r.name} sku={r.sku} /> },
+            { label: 'الدفعة', cell: (r) => <bdi>{r.batchNumber ?? '—'}</bdi> },
+            {
+              label: 'الحركة',
+              cell: (r) => (
+                <>
+                  {types[r.type]}
+                  <small>{formatDateTime(r.postedAt)}</small>
+                </>
+              ),
+            },
+            { label: 'من', cell: (r) => r.origin ?? '—' },
+            { label: 'إلى', cell: (r) => r.destination ?? '—' },
+            {
+              label: 'الكمية',
+              cell: (r) => (
+                <b>
+                  {fmt(r.quantity)} {r.unit}
+                </b>
+              ),
+            },
+            {
+              label: 'المرجع',
+              cell: (r) => (
+                <details>
+                  <summary>عرض</summary>
+                  <bdi>{r.movementId}</bdi>
+                  <small>{r.reason}</small>
+                </details>
+              ),
+            },
+          ]}
+        />
+      </div>
       {(page > 1 || history.hasMore) && (
         <div className="ui-pages">
           <Button disabled={page === 1} className="quiet" onClick={() => setPage(page - 1)}>

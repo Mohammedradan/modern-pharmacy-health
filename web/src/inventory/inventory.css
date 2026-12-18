@@ -476,3 +476,53 @@
     align-self: flex-start;
   }
 }
+
+
+/* Movement history becomes readable cards on narrow screens; long references wrap
+   instead of forcing the whole page wider than the device viewport. */
+.stock-movement-history {
+  min-width: 0;
+}
+.stock-movement-history .ui-table td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stock-movement-history .stock-product {
+  min-width: 0;
+}
+.stock-movement-history details {
+  max-width: 100%;
+}
+.stock-movement-history details > bdi,
+.stock-movement-history details > small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .stock-movement-history .ui-table tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .stock-movement-history .ui-table td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .stock-movement-history .ui-table td:nth-child(4),
+  .stock-movement-history .ui-table td:nth-child(5) {
+    padding: 7px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-muted);
+  }
+  .stock-movement-history details {
+    width: 100%;
+    max-width: none;
+  }
+  .stock-movement-history details[open] > bdi {
+    margin-top: var(--s-xs);
+    font-size: var(--text-2xs);
+  }
+  .stock-movement-history details[open] > small {
+    margin-top: var(--s-xs);
+    white-space: normal;
+  }
+}
