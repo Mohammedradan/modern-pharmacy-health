@@ -237,7 +237,7 @@ header {
   flex: 1;
   max-width: 440px;
   color: var(--muted);
-  margin-left: auto;
+  margin-inline-end: auto;
   min-width: 0;
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
@@ -503,7 +503,7 @@ footer a,
 table {
   border-collapse: collapse;
   width: 100%;
-  text-align: right;
+  text-align: start;
   font-size: var(--text-sm);
 }
 th,
@@ -1179,7 +1179,7 @@ footer {
   border-radius: var(--radius-control);
   color: var(--rail-muted);
   background: transparent;
-  text-align: right;
+  text-align: start;
   font-size: var(--text-xs);
   font-weight: 750;
   line-height: 1.55;
