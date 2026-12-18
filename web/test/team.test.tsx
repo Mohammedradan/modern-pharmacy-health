@@ -10,7 +10,8 @@ import {
   type Member,
   type TeamData,
   type MatrixData,
-  type Action,\n  staffRoleFilterOptions,
+  type Action,
+  staffRoleFilterOptions,
 } from '../src/team/model';
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
