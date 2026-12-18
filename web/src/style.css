@@ -1244,3 +1244,118 @@ footer {
   color: #f87171;
 }
 .drawer-account p { color: #fca5a5; }
+
+
+/* Semantic UI foundation: components consume roles, never literal palette values. */
+:root {
+  --surface-base: var(--page);
+  --surface-1: var(--surface);
+  --surface-2: var(--surface-muted);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--muted);
+  --border-interactive: var(--line-control);
+  --focus-ring: 0 0 0 3px rgb(0 126 125 / 28%);
+  --brand-primary: var(--brand);
+  --brand-tonal: var(--brand-soft);
+  --status-fefo-critical: var(--danger);
+  --status-fefo-warn: var(--warning);
+  --status-low-stock: var(--danger);
+  --status-rx-pending: var(--warning);
+  --status-success: var(--success);
+  --status-info: var(--info);
+  --status-whatsapp: #075e54;
+  --status-neutral-bg: var(--surface-muted);
+  --status-neutral-text: var(--ink-2);
+  --status-success-bg: var(--success-soft);
+  --status-success-text: var(--success);
+  --status-warning-bg: var(--warning-soft);
+  --status-warning-text: var(--warning);
+  --status-danger-bg: var(--danger-soft);
+  --status-danger-text: var(--danger);
+  letter-spacing: 0;
+}
+:where([data-theme="dark"], .theme-dark) {
+  color-scheme: dark;
+  --page: #0b1220;
+  --surface: #111b2e;
+  --surface-muted: #1a263e;
+  --ink: #edf3fb;
+  --ink-2: #c4d2e5;
+  --muted: #aebed2;
+  --line: #465773;
+  --line-strong: #60728d;
+  --line-control: #8294ad;
+  --brand: #69d2c5;
+  --brand-hover: #9ce6dc;
+  --brand-soft: #173b43;
+  --brand-line: #35636a;
+  --teal: #74d4c8;
+  --teal-soft: #173b43;
+  --teal-line: #35636a;
+  --danger: #ff9292;
+  --danger-soft: #482b39;
+  --danger-line: #80505c;
+  --success: #8fe0b0;
+  --success-soft: #193c37;
+  --warning: #f2c878;
+  --warning-soft: #443a2a;
+  --info: #a6c9f0;
+  --info-soft: #243a56;
+  --violet: #c3b0ff;
+  --violet-soft: #352e50;
+  --status-whatsapp: #8de0c1;
+  --status-neutral-bg: #26354d;
+  --status-neutral-text: #d7e2f0;
+  --status-success-bg: #193c37;
+  --status-success-text: #8fe0b0;
+  --status-warning-bg: #443a2a;
+  --status-warning-text: #f2c878;
+  --status-danger-bg: #482b39;
+  --status-danger-text: #ffaaaa;
+  --rail-color: #0b1220;
+  --rail-2: #17243a;
+  --rail-line: #354761;
+  --rail-text: #edf3fb;
+  --rail-muted: #c4d2e5;
+  --rail-accent: #9ce6dc;
+}
+:where(.staff-layout, .patient-shell, .market, .entity-portal) {
+  color: var(--text-primary);
+  background-color: var(--surface-base);
+}
+:where(.status, .entity-account-status, .entity-offer-status) {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-text);
+}
+:where(.status.submitted, .status.dispatched) {
+  background: var(--info-soft);
+  color: var(--status-info);
+}
+:where(.status.under_review, .status.preparing, .status.pending, .status.pending_review) {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+:where(.status.delivered, .status.accepted, .status.ready, .entity-account-status.approved, .entity-offer-status.published) {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+:where(.status.rejected, .status.cancelled, .status.delivery_failed, .status.needs_revalidation,
+  .entity-account-status.suspended, .entity-account-status.rejected, .entity-offer-status.paused,
+  .entity-offer-status.rejected) {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+.dashboard-overview > p { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.dashboard-overview > p, .dashboard-overview > .ui-notice { overflow-wrap: anywhere; }
+:where(.ui-table-viewport, .dispatch-page, .management-page) { min-width: 0; max-width: 100%; }
+:where(.ui-table-viewport) { overflow-x: auto; overscroll-behavior-inline: contain; }
+:where(.ui-table) { min-width: 100%; }
+:where(.matches, .ui-dialog, .drawer) { background: var(--surface-1); color: var(--text-primary); }
+:where(button, a, input, select, textarea) { letter-spacing: 0; }
+:where(.metrics strong, .dashboard-tasks strong, .ui-table bdi, .ui-table time, .account-role-count) {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
