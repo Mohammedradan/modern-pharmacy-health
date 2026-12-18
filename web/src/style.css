@@ -1275,7 +1275,7 @@ footer {
   --status-danger-text: var(--danger);
   letter-spacing: 0;
 }
-:where([data-theme="dark"], .theme-dark) {
+:root:is([data-theme="dark"], .theme-dark) {
   color-scheme: dark;
   --page: #0b1220;
   --surface: #111b2e;
