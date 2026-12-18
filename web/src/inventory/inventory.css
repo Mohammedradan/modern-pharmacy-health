@@ -30,7 +30,7 @@
   color: var(--brand);
 }
 .stock-tools .quiet {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line-control);
 }
 .stock-cards {
@@ -39,7 +39,7 @@
   gap: var(--s-md);
 }
 .stock-cards button {
-  background: white;
+  background: var(--surface);
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
   padding: 18px 14px;
@@ -47,7 +47,7 @@
   color: var(--muted);
   font-weight: 500;
   font-size: var(--text-xs);
-  box-shadow: 0 3px 9px #0b375006;
+  box-shadow: var(--shadow-sm);
 }
 .stock-cards button:hover {
   border-color: var(--brand-line);
@@ -68,8 +68,8 @@
   color: var(--warning);
 }
 .stock-cards button:nth-child(3) span {
-  background: var(--violet-soft);
-  color: var(--violet);
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .stock-cards button:nth-child(4) span {
   background: var(--danger-soft);
@@ -186,7 +186,7 @@
   border: 1px solid var(--line-control);
   font: inherit;
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   padding: 0 10px;
   margin-top: 5px;
 }
@@ -321,7 +321,7 @@
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: var(--surface, #fff);
+  background: var(--surface);
 }
 .stock-expiry-heading,
 .stock-expiry-range-head {
@@ -358,7 +358,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
-  background: var(--surface-muted, #f7f9fb);
+  background: var(--surface-muted);
 }
 .stock-expiry-range-head {
   color: var(--ink);
@@ -368,7 +368,7 @@
   min-width: 28px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
-  background: var(--surface, #fff);
+  background: var(--surface);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
