@@ -75,11 +75,11 @@ export function OrderStepper({
   const eventTimes = new Map(
     (events ?? [])
       .filter((event) => event.toStatus)
-      .map((event) => [event.toStatus as string, event.occurredAt]),
+      .map((event) => [event.toStatus as string, event.occurredAt] as const),
   );
   const steps = progress.steps.map((step) => ({
     ...step,
-    occurredAt: eventTimes.get(step.key),
+    ...(eventTimes.has(step.key) ? { occurredAt: eventTimes.get(step.key)! } : {}),
   }));
   return (
     <section className="order-stepper" aria-label="تتبع حالة الطلب">
