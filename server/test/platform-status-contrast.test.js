@@ -26,16 +26,19 @@ function cssRules(source) {
 function ruleFor(rules, selector, file) {
   const matches = rules.filter(rule => rule.selectors.includes(selector));
   assert.ok(matches.length, file + ' must define ' + selector);
-  return matches.at(-1);
+  // Merge repeated rules for the exact selector in source order, like the
+  // cascade does for declarations whose specificity is identical.
+  return { body: matches.map(rule => rule.body).join(';') };
 }
 
 function declaration(rule, name) {
+  let value;
   for (const entry of rule.body.split(';')) {
     const colon = entry.indexOf(':');
     if (colon < 0 || entry.slice(0, colon).trim() !== name) continue;
-    return entry.slice(colon + 1).trim();
+    value = entry.slice(colon + 1).trim();
   }
-  return undefined;
+  return value;
 }
 
 function resolveColor(value, tokens, label) {
