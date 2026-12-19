@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { createPlatformWebServer } from '../src/platform/runtime/web-server.js';
 
 const serverDir = fileURLToPath(new URL('../', import.meta.url));
 const webDir = join(serverDir, '..', 'web');
@@ -27,44 +27,33 @@ async function reservePort() {
   return port;
 }
 
-async function waitForPreview(child, url, output) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error('Vite preview exited: ' + output.join(''));
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
-      if (response.ok) return;
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  throw new Error('Vite preview did not become ready: ' + output.join(''));
-}
-
 test('React production login screen — RTL, responsive layout, themes and keyboard controls', async t => {
   const port = await reservePort();
   const baseUrl = 'http://127.0.0.1:' + port;
   const output = [];
-  const preview = spawn(process.execPath, [
-    join(webDir, 'node_modules', 'vite', 'bin', 'vite.js'),
-    'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'
-  ], { cwd: webDir, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const webServer = createPlatformWebServer({
+    publicDir: join(serverDir, 'public'),
+    dashboardDir: join(webDir, 'dist'),
+    // Browser-side API interception below supplies a deterministic unauthenticated session.
+    platformUpstreamUrl: 'http://127.0.0.1:1',
+    logger: error => output.push('web server: ' + error.message)
+  });
   let browser;
-  preview.stdout.on('data', chunk => output.push(chunk.toString()));
-  preview.stderr.on('data', chunk => output.push(chunk.toString()));
+  await new Promise((resolve, reject) => {
+    webServer.once('error', reject);
+    webServer.listen(port, '127.0.0.1', () => {
+      webServer.removeListener('error', reject);
+      resolve();
+    });
+  });
 
   t.after(async () => {
     await browser?.close().catch(() => {});
-    if (preview.exitCode === null) {
-      preview.kill('SIGTERM');
-      await new Promise(resolve => {
-        const timeout = setTimeout(resolve, 5000);
-        preview.once('exit', () => { clearTimeout(timeout); resolve(); });
-      });
-      if (preview.exitCode === null) preview.kill('SIGKILL');
-    }
+    if (webServer.listening) await new Promise(resolve => webServer.close(resolve));
   });
 
-  await waitForPreview(preview, baseUrl + '/app/login', output);
+  const entry = await fetch(baseUrl + '/app/login');
+  assert.equal(entry.status, 200, 'production web server must serve the React entry');
   browser = await chromium.launch({
     headless: true,
     ...(process.env.PHARMACY_TEST_CHROMIUM
@@ -90,6 +79,9 @@ test('React production login screen — RTL, responsive layout, themes and keybo
           page.on('pageerror', error => errors.push(error.message));
           page.on('console', message => {
             if (message.type() === 'error') errors.push(message.text());
+          });
+          page.on('response', response => {
+            if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url());
           });
           await page.route('**/api/v1/**', route => route.fulfill({
             status: 200,
@@ -140,7 +132,7 @@ test('React production login screen — RTL, responsive layout, themes and keybo
           await page.keyboard.press('Tab');
           assert.ok(await page.evaluate(() => document.activeElement instanceof HTMLElement &&
             document.activeElement.matches(':focus-visible')), 'keyboard focus must remain visibly indicated');
-          assert.deepEqual(errors, [], 'no uncaught browser or console errors');
+          assert.deepEqual(errors, [], 'no uncaught browser errors or failed HTTP resources');
         } finally {
           await context.close();
         }
