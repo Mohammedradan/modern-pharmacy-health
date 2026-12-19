@@ -71,8 +71,8 @@
   background: var(--brand-soft);
 }
 .pref-tabs button[aria-pressed='true'] {
-  color: white;
-  background: var(--brand-hover);
+  color: var(--brand-action-text);
+  background: var(--brand-action-hover);
 }
 .pref-card p,
 .prefs small {

@@ -42,7 +42,7 @@
   height: 18px;
 }
 .books-tabs {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   gap: var(--s1);
@@ -58,8 +58,8 @@
   font-size: var(--text-sm);
 }
 .books-tabs button[aria-pressed='true'] {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
 }
 .books-tabs button[aria-pressed='false']:hover {
   background: var(--brand-soft);
@@ -129,15 +129,15 @@
   border-radius: var(--radius-control);
 }
 .books-stats .panel:first-child {
-  background: var(--ink);
-  color: white;
+  background: var(--inverse-surface);
+  color: var(--inverse-surface-text);
 }
 .books-stats .panel:first-child span {
-  color: var(--rail-text);
+  color: var(--inverse-surface-text);
 }
 .books-stats .panel:first-child svg {
-  color: var(--rail-accent);
-  background: var(--ink-2);
+  color: var(--brand-action-text);
+  background: var(--brand-action-bg);
 }
 .books .ui-table td {
   padding-block: 12px;
