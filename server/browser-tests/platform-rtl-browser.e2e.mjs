@@ -490,8 +490,10 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
       await salesTab.focus();
       await page.keyboard.press('Enter');
       assert.equal(await salesTab.getAttribute('aria-pressed'), 'true', 'POS tab is keyboard-operable');
-      await page.getByRole('searchbox', { name: 'رقم البيع أو الفاتورة' }).waitFor({ state: 'visible' });
-      await page.getByRole('status').filter({ hasText: /تحميل السجل|لا توجد مبيعات مطابقة/ }).waitFor({ state: 'visible' });
+      const salesSearch = page.getByRole('searchbox', { name: 'رقم البيع أو الفاتورة' });
+      await salesSearch.waitFor({ state: 'visible' });
+      await salesSearch.fill('synthetic-no-sale-' + randomBytes(8).toString('hex'));
+      await page.getByRole('status').filter({ hasText: 'لا توجد مبيعات مطابقة.' }).waitFor({ state: 'visible' });
       assert.deepEqual(errors, [], 'administrative workflows must not emit browser or resource errors');
     } finally {
       await context.close();
