@@ -10,7 +10,7 @@
   padding-inline: 26px;
 }
 .shop-top {
-  background: white;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .shop-between,
@@ -68,14 +68,14 @@
   color: var(--brand);
 }
 .shop-bag {
-  background: var(--brand);
+  background: var(--brand-action-bg);
   padding: 0 18px;
   border-radius: var(--radius-panel);
-  color: white;
+  color: var(--brand-action-text);
 }
 .shop-count {
-  background: #fcd695;
-  color: var(--ink);
+  background: var(--count-badge-bg);
+  color: var(--count-badge-text);
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
   min-width: 22px;
@@ -191,8 +191,8 @@
   min-height: 46px;
   gap: var(--s-sm);
   border-radius: var(--radius-panel);
-  color: white;
-  background: var(--brand-hover);
+  color: var(--brand-action-text);
+  background: var(--brand-action-hover);
   padding: 0 18px;
   font-size: var(--text-sm);
 }
@@ -207,7 +207,7 @@
   white-space: nowrap;
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   font-size: var(--text-xs);
   font-weight: 500;
   padding: 0 16px;
@@ -218,9 +218,9 @@
   border-color: var(--brand-line);
 }
 .shop-cats button[aria-pressed='true'] {
-  background: var(--brand);
-  color: white;
-  border-color: var(--brand);
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
+  border-color: var(--brand-action-bg);
 }
 .shop-grid,
 .shop-cards {
@@ -311,8 +311,8 @@
   color: var(--brand-hover);
 }
 .shop-product > .ui-button:not(:disabled):hover {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
 }
 .shop-more {
   justify-self: center;

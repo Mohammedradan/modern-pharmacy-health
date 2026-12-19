@@ -120,8 +120,8 @@ main.access {
   color: var(--muted);
 }
 .ac-go {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
   border-radius: var(--radius-control);
   width: 100%;
   min-height: 49px;
@@ -129,7 +129,7 @@ main.access {
   margin-top: 7px;
 }
 .ac-go:hover {
-  background: var(--brand-hover);
+  background: var(--brand-action-hover);
 }
 .ac-go:disabled {
   opacity: 0.7;

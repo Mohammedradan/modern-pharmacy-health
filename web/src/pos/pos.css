@@ -57,8 +57,8 @@
   justify-content: center;
 }
 .till-tabs button[aria-pressed='true'] {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
 }
 .till-search,
 .till-basket,

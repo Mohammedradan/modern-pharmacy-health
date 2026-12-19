@@ -1,0 +1,105 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const cwd = process.cwd();
+const webRoot = existsSync(join(cwd, 'src', 'style.css')) ? cwd : resolve(cwd, 'web');
+const read = (path: string) => readFileSync(join(webRoot, path), 'utf8');
+
+function declarations(source: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [, name, value] of source.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    if (name && value) values[name] = value.trim();
+  }
+  return values;
+}
+
+const style = read('src/style.css');
+const darkBlock = style.match(/:root:is\(\[data-theme="dark"\],\s*\.theme-dark\)\s*\{([^}]*)\}/s)?.[1] ?? '';
+const dark = declarations(darkBlock);
+
+function luminance(hex: string): number {
+  const value = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(value)) throw new Error('Invalid six-digit color: ' + hex);
+  const channels = [0, 2, 4].map(start => {
+    const channel = Number.parseInt(value.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+}
+
+function contrast(foreground: string, background: string): number {
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function rule(source: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^()|[\]\\]/g, '\\$&');
+  const match = new RegExp(escaped + '\\s*\\{([^{}]*)\\}', 's').exec(source);
+  if (!match) throw new Error('Missing CSS rule: ' + selector);
+  return match[1]!;
+}
+
+describe('React dark-theme contrast', () => {
+  it('provides dark-safe semantic pairs for actions, inverse surfaces and count badges', () => {
+    expect(dark['--brand-action-bg']).toBe('#0f766e');
+    expect(dark['--brand-action-hover']).toBe('#14524a');
+    expect(dark['--brand-action-text']).toBe('#ffffff');
+    expect(contrast(dark['--brand-action-text']!, dark['--brand-action-bg']!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark['--brand-action-text']!, dark['--brand-action-hover']!)).toBeGreaterThanOrEqual(4.5);
+
+    expect(dark['--inverse-surface']).toBe('#1a2f2b');
+    expect(dark['--inverse-surface-text']).toBe('#ecf5f2');
+    expect(contrast(dark['--inverse-surface-text']!, dark['--inverse-surface']!)).toBeGreaterThanOrEqual(4.5);
+
+    expect(dark['--count-badge-bg']).toBe('#fcd695');
+    expect(dark['--count-badge-text']).toBe('#102a26');
+    expect(contrast(dark['--count-badge-text']!, dark['--count-badge-bg']!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#ffffff', '#932c2c')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('uses dark-safe action tokens for primary and selected workspace controls', () => {
+    const access = read('src/access/access.css');
+    const books = read('src/books/books.css');
+    const care = read('src/care/care.css');
+    const pos = read('src/pos/pos.css');
+    const settings = read('src/settings/settings.css');
+    const store = read('src/store/store.css');
+    const management = read('src/management/management.css');
+
+    expect(rule(access, '.ac-go')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(access, '.ac-go')).toMatch(/color:\s*var\(--brand-action-text\)/);
+    expect(rule(books, ".books-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(books, ".books-tabs button[aria-pressed='true']")).toMatch(/color:\s*var\(--brand-action-text\)/);
+    expect(rule(pos, ".till-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(settings, ".pref-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-hover\)/);
+    expect(care).toMatch(/\.care \[aria-current='true'\][\s\S]*?\.care button\.primary\s*\{[^}]*background:\s*var\(--brand-action-hover\);[^}]*color:\s*var\(--brand-action-text\)/);
+    expect(rule(management, '.entity-step')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(management, '.entity-account-avatar')).toMatch(/color:\s*var\(--brand-action-text\);\s*background:\s*var\(--brand-action-bg\)/);
+    expect(rule(store, '.shop-bag')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(store, '.shop-bag')).toMatch(/color:\s*var\(--brand-action-text\)/);
+    expect(rule(store, '.shop-view .shop-hero a')).toMatch(/background:\s*var\(--brand-action-hover\)/);
+    expect(rule(store, ".shop-cats button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(store, '.shop-product > .ui-button:not(:disabled):hover')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(style, '.metrics a.metric-green')).toMatch(/linear-gradient\(135deg,\s*var\(--brand-action-bg\),\s*var\(--brand-action-hover\)\)/);
+  });
+
+  it('uses adaptive surfaces and high-contrast inverse labels in dark workspaces', () => {
+    const books = read('src/books/books.css');
+    const store = read('src/store/store.css');
+    const support = read('src/support/support.css');
+    const notifications = read('src/notifications/notifications.css');
+
+    expect(rule(books, '.books-tabs')).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule(books, '.books-stats .panel:first-child')).toMatch(/background:\s*var\(--inverse-surface\)/);
+    expect(rule(books, '.books-stats .panel:first-child')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
+    expect(rule(store, '.shop-top')).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule(store, '.shop-cats button')).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule(store, '.shop-count')).toMatch(/background:\s*var\(--count-badge-bg\)/);
+    expect(rule(store, '.shop-count')).toMatch(/color:\s*var\(--count-badge-text\)/);
+    expect(rule(support, '.desk-bar')).toMatch(/background:\s*var\(--inverse-surface\)/);
+    expect(rule(support, '.desk-bar')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
+    expect(rule(support, '.desk-bar > a,\n.desk-bar > button:not(.ui-button)')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
+    expect(rule(notifications, '.notification-count')).toMatch(/background:\s*var\(--danger-hover\)/);
+  });
+});

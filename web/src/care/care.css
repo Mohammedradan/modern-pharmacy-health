@@ -54,8 +54,8 @@
 }
 .care [aria-current='true'],
 .care button.primary {
-  background: var(--brand-hover);
-  color: white;
+  background: var(--brand-action-hover);
+  color: var(--brand-action-text);
 }
 .care-grid {
   display: grid;

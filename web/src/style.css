@@ -768,14 +768,14 @@ footer {
 
 /* The sales figure is the lead operational indicator, without fabricated trends. */
 .metrics a.metric-green {
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  color: #ffffff;
+  background: linear-gradient(135deg, var(--brand-action-bg), var(--brand-action-hover));
+  color: var(--brand-action-text);
   border-color: transparent;
   grid-column: span 2;
   min-height: 120px;
   box-shadow: 0 10px 28px rgb(11 122 110 / 22%);
 }
-.metrics a.metric-green strong { color: #ffffff; font-variant-numeric: tabular-nums; }
+.metrics a.metric-green strong { color: var(--brand-action-text); font-variant-numeric: tabular-nums; }
 @media (max-width: 1023px) {
   .branch { display: inline-flex; min-width: 0; max-width: 38%; }
   .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1267,6 +1267,13 @@ footer {
   --border-interactive: var(--line-control);
   --brand-primary: var(--brand);
   --brand-tonal: var(--brand-soft);
+  --brand-action-bg: var(--brand);
+  --brand-action-hover: var(--brand-hover);
+  --brand-action-text: #ffffff;
+  --inverse-surface: var(--ink);
+  --inverse-surface-text: #ffffff;
+  --count-badge-bg: #fcd695;
+  --count-badge-text: #102a26;
   --status-fefo-critical: var(--danger);
   --status-fefo-warn: var(--warning);
   --status-low-stock: var(--danger);
@@ -1298,6 +1305,13 @@ footer {
   --line-control: #7a9a92;
   --brand: #6ee7d8;
   --brand-hover: #99f6e4;
+  --brand-action-bg: #0f766e;
+  --brand-action-hover: #14524a;
+  --brand-action-text: #ffffff;
+  --inverse-surface: #1a2f2b;
+  --inverse-surface-text: #ecf5f2;
+  --count-badge-bg: #fcd695;
+  --count-badge-text: #102a26;
   --brand-soft: #173b36;
   --brand-line: #2f5f58;
   --teal: #6ee7d8;

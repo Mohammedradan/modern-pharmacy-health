@@ -36,15 +36,15 @@
 .desk-bar {
   padding: 14px;
   border-radius: var(--radius-card);
-  background: var(--ink);
-  color: white;
+  background: var(--inverse-surface);
+  color: var(--inverse-surface-text);
 }
 .desk-bar > a,
 .desk-bar > button:not(.ui-button) {
   display: flex;
   align-items: center;
   gap: var(--s-sm);
-  color: white;
+  color: var(--inverse-surface-text);
   font-weight: 500;
   min-height: 44px;
   padding: 6px;
