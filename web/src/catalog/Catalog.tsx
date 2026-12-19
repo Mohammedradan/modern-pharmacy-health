@@ -134,11 +134,11 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
       badge(row.isActive)
     );
   return (
-    <div className="catalog">
+    <div className="catalog ui-page-grid">
       <div className="cat-title">
         <div>
           <h1>دليل الأصناف</h1>
-          <small>
+          <small className="ui-page-meta">
             <Icon name="pin" />
             {access.branchName}
           </small>
@@ -154,7 +154,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
         )}
       </div>
       <section className="panel">
-        <div className="cat-tabs">
+        <div className="cat-tabs ui-tabs">
           {(Object.keys(sections) as Section[]).map((k) => (
             <button
               key={k}

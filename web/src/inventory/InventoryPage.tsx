@@ -392,11 +392,11 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
     setPage(1);
   }
   return (
-    <div className="stock-page">
+    <div className="stock-page ui-page-grid">
       <div className="stock-top">
         <div>
           <h1>المخزون والدفعات</h1>
-          <small>
+          <small className="ui-page-meta">
             <Icon name="pin" />
             {branchName} · {formatArabicCount(data.locations.length, { zero: 'لا توجد مواقع نشطة', one: 'موقع نشط واحد', two: 'موقعان نشطان', few: '{count} مواقع نشطة', many: '{count} موقعًا نشطًا', other: '{count} موقع نشط' })}
           </small>
@@ -463,7 +463,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         }}
       />
       <section className="panel">
-        <div className="stock-tabs" role="group" aria-label="أقسام المخزون">
+        <div className="stock-tabs ui-tabs" role="group" aria-label="أقسام المخزون">
           {(Object.keys(tabs) as Tab[]).map((key) => (
             <button
               key={key}
