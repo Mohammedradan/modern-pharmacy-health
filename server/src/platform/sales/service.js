@@ -279,5 +279,9 @@ export function getSale(db,{branchId,saleId}) {
     CAST(quantity_base AS TEXT) AS quantity_base,CAST(unit_cost_scaled AS TEXT) AS unit_cost_scaled,
     CAST(line_value_scaled AS TEXT) AS line_value_scaled,created_at
     FROM sale_issue_lines WHERE sale_issue_id=? AND branch_id=? ORDER BY id`).all(issue.id,branchId);
+  sale.source_order_number=sale.source_order_id
+    ? db.prepare('SELECT order_number FROM orders WHERE id=? AND branch_id=?')
+      .get(sale.source_order_id,branchId)?.order_number??null
+    : null;
   return {...sale,lines,issue};
 }

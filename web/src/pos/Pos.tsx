@@ -15,8 +15,11 @@ const tabs = {
 export function Pos(ctx: Context) {
   const can = (p: string) => ctx.permissions.includes(p),
     sell = can('sales.sale.create') && can('catalog.product.read');
-  const [tab, select] = useState<keyof typeof tabs>(sell ? 'sell' : 'sales'),
-    [id, open] = useState('');
+  const linkedSale = new URLSearchParams(location.search).get('sale') ?? '';
+  const [tab, select] = useState<keyof typeof tabs>(
+      linkedSale ? 'sales' : sell ? 'sell' : 'sales',
+    ),
+    [id, open] = useState(linkedSale);
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
   }, []);
@@ -129,7 +132,14 @@ function Journal({
             empty="لا توجد مبيعات مطابقة."
             rowKey={(r) => r.id}
             columns={[
-              { label: 'رقم البيع', cell: (r) => <bdi>{r.saleNumber}</bdi> },
+              {
+                label: 'رقم البيع',
+                cell: (r) => (
+                  <>
+                    <bdi>{r.saleNumber}</bdi> {r.sourceType === 'order' && <small>من طلب</small>}
+                  </>
+                ),
+              },
               { label: 'الفاتورة', cell: (r) => <bdi>{r.invoiceNumber || '—'}</bdi> },
               { label: 'التاريخ', cell: (r) => date(r.createdAt) },
               {

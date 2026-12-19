@@ -18,6 +18,7 @@ import {
   type OrderHoldStatus,
   type OrderQueueResponse,
   type OrderQueueRow,
+  type OrderSaleLink,
   type OrderStatus,
   type OrderStockHold,
 } from '../../../server/contracts/orders.js';
@@ -95,6 +96,16 @@ export const orderFulfillmentSchema = z.object({
 }) satisfies z.ZodType<OrderFulfillment>;
 type _fulfillmentExact = Expect<Equals<z.infer<typeof orderFulfillmentSchema>, OrderFulfillment>>;
 
+export const orderSaleLinkSchema = z.object({
+  id: text,
+  saleNumber: text,
+  saleStatus: text,
+  invoiceId: optional,
+  invoiceStatus: optional,
+  settlementStatus: optional,
+}) satisfies z.ZodType<OrderSaleLink>;
+type _saleLinkExact = Expect<Equals<z.infer<typeof orderSaleLinkSchema>, OrderSaleLink>>;
+
 export const orderDetailSchema = z.object({
   id: text,
   order_number: text,
@@ -109,6 +120,7 @@ export const orderDetailSchema = z.object({
   scale: z.int().min(0).max(6),
   handoverReady: z.boolean(),
   hold: orderStockHoldSchema.nullable(),
+  sale: orderSaleLinkSchema.nullable(),
   lines: z.array(orderDetailLineSchema),
   events: z.array(orderEventSchema),
   fulfillment: orderFulfillmentSchema.nullable(),

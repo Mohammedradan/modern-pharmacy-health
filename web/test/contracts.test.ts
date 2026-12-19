@@ -145,6 +145,7 @@ describe('order contracts', () => {
       scale: 0,
       handoverReady: false,
       hold: null,
+      sale: null,
       lines: [],
       events: [],
       fulfillment: null,

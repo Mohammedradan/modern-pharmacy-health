@@ -41,7 +41,7 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         const search = String(query.search ?? '').trim();
         if (!Number.isSafeInteger(offset) || offset < 0 || search.length > 80) throw new TypeError('Invalid sales query.');
         const invoices = hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode:'finance.invoice.read'});
-        const rows = db.prepare(`SELECT s.id, s.sale_number AS saleNumber, s.status, s.created_at AS createdAt,
+        const rows = db.prepare(`SELECT s.id, s.sale_number AS saleNumber, s.status, s.source_type AS sourceType, s.created_at AS createdAt,
           CAST(s.total_minor AS TEXT) AS totalMinor, s.currency_code AS currencyCode, s.currency_minor_scale AS scale,
           i.invoice_number AS invoiceNumber FROM sales s
           LEFT JOIN invoices i ON ? AND i.branch_id=s.branch_id AND i.sale_id=s.id

@@ -338,10 +338,19 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
   assert.equal(converted.status,'posted');
   assert.equal(converted.totalMinor,'1200');
+  const pendingSale=getOrder(db,{branchId,orderId:created.id,workspace:true,now});
+  assert.equal(pendingSale.sale.saleNumber,converted.saleNumber);
+  assert.equal(pendingSale.sale.invoiceId,null);
+  assert.equal(pendingSale.handoverReady,false);
+  assert.equal(getSale(db,{branchId,saleId:converted.id}).source_order_number,created.orderNumber);
   assert.throws(()=>completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m7-order-collect-before-invoice',now}),/invoiced and settled/);
   const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-order-bank-method',now});
   issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:converted.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:converted.totalMinor}],
     idempotencyKey:'m7-order-invoice',now});
+  const settledSaleLink=getOrder(db,{branchId,orderId:created.id,workspace:true,now}).sale;
+  assert.equal(settledSaleLink.saleNumber,converted.saleNumber);
+  assert.notEqual(settledSaleLink.invoiceId,null);
+  assert.equal(settledSaleLink.settlementStatus,'paid');
   assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');

@@ -410,7 +410,12 @@ export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toI
       JOIN units u ON u.id=pu.unit_id WHERE ol.order_id=? AND ol.branch_id=?`).all(orderId,branchId);
     const names=new Map(units.map(u=>[u.id,u.name]));
     const scale=db.prepare('SELECT minor_unit_scale AS scale FROM currencies WHERE code=?').get(order.currency_code).scale;
-    return {...order,lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,
+    const sale=db.prepare(`SELECT s.id,s.sale_number AS saleNumber,s.status AS saleStatus,
+      i.id AS invoiceId,i.status AS invoiceStatus,i.settlement_status AS settlementStatus
+      FROM sales s LEFT JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id
+      WHERE s.branch_id=? AND s.source_order_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 1`)
+      .get(branchId,orderId)??null;
+    return {...order,lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
       handoverReady:Boolean(settledSale(db,branchId,orderId))};
   }
   return {...order,lines,events,fulfillment};

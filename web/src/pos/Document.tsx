@@ -193,6 +193,8 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
   const sale = data?.sale,
     invoice = data?.invoice,
     can = (p: string) => ctx.permissions.includes(p),
+    payable =
+      !!sale && sale.status === 'posted' && sale.invoiceId === null && can('finance.invoice.issue'),
     path = '/sales/' + encodeURIComponent(id);
   const snapshot = data && <Snapshot {...data} branch={ctx.name} />;
   return (
@@ -211,8 +213,11 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
               </Button>
               {createPortal(<div className="till-print">{snapshot}</div>, document.body)}
             </>
-          ) : sale.source_type !== 'pos' ? (
-            <small>بيع مرتبط بطلب · للعرض فقط.</small>
+          ) : sale.source_type !== 'pos' && !payable ? (
+            <small>
+              بيع مرتبط{sale.source_order_number ? ' بالطلب ' : ' بطلب'}
+              {sale.source_order_number && <bdi>{sale.source_order_number}</bdi>} · للعرض فقط.
+            </small>
           ) : sale.status === 'draft' ? (
             <>
               <p>راجع أسعار الخادم. ترحيل البيع يخصم المخزون ولا يسجّل تحصيلًا.</p>
@@ -272,12 +277,20 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
                 </div>
               )}
             </>
-          ) : sale.status === 'posted' && sale.invoiceId === null && can('finance.invoice.issue') ? (
-            <Payment
-              sale={sale}
-              busy={busy}
-              submit={(c, r, ok) => send(() => issue(sale, c, r, ok), 'invoice', refresh)}
-            />
+          ) : payable ? (
+            <>
+              {sale.source_type === 'order' && (
+                <small>
+                  بيع ناتج عن الطلب <bdi>{sale.source_order_number ?? '—'}</bdi> · رُحّل
+                  وخصم المخزون عند التحويل، وأصدرت الفاتورة التحصيل.
+                </small>
+              )}
+              <Payment
+                sale={sale}
+                busy={busy}
+                submit={(c, r, ok) => send(() => issue(sale, c, r, ok), 'invoice', refresh)}
+              />
+            </>
           ) : null}
         </>
       )}

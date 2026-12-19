@@ -17,7 +17,7 @@ import {
   type Action,
   type Courier,
   type Order,
-  type Queue,
+  type Rights,
   type Row,
 } from './model';
 export type Selection = { row: Row; action: 'deliver' | 'fail' | undefined };
@@ -54,7 +54,7 @@ export function Contact({
     </div>
   );
 }
-function Details({ order: o }: { order: Order }) {
+function Details({ order: o, canOpenPos }: { order: Order; canOpenPos: boolean }) {
   const hold = o.hold;
   return (
     <>
@@ -103,8 +103,31 @@ function Details({ order: o }: { order: Order }) {
             }[hold.status]
           : 'لا يوجد'}
       </p>
+      {o.sale && (
+        <p className="hold">
+          <Icon name="cart" /> البيع: <bdi>{o.sale.saleNumber}</bdi> ·{' '}
+          {o.sale.invoiceId
+            ? 'فاتورة ' +
+              (o.sale.invoiceStatus === 'issued' ? 'صادرة' : o.sale.invoiceStatus) +
+              (o.sale.settlementStatus === 'paid'
+                ? ' · مسددة'
+                : o.sale.settlementStatus === 'credit'
+                  ? ' · آجلة'
+                  : '')
+            : 'بانتظار إصدار الفاتورة من نقطة البيع'}
+        </p>
+      )}
+      {o.sale && !o.sale.invoiceId && canOpenPos && (
+        <p>
+          <a href={'/app/pos?sale=' + encodeURIComponent(o.sale.id)}>فتح البيع في نقطة البيع</a>
+        </p>
+      )}
       {o.status === 'ready' && !o.handoverReady && (
-        <p className="warn">التسليم معلّق حتى ترحيل البيع والصرف وإصدار فاتورة مسوّاة نقدًا أو آجلًا.</p>
+        <p className="warn">
+          {o.sale
+            ? 'البيع مرحّل. أصدر الفاتورة من نقطة البيع حتى يمكن التسليم أو الاستلام.'
+            : 'التسليم معلّق حتى تحويل الطلب إلى بيع وإصدار فاتورة مسوّاة نقدًا أو آجلًا.'}
+        </p>
       )}
       <details>
         <summary>سجل الطلب ({o.events.length})</summary>
@@ -126,7 +149,8 @@ type Props = {
   selection: Selection;
   branchId: string;
   branchName: string;
-  rights: Pick<Queue, 'review' | 'dispatch'>;
+  rights: Rights;
+  canOpenPos: boolean;
   close: () => void;
   refresh: (text?: string) => void;
 };
@@ -135,6 +159,7 @@ export function OrderDialog({
   branchId,
   branchName,
   rights,
+  canOpenPos,
   close,
   refresh,
 }: Props) {
@@ -201,8 +226,12 @@ export function OrderDialog({
     fail('');
     wait(true);
     try {
-      await write(command(action, row, order, reason, courier));
-      const text = `تم تنفيذ «${actions[action]}» للطلب ${row.orderNumber}`;
+      const response = (await write(command(action, row, order, reason, courier))) as {
+        result?: { saleNumber?: string };
+      };
+      const saleNumber =
+        action === 'convert-to-sale' ? response?.result?.saleNumber : undefined;
+      const text = `تم تنفيذ «${actions[action]}» للطلب ${row.orderNumber}${saleNumber ? ` — البيع ${saleNumber}` : ''}`;
       refresh(text);
       if (outcome) close();
       else {
@@ -243,6 +272,9 @@ export function OrderDialog({
             address={order?.delivery_address ?? row.address}
           />
           {action === 'accept' && <p>يُحجز المخزون المتاح دون ترحيل بيع أو تحصيل مبلغ.</p>}
+          {action === 'convert-to-sale' && (
+            <p>يُرحّل البيع ويرصّد المخزون المحجوز دون تسجيل تحصيل. تصدر الفاتورة لاحقًا من نقطة البيع.</p>
+          )}
           {action === 'assign-courier' &&
             (roster ? (
               roster.length ? (
@@ -278,7 +310,7 @@ export function OrderDialog({
           )}
         </>
       ) : order ? (
-        <Details order={order} />
+        <Details order={order} canOpenPos={canOpenPos} />
       ) : (
         !error && <Notice kind="loading">تحميل الطلب…</Notice>
       )}

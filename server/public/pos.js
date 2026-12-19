@@ -302,8 +302,10 @@ async function openSale(id) {
         await reloadSale(id, 'تم إلغاء المسودة، لكن تعذر تحديث العرض. أعد فتح المستند أو اضغط تحديث.');
       })));
     }
-  } else if (sale.status === 'posted' && sale.source_type === 'pos' && sale.invoiceId === null && can('finance.invoice.issue')) {
-    note.textContent = 'تم ترحيل البيع. لا تُصدر الفاتورة إلا بعد استلام المبلغ.';
+  } else if (sale.status === 'posted' && (sale.source_type === 'pos' || sale.source_type === 'order') && sale.invoiceId === null && can('finance.invoice.issue')) {
+    note.textContent = sale.source_type === 'order'
+      ? 'بيع ناتج عن طلب. صُرف المخزون عند التحويل؛ سجّل التحصيل لإصدار الفاتورة.'
+      : 'تم ترحيل البيع. لا تُصدر الفاتورة إلا بعد استلام المبلغ.';
     const options = await api.request('/sales/checkout-options');
     verifyBranch(options.branchId);
     paymentControls(sale, options);
