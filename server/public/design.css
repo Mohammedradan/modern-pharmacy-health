@@ -228,7 +228,7 @@ input:is([type='checkbox'], [type='radio']) {
 .status-posted, .status-approved { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-line); }
 .status-suspended, .status-rejected, .status-archived { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); }
 .status-pending { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-line); }
-.pill.off { background: var(--danger-soft); color: var(--danger); }
+.pill.off { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
 
 /* One selection recipe for rows, tickets, modes and tabs — the previous four
    per-page styles all collapsed into this rule (UI audit: active state). */
