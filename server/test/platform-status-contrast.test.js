@@ -40,10 +40,11 @@ function declaration(rule, name) {
 
 function resolveColor(value, tokens, label) {
   assert.ok(value, label + ' must declare a color');
-  const reference = /^var\((--[a-z0-9-]+)\)$/i.exec(value);
+  const reference = /^var\((--[a-z0-9-]+)\)$/i.exec(value)?.[1]
+    ?? (/^--[a-z0-9-]+$/i.test(value) ? value : undefined);
   if (reference) {
-    const resolved = tokens.get(reference[1]);
-    assert.ok(resolved, label + ' references missing ' + reference[1]);
+    const resolved = tokens.get(reference);
+    assert.ok(resolved, label + ' references missing ' + reference);
     return resolveColor(resolved, tokens, label);
   }
   if (value.toLowerCase() === 'white') return '#ffffff';
