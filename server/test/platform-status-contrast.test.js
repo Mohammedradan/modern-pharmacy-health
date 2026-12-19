@@ -51,7 +51,9 @@ function resolveColor(value, tokens, label) {
     return resolveColor(resolved, tokens, label);
   }
   if (value.toLowerCase() === 'white') return '#ffffff';
-  assert.match(value, /^#[0-9a-f]{6}$/i, label + ' must resolve to a six-digit hex color (got ' + value + ')');
+  const shortHex = /^#([0-9a-f]{3})$/i.exec(value);
+  if (shortHex) return '#' + [...shortHex[1]].map(channel => channel + channel).join('').toLowerCase();
+  assert.match(value, /^#[0-9a-f]{6}$/i, label + ' must resolve to a three- or six-digit hex color (got ' + value + ')');
   return value.toLowerCase();
 }
 
