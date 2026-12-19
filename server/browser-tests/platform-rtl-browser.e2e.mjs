@@ -472,7 +472,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
       }
       const ordersSearch = page.getByRole('searchbox', { name: 'بحث في الطلبات' });
       await ordersSearch.fill('synthetic-no-order-' + randomBytes(8).toString('hex'));
-      await page.getByRole('status').filter({ hasText: 'لا توجد طلبات تطابق البحث أو التصفية الحالية.' }).waitFor({ state: 'visible' });
+      await page.locator('.ui-notice.empty').filter({ hasText: 'لا توجد طلبات تطابق البحث أو التصفية الحالية.' }).waitFor({ state: 'visible' });
 
       await checkPage(page, baseUrl, '/app/inventory', errors);
       await page.getByRole('heading', { name: 'المخزون والدفعات' }).waitFor({ state: 'visible' });
@@ -482,7 +482,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
       assert.equal(await batchesTab.getAttribute('aria-pressed'), 'true', 'inventory tab is keyboard-operable');
       const inventorySearch = page.getByRole('searchbox', { name: 'بحث في المخزون' });
       await inventorySearch.fill('synthetic-no-stock-' + randomBytes(8).toString('hex'));
-      await page.getByRole('status').filter({ hasText: 'لا توجد سجلات مطابقة.' }).waitFor({ state: 'visible' });
+      await page.locator('.ui-notice.empty').filter({ hasText: 'لا توجد سجلات مطابقة.' }).waitFor({ state: 'visible' });
 
       await checkPage(page, baseUrl, '/app/pos', errors);
       await page.getByRole('heading', { name: 'نقطة البيع' }).waitFor({ state: 'visible' });
@@ -493,7 +493,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
       const salesSearch = page.getByRole('searchbox', { name: 'رقم البيع أو الفاتورة' });
       await salesSearch.waitFor({ state: 'visible' });
       await salesSearch.fill('synthetic-no-sale-' + randomBytes(8).toString('hex'));
-      await page.getByRole('status').filter({ hasText: 'لا توجد مبيعات مطابقة.' }).waitFor({ state: 'visible' });
+      await page.locator('.ui-notice.empty').filter({ hasText: 'لا توجد مبيعات مطابقة.' }).waitFor({ state: 'visible' });
       assert.deepEqual(errors, [], 'administrative workflows must not emit browser or resource errors');
     } finally {
       await context.close();
