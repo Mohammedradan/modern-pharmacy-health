@@ -1,10 +1,4 @@
-.stock-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--gap);
-}
 .stock-top,
-.stock-top small,
 .stock-tools,
 .stock-cards button,
 .stock-tabs,
@@ -20,14 +14,6 @@
 }
 .stock-top h1 {
   font-size: 26px;
-}
-.stock-top small {
-  font-size: var(--text-xs);
-  gap: var(--s-xs);
-}
-.stock-top small svg {
-  width: 16px;
-  color: var(--brand);
 }
 .stock-tools .quiet {
   background: white;
@@ -91,12 +77,6 @@
   font-weight: 600;
   color: var(--muted);
   border-bottom: 3px solid transparent;
-}
-.stock-tabs [aria-pressed='true'] {
-  color: var(--brand);
-  background: var(--brand-soft);
-  border-color: var(--brand);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .stock-filters {
   padding: 18px 18px 10px;

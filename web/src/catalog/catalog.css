@@ -1,10 +1,4 @@
-.catalog {
-  display: grid;
-  gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr);
-}
 .cat-title,
-.cat-title small,
 .cat-tabs,
 .cat-tabs button,
 .cat-tools,
@@ -23,14 +17,6 @@
 .cat-title h1 {
   font-size: 26px;
 }
-.cat-title small {
-  font-size: var(--text-xs);
-  gap: var(--s-xs);
-}
-.cat-title small svg {
-  width: 16px;
-  color: var(--brand);
-}
 .cat-tabs {
   padding: 12px 18px 0;
   border-bottom: 1px solid var(--line);
@@ -44,12 +30,6 @@
   font-weight: 600;
   color: var(--muted);
   gap: var(--s-xs);
-}
-.cat-tabs button[aria-pressed='true'] {
-  border-color: var(--brand);
-  color: var(--brand);
-  background: var(--brand-soft);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
 }
 .cat-tools {
   padding: 18px;
