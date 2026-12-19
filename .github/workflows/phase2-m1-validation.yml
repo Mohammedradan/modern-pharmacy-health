@@ -78,6 +78,10 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.66.0
           npx playwright install --with-deps chromium
 
+      - name: Run React production-browser responsive and RTL acceptance
+        working-directory: server
+        run: node --test browser-tests/react-rtl-browser.e2e.mjs
+
       - name: Run T6 RTL responsive browser acceptance
         working-directory: server
         run: node --test browser-tests/platform-rtl-browser.e2e.mjs
