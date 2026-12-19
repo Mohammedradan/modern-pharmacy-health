@@ -488,9 +488,9 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
 
             const contrast = await page.evaluate(() => {
               function rgba(value) {
-                const match = value.match(/rgba?\\(([^)]+)\\)/);
+                const match = value.match(/rgba?\(([^)]+)\)/);
                 if (!match) return null;
-                const parts = match[1].trim().split(/[\\s,/]+/).filter(Boolean).map(Number);
+                const parts = match[1].trim().split(/[\s,/]+/).filter(Boolean).map(Number);
                 if (parts.length < 3) return null;
                 return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
               }
