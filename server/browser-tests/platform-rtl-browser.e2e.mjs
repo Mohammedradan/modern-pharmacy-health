@@ -436,6 +436,138 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
     }
   });
 
+  await t.test('authenticated React workspaces retain dark-theme contrast at supported widths', async suite => {
+    const darkViewports = [
+      { name: 'phone-320', width: 320, height: 740 },
+      { name: 'phone-375', width: 375, height: 812 },
+      { name: 'phone-390', width: 390, height: 844 },
+      { name: 'tablet-768', width: 768, height: 1024 },
+      { name: 'desktop-1440', width: 1440, height: 900 }
+    ];
+    const routes = ['/app/dashboard', '/app/orders', '/app/inventory', '/app/pos'];
+
+    for (const viewport of darkViewports) {
+      await suite.test(viewport.name, async () => {
+        const context = await browser.newContext({
+          storageState: ownerState,
+          viewport: { width: viewport.width, height: viewport.height },
+          isMobile: viewport.width < 600,
+          hasTouch: viewport.width < 1024,
+          deviceScaleFactor: viewport.width < 600 ? 2 : 1,
+          locale: 'ar-YE',
+          timezoneId: 'Asia/Aden',
+          reducedMotion: 'reduce'
+        });
+        await context.addInitScript(() => {
+          localStorage.setItem('pharmacy-theme', 'dark');
+        });
+
+        try {
+          const page = await context.newPage();
+          const errors = [];
+          page.on('pageerror', error => errors.push('pageerror: ' + error.message));
+          page.on('console', message => {
+            if (message.type() === 'error') errors.push('console: ' + message.text());
+          });
+          page.on('response', response => {
+            if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url());
+          });
+
+          for (const route of routes) {
+            await checkPage(page, baseUrl, route, errors);
+            const theme = await page.evaluate(() => ({
+              name: document.documentElement.dataset.theme,
+              page: getComputedStyle(document.documentElement).getPropertyValue('--page').trim(),
+              surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
+              ink: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()
+            }));
+            assert.equal(theme.name, 'dark', route + ': saved dark theme must apply before React renders');
+            assert.equal(theme.page, '#0a1715', route + ': dark page token');
+            assert.equal(theme.surface, '#12211e', route + ': dark surface token');
+            assert.equal(theme.ink, '#ecf5f2', route + ': dark text token');
+
+            const contrast = await page.evaluate(() => {
+              function rgba(value) {
+                const match = value.match(/rgba?\\(([^)]+)\\)/);
+                if (!match) return null;
+                const parts = match[1].trim().split(/[\\s,/]+/).filter(Boolean).map(Number);
+                if (parts.length < 3) return null;
+                return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+              }
+              function background(element) {
+                for (let node = element; node; node = node.parentElement) {
+                  const color = rgba(getComputedStyle(node).backgroundColor);
+                  if (color && color.a >= 0.99) return color;
+                }
+                return { r: 10, g: 23, b: 21, a: 1 };
+              }
+              function luminance(color) {
+                const channel = value => {
+                  const v = value / 255;
+                  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                };
+                return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+              }
+              return [...document.querySelectorAll(
+                'main h1, main h2, .metrics a, .tasks a, .shortcuts a, .status, .ui-notice, .ui-search, .ui-select'
+              )].filter(element => element.getClientRects().length && element.textContent.trim()).map(element => {
+                const foreground = rgba(getComputedStyle(element).color);
+                const backdrop = background(element);
+                if (!foreground || foreground.a < 0.99) return null;
+                const values = [luminance(foreground), luminance(backdrop)].sort((a, b) => b - a);
+                return {
+                  selector: element.tagName.toLowerCase() + (element.className?.baseVal || element.className || ''),
+                  text: element.textContent.trim().slice(0, 48),
+                  ratio: (values[0] + 0.05) / (values[1] + 0.05)
+                };
+              }).filter(Boolean);
+            });
+            assert.ok(contrast.length > 0, route + ': expected visible text samples for dark-theme contrast');
+            const failing = contrast.filter(sample => sample.ratio < 4.5);
+            assert.deepEqual(failing, [], route + ': dark-theme text contrast must meet 4.5:1: ' + JSON.stringify(contrast));
+          }
+
+          if (viewport.width <= 1023) {
+            const menu = page.locator('.staff-layout > header button.menu');
+            await menu.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() =>
+              document.querySelector('.staff-layout dialog.drawer')?.open === true,
+            undefined, { timeout: 15_000 });
+
+            const drawer = page.locator('.staff-layout dialog.drawer');
+            assert.equal(await menu.getAttribute('aria-haspopup'), 'dialog');
+            assert.equal(await drawer.evaluate(node => node.contains(document.activeElement)), true,
+              'opening the modal drawer must move focus inside it');
+
+            const firstGroup = drawer.locator('.nav-group-toggle').first();
+            const before = await firstGroup.getAttribute('aria-expanded');
+            await firstGroup.focus();
+            await page.keyboard.press('Enter');
+            const afterEnter = await firstGroup.getAttribute('aria-expanded');
+            assert.notEqual(afterEnter, before, 'Enter toggles the focused navigation group');
+            await page.keyboard.press('Space');
+            assert.equal(await firstGroup.getAttribute('aria-expanded'), before,
+              'Space toggles the focused navigation group back');
+
+            await page.keyboard.press('Shift+Tab');
+            assert.equal(await drawer.evaluate(node => node.contains(document.activeElement)), true,
+              'keyboard focus must remain inside the modal drawer');
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() =>
+              document.querySelector('.staff-layout dialog.drawer')?.open === false,
+            undefined, { timeout: 15_000 });
+            assert.equal(await menu.evaluate(node => document.activeElement === node), true,
+              'closing the drawer must restore focus to its trigger');
+          }
+          assert.deepEqual(errors, [], viewport.name + ': dark React workspaces must not emit browser errors');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  });
+
   await t.test('customer care and account workspaces remain usable on touch layouts', async suite => {
     for (const viewport of viewports.filter(item => item.mobile)) {
       await suite.test(viewport.name, async () => {
