@@ -102,4 +102,27 @@ describe('React dark-theme contrast', () => {
     expect(rule(support, '.desk-bar > a,\n.desk-bar > button:not(.ui-button)')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
     expect(rule(notifications, '.notification-count')).toMatch(/background:\s*var\(--danger-hover\)/);
   });
+
+  it('keeps mobile table cards, dialogs and native choice menus on adaptive surfaces', () => {
+    const components = read('src/ui/components.css');
+    const mobileTable = rule(components, '.ui-table tr');
+    const dialog = rule(components, '.ui-dialog');
+    const nativeOptions = rule(components, '.ui-select option,\n.ui-select optgroup');
+
+    expect(mobileTable).toMatch(/background:\s*var\(--surface-muted\)/);
+    expect(mobileTable).toMatch(/border-radius:\s*var\(--radius-panel\)/);
+    expect(dialog).toMatch(/background:\s*var\(--surface\)/);
+    expect(dialog).toMatch(/color:\s*var\(--ink\)/);
+    expect(dialog).toMatch(/border:\s*1px solid var\(--line\)/);
+    expect(nativeOptions).toMatch(/background-color:\s*var\(--surface\)/);
+    expect(nativeOptions).toMatch(/color:\s*var\(--ink\)/);
+
+    expect(dark['--surface']).toBe('#12211e');
+    expect(dark['--surface-muted']).toBe('#1a2f2b');
+    expect(contrast(dark['--muted']!, dark['--surface-muted']!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark['--ink-2']!, dark['--surface-muted']!)).toBeGreaterThanOrEqual(4.5);
+    expect(darkBlock).toMatch(/color-scheme:\s*dark/);
+    expect(rule(style, '.matches')).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule(style, '.matches a')).toMatch(/color:\s*var\(--ink\)/);
+  });
 });
