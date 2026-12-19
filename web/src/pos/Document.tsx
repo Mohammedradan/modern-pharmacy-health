@@ -56,6 +56,16 @@ function Snapshot({ sale, invoice, branch }: SnapshotProps) {
           </article>
         );
       })}
+      {BigInt(doc.tax_minor) > 0n && (
+        <div className="till-sum till-charge">
+          الضريبة <bdi>{amount(doc.tax_minor)}</bdi>
+        </div>
+      )}
+      {BigInt(doc.delivery_fee_minor) > 0n && (
+        <div className="till-sum till-charge">
+          رسوم التوصيل <bdi>{amount(doc.delivery_fee_minor)}</bdi>
+        </div>
+      )}
       <div className="till-sum">
         الإجمالي{' '}
         <strong>

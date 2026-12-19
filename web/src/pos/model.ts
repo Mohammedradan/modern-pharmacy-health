@@ -54,6 +54,8 @@ const doc = z.object({
   branch_id: text,
   currency_code: text,
   currency_minor_scale: scale,
+  tax_minor: digits,
+  delivery_fee_minor: digits,
   total_minor: digits,
   created_at: text,
 });

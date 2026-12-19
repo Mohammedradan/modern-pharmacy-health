@@ -266,6 +266,13 @@ async function openSale(id) {
     row.append(node('strong',line.product_name_snapshot), node('small',`${line.sku_snapshot} · ${quantity} ${unit} × ${amount(line.unit_price_minor)}`), node('b',amount(line.line_total_minor)));
     root.append(row);
   }
+  for (const [label, value] of [['الضريبة', doc.tax_minor], ['رسوم التوصيل', doc.delivery_fee_minor]]) {
+    if (BigInt(value ?? '0') > 0n) {
+      const charge = node('article');
+      charge.append(node('strong', label), node('b', amount(value)));
+      root.append(charge);
+    }
+  }
   $('#amount').textContent = amount(doc.total_minor);
   const note = $('#doc-note');
   const actions = $('#actions');

@@ -40,6 +40,8 @@ const sale: Sale = {
   source_type: 'pos',
   source_order_id: null,
   source_order_number: null,
+  tax_minor: '0',
+  delivery_fee_minor: '0',
   total_minor: '500',
   currency_code: 'YER',
   currency_minor_scale: 2,

@@ -190,6 +190,12 @@
 .till-sum strong {
   font-size: 18px;
 }
+.till-sum.till-charge {
+  background: transparent;
+  color: inherit;
+  padding: 4px 14px;
+  font-weight: 400;
+}
 .till-alert {
   background: var(--warning-soft);
   color: var(--warning);
