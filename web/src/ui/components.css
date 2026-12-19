@@ -101,16 +101,22 @@
   font: inherit;
 }
 .ui-dialog {
-  border: none;
   width: min(92vw, 420px);
+  border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   padding: 20px;
+  background: var(--surface);
   color: var(--ink);
   max-height: 90vh;
   overflow: auto;
   text-align: start;
   font-weight: 400;
   font-size: var(--text-md);
+}
+.ui-select option,
+.ui-select optgroup {
+  background-color: var(--surface);
+  color: var(--ink);
 }
 .ui-dialog::backdrop {
   background: #07182e88;
@@ -205,8 +211,14 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-xs);
+    margin-block-start: var(--s2);
     padding: 10px 14px;
-    border-top: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--surface-muted);
+  }
+  .ui-table tr:first-child {
+    margin-block-start: 0;
   }
   .ui-table td,
   .ui-table tr > :first-child {
