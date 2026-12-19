@@ -436,6 +436,68 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
     }
   });
 
+  await t.test('orders, inventory and POS support keyboard interaction and empty states', async () => {
+    const context = await browser.newContext({
+      storageState: ownerState,
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      locale: 'ar-YE',
+      timezoneId: 'Asia/Aden',
+      reducedMotion: 'reduce'
+    });
+    try {
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push('pageerror: ' + error.message));
+      page.on('console', message => {
+        if (message.type() === 'error') errors.push('console: ' + message.text());
+      });
+      page.on('response', response => {
+        if (response.status() >= 400) errors.push('HTTP ' + response.status() + ' ' + response.url());
+      });
+
+      await checkPage(page, baseUrl, '/app/orders', errors);
+      await page.getByRole('heading', { name: 'الطلبات والعمليات' }).waitFor({ state: 'visible' });
+      const orderNumber = page.locator('.dispatch-number').first();
+      if (await orderNumber.count()) {
+        await orderNumber.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.locator('dialog.dispatch-dialog[open]');
+        await dialog.waitFor({ state: 'visible' });
+        await dialog.getByRole('heading', { name: /^طلب/ }).waitFor({ state: 'visible' });
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+      }
+      const ordersSearch = page.getByRole('searchbox', { name: 'بحث في الطلبات' });
+      await ordersSearch.fill('synthetic-no-order-' + randomBytes(8).toString('hex'));
+      await page.getByRole('status').filter({ hasText: 'لا توجد طلبات تطابق البحث أو التصفية الحالية.' }).waitFor({ state: 'visible' });
+
+      await checkPage(page, baseUrl, '/app/inventory', errors);
+      await page.getByRole('heading', { name: 'المخزون والدفعات' }).waitFor({ state: 'visible' });
+      const batchesTab = page.getByRole('button', { name: 'الدفعات', exact: true });
+      await batchesTab.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await batchesTab.getAttribute('aria-pressed'), 'true', 'inventory tab is keyboard-operable');
+      const inventorySearch = page.getByRole('searchbox', { name: 'بحث في المخزون' });
+      await inventorySearch.fill('synthetic-no-stock-' + randomBytes(8).toString('hex'));
+      await page.getByRole('status').filter({ hasText: 'لا توجد سجلات مطابقة.' }).waitFor({ state: 'visible' });
+
+      await checkPage(page, baseUrl, '/app/pos', errors);
+      await page.getByRole('heading', { name: 'نقطة البيع' }).waitFor({ state: 'visible' });
+      const salesTab = page.getByRole('button', { name: 'سجل المبيعات' });
+      await salesTab.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await salesTab.getAttribute('aria-pressed'), 'true', 'POS tab is keyboard-operable');
+      await page.getByRole('searchbox', { name: 'رقم البيع أو الفاتورة' }).waitFor({ state: 'visible' });
+      await page.getByRole('status').filter({ hasText: /تحميل السجل|لا توجد مبيعات مطابقة/ }).waitFor({ state: 'visible' });
+      assert.deepEqual(errors, [], 'administrative workflows must not emit browser or resource errors');
+    } finally {
+      await context.close();
+    }
+  });
+
   await t.test('authenticated React workspaces retain dark-theme contrast at supported widths', async suite => {
     const darkViewports = [
       { name: 'phone-320', width: 320, height: 740 },
