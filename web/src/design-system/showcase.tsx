@@ -45,6 +45,23 @@ export function Showcase() {
           <div><h2 id="ds-notices">التنبيهات والحالات</h2><p>المعنى لا يعتمد على اللون وحده.</p></div>
           <div className="ds-notices"><Notice kind="loading">جارٍ تحميل البيانات التجريبية…</Notice><Notice kind="success">تم حفظ المثال بنجاح.</Notice><Notice kind="error">تعذّر حفظ المثال؛ حاول مجددًا.</Notice><Notice kind="empty">لا توجد نتائج في هذا المثال.</Notice></div>
         </section>
+        <section className="ds-section" aria-labelledby="ds-status">
+          <div><h2 id="ds-status">حالات الخدمة (هوية الموبايل)</h2><p>رموز الحالة المحايدة من design-tokens.css: متاح، مشغول، تنظيف، صيانة.</p></div>
+          <div className="ds-row">
+            {([
+              ['متاح', '--status-available', '--status-available-bg'],
+              ['مشغول', '--status-occupied', '--status-occupied-bg'],
+              ['تنظيف', '--status-cleaning', '--status-cleaning-bg'],
+              ['صيانة', '--status-maintenance', '--status-maintenance-bg'],
+            ] as const).map(([label, foreground, background]) => (
+              <span
+                key={label}
+                className="ds-status"
+                style={{ background: `var(${background})`, color: `var(${foreground})` }}
+              >{label}</span>
+            ))}
+          </div>
+        </section>
         <section className="ds-section" aria-labelledby="ds-data">
           <div><h2 id="ds-data">البطاقات والجداول</h2><p>بيانات تجريبية لقياس عرض الأرقام والنصوص الطويلة.</p></div>
           <div className="metrics ds-metrics"><Metric title="مبيعات تجريبية" value={<bdi>123,456.00 ر.ي</bdi>} path="#ds-data" tone="green" icon="reports" /><Metric title="طلبات تجريبية" value="12" path="#ds-data" tone="blue" icon="orders" /></div>

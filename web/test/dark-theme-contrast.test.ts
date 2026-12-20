@@ -125,4 +125,27 @@ describe('React dark-theme contrast', () => {
     expect(rule(style, '.matches')).toMatch(/background:\s*var\(--surface\)/);
     expect(rule(style, '.matches a')).toMatch(/color:\s*var\(--ink\)/);
   });
+
+  it('derives status roles from the shared mobile identity tokens in both themes', () => {
+    const lightRoot = [...style.matchAll(/:root\s*\{([^}]*)\}/g)]
+      .map(match => match[1]!)
+      .find(body => body.includes('--status-success'))!;
+    expect(lightRoot).toMatch(/--status-success:\s*var\(--status-available\)/);
+    expect(lightRoot).toMatch(/--status-success-bg:\s*var\(--status-available-bg\)/);
+    expect(lightRoot).toMatch(/--status-warning-text:\s*var\(--status-cleaning\)/);
+    expect(lightRoot).toMatch(/--status-danger-text:\s*var\(--status-occupied\)/);
+    expect(lightRoot).toMatch(/--status-neutral-text:\s*var\(--status-maintenance\)/);
+
+    const pairs: Array<[string, string]> = [
+      ['--status-available', '--status-available-bg'],
+      ['--status-occupied', '--status-occupied-bg'],
+      ['--status-cleaning', '--status-cleaning-bg'],
+      ['--status-maintenance', '--status-maintenance-bg'],
+    ];
+    for (const [foreground, background] of pairs) {
+      expect(dark[foreground], foreground).toBeTruthy();
+      expect(dark[background], background).toBeTruthy();
+      expect(contrast(dark[foreground]!, dark[background]!)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
