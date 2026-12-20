@@ -1,5 +1,5 @@
 .management-page,.entity-portal{display:grid;gap:var(--s-lg);min-width:0;color:var(--ink)}
-.management-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4);padding:20px;background:linear-gradient(115deg,#fff,#f1f8fa);border:1px solid var(--line);border-radius:var(--radius-card)}
+.management-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4);padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}
 .management-heading>div:first-child>span{color:var(--brand);font-size:var(--text-xs);font-weight:700}
 .management-heading h1{margin:5px 0;font-size:clamp(1.35rem,2.5vw,2rem)}
 .management-heading p{margin:0;color:var(--muted);font-size:var(--text-sm)}
