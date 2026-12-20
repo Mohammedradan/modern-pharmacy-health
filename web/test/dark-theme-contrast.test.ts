@@ -100,6 +100,11 @@ describe('React dark-theme contrast', () => {
     expect(rule(support, '.desk-bar')).toMatch(/background:\s*var\(--inverse-surface\)/);
     expect(rule(support, '.desk-bar')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
     expect(rule(support, '.desk-bar > a,\n.desk-bar > button:not(.ui-button)')).toMatch(/color:\s*var\(--inverse-surface-text\)/);
+    // The waiting-count chip is a count badge: it must use the shared amber
+    // pair (locked at ≥4.5:1 above) instead of ink-2 + rail-accent, which
+    // was ≈2.9:1 in light and unreadable in dark.
+    expect(rule(support, '.desk-bar b')).toMatch(/background:\s*var\(--count-badge-bg\)/);
+    expect(rule(support, '.desk-bar b')).toMatch(/color:\s*var\(--count-badge-text\)/);
     expect(rule(notifications, '.notification-count')).toMatch(/background:\s*var\(--danger-hover\)/);
   });
 

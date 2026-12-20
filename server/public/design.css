@@ -499,13 +499,13 @@ body { background: var(--page); color: var(--ink); }
 /* Legacy workspace header (navigation.js generated topbar), kept independent
    from the responsive executive admin header. */
 .topbar:not(.admin-topbar) {
-  min-height: 64px;
-  height: 64px;
+  min-height: 60px;
+  height: 60px;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--s-sm);
-  padding: 0 0 10px;
+  padding: 0 0 6px;
   margin: 0 0 18px;
   overflow: hidden;
   background: var(--surface);
@@ -664,7 +664,7 @@ tbody tr:hover td { background: var(--surface-muted); }
 
 html {
   min-width: 320px;
-  scroll-padding-top: 76px;
+  scroll-padding-top: 72px;
   text-size-adjust: 100%;
   -webkit-text-size-adjust: 100%;
 }

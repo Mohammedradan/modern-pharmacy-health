@@ -41,8 +41,8 @@ test('in-app (APK) zeroes the contract because the web bar is hidden', () => {
 test('sticky offsets derive from --mobile-bar-h so nothing hides under the bar', () => {
   assert.match(read('shop.css'), /\.shop-cart \{[\s\S]*?top: calc\(var\(--mobile-bar-h, 0px\) \+ 16px\)/);
   assert.match(read('pos.css'), /\.pos \.basket \{ top: calc\(var\(--mobile-bar-h, 0px\) \+ 12px\) \}/);
-  // P1: the toolbar must clear the mobile bar AND the sticky admin topbar (62px + 12px).
-  assert.match(read('catalog-browser.css'), /top: calc\(var\(--mobile-bar-h, 0px\) \+ 74px\)/);
+  // P1: the toolbar must clear the mobile bar AND the sticky admin topbar (60px + 12px).
+  assert.match(read('catalog-browser.css'), /top: calc\(var\(--mobile-bar-h, 0px\) \+ 72px\)/);
   assert.match(read('design.css'), /scroll-padding-top: calc\(var\(--mobile-bar-h, 0px\) \+ 12px\)/);
 });
 
@@ -50,4 +50,23 @@ test('bar brand art is sized so the bar height stays deterministic', () => {
   // pharmacy.svg has a viewBox but no intrinsic size (defaults to 150x150),
   // which would push the bar far past the 56px contract on tablets.
   assert.match(shell, /\.mobile-bar \.app-brand img \{ width: 34px; height: 34px; \}/);
+});
+
+test('platform topbars render at the reference 60px and the sticky offsets follow', () => {
+  // Visual reference: the topbar reads ≈60px on every surface. The offsets
+  // below are declared from those heights (60 + 12 / 60 + 18 + 10 / 60 + 32),
+  // so a height change without an offset change (or vice versa) fails here.
+  const admin = read('admin-shell.css');
+  assert.match(admin, /\.admin-topbar \{[^}]*min-height: 60px;/s, 'admin topbar height');
+  assert.match(admin, /\.admin-topbar \{[^}]*padding: 8px;/s, 'admin topbar block padding');
+  assert.match(admin, /\.account-summary \{[^}]*min-height: 44px;/s,
+    'the 44px account control sets the bar height and must not shrink');
+  const design = read('design.css');
+  assert.match(design, /\.topbar:not\(\.admin-topbar\) \{[^}]*height: 60px;/s, 'legacy topbar height');
+  assert.match(design, /scroll-padding-top: 72px;/, 'legacy scroll padding follows 60 + 12');
+  assert.match(read('catalog-browser.css'), /\+ 72px\)/, 'catalog toolbar follows 60 + 12');
+  assert.match(read('pos.css'), /\.pos \.basket \{ position:sticky; top:92px/,
+    'POS basket follows 60 + 32');
+  assert.match(read('care.css'), /scroll-padding-block:88px;/,
+    'care scroll padding follows 60 + 18 + 10');
 });
