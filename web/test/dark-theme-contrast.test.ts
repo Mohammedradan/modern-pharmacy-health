@@ -81,7 +81,10 @@ describe('React dark-theme contrast', () => {
     expect(rule(store, '.shop-view .shop-hero a')).toMatch(/background:\s*var\(--brand-action-hover\)/);
     expect(rule(store, ".shop-cats button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
     expect(rule(store, '.shop-product > .ui-button:not(:disabled):hover')).toMatch(/background:\s*var\(--brand-action-bg\)/);
-    expect(rule(style, '.metrics a.metric-green')).toMatch(/linear-gradient\(135deg,\s*var\(--brand-action-bg\),\s*var\(--brand-action-hover\)\)/);
+    expect(rule(style, '.ui-button')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    expect(rule(style, '.ui-button')).toMatch(/color:\s*var\(--brand-action-text\)/);
+    expect(rule(style, '.ui-button:hover:not(:disabled)')).toMatch(/background:\s*var\(--brand-action-hover\)/);
+    expect(rule(style, '.metrics a.metric-green')).not.toMatch(/gradient|brand-action/);
   });
 
   it('uses adaptive surfaces and high-contrast inverse labels in dark workspaces', () => {

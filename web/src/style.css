@@ -287,13 +287,13 @@ main {
   margin-top: var(--s1);
 }
 .ui-button {
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  color: var(--surface);
+  background: var(--brand-action-bg);
+  color: var(--brand-action-text);
   border-radius: var(--radius-control);
   padding: 0 20px;
   font-size: var(--text-sm);
   font-weight: 700;
-  box-shadow: 0 4px 14px rgb(11 122 110 / 22%);
+  box-shadow: 0 3px 10px rgb(11 122 110 / 16%);
   transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 .hero button {
@@ -305,9 +305,9 @@ main {
   color: var(--muted);
 }
 .ui-button:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--brand-hover), var(--brand-hover));
+  background: var(--brand-action-hover);
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgb(11 122 110 / 26%);
+  box-shadow: 0 6px 16px rgb(11 122 110 / 20%);
 }
 .ui-button:active {
   transform: translateY(0);
@@ -769,14 +769,9 @@ footer {
 
 /* The sales figure is the lead operational indicator, without fabricated trends. */
 .metrics a.metric-green {
-  background: linear-gradient(135deg, var(--brand-action-bg), var(--brand-action-hover));
-  color: var(--brand-action-text);
-  border-color: transparent;
   grid-column: span 2;
   min-height: 120px;
-  box-shadow: 0 10px 28px rgb(11 122 110 / 22%);
 }
-.metrics a.metric-green strong { color: var(--brand-action-text); font-variant-numeric: tabular-nums; }
 @media (max-width: 991px) {
   .branch { display: inline-flex; min-width: 0; max-width: 38%; }
   .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -859,15 +854,12 @@ footer {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s2) var(--s5);
-  min-height: 176px;
-  padding: var(--s8);
-  border-color: transparent;
-  color: #ffffff;
-  background:
-    radial-gradient(circle at 88% 12%, rgb(255 255 255 / 14%) 0, transparent 36%),
-    radial-gradient(circle at 8% 88%, rgb(77 182 172 / 18%) 0, transparent 40%),
-    linear-gradient(135deg, #0a2e28 0%, var(--brand) 58%, var(--brand-hover) 100%);
-  box-shadow: 0 14px 36px rgb(0 77 64 / 22%);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
 }
 .dashboard-hero > span,
 .dashboard-hero h1,
@@ -875,21 +867,21 @@ footer {
   grid-column: 1;
 }
 .dashboard-hero > span {
-  color: var(--rail-accent);
+  color: var(--muted);
   font-weight: 650;
 }
 .dashboard-hero > span svg {
-  color: var(--rail-accent);
+  color: var(--muted);
 }
 .dashboard-hero h1 {
   align-self: end;
   font-size: clamp(var(--text-lg), 2vw, 30px);
   font-weight: 800;
-  color: #ffffff;
+  color: var(--ink);
 }
 .dashboard-hero p {
   align-self: start;
-  color: rgb(255 255 255 / 86%);
+  color: var(--muted);
   font-size: var(--text-md);
 }
 .dashboard-hero button {
@@ -900,19 +892,21 @@ footer {
   margin: 0;
   min-width: 48px;
   min-height: 48px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--brand-hover);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
 }
 .dashboard-hero button:hover {
   background: var(--brand-soft);
+  border-color: var(--brand-line);
   color: var(--brand-hover);
 }
 .dashboard-hero small {
   grid-column: 2;
   grid-row: 3;
   text-align: end;
-  color: rgb(255 255 255 / 78%);
+  color: var(--muted);
 }
 .dashboard-metrics {
   display: grid;
@@ -947,12 +941,6 @@ footer {
   display: flex;
   align-items: center;
   gap: var(--s-md);
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
-  border-color: transparent;
-}
-.dashboard-metrics > a.metric-green > span {
-  background: rgb(255 255 255 / 16%);
-  color: #ffffff;
 }
 .dashboard-tasks {
   display: grid;
@@ -1023,7 +1011,7 @@ footer {
   }
   .dashboard-hero {
     min-height: 0;
-    padding: var(--s5);
+    padding: 0;
   }
 }
 @media (max-width: 740px) {
@@ -1033,7 +1021,7 @@ footer {
   .dashboard-hero {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--s2);
-    padding: var(--s-md);
+    padding: 0;
   }
   .dashboard-hero h1 {
     font-size: var(--text-lg);
@@ -1410,9 +1398,6 @@ footer {
   background-color: var(--surface-1);
   color: var(--text-primary);
   border-color: var(--line);
-}
-:root[data-theme="dark"] :where(.metric-green, .dashboard-metrics > a.metric-green) {
-  background: linear-gradient(135deg, var(--brand-action-hover), var(--brand-action-bg));
 }
 :root[data-theme="dark"] :where(.entity-account-shortcut) { background: var(--surface-1); }
 
