@@ -63,7 +63,7 @@
 
 ## مطابقة نظام التصميم المحمول (Flutter) مع توكنز الويب
 
-يعرض ملف الموبايل (`AppColors` / `AppTheme` / `Formatters`) الهوية الزمردية نفسها التي يعتمدها الويب. لا ننشئ لوحة موازية؛ كل اسم في الموبايل له **رمز محكي** في `server/public/design-tokens.css` ضمن قسم «Mobile design-system aliases»، ويجب أن يحل إلى الرمز الكانوني لا إلى قيمة حرفية. يثبت `server/test/platform-mobile-identity.test.js` هذا التحويل وتباين الأزواج.
+يعرض ملف الموبايل (`AppColors` / `AppTheme` / `Formatters`) الهوية الزمردية نفسها التي يعتمدها الويب. لا ننشئ لوحة موازية؛ كل اسم في الموبايل له **رمز محكي** في `server/public/design-tokens.css` ضمن قسم «Mobile design-system aliases»، ويجب أن يحل إلى الرمز الكانوني لا إلى قيمة حرفية. يثبت `server/test/platform-mobile-identity.test.js` هذا التحويل وتباين الأزواج. نسخة Flutter المعدّلة (فاتح وداكن + تنسيق مبالغ بوحدات العملة الصغرى) موجودة في `flutter/` بملفات `app_colors.dart` و`app_theme.dart` و`formatters.dart`، وتتطابق قيمها مع هذا الجدول.
 
 | اسم الموبايل | القيمة في الموبايل | الرمز المحكي | القيمة المعتمدة | ملاحظة |
 |---|---|---|---|---|
