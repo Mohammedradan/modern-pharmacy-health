@@ -274,7 +274,7 @@
   margin: 0;
   padding-inline-start: 18px;
   display: grid;
-  gap: 4px;
+  gap: var(--s-2xs);
   font-size: var(--text-sm);
   max-height: 32vh;
   overflow: auto;
