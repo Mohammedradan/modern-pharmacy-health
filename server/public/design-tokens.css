@@ -154,11 +154,15 @@
   --ink-2: #455a64;
   --muted: #546e7a;
   --muted-2: #546e7a;
-  --rail-color: #004d40;
-  --rail-2: #00594c;
-  --rail-line: #256b5c;
+  --rail-color: #1e282c;
+  --rail-2: #141c20;
+  --rail-line: #2b373b;
   --rail-text: #f0f7f5;
-  --rail-muted: #b7d4cc;
+  --rail-muted: rgb(255 255 255 / 62%);
+  /* Selected rail item — solid #00796b with white text (≈5.3:1) and the
+     light-turquoise --rail-accent indicator. It must stay dark in both
+     themes, so the dark palette in web/src/style.css does not redefine it. */
+  --rail-active: #00796b;
   --radius-control: 10px;
   --radius-panel: 10px; /* nested surfaces inside a card */
   --radius-card: 12px;

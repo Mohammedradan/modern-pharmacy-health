@@ -163,7 +163,7 @@
 .auth-art {
   position: relative;
   overflow: hidden;
-  background: var(--rail);
+  background: var(--brand-hover);
   color: #fff;
   text-align: center;
   display: grid;

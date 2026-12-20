@@ -12,7 +12,7 @@
 :root {
   --violet: #6d28d9;
   --violet-soft: #f5f3ff;
-  --rail: 248px; /* sidebar width — the rail color is --rail-color */
+  --rail: 275px; /* sidebar width — the rail color is --rail-color */
   --gap: var(--s-lg);
   --touch: 44px;
   --mobile-dock-clearance: 110px;
@@ -76,7 +76,7 @@ aside,
   width: var(--rail);
   height: 100%;
   overflow: auto;
-  background: linear-gradient(180deg, var(--rail-color), var(--rail-2));
+  background: var(--rail-color);
   color: var(--rail-text);
   border-inline-end: 1px solid var(--rail-line);
   scrollbar-width: thin;
@@ -112,14 +112,13 @@ h2,
   letter-spacing: -0.01em;
   height: 84px;
   justify-content: center;
+  /* Full-bleed logo zone: the darker --rail-2 band cancels the navigation
+     padding (14px) exactly under the global border-box sizing. */
+  margin-inline: -14px;
+  padding-inline: 14px;
   margin-bottom: 12px;
+  background: var(--rail-2);
   border-bottom: 1px solid rgb(255 255 255 / 10%);
-}
-.brand img {
-  background: var(--surface);
-  border-radius: var(--radius-control);
-  padding: var(--s1);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
 }
 nav a {
   padding: 11px 15px;
@@ -136,7 +135,7 @@ nav a:hover {
 }
 nav a.current {
   color: #ffffff;
-  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
+  background: var(--rail-active);
   font-weight: 700;
   box-shadow: 0 6px 16px rgb(0 0 0 / 22%), inset -3px 0 0 var(--rail-accent);
 }
