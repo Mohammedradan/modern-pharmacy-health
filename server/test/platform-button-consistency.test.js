@@ -56,7 +56,7 @@ test('storefront buttons share the canonical radius and control-height tokens', 
     'storefront primary controls must use shared radius and height');
   assert.match(storefront, /\.store-header-actions a\{[^}]*min-height:var\(--control-h\)[^}]*border-radius:var\(--radius-control\)/,
     'storefront header links must follow the control scale');
-  assert.match(storefront, /@media\(max-width:1024px\)\{\.store-header-actions a\{min-height:44px\}\}/,
+  assert.match(storefront, /@media\(max-width:991px\)\{\.store-header-actions a\{min-height:44px\}\}/,
     'storefront header links retain the 44px touch target');
   assert.match(storefront, /\.secondary\{background:var\(--surface\);color:var\(--brand-hover\);border:1px solid var\(--line-strong\)/,
     'storefront .secondary must match the shared white-with-border style');

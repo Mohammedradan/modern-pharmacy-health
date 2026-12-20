@@ -93,7 +93,7 @@ test('storefront imports the canonical token source for every public entry point
   const pages = readdirSync(publicDir).filter(name => name.endsWith('.html'));
   for (const page of pages) {
     const html = read(page);
-    assert.match(html, /href="\/storefront\.css\?v=20261219a"/,
+    assert.match(html, /href="\/storefront\.css\?v=20261220c"/,
       page + ' must load the current shared storefront stylesheet');
   }
 });

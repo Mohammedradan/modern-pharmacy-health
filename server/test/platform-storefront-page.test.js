@@ -16,7 +16,7 @@ const navigationScript = readFileSync(new URL('../public/navigation.js', import.
 const shellScript = readFileSync(new URL('../public/platform-shell.js', import.meta.url), 'utf8');
 
 test('storefront is public, keeps customer API protected and persists guest cart', () => {
-  assert.match(html, /href="\/storefront\.css\?v=20261219a"/);
+  assert.match(html, /href="\/storefront\.css\?v=20261220c"/);
   assert.match(html, /src="\/storefront\.js"/);
   assert.doesNotMatch(html, /id="login-form"/);
   assert.match(html, /id="submit-order"/);

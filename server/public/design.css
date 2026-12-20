@@ -582,7 +582,7 @@ tbody tr:hover td { background: var(--surface-muted); }
 .receipt-actions { align-items: center; }
 .receipt-actions button { min-height: var(--control-h); }
 
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .topbar:not(.admin-topbar) { gap: var(--s2); }
   .topbar:not(.admin-topbar) .profile { display: none; }
   /* Comfortable touch targets for inline links on phones and tablets. */
@@ -642,7 +642,7 @@ tbody tr:hover td { background: var(--surface-muted); }
 
 /* Touch and WebView safeguards: keep the document inside the viewport and
    controls large enough to avoid Android's automatic input zoom. */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   html, body { overflow-x: clip; }
   body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='radio']), select, textarea),
   .branch-switcher select {

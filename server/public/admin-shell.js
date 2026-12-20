@@ -348,7 +348,7 @@ export function mountAdminNavigation({ user, pages, current, api, icon, openPass
 
   const search = topbar.querySelector('.workspace-search');
   const alerts = topbar.querySelector('.alert-link');
-  const compact = window.matchMedia('(max-width: 1024px)');
+  const compact = window.matchMedia('(max-width: 991px)');
   function layout() {
     if (drawer.open) drawer.close();
     if (compact.matches) {

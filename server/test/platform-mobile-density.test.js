@@ -32,7 +32,7 @@ test('every admin page loads the mobile density layer after care.css', () => {
     const mobile_at = html.indexOf('admin-mobile.css');
     assert.ok(mobile_at > 0, `${page} must load admin-mobile.css`);
     assert.ok(html.indexOf('care.css') < mobile_at, `${page} must load admin-mobile.css after care.css`);
-    assert.match(html, /admin-mobile\.css\?v=20261217b/, `${page} must cache-bust admin-mobile.css`);
+    assert.match(html, /admin-mobile\.css\?v=20261220c/, `${page} must cache-bust admin-mobile.css`);
   }
 });
 
@@ -116,10 +116,10 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
     const html = readFileSync(new URL(page, publicDir), 'utf8');
     for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^"]*)?)"/g)) {
       const version = href.startsWith('/storefront.css')
-        ? /\?v=20261219a$/
-        : /^\/(?:design|admin-shell)\.css/.test(href)
-          ? /\?v=20261220b$/
-          : /^\/(?:auth|platform-shell|care)\.css/.test(href)
+        ? /\?v=20261220c$/
+        : /^\/(?:design|admin-shell|platform-shell|care|platform-home|pos|treatment-request|admin-mobile)\.css/.test(href)
+          ? /\?v=20261220c$/
+          : /^\/auth\.css/.test(href)
             ? /\?v=20261220a$/
             : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
               ? /\?v=20261217b$/

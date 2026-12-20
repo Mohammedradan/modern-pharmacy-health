@@ -573,7 +573,7 @@ footer {
     font-size: var(--text-base);
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   :root {
     --rail: 0px;
   }
@@ -756,12 +756,12 @@ footer {
 .hero p { max-width: none; }
 .dock { z-index: var(--z-mobile-dock); }
 .dock > * { min-width: 0; min-height: 48px; }
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .staff-layout main { padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
   html { scroll-padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
 }
 
-@media (min-width: 741px) and (max-width: 1023px) {
+@media (min-width: 741px) and (max-width: 991px) {
   .dock { display: flex; position: fixed; bottom: 0; inset-inline: 0; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(16 42 38 / 10%); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
   .dock > * { display: grid; place-items: center; flex: 1; text-align: center; }
   .dock a[aria-current='page'] { color: var(--brand); }
@@ -777,7 +777,7 @@ footer {
   box-shadow: 0 10px 28px rgb(11 122 110 / 22%);
 }
 .metrics a.metric-green strong { color: var(--brand-action-text); font-variant-numeric: tabular-nums; }
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .branch { display: inline-flex; min-width: 0; max-width: 38%; }
   .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -1010,7 +1010,7 @@ footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .dashboard-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1193,7 +1193,7 @@ footer {
     transition: none;
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .drawer .staff-navigation {
     padding-top: 0;
   }
@@ -1433,7 +1433,7 @@ footer {
 }
 
 /* Keep touch navigation vertical despite generic touch-link styles. */
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .staff-layout .dock > a,
   .staff-layout .dock > button {
     display: flex;

@@ -5,7 +5,7 @@ import {join} from 'node:path';
 
 const design=readFileSync(new URL('../public/design.css',import.meta.url),'utf8');
 const receiving=readFileSync(new URL('../public/receiving.css',import.meta.url),'utf8');
-const tabletShell=design.match(/@media\s*\(max-width:\s*1024px\)\s*\{[^}]*\}/s)?.[0] ?? '';
+const tabletShell=design.match(/@media\s*\(max-width:\s*991px\)\s*\{[^}]*\}/s)?.[0] ?? '';
 const narrowReceiving=receiving.match(/@media\s*\(max-width:\s*760px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
 test('goods receiving keeps its two-column layout on tablets above 760px',()=>{
@@ -25,4 +25,21 @@ test('no stylesheet defines a custom property as a copy of itself',()=>{
     }
   }
   assert.deepEqual(offenders,[]);
+});
+
+test('the shell switches layout at the visual reference 992px step',()=>{
+  // The visual reference is responsive at 320/375/390/768/992/1440: the
+  // desktop rail starts at 992px and the mobile drawer covers up to 991px.
+  // CSS and the matchMedia switches in the shell scripts must move together.
+  const shell=readFileSync(new URL('../public/platform-shell.css',import.meta.url),'utf8');
+  assert.match(shell,/@media \(min-width: 992px\)/,'desktop rail from 992px');
+  assert.match(shell,/@media \(max-width: 991px\)/,'mobile drawer up to 991px');
+  const shellJs=readFileSync(new URL('../public/platform-shell.js',import.meta.url),'utf8');
+  assert.match(shellJs,/matchMedia\('\(max-width: 991px\)'\)/,
+    'platform-shell.js drawer switch stays in lockstep with the CSS step');
+  const adminJs=readFileSync(new URL('../public/admin-shell.js',import.meta.url),'utf8');
+  assert.match(adminJs,/matchMedia\('\(max-width: 991px\)'\)/,
+    'admin-shell.js drawer switch stays in lockstep with the CSS step');
+  const react=readFileSync(new URL('../../web/src/style.css',import.meta.url),'utf8');
+  assert.match(react,/@media \(max-width: 991px\)/,'React shell uses the same 991px step');
 });
