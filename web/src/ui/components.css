@@ -66,7 +66,7 @@
 .ui-search,
 .ui-select {
   background: var(--surface-muted);
-  border: 1px solid var(--line-control);
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   padding: 0 12px;
   min-height: var(--touch);
@@ -141,7 +141,7 @@
   color: var(--ink);
 }
 .ui-dialog::backdrop {
-  background: #0a2e2888;
+  background: rgb(0 0 0 / 50%);
 }
 .ui-dialog dl {
   margin-bottom: 0;
