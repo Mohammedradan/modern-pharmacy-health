@@ -52,8 +52,11 @@
 .desk-bar b {
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  background: var(--ink-2);
-  color: var(--rail-accent);
+  /* Count badge: the shared amber/dark pair clears 4.5:1 in both themes
+     (dark-theme-contrast.test.ts locks the values). The previous ink-2 +
+     rail-accent pair was ≈2.9:1 and inverted badly in the dark theme. */
+  background: var(--count-badge-bg);
+  color: var(--count-badge-text);
 }
 .desk-bar .quiet {
   margin-inline-start: auto;

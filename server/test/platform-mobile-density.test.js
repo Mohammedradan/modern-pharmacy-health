@@ -117,16 +117,18 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
     for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^"]*)?)"/g)) {
       const version = href.startsWith('/storefront.css')
         ? /\?v=20261220c$/
-        : /^\/(?:design|admin-shell|platform-shell|care|platform-home|pos|treatment-request|admin-mobile)\.css/.test(href)
-          ? /\?v=20261220c$/
-          : /^\/auth\.css/.test(href)
-            ? /\?v=20261220a$/
-            : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
-              ? /\?v=20261217b$/
-              : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
-                ? /\?v=20261217c$/
-                : page === 'customer-support.html' && href.startsWith('/support.css')
-                  ? /\?v=20261217c$/ : /\?v=20261217b$/;
+        : /^\/(?:design|admin-shell|care|pos|catalog-browser)\.css/.test(href)
+          ? /\?v=20261220d$/
+          : /^\/(?:platform-shell|platform-home|treatment-request|admin-mobile)\.css/.test(href)
+            ? /\?v=20261220c$/
+            : /^\/auth\.css/.test(href)
+              ? /\?v=20261220a$/
+              : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
+                ? /\?v=20261217b$/
+                : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
+                  ? /\?v=20261217c$/
+                  : page === 'customer-support.html' && href.startsWith('/support.css')
+                    ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }

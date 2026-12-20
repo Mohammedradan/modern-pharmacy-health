@@ -15,7 +15,7 @@
 .pos nav button[aria-pressed=true] { background:var(--brand); color:white; box-shadow:var(--shadow-sm) }
 .pos .counter { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr); gap: var(--care-gap); align-items:start }
 .pos .panel { padding:20px; min-width:0; margin:0 }
-.pos .basket { position:sticky; top:96px; border-top:4px solid var(--brand) }
+.pos .basket { position:sticky; top:92px; border-top:4px solid var(--brand) }
 .pos #count, .pos .state { background:var(--brand-soft); color:var(--brand-hover); border-radius:var(--radius-pill); padding:5px 12px; font-size:var(--text-sm); font-weight:650; width:fit-content }
 .pos .draft { background:var(--warning-soft); color:var(--warning) }
 .pos .cancelled { background:var(--danger-soft); color:var(--danger) }

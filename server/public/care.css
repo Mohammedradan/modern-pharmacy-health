@@ -5,7 +5,7 @@
     /* Palette tokens are declared once in design.css; care.css only owns the
        layout rhythm for the clinical workspace layer. */
     --care-gap:clamp(12px,1.3vw,20px); --care-title:clamp(1.18rem,1.7vw,1.65rem);
-    scroll-padding-block:90px;
+    scroll-padding-block:88px;
   }
   .page h1 { font-size:var(--care-title); line-height:1.5 }
   .page h2 { font-size:1.04rem; line-height:1.55 }
