@@ -77,7 +77,7 @@
 }
 .dispatch-metrics button[aria-pressed='true'] {
   border-color: var(--brand);
-  box-shadow: 0 3px 14px #00877912;
+  box-shadow: 0 3px 14px #00594c12;
 }
 .dispatch-metrics button:last-child span {
   color: var(--danger);
@@ -293,7 +293,7 @@
   flex: 0 0 auto;
   min-height: 44px;
   padding: 6px 12px;
-  border: 1px solid #64748b;
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-pill);
 }
 .dispatch-page .dispatch-metrics button span { display: none; }

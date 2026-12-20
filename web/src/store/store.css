@@ -238,7 +238,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 11px;
-  box-shadow: 0 6px 20px #163b3605;
+  box-shadow: 0 6px 20px #0a2e2805;
   min-width: 0;
 }
 .shop-info {
@@ -501,7 +501,7 @@
     inset: auto 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface);
-    box-shadow: 0 -4px 16px #193e3710;
+    box-shadow: 0 -4px 16px #0a2e2810;
     z-index: var(--z-mobile-dock);
     border-top: 1px solid var(--line);
   }

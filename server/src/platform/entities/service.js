@@ -144,8 +144,8 @@ function cleanLandingRoute(value) {
 }
 
 function cleanAccent(value) {
-  const accent = cleanString(value ?? '#087c68', 'themeAccent', 1, 7);
-  if (!ACCENT_PATTERN.test(accent)) throw new EntityPlatformError('INVALID_CATEGORY', 'themeAccent must be a hex color like #087c68.');
+  const accent = cleanString(value ?? '#00594c', 'themeAccent', 1, 7);
+  if (!ACCENT_PATTERN.test(accent)) throw new EntityPlatformError('INVALID_CATEGORY', 'themeAccent must be a hex color like #00594c.');
   return accent;
 }
 
@@ -153,7 +153,7 @@ export function createCategory(db, {
   actorUserId, code, nameAr, description = '', icon = 'building',
   allowSelfRegistration = false, requiresAdminApproval = false, autoPublishOffers = false,
   defaultLandingRoute = '/entity-portal.html', enabledModules = [], customFieldsSchema = [],
-  themeAccent = '#087c68', requestId = randomUUID(), now = new Date().toISOString()
+  themeAccent = '#00594c', requestId = randomUUID(), now = new Date().toISOString()
 }) {
   if (!actorUserId) throw new EntityPlatformError('INVALID_CATEGORY', 'actorUserId is required.');
   const cleanCode = cleanString(code, 'code', 2, 32);

@@ -87,7 +87,7 @@
 .team-stats button:hover,
 .team-stats [aria-pressed='true'] {
   border-color: var(--brand-line);
-  box-shadow: 0 3px 10px #15364b09;
+  box-shadow: 0 3px 10px #0a2e2809;
 }
 .team-stats strong {
   font: bold 26px/1.3 var(--font-sans);

@@ -78,7 +78,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: clamp(15px, 2vw, 25px);
-  box-shadow: 0 6px 16px #0b405206;
+  box-shadow: 0 6px 16px #0a2e2806;
   scroll-margin: 100px;
 }
 .desk-card:focus-visible {
@@ -185,7 +185,7 @@
 }
 .desk-bubble {
   background: white;
-  box-shadow: 0 2px 5px #10395508;
+  box-shadow: 0 2px 5px #0a2e2808;
   border-radius: var(--radius-panel) var(--radius-panel) var(--radius-panel) var(--radius-dot);
   align-self: flex-end;
   max-width: 90%;

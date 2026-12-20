@@ -423,7 +423,7 @@
 .tr-viewer-tools button { width: auto; display: inline-flex; align-items: center; gap: var(--s-xs); padding: 7px 11px; font-size: var(--text-sm); }
 .tr-viewer-scale { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
 
-.tr-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); background: #e9eff6; border-radius: calc(var(--radius-control) + 2px); padding: 4px; width: fit-content; max-width: 100%; }
+.tr-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); background: #e5ebea; border-radius: calc(var(--radius-control) + 2px); padding: 4px; width: fit-content; max-width: 100%; }
 .tr-tab {
   min-height: var(--control-h);
   padding: 8px 16px;

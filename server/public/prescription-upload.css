@@ -25,7 +25,7 @@
   border: 0;
 }
 .customer-care .prescription-file-input:focus-visible + .prescription-selection {
-  outline: 3px solid var(--focus, #2563eb);
+  outline: 3px solid var(--focus, #00796b);
   outline-offset: 3px;
 }
 .customer-care .prescription-selection {

@@ -47,7 +47,7 @@
 }
 /* Destructive actions retain their meaning on hover and in dark mode. */
 .ui-button.negative {
-  background: #ba3434;
+  background: #c62828;
   color: #ffffff;
 }
 .ui-button.negative:hover:not(:disabled) {
@@ -141,7 +141,7 @@
   color: var(--ink);
 }
 .ui-dialog::backdrop {
-  background: #07182e88;
+  background: #0a2e2888;
 }
 .ui-dialog dl {
   margin-bottom: 0;
@@ -283,7 +283,7 @@
   height: 44px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: linear-gradient(90deg, var(--surface-muted), #eef3f8, var(--surface-muted));
+  background: linear-gradient(90deg, var(--surface-muted), #e5ebea, var(--surface-muted));
   background-size: 200% 100%;
   animation: orders-loading 1.35s ease-in-out infinite;
 }
