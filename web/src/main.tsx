@@ -375,7 +375,7 @@ function Dashboard({
         )}
         <div className="columns dashboard-content">
           {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
-          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
+          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton ui-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
           {inventory && <Inventory stock={inventory} />}
         </div>
         {!metrics.length && !tasks.length && !inventory && (

@@ -15,7 +15,7 @@
   justify-content: space-between;
 }
 .cat-title h1 {
-  font-size: 26px;
+  font-size: var(--text-display);
 }
 .cat-tabs {
   padding: 12px 18px 0;
@@ -57,7 +57,7 @@
 }
 .cat-item {
   color: var(--ink);
-  text-align: right;
+  text-align: start;
   padding: 0;
   min-height: 55px;
 }
@@ -235,7 +235,7 @@
 }
 @media (max-width: 740px) {
   .cat-title h1 {
-    font-size: 20px;
+    font-size: var(--text-title);
   }
   .cat-title .ui-button {
     padding: 0 12px;
@@ -278,7 +278,7 @@
     display: none;
   }
   .catalog td:last-child {
-    text-align: left;
+    text-align: end;
   }
   .catalog .ui-table td:first-child {
     background: var(--surface-muted);

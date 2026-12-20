@@ -53,4 +53,22 @@ describe('shared React page patterns', () => {
     expect(catalog).not.toContain(".cat-tabs button[aria-pressed='true']");
     expect(inventory).not.toContain(".stock-tabs [aria-pressed='true']");
   });
+
+  it('shares the page grid and loading skeleton across dispatch, store and dashboard', () => {
+    const dispatchPage = read('src/dispatch/Dispatch.tsx');
+    const dispatch = read('src/dispatch/dispatch.css');
+    const store = read('src/store/Store.tsx');
+    const storeStyle = read('src/store/store.css');
+    const main = read('src/main.tsx');
+
+    expect(dispatchPage).toContain("'dispatch-page ui-page-grid '");
+    expect(store).toContain('className="shop-view ui-page-grid"');
+    expect(main).toContain('className="orders-skeleton ui-skeleton"');
+    expect(dispatchPage).toContain('className="dispatch-skeleton ui-skeleton"');
+    expect(rule(components, '.ui-skeleton span')).toContain('animation: ui-skeleton-loading');
+    expect(components).toContain('@keyframes ui-skeleton-loading');
+    expect(dispatch).not.toContain('dispatch-loading');
+    expect(dispatch).not.toContain('grid-template-columns: repeat(6, 1fr)');
+    expect(storeStyle).not.toMatch(/\.shop-view\s*\{[^}]*display:\s*grid/);
+  });
 });

@@ -273,23 +273,30 @@
 }
 
 
-.orders-skeleton {
+/* Shared loading skeleton: pages keep only their own layout and bar sizing. */
+.ui-skeleton {
   display: grid;
+}
+.ui-skeleton span {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: linear-gradient(90deg, var(--surface-muted), var(--line), var(--surface-muted));
+  background-size: 200% 100%;
+  animation: ui-skeleton-loading 1.35s ease-in-out infinite;
+}
+@keyframes ui-skeleton-loading { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton span { animation: none; background: var(--surface-muted); }
+}
+
+.orders-skeleton {
   gap: var(--s2);
   padding: 12px 0;
 }
 .orders-skeleton span {
-  display: block;
   height: 44px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: linear-gradient(90deg, var(--surface-muted), #e5ebea, var(--surface-muted));
-  background-size: 200% 100%;
-  animation: orders-loading 1.35s ease-in-out infinite;
+
 }
 .orders-skeleton span:nth-child(2) { width: 93%; }
 .orders-skeleton span:nth-child(3) { width: 86%; }
-@keyframes orders-loading { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .orders-skeleton span { animation: none; background: var(--surface-muted); }
-}

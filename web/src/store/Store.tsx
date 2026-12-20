@@ -168,7 +168,7 @@ export function Market({ shop }: { shop: Shop }) {
         <CustomerLayout
           navigation={navigation}
           products={
-            <div className="shop-view" key={branchId}>
+            <div className="shop-view ui-page-grid" key={branchId}>
               {view === 'shop' ? (
                 <Catalog
                   branch={b}
