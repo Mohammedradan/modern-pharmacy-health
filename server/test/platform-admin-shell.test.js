@@ -36,14 +36,16 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
     for (const [, href] of links) {
       const version = href.startsWith('/storefront.css')
         ? /\?v=20261219a$/
-        : /^\/(?:auth|design|platform-shell|care)\.css/.test(href)
-          ? /\?v=20261220a$/
-          : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
-            ? /\?v=20261217b$/
-            : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
-              ? /\?v=20261217c$/
-              : page === 'customer-support.html' && href.startsWith('/support.css')
-                ? /\?v=20261217c$/ : /\?v=20261217b$/;
+        : /^\/(?:design|admin-shell)\.css/.test(href)
+          ? /\?v=20261220b$/
+          : /^\/(?:auth|platform-shell|care)\.css/.test(href)
+            ? /\?v=20261220a$/
+            : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
+              ? /\?v=20261217b$/
+              : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
+                ? /\?v=20261217c$/
+                : page === 'customer-support.html' && href.startsWith('/support.css')
+                  ? /\?v=20261217c$/ : /\?v=20261217b$/;
       assert.match(href, version, `${page} stylesheet ${href} must be cache-busted`);
     }
   }
@@ -168,6 +170,19 @@ test('executive dashboard keeps the regression-guard hooks intact', () => {
   const home = read('platform-home.js');
   assert.match(home, /startWorkspace\(/);
   assert.match(home, /\{\s*shell:\s*'admin'\s*\}/);
+});
+
+test('topbar page titles use the dark brand green and the legacy bar reads as a white topbar', () => {
+  // Visual reference: white topbar with a light bottom line and the page title
+  // in the dark heading green (#004d40 via --brand-hover).
+  const admin = read('admin-shell.css');
+  assert.match(admin,
+    /\.admin-topbar \.breadcrumb \.crumb\.current\s*\{[^}]*color:\s*var\(--brand-hover\)/s);
+  const designStyles = read('design.css');
+  assert.match(designStyles,
+    /\.topbar:not\(\.admin-topbar\)\s*\{[^}]*background:\s*var\(--surface\);[^}]*border-bottom:\s*1px solid var\(--line\);/s);
+  assert.match(designStyles,
+    /\.topbar:not\(\.admin-topbar\) h1\s*\{\s*color:\s*var\(--brand-hover\);\s*\}/);
 });
 
 test('storefront consumes the published checkout settings', () => {

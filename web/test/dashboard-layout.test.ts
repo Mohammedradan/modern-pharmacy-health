@@ -66,3 +66,12 @@ it('limits metric icon sizing to direct children so sales values can wrap natura
   expect(styles).toMatch(/\.dashboard-metrics > a\.metric-green ~ a:last-child:nth-child\(even\)\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/s);
   expect(styles).toMatch(/\.staff-layout \.dock > a,[\s\S]*?flex-direction:\s*column/);
 });
+
+it('keeps the sticky shell header at the reference topbar height', () => {
+  // Visual reference: topbar ≈60px. The 44px controls plus 6px block padding
+  // fit inside the 60px minimum at every shell breakpoint.
+  expect(styles).toMatch(/header\s*\{[^}]*min-height:\s*60px/);
+  expect(styles).toMatch(/header\s*\{[^}]*padding:\s*6px 3%/);
+  expect(styles).toMatch(/@media \(max-width:\s*1023px\)[\s\S]*?header\s*\{\s*gap: var\(--s3\);\s*padding: 6px 2%;/);
+  expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?header\s*\{\s*min-height:\s*60px;/);
+});
