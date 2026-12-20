@@ -135,7 +135,7 @@
   padding: clamp(18px, 3vw, 30px);
   border: 1px solid var(--brand-line);
   border-radius: var(--radius-card);
-  background: linear-gradient(115deg, var(--brand-soft), #fff 75%);
+  background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
 .entity-welcome-copy { min-width: 0; }
