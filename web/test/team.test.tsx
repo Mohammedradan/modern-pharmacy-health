@@ -103,15 +103,18 @@ it('does not disable the default branch', async () => {
   await expect(branchChange(row).send(new FormData())).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();
 });
-it('preserves hidden grants while searching in Arabic and saves directly', async () => {
+it('preserves hidden grants while searching in Arabic and reviews before saving', async () => {
   const user = userEvent.setup();
   const onSaved = vi.fn();
   render(<MatrixDialog data={data} onClose={vi.fn()} onSaved={onSaved} />);
   await user.type(screen.getByRole('searchbox'), 'مخزون');
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   await user.click(screen.getByRole('checkbox'));
-  request.mockResolvedValueOnce({ result: {} });
   await user.click(screen.getByRole('button', { name: 'حفظ الصلاحيات' }));
+  expect(screen.getByText(/مراجعة تغييرات الصلاحيات/)).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce({ result: {} });
+  await user.click(screen.getByRole('button', { name: 'تأكيد الحفظ' }));
   expect(request).toHaveBeenCalledWith('/admin/roles-matrix/pharmacist', {
     method: 'PATCH',
     body: {
