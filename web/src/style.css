@@ -448,7 +448,7 @@ td {
 }
 th {
   background: var(--surface-muted);
-  color: var(--muted);
+  color: var(--brand-hover);
   font-weight: 650;
   font-size: var(--text-2xs);
   letter-spacing: 0.02em;
