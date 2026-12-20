@@ -156,8 +156,10 @@ header {
   top: 0;
   z-index: 45;
   background: var(--surface);
-  padding: 12px 3%;
-  min-height: 72px;
+  /* Reference topbar ≈60px: 6px block padding keeps the 44px controls inside
+     a 60px bar (46 + 12 = 58 ≤ min-height). */
+  padding: 6px 3%;
+  min-height: 60px;
   border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
   gap: var(--s5);
@@ -605,7 +607,7 @@ footer {
   }
   header {
     gap: var(--s3);
-    padding: 10px 2%;
+    padding: 6px 2%;
   }
   .account {
     padding-inline-start: 12px;
@@ -647,7 +649,7 @@ footer {
     height: 40px;
   }
   header {
-    min-height: 66px;
+    min-height: 60px;
     gap: var(--s-xs);
   }
   .search {

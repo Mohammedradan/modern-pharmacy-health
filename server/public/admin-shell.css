@@ -185,7 +185,7 @@
 .admin-topbar .breadcrumb .crumb.current {
   min-width: 0;
   max-width: min(28vw, 260px);
-  color: var(--ink);
+  color: var(--brand-hover);
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
