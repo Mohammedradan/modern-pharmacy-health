@@ -1,9 +1,10 @@
 /* App shell: fixed collapsible sidebar (drawer on mobile) + sticky topbar.
-   Navy institutional navigation with a single champagne accent for the active
-   item. Presentation only — logic lives in platform-shell.js / admin-shell.js. */
+   Charcoal navigation (#1e282c via --rail-color) with a darker logo zone,
+   a solid teal active item and a light-turquoise indicator. Presentation
+   only — logic lives in platform-shell.js / admin-shell.js. */
 
 .shell {
-  --rail: 262px;
+  --rail: 275px;
   padding-inline-start: var(--rail);
   min-height: 100vh;
   min-height: 100dvh;
@@ -11,7 +12,9 @@
 .sidebar {
   display: flex;
   flex-direction: column;
-  background: var(--rail);
+  /* body.shell shadows the legacy --rail color alias with the width value, so
+     the background must read the unambiguous --rail-color token. */
+  background: var(--rail-color);
   color: var(--rail-text);
   width: var(--rail);
   padding: 18px 14px;
@@ -37,7 +40,13 @@ body > .sidebar {
 }
 .sidebar-top {
   justify-content: space-between;
-  padding: 4px 6px 18px;
+  /* Full-bleed logo zone: a darker band (#141c20 via --rail-2) across the top
+     of the sidebar. Negative inline margins cancel the sidebar padding
+     exactly under the global border-box sizing. */
+  margin-block-start: -18px;
+  margin-inline: -14px;
+  padding: 18px 14px 16px;
+  background: var(--rail-2);
   border-bottom: 1px solid var(--rail-line);
 }
 .mobile-bar {
@@ -96,14 +105,15 @@ body > .sidebar {
   transition: background-color 140ms cubic-bezier(0.2, 0, 0, 1), color 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 .sidebar-links .icon { width: 19px; height: 19px; color: var(--rail-muted); flex: none; }
-.sidebar-links a:hover { background: var(--rail-2); color: #ffffff; }
+.sidebar-links a:hover { background: rgb(255 255 255 / 8%); color: #ffffff; }
 .sidebar-links a:hover .icon { color: var(--rail-text); }
 .sidebar-links a[aria-current] {
   color: #fff;
-  background: var(--rail-2);
-  box-shadow: inset -3px 0 0 var(--accent);
+  background: var(--rail-active);
+  font-weight: 700;
+  box-shadow: inset -3px 0 0 var(--rail-accent);
 }
-.sidebar-links a[aria-current] .icon { color: var(--gold); }
+.sidebar-links a[aria-current] .icon { color: #ffffff; }
 .sidebar-account {
   margin-top: auto;
   border-top: 1px solid var(--rail-line);
@@ -123,7 +133,7 @@ body > .sidebar {
   display: grid; place-items: center; flex: none;
   padding: 0;
 }
-.avatar { width: 40px; height: 40px; background: var(--rail-2); color: var(--rail-text); border-radius: 50%; }
+.avatar { width: 40px; height: 40px; background: var(--brand); color: var(--rail-text); border-radius: 50%; }
 .close-nav, .collapse-nav { width: 36px; height: 36px; }
 .logout {
   color: #ffb4ab; background: none; border: 0;
@@ -134,9 +144,9 @@ body > .sidebar {
 .logout:hover { background: #3a1f1d; color: #ffd0d0; }
 .logout-error { color: #ffb4ab; margin: 0; font-size: var(--text-xs); }
 .close-nav { display: none; color: var(--rail-text); border: 0; background: none; cursor: pointer; }
-.close-nav:hover { background: var(--rail-2); color: #fff; }
+.close-nav:hover { background: rgb(255 255 255 / 8%); color: #fff; }
 .collapse-nav { color: var(--rail-muted); border: 1px solid var(--rail-line); background: none; cursor: pointer; border-radius: var(--radius-control, 9px); }
-.collapse-nav:hover { color: #fff; background: var(--rail-2); border-color: var(--rail-line); }
+.collapse-nav:hover { color: #fff; background: rgb(255 255 255 / 8%); border-color: var(--rail-line); }
 .collapse-nav .icon { width: 18px; height: 18px; }
 
 .mobile-bar, .close-nav { display: none; }

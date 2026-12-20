@@ -40,6 +40,11 @@ test('no legacy identity hexes survive in styles, pages or the Android shell', (
   assert.match(mainActivity, new RegExp(`BRAND = 0xff${brand.slice(1)}`, 'i'),
     'Android brand must match design.css --brand');
   assert.ok(!/0xff2563eb/i.test(mainActivity), 'retired blue brand must not return');
+  // The sidebar logo tile is part of the shared identity, not a legacy holdout.
+  const mark = read('pharmacy.svg');
+  assert.ok(!legacy.test(mark), 'pharmacy.svg must use the shared brand palette');
+  assert.ok(mark.includes(`#${brand.slice(1)}`),
+    'pharmacy.svg logo tile must match design-tokens.css --brand');
 });
 
 test('every page theme-color matches the canonical --rail-color token', () => {

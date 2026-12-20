@@ -483,14 +483,14 @@ main[aria-busy='true'] .topbar::after {
    ========================================================================== */
 
 body { background: var(--page); color: var(--ink); }
-.sidebar { background: linear-gradient(180deg, var(--rail), var(--rail-2)); color: var(--rail-text); border-inline-end-color: var(--rail-line); }
+.sidebar { background: var(--rail-color); color: var(--rail-text); border-inline-end-color: var(--rail-line); }
 .sidebar-links a { color: var(--rail-text); }
 .sidebar-links .icon { color: var(--rail-muted); }
 .sidebar-links a[aria-current] {
-  color: #fff; background: linear-gradient(135deg, var(--brand), var(--brand-hover));
+  color: #fff; background: var(--rail-active);
   box-shadow: inset -3px 0 0 var(--rail-accent), 0 6px 16px rgb(0 0 0 / 22%);
 }
-.sidebar-links a[aria-current] .icon { color: var(--rail-accent); }
+.sidebar-links a[aria-current] .icon { color: #ffffff; }
 .sidebar-links a:hover { background: rgb(255 255 255 / 8%); color: #fff; }
 .sidebar-top .app-brand { color: #fff; }
 .profile { color: var(--rail-text); }

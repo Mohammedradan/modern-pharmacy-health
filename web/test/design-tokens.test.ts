@@ -59,10 +59,15 @@ describe('shared design identity', () => {
     expect(platformDesign).toMatch(/@import\s+url\(['"]\/design-tokens\.css['"]\)/);
     expect(style).toMatch(/^@import ['"]\.\.\/\.\.\/server\/public\/design-tokens\.css['"];/);
     expect(platformDesign).toMatch(/--rail:\s*var\(--rail-color\)/);
-    expect(shared['--rail-color']).toBe('#004d40');
+    // Charcoal sidebar identity from the visual reference: base, darker logo
+    // zone and the solid selected-item background shared by both frontends.
+    expect(shared['--rail-color']).toBe('#1e282c');
+    expect(shared['--rail-2']).toBe('#141c20');
+    expect(shared['--rail-active']).toBe('#00796b');
     // React keeps --rail for responsive width; the shared rail color has its
     // own unambiguous name and is imported from the same file as the platform.
-    expect(style).toMatch(/--rail:\s*248px/);
+    expect(style).toMatch(/--rail:\s*275px/);
+    expect(style).toMatch(/nav a\.current\s*\{[^}]*background:\s*var\(--rail-active\)/);
     const sharedNames = Object.keys(shared);
     for (const root of style.matchAll(/:root\s*\{([^{}]*)\}/g)) {
       for (const name of sharedNames) {
@@ -82,7 +87,7 @@ describe('shared design identity', () => {
     }
     // The dashboard body background and the page token stay in sync.
     expect(style).toMatch(/background:\s*var\(--page\)/);
-    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#004d40"');
+    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#1e282c"');
   });
 
   it('maps radii, gaps and readable font sizes onto the shared ladders', () => {

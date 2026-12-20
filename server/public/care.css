@@ -37,8 +37,8 @@
   .operations-page .order-row { border-inline-start:4px solid var(--brand-line) }
   .operations-page .order-row[aria-current=true], .operations-page .order-row:hover { border-color:var(--brand); background:var(--brand-soft) }
   .orders-list { max-height:64vh; overflow:auto }
-  .sidebar { background:linear-gradient(165deg,#003d35,#002a25 85%) }
-  .sidebar .sidebar-links a[aria-current] { background:linear-gradient(115deg,var(--teal),var(--brand)); box-shadow:none }
+  .sidebar { background:var(--rail-color) }
+  .sidebar .sidebar-links a[aria-current] { background:var(--rail-active); box-shadow: inset -3px 0 0 var(--rail-accent) }
   .sidebar .sidebar-links a[aria-current] .icon { color:white }
   .sidebar .nav-group-title { color:var(--rail-muted) }
   .admin-shell .alert-link, .workspace-search summary { cursor:pointer; display:grid; list-style:none; place-items:center; width:44px; height:44px; color:var(--ink); background:var(--page); border-radius:var(--radius-panel)}
@@ -268,18 +268,18 @@
 
 /* Premium admin console refinement — dashboard-scoped data presentation. */
 .admin-shell .sidebar {
-  background: linear-gradient(180deg, #003d35 0%, var(--brand-hover) 58%, var(--brand) 100%);
-  border-inline-end-color: rgb(255 255 255 / 9%);
+  background: var(--rail-color);
+  border-inline-end-color: var(--rail-line);
 }
 .admin-shell .sidebar-links a {
   min-height: 44px;
   border-radius: var(--radius-control);
 }
 .admin-shell .sidebar-links a[aria-current] {
-  background: linear-gradient(100deg, rgb(0 105 92 / 60%), rgb(0 89 76 / 70%));
+  background: var(--rail-active);
   box-shadow: inset -3px 0 0 var(--rail-accent), 0 5px 16px rgb(0 20 16 / 40%);
 }
-.admin-shell .sidebar-links a[aria-current] .icon { color: #6ee7b7; }
+.admin-shell .sidebar-links a[aria-current] .icon { color: #ffffff; }
 .admin-shell .admin-topbar {
   background: rgb(255 255 255 / 96%);
   border: 1px solid var(--line);

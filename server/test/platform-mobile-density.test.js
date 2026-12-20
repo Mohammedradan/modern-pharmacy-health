@@ -117,8 +117,8 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
     for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+\.css(?:\?[^"]*)?)"/g)) {
       const version = href.startsWith('/storefront.css')
         ? /\?v=20261219a$/
-        : href.startsWith('/auth.css')
-          ? /\?v=20261219b$/
+        : /^\/(?:auth|design|platform-shell|care)\.css/.test(href)
+          ? /\?v=20261220a$/
           : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
             ? /\?v=20261217b$/
             : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
