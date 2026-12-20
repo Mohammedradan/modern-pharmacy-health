@@ -267,15 +267,39 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                   },
                   {
                     label: 'الحالة',
-                    cell: (r) => <span className={'status ' + r.status}>{statusLabel(r.status)}</span>,
+                    cell: (r) => (
+                      <div>
+                        <span className={'status ' + r.status}>{statusLabel(r.status)}</span>
+                        {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
+                          <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
+                        )}
+                      </div>
+                    ),
                   },
                   { label: 'وقت الطلب', cell: (r) => date(r.sortAt) },
                   {
                     label: 'الإجراء',
                     cell: (r) => (
-                      <Button className="quiet" onClick={() => details(r)}>
-                        التفاصيل
-                      </Button>
+                      <div className="dispatch-row-actions">
+                        {data.review && r.status === 'submitted' && (
+                          <Button className="quiet" onClick={() => select({ row: r, action: 'review' })}>
+                            مراجعة
+                          </Button>
+                        )}
+                        {data.review && r.status === 'under_review' && (
+                          <>
+                            <Button className="quiet" onClick={() => select({ row: r, action: 'accept' })}>
+                              قبول
+                            </Button>
+                            <Button className="quiet" onClick={() => select({ row: r, action: 'reject' })}>
+                              رفض
+                            </Button>
+                          </>
+                        )}
+                        <Button className="quiet" onClick={() => details(r)}>
+                          التفاصيل
+                        </Button>
+                      </div>
                     ),
                   },
                 ]}
