@@ -381,6 +381,42 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
     }
   });
 
+  await t.test('storefront and catalog stay RTL and contained in light and dark themes', async suite => {
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of viewports) {
+        await suite.test(theme + ' / ' + viewport.name, async () => {
+          const options = {
+            viewport: { width: viewport.width, height: viewport.height },
+            isMobile: viewport.mobile,
+            hasTouch: viewport.mobile,
+            deviceScaleFactor: viewport.mobile ? 2 : 1,
+            locale: 'ar-YE',
+            timezoneId: 'Asia/Aden',
+            reducedMotion: 'reduce'
+          };
+          const guest = await browser.newContext(options);
+          const staff = await browser.newContext({ ...options, storageState: ownerState });
+          await guest.addInitScript(value => localStorage.setItem('pharmacy-theme', value), theme);
+          await staff.addInitScript(value => localStorage.setItem('pharmacy-theme', value), theme);
+          try {
+            const guestPage = await guest.newPage();
+            const guestErrors = [];
+            guestPage.on('pageerror', error => guestErrors.push(error.message));
+            await checkPage(guestPage, baseUrl, '/storefront.html', guestErrors);
+
+            const staffPage = await staff.newPage();
+            const staffErrors = [];
+            staffPage.on('pageerror', error => staffErrors.push(error.message));
+            await checkPage(staffPage, baseUrl, '/catalog-browser.html', staffErrors);
+          } finally {
+            await guest.close();
+            await staff.close();
+          }
+        });
+      }
+    }
+  });
+
   await t.test('all owner-authorized staff workspaces remain RTL without horizontal overflow', async suite => {
     for (const viewport of viewports) {
       await suite.test(viewport.name, async () => {

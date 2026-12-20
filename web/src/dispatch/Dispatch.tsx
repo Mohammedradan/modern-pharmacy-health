@@ -105,7 +105,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     : courier && scope === 'mine' ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
   const details = (row: Row) => select({ row, action: undefined });
   return (
-    <div className={'dispatch-page ' + mode}>
+    <div className={'dispatch-page ui-page-grid ' + mode}>
       <div className="dispatch-head">
         <div>
           <h1>{title}</h1>
@@ -181,7 +181,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
         {error ? (
           <Notice kind="error">{error}</Notice>
         ) : pending || !data ? (
-          <div className="dispatch-skeleton" role="status" aria-label="جارٍ تحميل قائمة الطلبات">
+          <div className="dispatch-skeleton ui-skeleton" role="status" aria-label="جارٍ تحميل قائمة الطلبات">
             <span /><span /><span />
           </div>
         ) : (
