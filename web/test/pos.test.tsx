@@ -38,6 +38,10 @@ const sale: Sale = {
   sale_number: 'SAL-1',
   branch_id: 'A',
   source_type: 'pos',
+  source_order_id: null,
+  source_order_number: null,
+  tax_minor: '0',
+  delivery_fee_minor: '0',
   total_minor: '500',
   currency_code: 'YER',
   currency_minor_scale: 2,
@@ -148,6 +152,58 @@ it('limits a reader to the sales register', async () => {
   expect(screen.queryByText('بيع جديد')).toBeNull();
   expect(screen.queryByText('وردياتي')).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
+});
+it('offers invoicing for a posted sale converted from an order', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const orderSale: Sale = {
+    ...sale,
+    source_type: 'order',
+    source_order_id: 'o',
+    source_order_number: 'ORD-7',
+  };
+  request
+    .mockResolvedValueOnce({ sale: orderSale })
+    .mockResolvedValue(options);
+  render(
+    <Document
+      id="s"
+      ctx={{
+        viewerId: 'user',
+        branch: 'A',
+        name: 'الفرع',
+        permissions: ['finance.invoice.issue'],
+      }}
+      close={() => {}}
+    />,
+  );
+  await screen.findByLabelText('طريقة التحصيل');
+  expect(screen.queryByText(/للعرض فقط/)).toBeNull();
+  expect(screen.getByText(/ORD-7/)).toBeTruthy();
+});
+it('keeps order sales view-only without the invoice permission', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  request.mockResolvedValueOnce({
+    sale: { ...sale, source_type: 'order', source_order_id: 'o', source_order_number: 'ORD-7' },
+  });
+  render(
+    <Document
+      id="s"
+      ctx={{ viewerId: 'user', branch: 'A', name: 'الفرع', permissions: ['sales.sale.read'] }}
+      close={() => {}}
+    />,
+  );
+  await screen.findByText(/للعرض فقط/);
+  expect(screen.queryByLabelText('طريقة التحصيل')).toBeNull();
 });
 it('does not issue a payment on post; an explicit retry reuses the same key', async () => {
   HTMLDialogElement.prototype.showModal = function () {

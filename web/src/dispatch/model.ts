@@ -24,6 +24,7 @@ export const actions = {
   review: 'بدء المراجعة',
   accept: 'قبول وحجز المخزون',
   reject: 'رفض الطلب',
+  'convert-to-sale': 'تحويل إلى بيع',
   prepare: 'بدء التجهيز',
   ready: 'تأكيد الجاهزية',
   'assign-courier': 'إسناد المندوب',
@@ -34,6 +35,7 @@ export const actions = {
   revalidate: 'إعادة للمراجعة',
 };
 export type Action = keyof typeof actions;
+export type Rights = { review: boolean; dispatch: boolean; sales: boolean };
 export const date = (value: string) => formatDateTime(value);
 export const resultCount = (value: number) => formatArabicCount(value, {
   zero: 'لا توجد نتائج',
@@ -51,6 +53,8 @@ export function message(e: unknown) {
     if (e.status === 403) return 'ليست لديك الصلاحية في هذا الفرع.';
     if (e.status === 404) return 'لم يعد الطلب أو التكليف متاحًا. حدّث القائمة.';
     if (e.code === 'INSUFFICIENT_STOCK') return 'لا يتوفر مخزون صالح يكفي لحجز الطلب.';
+    if (e.code === 'SALE_CONFLICT')
+      return 'تعذّر تحويل الطلب إلى بيع. تأكد من أن الطلب جاهز وحجزه ساري ثم حدّث البيانات.';
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';
     if (e.message.includes('pharmacist-approved'))
       return 'يلزم اعتماد الوصفة من الصيدلي قبل قبول الطلب.';
@@ -88,21 +92,28 @@ export async function readRoster(branchId: string) {
   verify(data.branchId, branchId);
   return data.couriers;
 }
-export function available(order: Order, rights: Pick<Queue, 'review' | 'dispatch'>): Action[] {
+export function available(order: Order, rights: Rights): Action[] {
   const f = order.fulfillment;
+  const conversion =
+    order.status === 'ready' && !order.handoverReady && !order.sale && rights.sales
+      ? (['convert-to-sale'] as Action[])
+      : [];
   if (rights.review) {
     if (order.status === 'submitted') return ['review'];
     if (order.status === 'under_review') return ['accept', 'reject'];
     if (order.status === 'needs_revalidation') return ['revalidate'];
   }
-  if (!rights.dispatch || !f || order.delivery_method !== f.deliveryMethod) return [];
+  if (!rights.dispatch || !f || order.delivery_method !== f.deliveryMethod) return conversion;
   if (order.status === 'accepted' && f.status === 'pending') return ['prepare'];
   if (order.status === 'preparing' && f.status === 'preparing') return ['ready'];
-  if (order.status !== 'ready' || f.status !== 'ready') return [];
-  if (f.deliveryMethod === 'delivery' && !f.courierUserId) return ['assign-courier'];
+  if (order.status !== 'ready' || f.status !== 'ready') return conversion;
+  if (f.deliveryMethod === 'delivery' && !f.courierUserId)
+    return [...conversion, 'assign-courier'];
   if (f.deliveryMethod === 'delivery')
-    return order.handoverReady ? ['dispatch', 'assign-courier'] : ['assign-courier'];
-  return order.handoverReady ? ['collect'] : [];
+    return order.handoverReady
+      ? [...conversion, 'dispatch', 'assign-courier']
+      : [...conversion, 'assign-courier'];
+  return order.handoverReady ? [...conversion, 'collect'] : conversion;
 }
 export function command(
   action: Action,
@@ -121,7 +132,7 @@ export function command(
     if (!courierId) throw new Error('اختر المندوب.');
     body.courierUserId = courierId;
   }
-  const prefix = ['review', 'accept', 'reject', 'revalidate'].includes(action)
+  const prefix = ['review', 'accept', 'reject', 'revalidate', 'convert-to-sale'].includes(action)
     ? 'orders'
     : 'fulfillments';
   const id =

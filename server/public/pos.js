@@ -266,6 +266,13 @@ async function openSale(id) {
     row.append(node('strong',line.product_name_snapshot), node('small',`${line.sku_snapshot} · ${quantity} ${unit} × ${amount(line.unit_price_minor)}`), node('b',amount(line.line_total_minor)));
     root.append(row);
   }
+  for (const [label, value] of [['الضريبة', doc.tax_minor], ['رسوم التوصيل', doc.delivery_fee_minor]]) {
+    if (BigInt(value ?? '0') > 0n) {
+      const charge = node('article');
+      charge.append(node('strong', label), node('b', amount(value)));
+      root.append(charge);
+    }
+  }
   $('#amount').textContent = amount(doc.total_minor);
   const note = $('#doc-note');
   const actions = $('#actions');
@@ -302,8 +309,10 @@ async function openSale(id) {
         await reloadSale(id, 'تم إلغاء المسودة، لكن تعذر تحديث العرض. أعد فتح المستند أو اضغط تحديث.');
       })));
     }
-  } else if (sale.status === 'posted' && sale.source_type === 'pos' && sale.invoiceId === null && can('finance.invoice.issue')) {
-    note.textContent = 'تم ترحيل البيع. لا تُصدر الفاتورة إلا بعد استلام المبلغ.';
+  } else if (sale.status === 'posted' && (sale.source_type === 'pos' || sale.source_type === 'order') && sale.invoiceId === null && can('finance.invoice.issue')) {
+    note.textContent = sale.source_type === 'order'
+      ? 'بيع ناتج عن طلب. صُرف المخزون عند التحويل؛ سجّل التحصيل لإصدار الفاتورة.'
+      : 'تم ترحيل البيع. لا تُصدر الفاتورة إلا بعد استلام المبلغ.';
     const options = await api.request('/sales/checkout-options');
     verifyBranch(options.branchId);
     paymentControls(sale, options);

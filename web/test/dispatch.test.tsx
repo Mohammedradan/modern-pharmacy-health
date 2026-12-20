@@ -9,7 +9,7 @@ afterEach(() => {
   cleanup();
   request.mockReset();
 });
-const rights = { review: true, dispatch: true };
+const rights = { review: true, dispatch: true, sales: false };
 const row = {
   id: 'f',
   orderNumber: 'ORD-001',
@@ -43,6 +43,7 @@ const order: Order = {
   scale: 2,
   handoverReady: false,
   hold: null,
+  sale: null,
   lines: [],
   events: [],
   fulfillment: {
@@ -62,6 +63,32 @@ it('separates review from preparation and checks matching fulfillment state', ()
   expect(available({ ...order, status: 'accepted' }, rights)).toEqual([]);
   expect(available(order, { ...rights, dispatch: false })).toEqual([]);
   expect(available(order, rights)).toEqual(['assign-courier']);
+});
+it('offers sale conversion only to authorized staff on unsettled ready orders', () => {
+  const sales = { ...rights, sales: true };
+  expect(available(order, sales)).toEqual(['convert-to-sale', 'assign-courier']);
+  expect(available(order, rights)).toEqual(['assign-courier']);
+  const dispatched = {
+    ...order,
+    handoverReady: true,
+    fulfillment: { ...order.fulfillment!, courierUserId: 'u' },
+  };
+  expect(available(dispatched, sales)).toEqual(['dispatch', 'assign-courier']);
+  const converted = {
+    ...order,
+    sale: {
+      id: 's',
+      saleNumber: 'SAL-1',
+      saleStatus: 'posted',
+      invoiceId: null,
+      invoiceStatus: null,
+      settlementStatus: null,
+    },
+  };
+  expect(available(converted, sales)).toEqual(['assign-courier']);
+  expect(command('convert-to-sale', { ...row, id: 'o' }, order, '', '').path).toBe(
+    '/orders/o/convert-to-sale',
+  );
 });
 it('requires settlement and assignment for dispatch, but no courier for collection', () => {
   const assigned = { ...order, fulfillment: { ...order.fulfillment!, courierUserId: 'u' } };
@@ -150,7 +177,7 @@ it('explains why courier assignment is disabled and enables confirmation only af
     : { branchId: 'B', couriers: [{ id: 'courier-1', displayName: 'مندوب', phone: null }] });
   try {
     const user = userEvent.setup();
-    render(<OrderDialog selection={{ row: { ...row, id: 'o' }, action: undefined }} branchId="B" branchName="الفرع" rights={rights} close={() => {}} refresh={() => {}} />);
+    render(<OrderDialog selection={{ row: { ...row, id: 'o' }, action: undefined }} branchId="B" branchName="الفرع" rights={rights} canOpenPos={false} close={() => {}} refresh={() => {}} />);
     await user.click(await screen.findByRole('button', { name: 'إسناد المندوب' }));
     const select = await screen.findByRole('combobox', { name: 'المندوب' });
     const confirm = screen.getByRole('button', { name: 'تأكيد العملية' }) as HTMLButtonElement;

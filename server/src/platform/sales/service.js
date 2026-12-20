@@ -69,19 +69,20 @@ function productSnapshot(db,{branchId,productId,productUnitId,currencyCode,quant
   if(subtotal>MAX) throw new RangeError('Sale line total exceeds SQLite integer range.');
   return {product,base,unitPrice,subtotal,priceSource:price.source,priceId:sourceRow.id};
 }
-function insertSaleLine(db,{saleId,branchId,lineNo,snapshot,currencyCode,quantityNumerator,quantityDenominator,now}) {
-  const id=randomUUID();
+function insertSaleLine(db,{saleId,branchId,lineNo,snapshot,currencyCode,quantityNumerator,quantityDenominator,taxMinor=0n,now}) {
+  const id=randomUUID(),lineTotal=snapshot.subtotal+taxMinor;
+  if(lineTotal>MAX) throw new RangeError('Sale line total exceeds SQLite integer range.');
   db.prepare(`INSERT INTO sale_lines(id,sale_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,
     conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,
     sku_snapshot,product_name_snapshot,unit_price_minor,line_subtotal_minor,discount_minor,tax_minor,line_total_minor,
     currency_code,price_source,price_id,quoted_at,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?,?, ?,?,?)`)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?)`)
     .run(id,saleId,branchId,lineNo,snapshot.product.id,snapshot.product.product_unit_id,snapshot.product.version_no,
       BigInt(snapshot.product.conversion_numerator),BigInt(snapshot.product.conversion_denominator),BigInt(quantityNumerator),
       BigInt(quantityDenominator),snapshot.base,snapshot.product.sku,snapshot.product.name,snapshot.unitPrice,
-      snapshot.subtotal,snapshot.subtotal,currencyCode,snapshot.priceSource,snapshot.priceId,now,now);
+      snapshot.subtotal,taxMinor,lineTotal,currencyCode,snapshot.priceSource,snapshot.priceId,now,now);
   return {id,productId:snapshot.product.id,baseQuantity:String(snapshot.base),unitPriceMinor:String(snapshot.unitPrice),
-    lineTotalMinor:String(snapshot.subtotal)};
+    lineTotalMinor:String(lineTotal)};
 }
 function validateSaleBeforePost(db,sale,lines,now) {
   let calculatedTotal=0n;
@@ -114,11 +115,11 @@ function validateSaleBeforePost(db,sale,lines,now) {
     calculatedTotal+=total;
     if(calculatedTotal>MAX) throw new RangeError('Sale total exceeds SQLite integer range.');
   }
-  if(calculatedTotal!==BigInt(sale.total_minor)) throw new SaleConflictError('Sale header total does not match its immutable lines.');
+  if(calculatedTotal+BigInt(sale.delivery_fee_minor??'0')!==BigInt(sale.total_minor)) throw new SaleConflictError('Sale header total does not match its immutable lines.');
 }
 
 function postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId=null,now}) {
-  const sale=db.prepare("SELECT id,branch_id,status,source_order_id,source_type,currency_code,CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
+  const sale=db.prepare("SELECT id,branch_id,status,source_order_id,source_type,currency_code,CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,CAST(tax_minor AS TEXT) AS tax_minor,CAST(delivery_fee_minor AS TEXT) AS delivery_fee_minor,CAST(total_minor AS TEXT) AS total_minor FROM sales WHERE id=? AND branch_id=?").get(saleId,branchId);
   if(!sale||sale.status!=='draft') throw new SaleConflictError('Only a draft sale can be posted.');
   const lineStatement=db.prepare(`SELECT id AS sale_line_id,id,product_id,product_unit_id,unit_version_no,
     CAST(conversion_numerator AS TEXT) AS conversion_numerator,CAST(conversion_denominator AS TEXT) AS conversion_denominator,
@@ -198,7 +199,7 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
   const at=iso(now);
   return command(db,{actorUserId,branchId,operation:'sales.convert_order',idempotencyKey,request:{orderId},now:at},()=>{
     assertPermission(db,{userId:actorUserId,permissionCode:'sales.sale.post',branchId});
-    const order=db.prepare("SELECT o.id,o.status,o.customer_id,o.currency_code,c.minor_unit_scale FROM orders o JOIN currencies c ON c.code=o.currency_code WHERE o.id=? AND o.branch_id=?").get(orderId,branchId);
+    const order=db.prepare("SELECT o.id,o.status,o.customer_id,o.currency_code,c.minor_unit_scale,CAST(o.tax_minor AS TEXT) AS tax_minor,CAST(o.delivery_fee_minor AS TEXT) AS delivery_fee_minor FROM orders o JOIN currencies c ON c.code=o.currency_code WHERE o.id=? AND o.branch_id=?").get(orderId,branchId);
     if(!order||order.status!=='ready') throw new SaleConflictError('Only a ready order can be converted to a sale.');
     const reservation=db.prepare("SELECT id,status,expires_at FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=?")
       .get(branchId,orderId);
@@ -207,24 +208,46 @@ export function convertOrderToSale(db,{actorUserId,branchId,orderId,idempotencyK
     orderLineStatement.setReadBigInts(true);
     const orderLines=orderLineStatement.all(orderId,branchId);
     if(!orderLines.length||orderLines.some(line=>line.quoted_unit_price_minor===null)) throw new SaleConflictError('Every order line must have a server-calculated price quote.');
+    // The order-level tax approved at checkout is apportioned across sale lines
+    // (cumulative floor, remainder on the last line) so header and line totals
+    // reconcile exactly; the delivery fee stays a sale-level charge.
+    const orderTaxMinor=BigInt(order.tax_minor??'0'),orderFeeMinor=BigInt(order.delivery_fee_minor??'0');
+    if(orderTaxMinor<0n||orderFeeMinor<0n) throw new SaleConflictError('Order charge amounts are invalid.');
+    const subtotals=orderLines.map(line=>{
+      const subtotal=roundHalfEven(BigInt(line.quoted_unit_price_minor)*BigInt(line.entered_quantity_numerator),BigInt(line.entered_quantity_denominator));
+      if(subtotal>MAX) throw new RangeError('Sale line total exceeds SQLite integer range.');
+      return subtotal;
+    });
+    const merchandiseTotal=subtotals.reduce((sum,value)=>sum+value,0n);
+    if(merchandiseTotal>MAX) throw new RangeError('Sale total exceeds SQLite integer range.');
+    const lineTaxes=new Array(orderLines.length).fill(0n);
+    if(orderTaxMinor>0n) {
+      let cumulative=0n,applied=0n;
+      for(let i=0;i<subtotals.length;i++) {
+        cumulative+=subtotals[i];
+        const target=i===subtotals.length-1?orderTaxMinor:
+          merchandiseTotal>0n?(orderTaxMinor*cumulative)/merchandiseTotal:0n;
+        lineTaxes[i]=target-applied;applied=target;
+      }
+    }
+    const total=merchandiseTotal+orderTaxMinor+orderFeeMinor;
+    if(total>MAX) throw new RangeError('Sale total exceeds SQLite integer range.');
     const saleId=randomUUID(),number=saleNumber(db,branchId,at);
     db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,currency_minor_scale,status,created_by,created_at,updated_at)
       VALUES(?,?,?,'order',?,?,?,?,?,'draft',?,?,?)`).run(saleId,branchId,number,orderId,reservation.id,order.customer_id,order.currency_code,order.minor_unit_scale,actorUserId,at,at);
     const saved=[];
     for(let i=0;i<orderLines.length;i++) {
       const line=orderLines[i],price=BigInt(line.quoted_unit_price_minor);
-      const subtotal=roundHalfEven(price*BigInt(line.entered_quantity_numerator),BigInt(line.entered_quantity_denominator));
-      if(subtotal>MAX) throw new RangeError('Sale line total exceeds SQLite integer range.');
       const snapshot={product:{id:line.product_id,product_unit_id:line.product_unit_id,version_no:line.unit_version_no,
         conversion_numerator:String(line.conversion_numerator),conversion_denominator:String(line.conversion_denominator),
-        sku:line.sku_snapshot,name:line.product_name_snapshot},base:BigInt(line.base_quantity),unitPrice:price,subtotal,
+        sku:line.sku_snapshot,name:line.product_name_snapshot},base:BigInt(line.base_quantity),unitPrice:price,subtotal:subtotals[i],
         priceSource:line.price_source,priceId:'order-quote:'+orderId+':'+line.line_no};
       saved.push(insertSaleLine(db,{saleId,branchId,lineNo:i+1,snapshot,currencyCode:order.currency_code,
-        quantityNumerator:String(line.entered_quantity_numerator),quantityDenominator:String(line.entered_quantity_denominator),now:at}));
+        quantityNumerator:String(line.entered_quantity_numerator),quantityDenominator:String(line.entered_quantity_denominator),
+        taxMinor:lineTaxes[i],now:at}));
     }
-    const subtotal=saved.reduce((sum,line)=>sum+BigInt(line.lineTotalMinor),0n);
-    if(subtotal>MAX) throw new RangeError('Sale total exceeds SQLite integer range.');
-    db.prepare('UPDATE sales SET subtotal_minor=?,total_minor=?,updated_at=? WHERE id=?').run(subtotal,subtotal,at,saleId);
+    db.prepare('UPDATE sales SET subtotal_minor=?,discount_minor=0,tax_minor=?,delivery_fee_minor=?,total_minor=?,updated_at=? WHERE id=?')
+      .run(merchandiseTotal,orderTaxMinor,orderFeeMinor,total,at,saleId);
     db.prepare('INSERT INTO sale_events(id,sale_id,branch_id,event_type,to_status,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
       .run(randomUUID(),saleId,branchId,'created_from_order','draft',JSON.stringify({orderId,reservationId:reservation.id}),actorUserId,at);
     const result=postSaleInTransaction(db,{actorUserId,branchId,saleId,reservationId:reservation.id,now:at});
@@ -258,7 +281,8 @@ export function cancelSale(db,{actorUserId,branchId,saleId,reason,idempotencyKey
 export function getSale(db,{branchId,saleId}) {
   const sale=db.prepare(`SELECT id,branch_id,sale_number,source_type,source_order_id,reservation_id,customer_id,currency_code,currency_minor_scale,status,
     CAST(subtotal_minor AS TEXT) AS subtotal_minor,CAST(discount_minor AS TEXT) AS discount_minor,
-    CAST(tax_minor AS TEXT) AS tax_minor,CAST(total_minor AS TEXT) AS total_minor,
+    CAST(tax_minor AS TEXT) AS tax_minor,CAST(delivery_fee_minor AS TEXT) AS delivery_fee_minor,
+    CAST(total_minor AS TEXT) AS total_minor,
     created_by,posted_by,created_at,posted_at,updated_at
     FROM sales WHERE id=? AND branch_id=?`).get(saleId,branchId);
   if(!sale) return null;
@@ -279,5 +303,9 @@ export function getSale(db,{branchId,saleId}) {
     CAST(quantity_base AS TEXT) AS quantity_base,CAST(unit_cost_scaled AS TEXT) AS unit_cost_scaled,
     CAST(line_value_scaled AS TEXT) AS line_value_scaled,created_at
     FROM sale_issue_lines WHERE sale_issue_id=? AND branch_id=? ORDER BY id`).all(issue.id,branchId);
+  sale.source_order_number=sale.source_order_id
+    ? db.prepare('SELECT order_number FROM orders WHERE id=? AND branch_id=?')
+      .get(sale.source_order_id,branchId)?.order_number??null
+    : null;
   return {...sale,lines,issue};
 }

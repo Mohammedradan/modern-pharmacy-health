@@ -87,6 +87,16 @@ export interface OrderFulfillment {
   courierName: string | null;
 }
 
+/** The posted sale (and its invoice, when issued) converted from this order. */
+export interface OrderSaleLink {
+  id: string;
+  saleNumber: string;
+  saleStatus: string;
+  invoiceId: string | null;
+  invoiceStatus: string | null;
+  settlementStatus: string | null;
+}
+
 /** GET /api/v1/orders/:id?workspace=1 — the `order` object of the response. */
 export interface OrderDetail {
   id: string;
@@ -102,6 +112,7 @@ export interface OrderDetail {
   scale: number;
   handoverReady: boolean;
   hold: OrderStockHold | null;
+  sale: OrderSaleLink | null;
   lines: OrderDetailLine[];
   events: OrderEvent[];
   fulfillment: OrderFulfillment | null;

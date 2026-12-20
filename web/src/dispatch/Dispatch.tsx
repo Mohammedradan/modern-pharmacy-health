@@ -294,7 +294,12 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
           selection={selection}
           branchId={branchId}
           branchName={branchName}
-          rights={{ review: !!data?.review, dispatch: !!data?.dispatch }}
+          rights={{
+            review: !!data?.review,
+            dispatch: !!data?.dispatch,
+            sales: permissions.includes('sales.sale.post'),
+          }}
+          canOpenPos={permissions.includes('sales.sale.read')}
           close={() => select(undefined)}
           refresh={refresh}
         />

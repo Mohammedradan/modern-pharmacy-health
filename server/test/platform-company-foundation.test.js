@@ -86,7 +86,7 @@ test('additive foundation migration does not backfill or change existing operati
   const dir = mkdtempSync(join(tmpdir(), 'pharmacy-company-upgrade-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const prior = join(dir, 'prior'); mkdirSync(prior);
-  for (const file of readdirSync(migrations).filter(name => /^\d{4}_/.test(name) && !name.startsWith('0030_'))) {
+  for (const file of readdirSync(migrations).filter(name => /^\d{4}_/.test(name) && !name.startsWith('0030_') && !name.startsWith('0031_'))) {
     copyFileSync(join(migrations, file), join(prior, file));
   }
   const dbPath = join(dir, 'existing.sqlite');
@@ -99,7 +99,7 @@ test('additive foundation migration does not backfill or change existing operati
     finally { db.close(); }
   };
   const before = read();
-  assert.deepEqual(migrateDatabase({ dbPath }).applied, ['0030_company_isolation_foundation.sql']);
+  assert.deepEqual(migrateDatabase({ dbPath }).applied, ['0030_company_isolation_foundation.sql', '0031_order_sale_charge_breakdown.sql']);
   assert.deepEqual(read(), before);
   assert.deepEqual(migrateDatabase({ dbPath }).applied, []);
   const db = new DatabaseSync(dbPath, { readOnly: true });

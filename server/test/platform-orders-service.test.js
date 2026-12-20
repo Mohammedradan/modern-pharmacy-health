@@ -338,10 +338,19 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now});
   assert.equal(converted.status,'posted');
   assert.equal(converted.totalMinor,'1200');
+  const pendingSale=getOrder(db,{branchId,orderId:created.id,workspace:true,now});
+  assert.equal(pendingSale.sale.saleNumber,converted.saleNumber);
+  assert.equal(pendingSale.sale.invoiceId,null);
+  assert.equal(pendingSale.handoverReady,false);
+  assert.equal(getSale(db,{branchId,saleId:converted.id}).source_order_number,created.orderNumber);
   assert.throws(()=>completePickup(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m7-order-collect-before-invoice',now}),/invoiced and settled/);
   const bankMethod=createPaymentMethod(db,{actorUserId:userId,branchId,code:'bank',name:'تحويل بنكي',methodType:'bank_transfer',idempotencyKey:'m7-order-bank-method',now});
   issueInvoiceForSale(db,{actorUserId:userId,branchId,saleId:converted.id,payments:[{paymentMethodId:bankMethod.id,amountMinor:converted.totalMinor}],
     idempotencyKey:'m7-order-invoice',now});
+  const settledSaleLink=getOrder(db,{branchId,orderId:created.id,workspace:true,now}).sale;
+  assert.equal(settledSaleLink.saleNumber,converted.saleNumber);
+  assert.notEqual(settledSaleLink.invoiceId,null);
+  assert.equal(settledSaleLink.settlementStatus,'paid');
   assert.equal(db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(accepted.reservation.id).status,'consumed');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].on_hand_base,'16');
   assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
@@ -352,6 +361,52 @@ test('order conversion consumes the exact reservation and pickup does not issue 
   assert.equal(getOrder(db,{branchId,orderId:created.id}).status,'delivered');
   assert.equal(db.prepare("SELECT count(*) AS n FROM order_events WHERE order_id=? AND event_type='sale_converted'").get(created.id).n,1);
   assert.deepEqual(convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m6-order-convert-001',now}),converted);
+});
+
+test('order conversion carries checkout tax and delivery fee into the sale and invoice totals',t=>{
+  const {db,userId,branchId}=setup(t);
+  const p=product(db,userId,branchId,'M7-ORDER-CHARGES');
+  stock(db,userId,branchId,p.id,p.baseProductUnitId);
+  setBranchProductPrice(db,{actorUserId:userId,branchId,productId:p.id,productUnitId:p.baseProductUnitId,
+    currencyCode:'YER',amountMinor:'200',effectiveAt:now,idempotencyKey:'m7-charges-price-001',now});
+  const created=createOrder(db,{actorUserId:userId,branchId,channel:'manual',deliveryMethod:'delivery',currencyCode:'YER',
+    contactName:'عميل الرسوم',contactPhone:'777123456',deliveryAddress:'صنعاء',
+    lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:3}],
+    idempotencyKey:'m7-charges-order-001',now});
+  reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-charges-review-001',now});
+  const accepted=acceptOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-charges-accept-001',now});
+  prepareFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m7-charges-prepare-001',now});
+  readyFulfillment(db,{actorUserId:userId,branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m7-charges-ready-001',now});
+  // Storefront checkout charges approved by the customer (manual orders store 0).
+  db.prepare('UPDATE orders SET tax_minor=60,delivery_fee_minor=50 WHERE id=?').run(created.id);
+  const converted=convertOrderToSale(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m7-charges-convert-001',now});
+  assert.equal(converted.status,'posted');
+  assert.equal(converted.totalMinor,'710');
+  const sale=getSale(db,{branchId,saleId:converted.id});
+  assert.equal(sale.subtotal_minor,'600');
+  assert.equal(sale.tax_minor,'60');
+  assert.equal(sale.delivery_fee_minor,'50');
+  assert.equal(sale.total_minor,'710');
+  assert.equal(sale.lines[0].tax_minor,'60');
+  assert.equal(sale.lines[0].line_total_minor,'660');
+  const invoice=issuePaidInvoice(db,userId,branchId,converted,'m7-charges');
+  assert.equal(invoice.totalMinor,'710');
+  const doc=getInvoice(db,{branchId,invoiceId:invoice.id});
+  assert.equal(doc.subtotal_minor,'600');
+  assert.equal(doc.tax_minor,'60');
+  assert.equal(doc.delivery_fee_minor,'50');
+  assert.equal(doc.total_minor,'710');
+  assert.equal(doc.settlement_status,'paid');
+  const feeJournal=db.prepare(`SELECT jl.credit_base_minor AS credit,a.control_key AS control
+    FROM journal_lines jl JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id
+    JOIN journal_entries je ON je.id=jl.journal_entry_id AND je.branch_id=jl.branch_id
+    WHERE je.source_type='invoice' AND je.source_id=? AND a.control_key IN ('sales_revenue','tax_payable','delivery_revenue')
+    ORDER BY a.control_key`).all(invoice.id);
+  assert.deepEqual(feeJournal.map(row=>({control:row.control,credit:String(row.credit)})),[
+    {control:'delivery_revenue',credit:'50'},
+    {control:'sales_revenue',credit:'600'},
+    {control:'tax_payable',credit:'60'},
+  ]);
 });
 
 test('POS post failure rolls back sale status, issue and inventory projection',t=>{
