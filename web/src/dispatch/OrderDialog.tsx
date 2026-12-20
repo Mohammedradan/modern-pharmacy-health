@@ -20,7 +20,7 @@ import {
   type Rights,
   type Row,
 } from './model';
-export type Selection = { row: Row; action: 'deliver' | 'fail' | undefined };
+export type Selection = { row: Row; action: Action | undefined };
 export function Contact({
   name,
   phone,

@@ -44,6 +44,7 @@ export const orderQueueRowSchema = z.object({
   contactPhone: optional,
   deliveryMethod: orderDeliveryMethod,
   sortAt: text,
+  rxPending: z.boolean().optional(),
   address: optional.optional(),
   notes: optional.optional(),
 }) satisfies z.ZodType<OrderQueueRow>;

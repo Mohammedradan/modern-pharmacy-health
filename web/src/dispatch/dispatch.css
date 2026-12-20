@@ -122,6 +122,20 @@
   padding: 6px;
   font-size: var(--text-xs);
 }
+.dispatch-flag {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+}
+.dispatch-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-xs);
+}
 .dispatch-page footer {
   color: var(--brand);
   font-size: var(--text-sm);

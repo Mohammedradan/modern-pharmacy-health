@@ -28,7 +28,10 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     WHERE ca.branch_id=? AND ca.courier_user_id=? AND ca.revoked_at IS NULL
       AND f.delivery_method='delivery' AND f.status IN ('ready','dispatched')`
     : `SELECT id, status, submitted_at AS sortAt, order_number AS orderNumber,
-      contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod
+      contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod,
+      CASE WHEN EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
+        AND NOT EXISTS(SELECT 1 FROM prescriptions p WHERE p.order_id=orders.id AND p.branch_id=orders.branch_id AND p.status='approved')
+       THEN 1 ELSE 0 END AS rxPending
     FROM orders WHERE branch_id=?`;
   const scope = courier ? [branchId, userId] : [branchId];
   const filter = `FROM (${source}) WHERE (?='' OR status=?) AND (?='' OR deliveryMethod=?)
@@ -42,7 +45,8 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     const pageSize = 12;
     const rows = db
       .prepare(`SELECT * ${filter} ORDER BY ${priority}sortAt DESC,id DESC LIMIT ? OFFSET ?`)
-      .all(...params, pageSize, (page - 1) * pageSize);
+      .all(...params, pageSize, (page - 1) * pageSize)
+      .map((row) => ({ ...row, rxPending: row.rxPending === undefined ? undefined : row.rxPending === 1 }));
     const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });
     return {
       branchId,

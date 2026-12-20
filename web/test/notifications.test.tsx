@@ -71,6 +71,33 @@ it('rejects results from a different branch and preserves the empty state', asyn
   expect(screen.queryByText('بيانات فرع آخر')).toBeNull();
 });
 
+it('polls new orders and pending prescriptions for staff with access', async () => {
+  const opsWorkspace: Workspace = {
+    ...workspace,
+    permissions: ['orders.read', 'prescriptions.review'],
+    pages: [
+      { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
+      { path: '/app/review', label: 'المراجعات', icon: 'prescription' },
+    ],
+  };
+  request.mockImplementation(async (path: string) => {
+    if (path.startsWith('/orders'))
+      return { branchId: 'branch-a', pageSize: 12, rows: [], total: 0, counts: { submitted: 3 }, review: true, dispatch: true };
+    if (path.startsWith('/prescriptions'))
+      return { pharmacist: true, prescriptions: [{ id: 'rx1', branchId: 'branch-a' }, { id: 'rx2', branchId: 'branch-a' }] };
+    return { requests: [] };
+  });
+  const user = userEvent.setup();
+  const ui = render(<NotificationCenter workspace={opsWorkspace} enabled />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await user.click(ui.container.querySelector('summary')!);
+  const ordersLink = await screen.findByRole('link', { name: /طلبات جديدة بانتظار المراجعة/ });
+  expect(ordersLink.getAttribute('href')).toBe('/app/orders?status=submitted');
+  expect(screen.getByRole('link', { name: /وصفات بانتظار الاعتماد/ }).getAttribute('href')).toBe('/app/review#prescriptions');
+  expect(screen.getByText('3 طلبات')).toBeTruthy();
+  expect(screen.getByText('2 وصفات')).toBeTruthy();
+});
+
 it('does not poll while hidden and refreshes immediately when visible again', async () => {
   vi.useFakeTimers();
   request.mockResolvedValue({ requests: [] });

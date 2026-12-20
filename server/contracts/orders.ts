@@ -40,6 +40,8 @@ export interface OrderQueueRow {
   contactPhone: string | null;
   deliveryMethod: OrderDeliveryMethod;
   sortAt: string;
+  /** Staff queue only: order has prescription-required lines without an approved prescription. */
+  rxPending?: boolean | undefined;
   address?: string | null | undefined;
   notes?: string | null | undefined;
 }
