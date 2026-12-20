@@ -92,7 +92,7 @@
   .tr-page > :not(section) { grid-column:1/-1 }
   .tr-page > section { margin:0; min-width:0 }
 }
-@media screen and (max-width:1024px) {
+@media screen and (max-width: 991px) {
   body.shell { padding-bottom:calc(78px + env(safe-area-inset-bottom,0px)) }
   .shell .mobile-bar { padding:6px 12px; min-height:54px; background:#fff; border-bottom:1px solid var(--line) }
   .care-dock { display:flex; position:fixed; inset-inline:0; bottom:0; z-index:50; background:white; border-top:1px solid var(--line); box-shadow:0 -4px 18px #0a2e2812; padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px)) }
@@ -192,7 +192,7 @@
   .tr-page .tr-mode { flex-direction:column; text-align:center; gap: var(--s-xs)}
   .tr-page .tr-mode strong { font-size:var(--text-sm) }
 }
-@media screen and (max-width:1024px) {
+@media screen and (max-width: 991px) {
   .mobile-bar .workspace-search { margin-inline-start:auto; z-index:70 }
   .mobile-bar .workspace-search > div { inset-inline-start:auto; inset-inline-end:-40px; width:min(270px,78vw) }
   .mobile-bar .open-nav { font-size:0; gap: 0; padding:8px }
@@ -233,7 +233,7 @@
   .report-filters #apply-report { grid-column:1/-1 }
 }
 .cart-return { display:none }
-@media screen and (max-width:1024px) {
+@media screen and (max-width: 991px) {
   .shop .cart-view :is(.shop-hero,.shop-services,.shop-products,.offers-section) { display:none }
   .shop .cart-view .cart-return { display:block; margin-inline-start:auto; font-size:var(--text-sm); color:var(--brand); padding-block:10px }
   .shop .shop-cart { position:static; max-height:none }
@@ -245,7 +245,7 @@
   .shop .cart-line > span { font-weight:700; color:var(--brand) }
   .entity-portal .entity-hero { background:linear-gradient(120deg,var(--brand-soft),white); border-color:var(--brand-line) }
 }
-@media screen and (min-width:1025px) and (max-width:1550px) {
+@media screen and (min-width: 992px) and (max-width:1550px) {
   .admin-topbar .branch-switcher-label { display:none }
   .admin-topbar .branch-switcher select { max-width:192px; border:0 }
   .admin-topbar .breadcrumb .crumb.current { max-width:min(30vw, 300px) }
@@ -465,14 +465,14 @@
   font-size: var(--text-sm);
 }
 
-@media (min-width: 1025px) {
+@media (min-width: 992px) {
   /* No lone trailing tile: 9 cards settle into 3x3, 7 cards into 4 + a
      balanced row where the last tile spans the remaining two columns. */
   .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(7):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .admin-shell .page.dashboard .kpis:has(> .kpi-card:nth-child(7):last-child) > .kpi-card:last-child { grid-column: span 2; }
 }
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .admin-shell .page.dashboard .kpis > .kpi-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (min-width: 1440px) {
@@ -483,7 +483,7 @@
   .admin-shell .page.dashboard .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .admin-shell .page.dashboard .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .admin-shell .admin-topbar {
     border-radius: var(--radius-panel);
     margin: 0 10px 12px;
@@ -643,14 +643,14 @@
   .admin-shell .page.dashboard .kpi-card > .icon { display: none; }
   .admin-shell .page.dashboard .shortcuts { grid-template-columns: 1fr; }
 }
-@media (orientation: landscape) and (max-height: 480px) and (max-width: 1024px) {
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 991px) {
   .admin-shell .page.dashboard .dashboard-heading { padding-block: 11px; }
   .admin-shell .page.dashboard .admin-topbar { gap: var(--s-xs); }
   .admin-shell .page.dashboard .kpis { margin-bottom: 10px; }
 }
 
 /* The Android APK provides its own native header at every compact viewport. */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   html.in-app .mobile-bar { display: none !important; }
   /* With the web bar hidden, sticky offsets must collapse to what they were
      before the bar became sticky (see --mobile-bar-h in platform-shell.css). */

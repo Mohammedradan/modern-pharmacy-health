@@ -50,7 +50,7 @@
 .kpi-card.kpi-fresh { --kpi-accent: var(--brand); --kpi-icon-bg: var(--brand-soft); --kpi-text: var(--teal); }
 .kpi-card.kpi-warning { --kpi-accent: #b45309; --kpi-icon-bg: #FFFBEB; --kpi-text: var(--warning); }
 .kpi-card.kpi-critical { --kpi-accent: #b91c1c; --kpi-icon-bg: #FEF2F2; --kpi-text: var(--danger); }
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .kpi-value { font-size: 26px; line-height: 1.15; }
 }
 .kpi-card:hover {

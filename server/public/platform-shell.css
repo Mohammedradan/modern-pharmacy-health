@@ -54,7 +54,7 @@ body > .sidebar {
   /* P0: the menu bar must stay reachable while scrolling — the WebView has no
      browser chrome and the drawer lives behind this bar's button. z-index 46
      (not the audit's 40) outranks the executive topbar: care.css keeps it
-     position:relative with its base z-index 45 at <=1024, so a lower bar
+     position:relative with its base z-index 45 at <=991, so a lower bar
      would slide underneath it on the first scroll. */
   position: sticky;
   top: 0;
@@ -161,7 +161,7 @@ body > .sidebar {
 .topbar .profile { max-width: 30%; padding-inline-start: 16px; border-inline-start: 1px solid var(--line); }
 
 /* ---------- Collapsible rail ---------- */
-@media (min-width: 1025px) {
+@media (min-width: 992px) {
   .compact-nav { --rail: 78px; }
   .compact-nav .sidebar :is(.app-brand span, .profile div, .account-settings, .sidebar-links a span) { display: none; }
   .compact-nav .sidebar :is(.sidebar-links a, .logout) { font-size: 0; gap: 0; justify-content: center; }
@@ -171,7 +171,7 @@ body > .sidebar {
 }
 
 /* ---------- Mobile drawer ---------- */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .shell { padding: 0; --rail: min(86vw, 310px); }
   /* Height contract for the sticky bar: sticky offsets elsewhere (scroll
      padding, shop cart, POS basket, catalog toolbar) read --mobile-bar-h so
@@ -181,7 +181,7 @@ body > .sidebar {
   :root { --mobile-bar-h: 56px; }
   .mobile-bar { display: flex; height: 56px; }
   /* pharmacy.svg carries no intrinsic size; pin the art so the bar height
-     stays deterministic across the 769-1024 range (<=768 gets 30px from
+     stays deterministic across the 769-991 range (<=768 gets 30px from
      admin-mobile.css). */
   .mobile-bar .app-brand img { width: 34px; height: 34px; }
   .nav-drawer {

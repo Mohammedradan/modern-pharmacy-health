@@ -440,7 +440,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           );
           assert.ok(routes.length >= 10, 'expected the seeded owner to expose its authorized staff pages, got ' + routes.length);
           for (const route of routes) await checkPage(page, baseUrl, route, errors);
-          if (viewport.width <= 1024) {
+          if (viewport.width <= 991) {
             const menu = page.locator('.staff-layout > header button.menu');
             await menu.tap();
             await page.waitForFunction(() => document.querySelector('.staff-layout dialog.drawer')?.open === true, undefined, { timeout: 15_000 });
@@ -627,7 +627,7 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
             assert.deepEqual(failing, [], route + ': dark-theme text contrast must meet 4.5:1: ' + JSON.stringify(contrast));
           }
 
-          if (viewport.width <= 1023) {
+          if (viewport.width <= 991) {
             const menu = page.locator('.staff-layout > header button.menu');
             await menu.focus();
             await page.keyboard.press('Enter');

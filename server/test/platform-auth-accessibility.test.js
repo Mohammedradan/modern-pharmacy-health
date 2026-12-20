@@ -32,7 +32,7 @@ test('all auth entry points load the refreshed stylesheet without changing their
   for (const page of ['login.html', 'register.html', 'enroll.html']) {
     const html = read(page);
     assert.match(html, /href="\/auth\.css\?v=20261220a"/, page);
-    assert.match(html, /href="\/design\.css\?v=20261220b"/, page);
+    assert.match(html, /href="\/design\.css\?v=20261220c"/, page);
     assert.match(html, /class="auth-content"/, page);
   }
 });

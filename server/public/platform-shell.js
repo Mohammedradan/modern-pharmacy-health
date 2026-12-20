@@ -167,7 +167,7 @@ export function mountNavigation(user, pages, current) {
   });
   document.body.classList.add('shell');
   document.body.prepend(mobileBar, drawer);
-  const compact = window.matchMedia('(max-width: 1024px)');
+  const compact = window.matchMedia('(max-width: 991px)');
   function layout() {
     if (drawer.open) drawer.close();
     if (compact.matches) drawer.append(sidebar);

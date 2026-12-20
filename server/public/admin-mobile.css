@@ -2,7 +2,7 @@
  *
  * Loaded after every other admin stylesheet so a single scoped block can tune
  * the phone / Android WebView layout (<= 768px) without touching the desktop
- * (>= 1024px) composition or the page-level component contracts.
+ * (>= 992px) composition or the page-level component contracts.
  *
  * Goals: the whole chrome above the KPI grid (mobile bar + topbar + page title
  * row) stays under ~30% of a 375x812 viewport, and six KPI tiles fit above the

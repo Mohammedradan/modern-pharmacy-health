@@ -38,7 +38,7 @@ describe('responsive dashboard composition', () => {
     expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(6,/);
     expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*span 3/);
     expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-tasks\s*\{[^}]*repeat\(2,/);
-    expect(styles).toMatch(/@media \(max-width:\s*1023px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(2,/);
+    expect(styles).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(2,/);
     expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?\.dashboard-overview\s*\{/);
   });
 
@@ -72,6 +72,6 @@ it('keeps the sticky shell header at the reference topbar height', () => {
   // fit inside the 60px minimum at every shell breakpoint.
   expect(styles).toMatch(/header\s*\{[^}]*min-height:\s*60px/);
   expect(styles).toMatch(/header\s*\{[^}]*padding:\s*6px 3%/);
-  expect(styles).toMatch(/@media \(max-width:\s*1023px\)[\s\S]*?header\s*\{\s*gap: var\(--s3\);\s*padding: 6px 2%;/);
+  expect(styles).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?header\s*\{\s*gap: var\(--s3\);\s*padding: 6px 2%;/);
   expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?header\s*\{\s*min-height:\s*60px;/);
 });

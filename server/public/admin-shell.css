@@ -17,7 +17,7 @@
 
 /* Audit T1: keep every drawer destination on its own full-width touch row,
    while the account / logout footer remains visible above Android safe areas. */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .admin-shell .nav-drawer {
     display: flex;
     flex-direction: column;
@@ -136,7 +136,7 @@
 .compact-nav .nav-group-title { display: none; }
 .compact-nav .nav-group { gap: var(--s-2xs); }
 .sidebar-top .collapse-nav { display: grid; }
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .sidebar-top .collapse-nav { display: none; }
 }
 
@@ -323,7 +323,7 @@
 }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .admin-topbar {
     position: static;
     min-height: 0;

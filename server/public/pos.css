@@ -85,7 +85,7 @@
 
 .pos dialog [data-close] { flex:none; white-space:nowrap; width:auto }
 .pos .pos-heading nav button { white-space:nowrap }
-@media (max-width:1024px) {
+@media (max-width: 991px) {
   .admin-topbar .topbar-actions { display:none }
   .pos .pos-heading { margin-bottom:10px }
 }

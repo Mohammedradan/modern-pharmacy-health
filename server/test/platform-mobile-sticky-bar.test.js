@@ -17,13 +17,13 @@ test('mobile bar sticks to the viewport top and outranks the executive topbar', 
   assert.match(base, /position: sticky;/);
   assert.match(base, /top: 0;/);
   // care.css keeps .admin-topbar position:relative with its base z-index 45
-  // at <=1024, so the stuck bar must out-rank it or the menu button slides
+  // at <=991, so the stuck bar must out-rank it or the menu button slides
   // underneath the topbar on the first scroll.
   assert.match(base, /z-index: 46;/);
 });
 
 test('bar height contract: :root --mobile-bar-h matches the pinned heights', () => {
-  assert.match(shell, /:root \{ --mobile-bar-h: 56px; \}/, 'platform-shell <=1024');
+  assert.match(shell, /:root \{ --mobile-bar-h: 56px; \}/, 'platform-shell <=991');
   assert.match(shell, /\.mobile-bar \{ display: flex; height: 56px; \}/);
   const adminMobile = read('admin-mobile.css');
   const phoneStart = adminMobile.indexOf('@media (max-width: 768px) {');

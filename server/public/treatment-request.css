@@ -515,7 +515,7 @@
 .tr-status.info { color: var(--muted); }
 
 /* ------------------------------------------------------------ responsive */
-@media (max-width: 1024px) {
+@media (max-width: 991px) {
   .tr-chat {
     height: auto;
     min-height: 320px;
