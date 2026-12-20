@@ -165,7 +165,7 @@
   --rail-active: #00796b;
   --radius-control: 10px;
   --radius-panel: 10px; /* nested surfaces inside a card */
-  --radius-card: 12px;
+  --radius-card: 16px;   /* visual reference: cards read ≈16px */
   --radius-dialog: 14px; /* dialogs and the auth card */
   --radius-dot: 3px;    /* decorative ticks and markers */
   --shadow-sm: 0 4px 16px rgb(16 42 38 / 6%);
