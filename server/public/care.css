@@ -11,7 +11,7 @@
   .page h2 { font-size:1.04rem; line-height:1.55 }
   .page .panel, .page .toolbar, .page .product-card, .auth-card { border-radius:var(--radius-card); box-shadow:var(--shadow-sm) }
   .page .primary, .auth-page .primary, dialog .primary, .shop .store-header .treatment-entry {
-    color:white; background:linear-gradient(115deg,#007d7d,#00696b); border-color:transparent; box-shadow:0 3px 8px #007d761a;
+    color:white; background:linear-gradient(115deg,#00796b,#00594c); border-color:transparent; box-shadow:0 3px 8px rgb(0 89 76 / 10%);
   }
   .page .primary:hover, .auth-page .primary:hover { background:var(--brand-hover) }
   .page :is(input:not([type=checkbox],[type=radio]),select,textarea), dialog input {
@@ -37,10 +37,10 @@
   .operations-page .order-row { border-inline-start:4px solid var(--brand-line) }
   .operations-page .order-row[aria-current=true], .operations-page .order-row:hover { border-color:var(--brand); background:var(--brand-soft) }
   .orders-list { max-height:64vh; overflow:auto }
-  .sidebar { background:linear-gradient(165deg,#0e2c4e,#081b34 85%) }
-  .sidebar .sidebar-links a[aria-current] { background:linear-gradient(115deg,#007672,#00696b); box-shadow:none }
+  .sidebar { background:linear-gradient(165deg,#003d35,#002a25 85%) }
+  .sidebar .sidebar-links a[aria-current] { background:linear-gradient(115deg,#00796b,#00594c); box-shadow:none }
   .sidebar .sidebar-links a[aria-current] .icon { color:white }
-  .sidebar .nav-group-title { color:#89b2cd }
+  .sidebar .nav-group-title { color:var(--rail-muted) }
   .admin-shell .alert-link, .workspace-search summary { cursor:pointer; display:grid; list-style:none; place-items:center; width:44px; height:44px; color:var(--ink); background:#f4f8fc; border-radius:var(--radius-panel)}
   .workspace-search summary::-webkit-details-marker { display:none }
   .workspace-search { position:relative }
@@ -287,12 +287,12 @@
   box-shadow: 0 8px 24px rgb(15 41 58 / 6%);
 }
 .admin-shell .topbar-actions .topbar-action:first-of-type {
-  background: linear-gradient(135deg, #007d7d, #00696b);
-  border-color: #00696b;
+  background: linear-gradient(135deg, #00796b, #00594c);
+  border-color: var(--brand);
 }
 .admin-shell .topbar-actions .topbar-action:first-of-type:hover {
-  background: #005d64;
-  border-color: #005d64;
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
 }
 
 .admin-shell .page.dashboard {

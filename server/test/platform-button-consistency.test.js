@@ -47,8 +47,8 @@ test('storefront buttons share the canonical radius and control-height tokens', 
   const tokens = read('design-tokens.css');
   assert.match(storefront, /^@import url\(['"]\/design-tokens\.css['"]\);/,
     'storefront.css must import shared tokens directly for all legacy pages');
-  assert.match(tokens, /--line-strong:\s*#c9dcd7/);
-  assert.match(tokens, /--radius-control:\s*11px/);
+  assert.match(tokens, /--line-strong:\s*#cfdbd9/);
+  assert.match(tokens, /--radius-control:\s*10px/);
   assert.match(tokens, /--control-h:\s*44px/);
   assert.match(storefront, /button\{border:0;border-radius:var\(--radius-control\)/,
     'storefront button radius must use the canonical token without a duplicate fallback');

@@ -136,7 +136,7 @@ nav a:hover {
 }
 nav a.current {
   color: #ffffff;
-  background: linear-gradient(135deg, #0b7a6e, #095e54);
+  background: linear-gradient(135deg, var(--brand), var(--brand-hover));
   font-weight: 700;
   box-shadow: 0 6px 16px rgb(0 0 0 / 22%), inset -3px 0 0 var(--rail-accent);
 }
@@ -864,9 +864,9 @@ footer {
   color: #ffffff;
   background:
     radial-gradient(circle at 88% 12%, rgb(255 255 255 / 14%) 0, transparent 36%),
-    radial-gradient(circle at 8% 88%, rgb(94 234 212 / 18%) 0, transparent 40%),
-    linear-gradient(135deg, #0b3d36 0%, #0b7a6e 58%, #095e54 100%);
-  box-shadow: 0 14px 36px rgb(11 61 54 / 22%);
+    radial-gradient(circle at 8% 88%, rgb(77 182 172 / 18%) 0, transparent 40%),
+    linear-gradient(135deg, #0a2e28 0%, #00594c 58%, #004d40 100%);
+  box-shadow: 0 14px 36px rgb(0 77 64 / 22%);
 }
 .dashboard-hero > span,
 .dashboard-hero h1,
@@ -900,12 +900,12 @@ footer {
   min-width: 48px;
   min-height: 48px;
   background: #ffffff;
-  color: #095e54;
+  color: var(--brand-hover);
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
 }
 .dashboard-hero button:hover {
-  background: #e6f4f1;
-  color: #095e54;
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 .dashboard-hero small {
   grid-column: 2;
@@ -1294,34 +1294,34 @@ footer {
 /* Shared light values come from design-tokens.css. This block is the React-specific dark theme. */
 :root:is([data-theme="dark"], .theme-dark) {
   color-scheme: dark;
-  --page: #0a1715;
-  --surface: #12211e;
-  --surface-muted: #1a2f2b;
-  --ink: #ecf5f2;
-  --ink-2: #c9ded9;
-  --muted: #a9c2bc;
-  --line: #2c4742;
-  --line-strong: #3d5f59;
-  --line-control: #7a9a92;
-  --brand: #6ee7d8;
-  --brand-hover: #99f6e4;
-  --brand-action-bg: #0f766e;
-  --brand-action-hover: #14524a;
+  --page: #0a1a17;
+  --surface: #132019;
+  --surface-muted: #1c2f2a;
+  --ink: #ecf5f0;
+  --ink-2: #c9ded7;
+  --muted: #a9c2ba;
+  --line: #2a423b;
+  --line-strong: #3a524b;
+  --line-control: #7d9a91;
+  --brand: #6ee7b7;
+  --brand-hover: #a7f3d0;
+  --brand-action-bg: #00796b;
+  --brand-action-hover: #00594c;
   --brand-action-text: #ffffff;
-  --inverse-surface: #1a2f2b;
-  --inverse-surface-text: #ecf5f2;
+  --inverse-surface: #1c2f2a;
+  --inverse-surface-text: #ecf5f0;
   --count-badge-bg: #fcd695;
   --count-badge-text: #102a26;
-  --brand-soft: #173b36;
-  --brand-line: #2f5f58;
-  --teal: #6ee7d8;
-  --teal-soft: #173b36;
-  --teal-line: #2f5f58;
+  --brand-soft: #14332e;
+  --brand-line: #2f5c4e;
+  --teal: #6ee7b7;
+  --teal-soft: #14332e;
+  --teal-line: #2f5c4e;
   --danger: #ff9292;
-  --danger-soft: #482b39;
-  --danger-line: #80505c;
+  --danger-soft: #472724;
+  --danger-line: #6e3a34;
   --success: #8fe0b0;
-  --success-soft: #173b36;
+  --success-soft: #14332c;
   --warning: #f2c878;
   --warning-soft: #443a2a;
   --info: #a6c9f0;
@@ -1331,18 +1331,18 @@ footer {
   --status-whatsapp: #8de0c1;
   --status-neutral-bg: #1f3531;
   --status-neutral-text: #d9e8e4;
-  --status-success-bg: #173b36;
+  --status-success-bg: #14332c;
   --status-success-text: #8fe0b0;
   --status-warning-bg: #443a2a;
   --status-warning-text: #f2c878;
-  --status-danger-bg: #482b39;
+  --status-danger-bg: #472724;
   --status-danger-text: #ffaaaa;
-  --rail-color: #0a1715;
-  --rail-2: #162a26;
-  --rail-line: #2c4742;
-  --rail-text: #ecf5f2;
-  --rail-muted: #c9ded9;
-  --rail-accent: #99f6e4;
+  --rail-color: #0a1a17;
+  --rail-2: #12241f;
+  --rail-line: #2a423b;
+  --rail-text: #eef7f2;
+  --rail-muted: #c9ded7;
+  --rail-accent: #6ee7b7;
 }
 :where(.staff-layout, .patient-shell, .market, .entity-portal) {
   color: var(--text-primary);
@@ -1401,7 +1401,7 @@ footer {
   border-color: var(--line);
 }
 :root[data-theme="dark"] :where(.metric-green, .dashboard-metrics > a.metric-green) {
-  background: linear-gradient(135deg, #14524a, #0f766e);
+  background: linear-gradient(135deg, var(--brand-action-hover), var(--brand-action-bg));
 }
 :root[data-theme="dark"] :where(.entity-account-shortcut) { background: var(--surface-1); }
 

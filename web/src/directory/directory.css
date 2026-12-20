@@ -205,7 +205,7 @@
   color: inherit;
   padding: 0 10px;
   height: 46px;
-  background: white;
+  background: var(--surface-muted);
   margin: 5px 0;
 }
 .dir-dialog dd {

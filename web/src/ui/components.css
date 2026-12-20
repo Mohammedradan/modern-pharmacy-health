@@ -65,7 +65,7 @@
 }
 .ui-search,
 .ui-select {
-  background: var(--surface);
+  background: var(--surface-muted);
   border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
   padding: 0 12px;

@@ -42,14 +42,14 @@ function rule(source: string, selector: string): string {
 
 describe('React dark-theme contrast', () => {
   it('provides dark-safe semantic pairs for actions, inverse surfaces and count badges', () => {
-    expect(dark['--brand-action-bg']).toBe('#0f766e');
-    expect(dark['--brand-action-hover']).toBe('#14524a');
+    expect(dark['--brand-action-bg']).toBe('#00796b');
+    expect(dark['--brand-action-hover']).toBe('#00594c');
     expect(dark['--brand-action-text']).toBe('#ffffff');
     expect(contrast(dark['--brand-action-text']!, dark['--brand-action-bg']!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(dark['--brand-action-text']!, dark['--brand-action-hover']!)).toBeGreaterThanOrEqual(4.5);
 
-    expect(dark['--inverse-surface']).toBe('#1a2f2b');
-    expect(dark['--inverse-surface-text']).toBe('#ecf5f2');
+    expect(dark['--inverse-surface']).toBe('#1c2f2a');
+    expect(dark['--inverse-surface-text']).toBe('#ecf5f0');
     expect(contrast(dark['--inverse-surface-text']!, dark['--inverse-surface']!)).toBeGreaterThanOrEqual(4.5);
 
     expect(dark['--count-badge-bg']).toBe('#fcd695');
@@ -117,8 +117,8 @@ describe('React dark-theme contrast', () => {
     expect(nativeOptions).toMatch(/background-color:\s*var\(--surface\)/);
     expect(nativeOptions).toMatch(/color:\s*var\(--ink\)/);
 
-    expect(dark['--surface']).toBe('#12211e');
-    expect(dark['--surface-muted']).toBe('#1a2f2b');
+    expect(dark['--surface']).toBe('#132019');
+    expect(dark['--surface-muted']).toBe('#1c2f2a');
     expect(contrast(dark['--muted']!, dark['--surface-muted']!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(dark['--ink-2']!, dark['--surface-muted']!)).toBeGreaterThanOrEqual(4.5);
     expect(darkBlock).toMatch(/color-scheme:\s*dark/);

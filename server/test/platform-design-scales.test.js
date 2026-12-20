@@ -14,8 +14,8 @@ const linkedStyles = () => styles();
 const typeScaleStyles = () => linkedStyles().filter(name => name !== 'storefront.css');
 
 const RADIUS_LADDER = {
-  '--radius-dot:': '3px', '--radius-sm:': '8px', '--radius-control:': '11px',
-  '--radius-panel:': '14px', '--radius-card:': '16px', '--radius-dialog:': '18px',
+  '--radius-dot:': '3px', '--radius-sm:': '8px', '--radius-control:': '10px',
+  '--radius-panel:': '10px', '--radius-card:': '12px', '--radius-dialog:': '14px',
   '--radius-pill:': '999px'
 };
 const TYPE_LADDER = {

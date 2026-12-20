@@ -20,6 +20,7 @@ export default defineConfig({
       const assets = {
         '/icons.svg': ['../server/public/icons.svg', 'image/svg+xml'],
         '/alexandria-arabic.woff2': ['../server/public/alexandria-arabic.woff2', 'font/woff2'],
+        '/Cairo-Variable.ttf': ['../server/public/Cairo-Variable.ttf', 'font/ttf'],
       } as const;
       server.middlewares.use((req, res, next) => {
         const asset = assets[(req.url ?? '').split('?')[0] as keyof typeof assets];

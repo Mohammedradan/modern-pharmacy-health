@@ -1,3 +1,11 @@
+/* Cairo variable font (OFL) — covers weights 200–1000 in one file. */
+@font-face {
+  font-family: 'Cairo';
+  src: url('/Cairo-Variable.ttf') format('truetype-variations');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
 /* ==========================================================================
    Modern Pharmacy — canonical shared design tokens
    --------------------------------------------------------------------------
@@ -14,29 +22,29 @@
    * The core palette (brand, ink, surfaces, rail, teal, line, radius,
    * shadows) is declared exactly once in the second :root near the bottom
    * of this file — UI audit: one identity, one source per token. */
-  --accent: #b48a3e;            /* champagne — premium emphasis only */
+  --accent: #b8860b;            /* gold — Bahbah accent, darkened for text contrast */
   --accent-soft: #fbf8f1;
   --accent-line: #eadcc0;
 
-  /* Semantic states — success / warning / danger / info */
-  --success: #18794a;
-  --success-soft: #e8f6ee;
-  --success-line: #b8e2cd;
-  --warning: #96630d;
-  --warning-soft: #fdf3e0;
-  --warning-line: #eed9ac;
-  --danger: #ba3434;
+  /* Semantic states — Bahbah palette: green / orange / red */
+  --success: #2e7d32;
+  --success-soft: #e8f5e9;
+  --success-line: #c8e6c9;
+  --warning: #c2410c;
+  --warning-soft: #fff3e0;
+  --warning-line: #ffe0b2;
+  --danger: #c62828;
   --danger-hover: #932c2c;
-  --danger-soft: #fdeeee;
-  --danger-line: #f2c8c4;
+  --danger-soft: #ffebee;
+  --danger-line: #ffcdd2;
   --info: #2c5f8e;
   --info-soft: #ecf2fa;
   --info-line: #c5d8ec;
 
   /* Rail accent (sidebar highlight) */
-  --rail-accent: #5eead4;
+  --rail-accent: #4db6ac;
 
-  /* Radius ladder: 3 (decorative) → 8 (sm) → 11 (control) → 14 (panel) → 16 (card) → pill */
+  /* Radius ladder: 3 (decorative) → 8 (sm) → 10 (control/panel) → 12 (card) → 14 (dialog) → pill */
   --radius-sm: 8px;
   --radius-pill: 999px;
 
@@ -58,8 +66,8 @@
   --s6: 24px;
   --s8: 32px;
 
-  /* Typography — Alexandria is the only webfont actually shipped */
-  --font-sans: Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Typography — Cairo is the primary webfont; Alexandria remains as fallback. */
+  --font-sans: 'Cairo', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* Type scale (UI audit: spacing & typography) — every readable size maps
      onto one of these rungs; sizes above 1.03rem are display-only.
      Arabic needs a slightly larger floor than Latin for comfortable reading. */
@@ -98,39 +106,37 @@
 }
 
 :root {
-  /* Clinical teal identity — the one palette every surface resolves to.
-     Neutrals are teal-slate (not blue-slate) so the sidebar, page and brand
-     read as one family instead of teal + navy + blue-grey. */
-  --brand: #0b7a6e;
-  --brand-hover: #095e54;
-  --brand-soft: #e6f4f1;
-  --brand-line: #b9ddd6;
-  --teal: #0f766e;
-  --teal-soft: #f0fdfa;
-  --teal-line: #99f6e4;
-  --page: #f3f7f6;
+  /* Bahbah emerald identity — deep emerald brand on mint neutrals. */
+  --brand: #00594c;
+  --brand-hover: #004d40;
+  --brand-soft: #e0f2f1;
+  --brand-line: #b2dfdb;
+  --teal: #00796b;
+  --teal-soft: #e0f2f1;
+  --teal-line: #b2dfdb;
+  --page: #f4f9f9;
   --surface: #ffffff;
-  --surface-muted: #f7faf9;
-  --line: #dfe9e6;
-  --line-strong: #c9dcd7;
-  --line-control: #5f7a73;
-  --ink: #102a26;
-  --ink-2: #2c4a44;
-  --muted: #4f6b64;
-  --muted-2: #4f6b64;
-  --rail-color: #0b2a26;
-  --rail-2: #143a35;
-  --rail-line: #1f4d46;
-  --rail-text: #eef7f4;
-  --rail-muted: #b9d4ce;
-  --radius-control: 11px;
-  --radius-panel: 14px; /* nested surfaces inside a card */
-  --radius-card: 16px;
-  --radius-dialog: 18px; /* dialogs and the auth card */
+  --surface-muted: #f9fbfb;
+  --line: #e5ebea;
+  --line-strong: #cfdbd9;
+  --line-control: #607d8b;
+  --ink: #14332e;
+  --ink-2: #455a64;
+  --muted: #546e7a;
+  --muted-2: #546e7a;
+  --rail-color: #004d40;
+  --rail-2: #00594c;
+  --rail-line: #256b5c;
+  --rail-text: #f0f7f5;
+  --rail-muted: #b7d4cc;
+  --radius-control: 10px;
+  --radius-panel: 10px; /* nested surfaces inside a card */
+  --radius-card: 12px;
+  --radius-dialog: 14px; /* dialogs and the auth card */
   --radius-dot: 3px;    /* decorative ticks and markers */
   --shadow-sm: 0 4px 16px rgb(16 42 38 / 6%);
   --shadow-md: 0 10px 32px rgb(16 42 38 / 9%);
-  --focus-ring: 0 0 0 3px rgb(11 122 110 / 22%);
+  --focus-ring: 0 0 0 3px rgb(0 89 76 / 22%);
   --motion-fast: 150ms ease;
   /* Control heights — one ladder for every button (UI audit: buttons).
      44px matches the touch floor and the primary/secondary controls. */

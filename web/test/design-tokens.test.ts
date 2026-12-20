@@ -59,7 +59,7 @@ describe('shared design identity', () => {
     expect(platformDesign).toMatch(/@import\s+url\(['"]\/design-tokens\.css['"]\)/);
     expect(style).toMatch(/^@import ['"]\.\.\/\.\.\/server\/public\/design-tokens\.css['"];/);
     expect(platformDesign).toMatch(/--rail:\s*var\(--rail-color\)/);
-    expect(shared['--rail-color']).toBe('#0b2a26');
+    expect(shared['--rail-color']).toBe('#004d40');
     // React keeps --rail for responsive width; the shared rail color has its
     // own unambiguous name and is imported from the same file as the platform.
     expect(style).toMatch(/--rail:\s*248px/);
@@ -82,7 +82,7 @@ describe('shared design identity', () => {
     }
     // The dashboard body background and the page token stay in sync.
     expect(style).toMatch(/background:\s*var\(--page\)/);
-    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#0b2a26"');
+    expect(readFileSync(join(webRoot, 'index.html'), 'utf8')).toContain('content="#004d40"');
   });
 
   it('maps radii, gaps and readable font sizes onto the shared ladders', () => {
@@ -178,9 +178,9 @@ it('defines the requested semantic surface and medical dark palette tokens', () 
     '--status-whatsapp',
   ]) expect(own[name], name).toBeTruthy();
   expect(tokens(design)['--focus-ring']).toBeTruthy();
-  expect(style).toContain('--page: #0a1715');
-  expect(style).toContain('--surface: #12211e');
-  expect(style).toContain('--surface-muted: #1a2f2b');
+  expect(style).toContain('--page: #0a1a17');
+  expect(style).toContain('--surface: #132019');
+  expect(style).toContain('--surface-muted: #1c2f2a');
 });
 
 it('keeps dark medical surfaces, text and interactive borders above WCAG contrast floors', () => {
