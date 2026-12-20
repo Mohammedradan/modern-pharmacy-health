@@ -1278,17 +1278,19 @@ footer {
   --status-fefo-warn: var(--warning);
   --status-low-stock: var(--danger);
   --status-rx-pending: var(--warning);
-  --status-success: var(--success);
+  /* Status roles consume the shared mobile identity tokens from
+     design-tokens.css (available / occupied / cleaning / maintenance). */
+  --status-success: var(--status-available);
   --status-info: var(--info);
   --status-whatsapp: #075e54;
-  --status-neutral-bg: var(--surface-muted);
-  --status-neutral-text: var(--ink-2);
-  --status-success-bg: var(--success-soft);
-  --status-success-text: var(--success);
-  --status-warning-bg: var(--warning-soft);
-  --status-warning-text: var(--warning);
-  --status-danger-bg: var(--danger-soft);
-  --status-danger-text: var(--danger);
+  --status-neutral-bg: var(--status-maintenance-bg);
+  --status-neutral-text: var(--status-maintenance);
+  --status-success-bg: var(--status-available-bg);
+  --status-success-text: var(--status-available);
+  --status-warning-bg: var(--status-cleaning-bg);
+  --status-warning-text: var(--status-cleaning);
+  --status-danger-bg: var(--status-occupied-bg);
+  --status-danger-text: var(--status-occupied);
   letter-spacing: 0;
 }
 /* Shared light values come from design-tokens.css. This block is the React-specific dark theme. */
@@ -1329,14 +1331,22 @@ footer {
   --violet: #c3b0ff;
   --violet-soft: #352e50;
   --status-whatsapp: #8de0c1;
-  --status-neutral-bg: #1f3531;
-  --status-neutral-text: #d9e8e4;
-  --status-success-bg: #14332c;
-  --status-success-text: #8fe0b0;
-  --status-warning-bg: #443a2a;
-  --status-warning-text: #f2c878;
-  --status-danger-bg: #472724;
-  --status-danger-text: #ffaaaa;
+  --status-available: #8fe0b0;
+  --status-available-bg: #14332c;
+  --status-occupied: #ff9292;
+  --status-occupied-bg: #472724;
+  --status-cleaning: #f2c878;
+  --status-cleaning-bg: #443a2a;
+  --status-maintenance: #c9ded7;
+  --status-maintenance-bg: #1f3531;
+  --status-neutral-bg: var(--status-maintenance-bg);
+  --status-neutral-text: var(--status-maintenance);
+  --status-success-bg: var(--status-available-bg);
+  --status-success-text: var(--status-available);
+  --status-warning-bg: var(--status-cleaning-bg);
+  --status-warning-text: var(--status-cleaning);
+  --status-danger-bg: var(--status-occupied-bg);
+  --status-danger-text: var(--status-occupied);
   --rail-color: #0a1a17;
   --rail-2: #12241f;
   --rail-line: #2a423b;
