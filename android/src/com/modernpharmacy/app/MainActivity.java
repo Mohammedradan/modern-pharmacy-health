@@ -36,11 +36,11 @@ import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
-    private static final int BRAND = 0xff0b7a6e;
-    private static final int DARK = 0xff0b2a26;
-    private static final int INK = 0xff102a26;
-    private static final int MUTED = 0xff4f6b64;
-    private static final int PAGE = 0xfff3f7f6;
+    private static final int BRAND = 0xff00594c;
+    private static final int DARK = 0xff004d40;
+    private static final int INK = 0xff14332e;
+    private static final int MUTED = 0xff546e7a;
+    private static final int PAGE = 0xfff4f9f9;
     private static final int PICK_IMAGE = 12;
 
     private FrameLayout body;
@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout panel = column();
         panel.setPadding(dp(16), dp(15), dp(16), dp(14));
-        panel.setBackground(background(Color.WHITE, 18, 0xffdce8e4));
+        panel.setBackground(background(Color.WHITE, 18, 0xffcfdbd9));
         add(sheet, panel, 19);
         TextView label = text("عنوان الخادم", 15, INK);
         add(panel, label, 0);
@@ -163,9 +163,9 @@ public final class MainActivity extends Activity {
         address.setHint("http://192.168.1.10:3211");
         address.setText(current != null ? current.toString() : settings.getString("address", ""));
         address.setPadding(dp(12), dp(9), dp(12), dp(9));
-        address.setBackground(background(PAGE, 10, 0xffcedfd9));
+        address.setBackground(background(PAGE, 10, 0xffe5ebea));
         add(panel, address, 6);
-        TextView error = text(message == null ? "" : message, 14, 0xffa2352c);
+        TextView error = text(message == null ? "" : message, 14, 0xffc62828);
         error.setVisibility(message == null ? View.GONE : View.VISIBLE);
         add(panel, error, 6);
         Button open = new Button(this);

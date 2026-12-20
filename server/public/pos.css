@@ -71,7 +71,7 @@
   .pos .counter { display:block; padding-bottom:64px }
   .pos .mobile-only { display:flex; justify-content:center; width:100% }
   .pos .counter:not(.show-cart) .basket, .pos .show-cart :is(.lookup,#cart-link) { display:none }
-  .pos #cart-link { position:fixed; z-index:30; bottom:calc(72px + env(safe-area-inset-bottom,0px)); inset-inline:12px; width:calc(100% - 24px); min-height:48px; box-shadow:0 4px 18px #132e4a36 }
+  .pos #cart-link { position:fixed; z-index:30; bottom:calc(72px + env(safe-area-inset-bottom,0px)); inset-inline:12px; width:calc(100% - 24px); min-height:48px; box-shadow:0 4px 18px rgb(0 89 76 / 21%) }
   .pos .basket { position:static }
   .pos .lookup .muted { font-size:var(--text-xs) }
   .pos .product, .pos dialog.form-dialog { padding:12px }

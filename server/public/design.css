@@ -138,7 +138,7 @@ body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='r
   border-radius: var(--radius-control);
   border: 1px solid var(--line-control);
   color: var(--ink);
-  background-color: var(--surface);
+  background-color: var(--surface-muted);
   font-size: var(--text-base);
   line-height: 1.65;
   font-weight: 400;

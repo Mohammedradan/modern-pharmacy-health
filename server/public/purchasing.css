@@ -83,5 +83,5 @@
   min-width: 0;
 }
 .form-dialog.supplier-dialog .field label { font-weight: 600; }
-.form-dialog.supplier-dialog .field input { width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.form-dialog.supplier-dialog .field input { width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: 10px; background: var(--surface-muted); color: var(--ink); font: inherit; }
 @media (max-width: 620px) { .form-dialog.supplier-dialog .dialog-grid { grid-template-columns: minmax(0, 1fr); } }
