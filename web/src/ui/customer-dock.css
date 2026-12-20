@@ -2,6 +2,6 @@
 @media (max-width: 740px) {
   .patient-shell { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
   .patient-dock { position: fixed; z-index: 20; inset: auto 0 0; display: flex; justify-content: space-around; padding: 4px 4px env(safe-area-inset-bottom); background: #fff; border-top: 1px solid #cbd5e1; }
-  .patient-dock :is(a, .patient-dock-account) { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.7rem; color: #0f172a; }
+  .patient-dock :is(a, .patient-dock-account) { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.7rem; color: var(--ink); }
 }
 @media (min-width: 741px) { .patient-dock { display: none; } }

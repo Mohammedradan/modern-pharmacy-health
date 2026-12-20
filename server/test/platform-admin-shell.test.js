@@ -194,5 +194,5 @@ test('admin drawer stacks full-width touch rows and pins its account footer abov
   assert.match(admin, /\.admin-shell \.nav-drawer\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*width:\s*100%/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group a\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px/s);
-  assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*#fca5a5/i);
+  assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*#ffb4ab/i);
 });

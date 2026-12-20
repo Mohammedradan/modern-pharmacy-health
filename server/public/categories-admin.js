@@ -69,7 +69,7 @@ function openCategoryDialog(category) {
     { name: 'code', label: 'كود الفئة (يُستخدم في تقليص الطلبات — أحرف إنجليزية صغيرة)', required: true, placeholder: 'pharmacy', pattern: '[a-z][a-z0-9_-]{2,40}', editable: !editing, full: true },
     { name: 'nameAr', label: 'اسم الفئة', required: true, minlength: 2 },
     { name: 'icon', label: 'أيقونة الفئة', iconSelect: true },
-    { name: 'themeAccent', label: 'لون الشريط المميز (hex)', placeholder: '#087c68', pattern: '^#[0-9a-fA-F]{6}$' },
+    { name: 'themeAccent', label: 'لون الشريط المميز (hex)', placeholder: '#00594c', pattern: '^#[0-9a-fA-F]{6}$' },
     { name: 'description', label: 'الوصف', full: true, textarea: true },
     { name: 'defaultLandingRoute', label: 'المسار الافتراضي بعد الاعتماد (/….html)', placeholder: '/entity-portal.html', pattern: '^/[a-z0-9-]+\\.html$' },
     { name: 'autoPublishOffers', label: 'النشر التلقائي للعروض الجديدة', full: true, checkbox: true },
@@ -242,7 +242,7 @@ function openCategoryDialog(category) {
             autoPublishOffers: Boolean(values.autoPublishOffers),
             defaultLandingRoute: values.defaultLandingRoute || '/entity-portal.html',
             enabledModules: modules,
-            themeAccent: values.themeAccent || '#087c68'
+            themeAccent: values.themeAccent || '#00594c'
           }
         });
       }

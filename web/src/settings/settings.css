@@ -53,7 +53,7 @@
   background: white;
   border: 1px solid var(--line);
   padding: clamp(15px, 2vw, 26px);
-  box-shadow: 0 6px 18px #12395107;
+  box-shadow: 0 6px 18px #0a2e2807;
 }
 .pref-tabs {
   padding: 10px;

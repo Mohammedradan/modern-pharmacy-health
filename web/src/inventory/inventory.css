@@ -33,7 +33,7 @@
   color: var(--muted);
   font-weight: 500;
   font-size: var(--text-xs);
-  box-shadow: 0 3px 9px #0b375006;
+  box-shadow: 0 3px 9px #0a2e2806;
 }
 .stock-cards button:hover {
   border-color: var(--brand-line);

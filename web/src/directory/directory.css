@@ -58,7 +58,7 @@
 .dir-metrics button:hover,
 .dir-metrics [aria-pressed='true'] {
   border-color: var(--brand-line);
-  box-shadow: 0 3px 14px #16484609;
+  box-shadow: 0 3px 14px #0a2e2809;
 }
 .dir-metrics strong {
   display: block;

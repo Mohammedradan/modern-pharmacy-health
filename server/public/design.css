@@ -92,7 +92,7 @@ button {
 .danger, .danger-button, .btn-danger, .remove {
   color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); min-height: var(--control-h);
 }
-.danger:hover:not(:disabled), .danger-button:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: #fbe3e1; }
+.danger:hover:not(:disabled), .danger-button:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
 button:enabled:active { transform: scale(0.985); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* A busy button stays readable: full opacity and a progress cursor, with the
@@ -146,7 +146,7 @@ body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='r
 }
 body .page textarea { height: auto; vertical-align: top; min-height: 86px; }
 body .page :is(select, input, textarea):is(:disabled, [readonly]) {
-  background-color: #f1f5fa; color: var(--muted); cursor: not-allowed;
+  background-color: #eef1f0; color: var(--muted); cursor: not-allowed;
 }
 body :is(.page, .auth-content, dialog) :is(input, select, textarea):focus {
   border-color: var(--brand);
@@ -266,7 +266,7 @@ th, td {
 thead th {
   position: sticky; top: 0; z-index: 1;
   background: var(--surface-muted);
-  color: #43536b;
+  color: var(--ink-2);
   font-weight: 700;
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -366,7 +366,7 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 .message.visible { display: block; }
-.message.error { background: #8d2929; }
+.message.error { background: var(--danger-hover); }
 .notice {
   font-size: var(--text-sm); color: var(--warning); background: var(--warning-soft);
   border: 1px solid var(--warning-line); border-radius: var(--radius-control); padding: 10px 12px;
@@ -446,7 +446,7 @@ main[aria-busy='true'] .topbar::after {
 }
 
 /* Skeletons (reserved for loading states) */
-.skeleton { position: relative; overflow: hidden; border-radius: var(--radius-control); background: #e7ecf2; min-height: 18px; }
+.skeleton { position: relative; overflow: hidden; border-radius: var(--radius-control); background: #e5ebea; min-height: 18px; }
 .skeleton::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 65%) 48%, transparent 62%);
@@ -697,7 +697,7 @@ dialog :where(input, select, textarea, button):focus-visible {
   box-shadow: var(--ring-accessible);
 }
 .page :where(input, select, textarea)::placeholder {
-  color: #5b6b80;
+  color: var(--muted);
   opacity: 1;
 }
 .page :where(input, select, textarea):disabled,

@@ -97,7 +97,7 @@
     margin: 0;
     padding: var(--s3) 6px calc(var(--s3) + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--rail-line);
-    background: #0f172a;
+    background: #0a1a17;
     box-sizing: border-box;
   }
   .admin-shell .nav-drawer .sidebar-account .profile {
@@ -117,14 +117,14 @@
     min-height: 44px;
     margin: 0;
     padding: 9px 12px;
-    color: #fca5a5;
+    color: #ffb4ab;
     background: transparent;
     box-sizing: border-box;
   }
   .admin-shell .nav-drawer .sidebar-account .logout:hover,
   .admin-shell .nav-drawer .sidebar-account .logout:focus-visible {
-    color: #fee2e2;
-    background: #3b1219;
+    color: #ffd0d0;
+    background: #4a1d1d;
   }
   .admin-shell .nav-drawer .sidebar-account .logout .icon {
     flex: 0 0 19px;
