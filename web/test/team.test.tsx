@@ -1,7 +1,7 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Matrix } from '../src/team/Matrix';
+import { MatrixDialog } from '../src/team/Matrix';
 import {
   branchChange,
   memberActions,
@@ -10,11 +10,15 @@ import {
   type Member,
   type TeamData,
   type MatrixData,
-  type Action,
   staffRoleFilterOptions,
 } from '../src/team/model';
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+}
 afterEach(() => {
   cleanup();
   request.mockReset();
@@ -99,19 +103,15 @@ it('does not disable the default branch', async () => {
   await expect(branchChange(row).send(new FormData())).rejects.toThrow();
   expect(request).not.toHaveBeenCalled();
 });
-it('preserves hidden grants while searching in Arabic and waits for review', async () => {
+it('preserves hidden grants while searching in Arabic and saves directly', async () => {
   const user = userEvent.setup();
-  const open = vi.fn();
-  render(<Matrix data={data} open={open} />);
+  const onSaved = vi.fn();
+  render(<MatrixDialog data={data} onClose={vi.fn()} onSaved={onSaved} />);
   await user.type(screen.getByRole('searchbox'), 'مخزون');
   expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   await user.click(screen.getByRole('checkbox'));
-  await user.click(screen.getByText(/مراجعة التغييرات/));
-  expect(request).not.toHaveBeenCalled();
-  const action: Action = open.mock.calls[0][0];
-  expect(action.note).toContain('جميع الفروع');
   request.mockResolvedValueOnce({ result: {} });
-  await action.send(new FormData());
+  await user.click(screen.getByRole('button', { name: 'حفظ الصلاحيات' }));
   expect(request).toHaveBeenCalledWith('/admin/roles-matrix/pharmacist', {
     method: 'PATCH',
     body: {
@@ -119,15 +119,16 @@ it('preserves hidden grants while searching in Arabic and waits for review', asy
       permissionCodes: ['orders.read', 'inventory.read'],
     },
   });
+  expect(onSaved).toHaveBeenCalled();
 });
 it('locks owner grants and the full matrix for read-only viewers', async () => {
   const user = userEvent.setup();
-  const { rerender } = render(<Matrix data={data} open={vi.fn()} />);
-  await user.selectOptions(screen.getByLabelText('اختر الدور'), 'owner');
+  const { rerender } = render(<MatrixDialog data={data} onClose={vi.fn()} onSaved={vi.fn()} />);
+  await user.selectOptions(screen.getByLabelText('الدور'), 'owner');
   const locked = () => screen.getAllByRole('checkbox').every((c) => (c as HTMLInputElement).disabled);
   expect(locked()).toBe(true);
-  rerender(<Matrix data={{ ...data, canManage: false }} open={vi.fn()} />);
-  await user.selectOptions(screen.getByLabelText('اختر الدور'), 'pharmacist');
+  rerender(<MatrixDialog data={{ ...data, canManage: false }} onClose={vi.fn()} onSaved={vi.fn()} />);
+  await user.selectOptions(screen.getByLabelText('الدور'), 'pharmacist');
   expect(locked()).toBe(true);
 });
 

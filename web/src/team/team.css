@@ -10,8 +10,6 @@
 .team-strip,
 .team-person,
 .team-line,
-.team-tabs,
-.team-tabs button,
 .team-stats button,
 .team-permissions label {
   display: flex;
@@ -52,22 +50,8 @@
 .team-buttons button.danger {
   color: var(--danger);
 }
-.team-tabs {
-  border-bottom: 1px solid var(--line-strong);
-}
-.team-tabs button {
-  color: var(--muted);
-  border-bottom: 3px solid transparent;
-  padding: 0 16px;
-  font-size: var(--text-sm);
-}
-.team-tabs [aria-pressed='true'] {
-  color: var(--brand);
-  border-color: var(--brand);
-}
 .team-stats,
 .team-grid,
-.team-permissions,
 .team-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -190,18 +174,23 @@
   padding: 5px 11px;
   margin-inline-start: auto;
 }
-.team-permissions,
 .team-choices {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-sm);
 }
 .team-permissions {
-  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-xs);
+  max-height: 48vh;
+  overflow: auto;
+  padding: 2px;
 }
 .team-permissions label {
   border: 1px solid var(--line);
-  padding: 12px;
-  border-radius: var(--radius-panel);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
   font-size: var(--text-sm);
   cursor: pointer;
 }
@@ -209,9 +198,14 @@
   background: var(--brand-soft);
   border-color: var(--brand-line);
 }
+.team-permissions .team-perm-name {
+  flex: 1;
+  min-width: 0;
+}
 .team-permissions label > small {
   margin-inline-start: auto;
   white-space: nowrap;
+  flex: none;
 }
 .team-permissions input {
   width: 19px;
@@ -219,13 +213,38 @@
   flex: none;
   accent-color: var(--brand);
 }
-.team-matrix .team-strip {
-  padding: 14px 18px;
-  background: var(--surface-muted);
+.ui-dialog.team-matrix-dialog {
+  font-size: var(--text-sm);
+}
+.team-matrix-dialog .team-tools {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: var(--s-sm);
+}
+.team-matrix-dialog .team-tools select {
+  width: auto;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.team-matrix-dialog .team-tools .ui-search {
+  flex: 2 1 200px;
+}
+.team-matrix-dialog .team-strip {
+  padding: 0;
+  background: transparent;
   flex-wrap: wrap;
 }
-.team-matrix .team-strip > div {
+.team-matrix-dialog .team-strip > div {
   margin-inline-end: auto;
+}
+.team-matrix-role {
+  display: block;
+  margin: 2px 0 10px;
+  color: var(--muted);
+}
+.team-matrix-dialog .ui-actions {
+  margin-top: 12px;
 }
 .team-dialog {
   width: min(94vw, 490px);
@@ -308,14 +327,6 @@
   .team-branch {
     padding: 12px;
   }
-  .team-tabs {
-    gap: var(--s-2xs);
-  }
-  .team-tabs button {
-    padding: 0 7px;
-    gap: var(--s-xs);
-    font-size: var(--text-xs);
-  }
   .team-tools {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -345,11 +356,7 @@
     width: 100%;
   }
   .team-permissions {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
-  }
-  .team-matrix .team-strip > div {
-    width: 100%;
+    max-height: none;
   }
   .team-dialog {
     padding: 16px;

@@ -1,19 +1,33 @@
 import { permissionNames } from './permissions';
-import { useState } from 'react';
-import { Button, SearchField, SelectField, Notice } from '../ui/controls';
-import { roleName, write, enc, type MatrixData, type Action } from './model';
-export function Matrix({ data, open }: { data: MatrixData; open: (action: Action) => void }) {
+import { useEffect, useRef, useState } from 'react';
+import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { roleName, write, enc, message, type MatrixData } from './model';
+export function MatrixDialog({
+  data,
+  onClose,
+  onSaved,
+}: {
+  data: MatrixData;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [code, role] = useState(
     data.roles.find((r) => r.code === 'pharmacist')?.code ?? data.roles[0]?.code ?? '',
   );
   const [query, search] = useState('');
   const [scope, filter] = useState('');
   const [draft, set] = useState<string[]>();
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal?.();
+  }, []);
   const before = data.grants[code] ?? [];
   const selected = draft ?? before;
-  const add = selected.filter((v) => !before.includes(v)),
-    remove = before.filter((v) => !selected.includes(v));
-  const changed = add.length + remove.length;
+  const changed =
+    selected.filter((v) => !before.includes(v)).length +
+    before.filter((v) => !selected.includes(v)).length;
   const editable = data.canManage && code !== 'owner' && !!data.grants[code];
   const rows = data.permissions.filter(
     (p) =>
@@ -22,27 +36,45 @@ export function Matrix({ data, open }: { data: MatrixData; open: (action: Action
         v.toLowerCase().includes(query.trim().toLowerCase()),
       ),
   );
-  function review() {
-    open({
-      title: 'مراجعة صلاحيات ' + roleName(code),
-      note: [
-        'التغيير يشمل الدور في جميع الفروع.',
-        ...add.map((c) => 'منح: ' + (permissionNames[c] ?? c)),
-        ...remove.map((c) => 'سحب: ' + (permissionNames[c] ?? c)),
-      ].join('\n'),
-      async send() {
-        await write('/admin/roles-matrix/' + enc(code), 'PATCH', {
-          expectedPermissionCodes: before,
-          permissionCodes: selected,
-        });
-      },
-    });
+  async function save() {
+    if (busy || !changed) return;
+    wait(true);
+    fail('');
+    try {
+      await write('/admin/roles-matrix/' + enc(code), 'PATCH', {
+        expectedPermissionCodes: before,
+        permissionCodes: selected,
+      });
+      onSaved();
+    } catch (e) {
+      wait(false);
+      fail(message(e));
+    }
   }
   return (
-    <section className="panel team-matrix">
+    <dialog
+      ref={ref}
+      className="ui-dialog team-matrix-dialog"
+      aria-labelledby="matrix-title"
+      onClose={onClose}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
+    >
+      <div className="ui-title">
+        <h2 id="matrix-title">
+          <Icon name="lock" />
+          ضبط وتخصيص الصلاحيات
+        </h2>
+        <Button disabled={busy} icon="close" aria-label="إغلاق" onClick={() => ref.current?.close()} />
+      </div>
+      <small className="team-matrix-role">
+        {roleName(code)}
+        {editable ? ' · التغيير يسري على جميع الفروع' : ' · صلاحيات للقراءة فقط'}
+      </small>
       <div className="team-tools">
         <SelectField
-          label="اختر الدور"
+          label="الدور"
           value={code}
           options={data.roles.map((r) => ({ value: r.code, label: roleName(r.code) }))}
           onChange={(next) => {
@@ -54,7 +86,7 @@ export function Matrix({ data, open }: { data: MatrixData; open: (action: Action
         />
         <SearchField label="بحث في الصلاحيات" value={query} onChange={search} />
         <SelectField
-          label="نطاق الصلاحية"
+          label="النطاق"
           value={scope}
           onChange={filter}
           options={[
@@ -67,50 +99,53 @@ export function Matrix({ data, open }: { data: MatrixData; open: (action: Action
       <div className="team-strip">
         <div>
           <strong>
-            {roleName(code)} · {selected.length} من {data.permissions.length}
+            {selected.length} من {data.permissions.length} صلاحية مفعّلة
           </strong>
           <small>
             {code === 'owner'
               ? 'صلاحيات المالك محمية'
               : editable
-                ? 'تعديل الدور يسري على جميع الفروع.'
+                ? changed
+                  ? 'لديك ' + changed + ' تغيير غير محفوظ.'
+                  : 'عدّل الصلاحيات ثم احفظ.'
                 : 'للقراءة فقط'}
           </small>
         </div>
-        {editable && (
-          <>
-            <Button disabled={!changed} className="quiet" onClick={() => set(undefined)}>
-              تراجع
-            </Button>
-            <Button disabled={!changed} onClick={review}>
-              مراجعة التغييرات ({changed})
-            </Button>
-          </>
+        {editable && changed > 0 && (
+          <Button className="quiet" disabled={busy} onClick={() => set(undefined)}>
+            تراجع
+          </Button>
         )}
       </div>
+      {error && <Notice kind="error">{error}</Notice>}
       {!rows.length && <Notice kind="empty">لا توجد صلاحيات مطابقة.</Notice>}
       <div className="team-permissions">
         {rows.map((p) => (
-          <label key={p.code}>
+          <label key={p.code} title={p.code}>
             <input
               type="checkbox"
               aria-label={permissionNames[p.code] ?? p.code}
-              disabled={!editable}
+              disabled={!editable || busy}
               checked={selected.includes(p.code)}
               onChange={(e) =>
                 set(e.target.checked ? [...selected, p.code] : selected.filter((v) => v !== p.code))
               }
             />
-            <div>
-              <span>{permissionNames[p.code] ?? p.description}</span>
-              <small>
-                <bdi>{p.code}</bdi>
-              </small>
-            </div>
+            <span className="team-perm-name">{permissionNames[p.code] ?? p.description}</span>
             <small>{p.scope === 'global' ? 'النظام' : 'الفرع'}</small>
           </label>
         ))}
       </div>
-    </section>
+      <div className="ui-actions">
+        <Button className="quiet" disabled={busy} onClick={() => ref.current?.close()}>
+          إلغاء
+        </Button>
+        {editable && (
+          <Button disabled={!changed || busy} onClick={save}>
+            {busy ? 'جارٍ الحفظ…' : 'حفظ الصلاحيات'}
+          </Button>
+        )}
+      </div>
+    </dialog>
   );
 }
