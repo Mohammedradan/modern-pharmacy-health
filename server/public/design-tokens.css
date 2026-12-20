@@ -96,6 +96,36 @@
   --brand-dark: var(--brand-hover);
   --brand-dark-soft: var(--brand-soft);
   --accent-dark: #7c5f22;
+
+  /* Mobile design-system aliases (Flutter `AppColors` / `AppTheme`).
+   * The mobile app names its palette after the same emerald identity. These
+   * aliases keep one source of truth: every name resolves to a canonical
+   * token above, never to a literal hex. Values from the mobile theme that
+   * failed WCAG contrast (`textMuted` #90a4ae, `gold` #d4af37, `cleaning`
+   * #ef6c00) intentionally map to the accessible canonical colors instead of
+   * being copied literally. `server/test/platform-mobile-identity.test.js`
+   * locks this mapping. */
+  --primary-dark: var(--brand-hover);
+  --primary-light: var(--teal);
+  --primary-accent: var(--teal);
+  --secondary: var(--rail-accent);
+  --primary-mint: var(--brand-soft);
+  --card-bg: var(--surface);
+  --input-bg: var(--surface-muted);
+  --divider: var(--line);
+  --gold: var(--accent);
+  --gold-soft: var(--accent-soft);
+  --debit: var(--danger);
+  --credit: var(--success);
+  --status-available: var(--success);
+  --status-available-bg: var(--success-soft);
+  --status-occupied: var(--danger);
+  --status-occupied-bg: var(--danger-soft);
+  --status-cleaning: var(--warning);
+  --status-cleaning-bg: var(--warning-soft);
+  --status-maintenance: var(--ink-2);
+  --status-maintenance-bg: var(--surface-muted);
+
   /* Layered surfaces: one ladder for every floating layer (UI audit P2). */
   --z-topbar: 45;
   --z-notice: 70;

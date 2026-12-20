@@ -46,7 +46,7 @@
 /* Customer support direct contact. Destinations are validated by customer-contact.js. */
 .support-contact {
   display:flex; align-items:center; justify-content:space-between; gap:var(--s4);
-  border-color:var(--brand-line); background:linear-gradient(115deg,#f4f9f9,#fff);
+  border-color:var(--brand-line); background:linear-gradient(115deg,var(--page),#fff);
 }
 .support-contact h2 { margin-bottom:4px; }
 .support-contact-note { margin:8px 0 0; color:var(--muted); font-size:var(--text-sm); }

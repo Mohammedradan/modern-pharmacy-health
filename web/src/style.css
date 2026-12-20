@@ -865,7 +865,7 @@ footer {
   background:
     radial-gradient(circle at 88% 12%, rgb(255 255 255 / 14%) 0, transparent 36%),
     radial-gradient(circle at 8% 88%, rgb(77 182 172 / 18%) 0, transparent 40%),
-    linear-gradient(135deg, #0a2e28 0%, #00594c 58%, #004d40 100%);
+    linear-gradient(135deg, #0a2e28 0%, var(--brand) 58%, var(--brand-hover) 100%);
   box-shadow: 0 14px 36px rgb(0 77 64 / 22%);
 }
 .dashboard-hero > span,
