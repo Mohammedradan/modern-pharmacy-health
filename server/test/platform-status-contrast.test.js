@@ -99,6 +99,10 @@ test('platform status pills and badges use matching semantic foreground/backgrou
     ['.badge.warn', '--warning', '--warning-soft'],
     ['.badge.danger', '--danger', '--danger-soft'],
     ['.badge.info', '--info', '--info-soft'],
+    ['.badge.available', '--status-available', '--status-available-bg'],
+    ['.badge.occupied', '--status-occupied', '--status-occupied-bg'],
+    ['.badge.cleaning', '--status-cleaning', '--status-cleaning-bg'],
+    ['.badge.maintenance', '--status-maintenance', '--status-maintenance-bg'],
     ['.badge.status-pending_review', '--warning', '--warning-soft'],
     ['.status-chip', '--brand-hover', '--brand-soft'],
     ['.status-submitted', '#1d4f8f', '#e8f1ff'],
@@ -160,7 +164,12 @@ test('clinical alert gradients and empty states retain readable foregrounds', ()
 
   const primary = ruleFor(rules, '.page .primary', 'care.css');
   const gradient = declaration(primary, 'background') ?? '';
-  const colors = [...gradient.matchAll(/#([0-9a-f]{6})/gi)].map(match => '#' + match[1].toLowerCase());
+  // Stops may be literal hexes or shared tokens; resolve both so the contrast
+  // check keeps validating the actual rendered colors.
+  const stops = [...gradient.matchAll(/#([0-9a-f]{6})|var\((--[a-z0-9-]+)\)/gi)];
+  const colors = stops.map(([, hex, token]) => hex
+    ? '#' + hex.toLowerCase()
+    : resolveColor(`var(${token})`, tokens, 'care.css .page .primary gradient stop'));
   assert.equal(colors.length, 2, 'clinical primary gradient must keep two explicit stops for contrast validation');
   for (const background of colors) {
     const ratio = contrastRatio('#ffffff', background);

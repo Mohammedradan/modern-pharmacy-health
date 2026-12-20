@@ -103,7 +103,7 @@ body > .sidebar {
   background: var(--rail-2);
   box-shadow: inset -3px 0 0 var(--accent);
 }
-.sidebar-links a[aria-current] .icon { color: #d4af37; }
+.sidebar-links a[aria-current] .icon { color: var(--gold); }
 .sidebar-account {
   margin-top: auto;
   border-top: 1px solid var(--rail-line);

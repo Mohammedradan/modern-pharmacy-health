@@ -47,7 +47,7 @@
 }
 /* Destructive actions retain their meaning on hover and in dark mode. */
 .ui-button.negative {
-  background: #c62828;
+  background: var(--danger);
   color: #ffffff;
 }
 .ui-button.negative:hover:not(:disabled) {

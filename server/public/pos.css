@@ -6,7 +6,7 @@
 .pos h1, .pos h2, .pos header p { margin:0 }
 .pos .muted, .pos small { font-size:var(--text-sm); color:var(--muted); line-height:1.75 }
 .pos .pos-heading { margin-bottom:18px }
-.pos nav { background:#e5ebea; border-radius:calc(var(--radius-control) + 2px); padding:5px; gap: var(--s1)}
+.pos nav { background:var(--line); border-radius:calc(var(--radius-control) + 2px); padding:5px; gap: var(--s1)}
 .pos nav button, .pos .product, .pos .record, .pos .unit {
   border:1px solid transparent; background:none; font:inherit; color:var(--ink); cursor:pointer;
   padding:10px 15px; border-radius:var(--radius-control); text-align:start; min-height:44px; font-size:var(--text-md);
@@ -23,7 +23,7 @@
 .pos form input { width:100%; margin:0; flex:1; min-height:46px }
 .pos form button { width:auto; min-height:46px }
 .pos #products { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); gap: var(--s-sm)}
-.pos .product, .pos .unit { display:flex; gap: var(--s-sm); border-color:var(--line); background:#f9fbfb; width:100%; padding:14px; align-items:center }
+.pos .product, .pos .unit { display:flex; gap: var(--s-sm); border-color:var(--line); background:var(--surface-muted); width:100%; padding:14px; align-items:center }
 .pos .product span { flex:1; min-width:0 }
 .pos .product small { display:block; font-size:var(--text-xs); margin-top:4px }
 .pos .product .icon:first-child { background:var(--brand-soft); color:var(--brand); width:40px; height:40px; padding:9px; border-radius:var(--radius-panel)}

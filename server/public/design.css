@@ -215,6 +215,11 @@ input:is([type='checkbox'], [type='radio']) {
 .badge.warn, .tag.warn, .pill.warning { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-line); }
 .badge.danger, .tag.danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); }
 .badge.info, .tag.role { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-line); }
+/* Mobile design-system status semantics, mapped to the shared tokens. */
+.badge.available, .tag.available { background: var(--status-available-bg); color: var(--status-available); border: 1px solid var(--success-line); }
+.badge.occupied, .tag.occupied { background: var(--status-occupied-bg); color: var(--status-occupied); border: 1px solid var(--danger-line); }
+.badge.cleaning, .tag.cleaning { background: var(--status-cleaning-bg); color: var(--status-cleaning); border: 1px solid var(--warning-line); }
+.badge.maintenance, .tag.maintenance { background: var(--status-maintenance-bg); color: var(--status-maintenance); border: 1px solid var(--line-strong); }
 .badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .status-chip { background: var(--brand-soft); color: var(--brand-hover); border: 1px solid var(--brand-line); }
 .status-submitted { background: #e8f1ff; color: #1d4f8f; border: 1px solid #c9daf6; }
@@ -446,7 +451,7 @@ main[aria-busy='true'] .topbar::after {
 }
 
 /* Skeletons (reserved for loading states) */
-.skeleton { position: relative; overflow: hidden; border-radius: var(--radius-control); background: #e5ebea; min-height: 18px; }
+.skeleton { position: relative; overflow: hidden; border-radius: var(--radius-control); background: var(--line); min-height: 18px; }
 .skeleton::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 65%) 48%, transparent 62%);

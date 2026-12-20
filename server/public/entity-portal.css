@@ -210,7 +210,7 @@
   background: var(--brand-soft);
 }
 .entity-tabs button:focus-visible {
-  outline: 3px solid var(--focus, #00796b);
+  outline: 3px solid var(--focus, var(--teal));
   outline-offset: 2px;
 }
 .entity-portal [data-entity-panel][hidden],
