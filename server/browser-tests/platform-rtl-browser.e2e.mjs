@@ -546,9 +546,9 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
               ink: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()
             }));
             assert.equal(theme.name, 'dark', route + ': saved dark theme must apply before React renders');
-            assert.equal(theme.page, '#0a1715', route + ': dark page token');
-            assert.equal(theme.surface, '#12211e', route + ': dark surface token');
-            assert.equal(theme.ink, '#ecf5f2', route + ': dark text token');
+            assert.equal(theme.page, '#0a1a17', route + ': dark page token');
+            assert.equal(theme.surface, '#132019', route + ': dark surface token');
+            assert.equal(theme.ink, '#ecf5f0', route + ': dark text token');
 
             const contrast = await page.evaluate(() => {
               function rgba(value) {
