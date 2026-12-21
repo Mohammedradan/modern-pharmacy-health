@@ -42,7 +42,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       api: scopedApi,
       root: host,
       canReview,
-      notify(message: string, failed = false) {
+      notify(message = '', failed = false) {
         if (!live) return;
         if (failed) {
           setError(message);
