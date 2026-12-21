@@ -39,8 +39,8 @@ import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
-    private static final int BRAND = 0xff00796b;
-    private static final int DARK = 0xff00695c;
+    private static final int BRAND = 0xff00594c;
+    private static final int DARK = 0xff004d40;
     private static final int INK = 0xff14332e;
     private static final int MUTED = 0xff546e7a;
     private static final int PAGE = 0xfff4f9f9;
