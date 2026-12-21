@@ -29,7 +29,7 @@
   box-sizing: border-box;
 }
 :root {
-  --ink: #004d40;
+  --app-ink: #004d40;
   --app-radius-card: 12px;
   --violet: #6d28d9;
   --violet-soft: #f5f3ff;
@@ -40,7 +40,7 @@
   --z-mobile-dock: 20;
   font: 16px/1.6 var(--font-sans);
   font-family: 'Tajawal', var(--font-sans);
-  color: var(--ink);
+  color: var(--app-ink);
   background: var(--page);
   overflow-wrap: anywhere;
 }
