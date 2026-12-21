@@ -1,3 +1,4 @@
+import { confirmAction } from '../ui/confirm';
 import { useEffect, useState } from 'react';
 import { api } from '../dashboard';
 import { isRecord } from '../lib/errors';
@@ -141,10 +142,13 @@ export function Market({ shop }: { shop: Shop }) {
                 label="الفرع"
                 value={b.id}
                 options={branches.map((v) => ({ label: v.name, value: v.id }))}
-                onChange={(id) => {
+                onChange={async (id) => {
                   if (
                     items.length &&
-                    !window.confirm('تغيير الفرع يفرغ السلة لاختلاف الأسعار والتوفر. متابعة؟')
+                    !(await confirmAction('تغيير الفرع يفرغ السلة لاختلاف الأسعار والتوفر. متابعة؟', {
+                      title: 'تغيير فرع المتجر',
+                      confirmLabel: 'تغيير الفرع',
+                    }))
                   )
                     return;
                   update({ branchId: id, items: [] });
