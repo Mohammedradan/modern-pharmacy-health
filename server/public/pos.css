@@ -74,7 +74,7 @@
   .pos #cart-link { position:fixed; z-index:30; bottom:calc(72px + env(safe-area-inset-bottom,0px)); inset-inline:12px; width:calc(100% - 24px); min-height:48px; box-shadow:0 4px 18px rgb(0 89 76 / 21%) }
   .pos .basket { position:static }
   .pos .lookup .muted { font-size:var(--text-xs) }
-  .pos .product, .pos dialog.form-dialog { padding:12px }
+  .pos .product { padding:12px }
   .pos .journal form { width:100% }
   .pos .record { grid-template-columns:minmax(0,1fr) auto; font-size:var(--text-sm); gap: var(--s2); padding:14px 10px }
   .pos .record small { grid-row:3; font-size:var(--text-2xs) }
@@ -105,4 +105,52 @@
   .print-receipt h2 { text-align:center }
   .print-receipt article, .print-receipt .total { display:grid; grid-template-columns:1fr auto; gap: var(--s-xs); padding:12px 0; border-bottom:1px solid #aaa; break-inside:avoid }
   .print-receipt article b { grid-row:1/3; grid-column:2 }
+}
+
+
+/* Modern modal presentation overrides the legacy compact dialog geometry. */
+.pos dialog.form-dialog {
+  width: min(600px, calc(100vw - 32px));
+  max-width: calc(100vw - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  box-shadow: 0 24px 72px rgb(8 34 29 / 26%), 0 3px 12px rgb(8 34 29 / 12%);
+  max-height: min(88vh, 860px);
+  max-height: min(88dvh, 860px);
+}
+.pos dialog.form-dialog::backdrop {
+  background: rgb(10 25 23 / 54%);
+  -webkit-backdrop-filter: blur(6px) saturate(112%);
+  backdrop-filter: blur(6px) saturate(112%);
+}
+.pos dialog.form-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(120deg, var(--brand-soft), var(--surface) 76%);
+}
+.pos dialog.form-dialog > header h2 {
+  margin: 0;
+  color: var(--brand-hover);
+  font-size: var(--text-title);
+  font-weight: 800;
+}
+.pos dialog.form-dialog > header button { min-height: 40px; }
+@media (max-width: 680px) {
+  .pos dialog.form-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: min(88vh, 820px);
+    max-height: min(88dvh, 820px);
+    padding: 0;
+  }
+  .pos .product { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos dialog.form-dialog[open] { animation: none; }
 }
