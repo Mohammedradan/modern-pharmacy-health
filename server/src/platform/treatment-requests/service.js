@@ -395,7 +395,7 @@ export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all
   }
   summary.unread=db.prepare(`SELECT COUNT(*) AS n FROM treatment_requests r WHERE r.branch_id=?
     AND EXISTS(SELECT 1 FROM treatment_request_messages m WHERE m.request_id=r.id AND m.sender_role='patient' AND m.staff_read_at IS NULL)`).get(branchId).n;
-  return rows.map(row=>{
+  const mapped=rows.map(row=>{
     const unread=unreadCounts(db,row.id,'staff');
     const items=quoteItems(db,{requestId:row.id,quoteVersion:row.quote_version});
     return {...shapeRow(row),customerName:row.customerName,customerPhone:row.customerPhone,
@@ -403,6 +403,9 @@ export function listBranchTreatmentRequests(db,{actorUserId,branchId,filter='all
       lastMessageAt:lastMessageAt(db,row.id),itemCount:items.length,
       hasPrescriptionItems:items.some(item=>item.requiresPrescription)};
   });
+  // Branch-wide queue counters travel with every filtered page so the staff
+  // workspace can render KPI totals that do not shrink with the active filter.
+  return {requests:mapped,summary};
 }
 
 export function getBranchTreatmentRequest(db,{actorUserId,branchId,requestId,markStaffRead=false,now=new Date().toISOString()}){
