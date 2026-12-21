@@ -37,6 +37,9 @@
   --info: #1565c0;
   --info-soft: #eff6ff;
   --info-line: #bfdbfe;
+  --purple: #7b1fa2;
+  --purple-soft: #f3e5f5;
+  --purple-line: #e1bee7;
 
   /* Rail accent (sidebar highlight) */
   --rail-accent: #80cbc4;

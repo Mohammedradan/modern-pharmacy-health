@@ -1,5 +1,5 @@
 /* App shell: fixed collapsible sidebar (drawer on mobile) + sticky topbar.
-   Charcoal navigation (#1e282c via --rail-color) with a darker logo zone,
+   Charcoal navigation (var(--rail-color) via --rail-color) with a darker logo zone,
    a solid teal active item and a light-turquoise indicator. Presentation
    only — logic lives in platform-shell.js / admin-shell.js. */
 
@@ -40,7 +40,7 @@ body > .sidebar {
 }
 .sidebar-top {
   justify-content: space-between;
-  /* Full-bleed logo zone: a darker band (#141c20 via --rail-2) across the top
+  /* Full-bleed logo zone: a darker band (var(--rail-2) via --rail-2) across the top
      of the sidebar. Negative inline margins cancel the sidebar padding
      exactly under the global border-box sizing. */
   margin-block-start: -18px;

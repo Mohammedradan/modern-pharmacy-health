@@ -146,7 +146,7 @@ body :is(.page, .auth-content, dialog) :is(input:not([type='checkbox'], [type='r
 }
 body .page textarea { height: auto; vertical-align: top; min-height: 86px; }
 body .page :is(select, input, textarea):is(:disabled, [readonly]) {
-  background-color: #eef1f0; color: var(--muted); cursor: not-allowed;
+  background-color: var(--surface-muted); color: var(--muted); cursor: not-allowed;
 }
 body :is(.page, .auth-content, dialog) :is(input, select, textarea):focus {
   border-color: var(--brand);
@@ -222,13 +222,13 @@ input:is([type='checkbox'], [type='radio']) {
 .badge.maintenance, .tag.maintenance { background: var(--status-maintenance-bg); color: var(--status-maintenance); border: 1px solid var(--line-strong); }
 .badge.status-pending_review { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .status-chip { background: var(--brand-soft); color: var(--brand-hover); border: 1px solid var(--brand-line); }
-.status-submitted { background: #e8f1ff; color: #1d4f8f; border: 1px solid #c9daf6; }
+.status-submitted { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-line); }
 .status-under_review { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-line); }
 .status-accepted { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-line); }
 .status-preparing, .status-ready, .status-dispatched { background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal-line); }
 .status-delivered { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-line); }
 .status-cancelled, .status-rejected, .status-delivery_failed { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); }
-.status-needs_revalidation { background: #f6ecfd; color: #7a3ea8; border: 1px solid #e3cdef; }
+.status-needs_revalidation { background: var(--purple-soft); color: var(--purple); border: 1px solid var(--purple-line); }
 .status-draft { background: var(--surface-muted); color: var(--muted); border: 1px solid var(--line); }
 .status-posted, .status-approved { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-line); }
 .status-suspended, .status-rejected, .status-archived { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-line); }

@@ -380,6 +380,13 @@ main {
   direction: ltr;
   text-align: right;
 }
+/* Hotel StatCard pattern: the value takes the same accent as its icon tile. */
+.metrics a > span.green + div strong { color: var(--brand); }
+.metrics a > span.blue + div strong { color: var(--info); }
+.metrics a > span.violet + div strong { color: var(--violet); }
+.metrics a > span.orange + div strong,
+.metrics a > span.nearExpiry + div strong { color: var(--warning); }
+.metrics a > span.lowStock + div strong { color: var(--danger); }
 .blue {
   color: var(--info);
   background: var(--info-soft);

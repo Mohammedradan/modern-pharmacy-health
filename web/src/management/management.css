@@ -17,11 +17,11 @@
 .management-page .ui-table td{font-size:var(--text-sm);overflow-wrap:anywhere}
 .management-page .ui-table td strong,.management-page .ui-table td small{display:block}
 .management-page .ui-table td small{margin-top:3px;color:var(--muted);font-size:var(--text-2xs)}
-.management-status{display:inline-flex;padding:5px 9px;border-radius:var(--radius-pill);background:#edf2f7;color:var(--ink-2);font-size:var(--text-xs);white-space:nowrap}
+.management-status{display:inline-flex;padding:5px 9px;border-radius:var(--radius-pill);background:var(--surface-muted);color:var(--ink-2);font-size:var(--text-xs);white-space:nowrap}
 .management-status.pending,.management-status.pending_review{background:var(--warning-soft);color:var(--warning)}
 .management-status.approved,.management-status.published{background:var(--success-soft);color:var(--success)}
 .management-status.suspended,.management-status.paused{background:var(--danger-soft);color:var(--danger)}
-.management-status.rejected{background:#f1eff8;color:#604b85}
+.management-status.rejected{background:var(--danger-soft);color:var(--danger)}
 .management-page .ui-button.danger,.management-actions .ui-button.danger{background:var(--danger-soft);color:var(--danger)}
 .management-form{display:grid;gap:var(--s-md);padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}
 .management-form h2{margin:0;font-size:var(--text-lg)}
@@ -31,8 +31,8 @@
 .management-fields input,.management-fields textarea,.management-fields select,.management-dialog input,.management-dialog textarea{width:100%;min-width:0;min-height:42px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:var(--radius-control);background:#fff;color:var(--ink);font:inherit}
 .management-checks{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s5)}
 .management-checks label{display:flex;align-items:center;gap:var(--s2);min-height:40px;color:var(--ink-2);font-size:var(--text-sm)}
-.management-dialog{position:fixed;inset:0;z-index:20;width:min(540px,calc(100vw - 24px));max-height:min(90dvh,760px);margin:auto;padding:22px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--surface);color:var(--ink);box-shadow:0 24px 80px #0a2e2838}
-.management-dialog::backdrop{background:#0a2e2888}
+.management-dialog{position:fixed;inset:0;z-index:20;width:min(540px,calc(100vw - 24px));max-height:min(90dvh,760px);margin:auto;padding:22px;border:1px solid var(--line);border-radius:var(--radius-dialog);background:var(--surface);color:var(--ink);box-shadow:0 24px 80px rgb(16 42 38 / 22%)}
+.management-dialog::backdrop{background:rgb(16 42 38 / 53%)}
 .management-dialog form{display:grid;gap:var(--s-md)}
 .management-dialog h2{margin:0;font-size:var(--text-lg)}
 .management-dialog p{margin:0;color:var(--muted)}
