@@ -33,8 +33,15 @@ export default defineConfig({
   build: {
     assetsDir: '',
     target: 'es2020',
-    rolldownOptions: {
-      output: { chunkFileNames: 'index-[hash].js', assetFileNames: 'index-[hash][extname]' },
+    rollupOptions: {
+      output: {
+        chunkFileNames: 'index-[hash].js',
+        assetFileNames: 'index-[hash][extname]',
+        manualChunks(id) {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) return 'vendor';
+          if (id.includes('platform-session')) return 'platform';
+        },
+      },
     },
   },
 });

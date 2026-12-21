@@ -296,7 +296,7 @@ function Dashboard({
       tone: 'blue',
     },
     {
-      title: 'وصفات بانتظار المراجعة',
+      title: 'طلبات العلاج المعلقة',
       value: data.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
       path: '/app/review',
@@ -332,7 +332,7 @@ function Dashboard({
       icon: 'support',
     },
     {
-      label: 'وصفات بانتظار المراجعة',
+      label: 'طلبات العلاج المعلقة',
       count: can('/app/review') ? data.pendingPrescriptions : undefined,
       path: '/app/review',
       icon: 'prescription',
@@ -416,10 +416,10 @@ function ReviewSummary({ workspace, refresh }: { workspace: Workspace; refresh: 
       tone: 'blue',
     },
     {
-      title: 'وصفات بانتظار المراجعة',
+      title: 'طلبات العلاج المعلقة',
       value: data?.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
-      path: '/app/review#prescriptions',
+      path: '/app/review#treatment',
       tone: 'orange',
     },
     {
