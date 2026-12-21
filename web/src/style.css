@@ -1493,3 +1493,73 @@ footer {
     min-height: 112px;
   }
 }
+
+
+/* Light staff rail from the approved React dashboard reference. */
+.staff-layout > aside,
+.staff-layout .drawer {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  scrollbar-color: var(--line-strong) transparent;
+}
+.staff-layout .staff-navigation .brand {
+  background: var(--surface);
+  color: var(--brand-hover);
+  border-bottom: 1px solid var(--line);
+}
+.staff-layout .staff-navigation > a {
+  color: var(--ink-2);
+}
+.staff-layout .staff-navigation > a:hover {
+  background: var(--surface-muted);
+  color: var(--brand-hover);
+}
+.staff-layout .staff-navigation > a.current {
+  color: #ffffff;
+  background: var(--brand);
+  box-shadow: inset -3px 0 0 var(--teal);
+}
+.staff-layout .staff-navigation .nav-group-toggle {
+  color: var(--muted);
+}
+.staff-layout .staff-navigation .nav-group-toggle:hover,
+.staff-layout .staff-navigation .nav-group-toggle[aria-expanded='true'] {
+  color: var(--brand-hover);
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+}
+.staff-layout .staff-navigation .nav-group-count {
+  border-color: var(--line);
+  color: var(--muted);
+  background: var(--surface-muted);
+}
+.staff-layout .staff-navigation .nav-group-toggle > svg {
+  color: var(--muted);
+}
+.staff-layout .staff-navigation .nav-group-toggle[aria-expanded='true'] > svg {
+  color: var(--brand);
+}
+.staff-layout .staff-navigation .nav-group-links {
+  border-inline-start-color: var(--line);
+}
+.staff-layout .staff-navigation .nav-group-links a {
+  color: var(--ink-2);
+}
+.staff-layout .staff-navigation .nav-group-links a:hover,
+.staff-layout .staff-navigation .nav-group-links a.current {
+  color: var(--brand-hover);
+  background: var(--brand-soft);
+}
+.staff-layout .staff-navigation .nav-group-links a.current {
+  box-shadow: inset -3px 0 0 var(--brand);
+}
+.staff-layout .drawer-account {
+  border-top-color: var(--line);
+}
+.staff-layout .drawer-account small {
+  color: var(--muted);
+}
+.staff-layout .drawer-account button {
+  color: var(--danger);
+}
