@@ -1108,3 +1108,38 @@ dialog.password-dialog :where(input, select, textarea):focus-visible {
   dialog.form-dialog[open],
   dialog.password-dialog[open] { animation: none; }
 }
+
+/* Focused action dialogs for in-app confirmations and short reasons. */
+dialog.action-dialog { width: min(480px, calc(100vw - 32px)); }
+dialog.action-dialog > form { gap: var(--s-md); }
+dialog.action-dialog .dialog-copy {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.85;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+dialog.action-dialog .action-dialog-input {
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 14px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.7;
+}
+dialog.action-dialog .action-dialog-input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-color: var(--brand);
+}
+dialog.action-dialog .form-feedback:empty { display: none; }
+dialog.action-dialog .dialog-actions { justify-content: flex-start; }
+dialog.action-dialog .dialog-actions button { min-width: 112px; }
+@media (max-width: 680px) {
+  dialog.action-dialog { width: calc(100vw - 16px); }
+  dialog.action-dialog .dialog-actions button { flex: 1 1 120px; }
+}
