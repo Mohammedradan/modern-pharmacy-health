@@ -51,7 +51,7 @@
   color: #ffffff;
 }
 .ui-button.negative:hover:not(:disabled) {
-  background: #932c2c;
+  background: var(--danger-hover);
 }
 .ui-button:disabled {
   background: var(--surface-muted);

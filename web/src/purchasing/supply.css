@@ -46,7 +46,7 @@
   border-radius: var(--radius-card);
   background: white;
   gap: var(--s-xs) var(--s-sm);
-  box-shadow: 0 4px 10px #0a2e2805;
+  box-shadow: 0 4px 10px rgb(16 42 38 / 2%);
 }
 .su-metrics span {
   display: grid;
