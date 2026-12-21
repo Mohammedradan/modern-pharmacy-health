@@ -67,7 +67,7 @@ function formatMinor(value, scale = 2, currency = 'YER') {
   } catch { return String(value ?? '') + ' ' + currencyName(currency); }
 }
 
-export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false }) {
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, onCounts }) {
   if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
   if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
 
@@ -76,7 +76,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     requests: [], selectedId: null, detail: null,
     quote: [], catalog: [], branchId: null,
     chat: null, chatChannel: null, objectUrl: null,
-    zoom: 1, rotation: 0, busy: false, tab: 'pricing'
+    zoom: 1, rotation: 0, busy: false, tab: 'pricing', summary: null
   };
 
   /* -------------------------------------------------------------- layout */
@@ -90,9 +90,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     chip.setAttribute('aria-pressed', String(key === 'all'));
     chip.append(el('span', '', label), el('span', 'tr-count', '0'));
     chip.addEventListener('click', () => {
-      state.filter = key;
-      for (const [name, other] of chips) other.setAttribute('aria-pressed', String(name === key));
-      loadQueue().catch(error => notify(error.message, true));
+      applyFilter(key).catch(error => notify(error.message, true));
     });
     chips.set(key, chip);
     filterRow.append(chip);
@@ -184,12 +182,20 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
   }
 
+  function applyFilter(key) {
+    if (!FILTERS.some(([name]) => name === key)) return Promise.resolve();
+    state.filter = key;
+    for (const [name, other] of chips) other.setAttribute('aria-pressed', String(name === key));
+    return loadQueue();
+  }
+
   async function loadQueue() {
     const params = new URLSearchParams({ filter: state.filter, limit: '100' });
     if (state.type !== 'all') params.set('type', state.type);
     if (state.search) params.set('search', state.search);
     const result = await api.request('/treatment-requests?' + params.toString());
     state.requests = result.requests || [];
+    state.summary = result.summary && typeof result.summary === 'object' ? result.summary : null;
     state.branchId = result.branchId || state.branchId;
     if (state.selectedId && !state.requests.some(item => item.id === state.selectedId)) {
       state.selectedId = null;
@@ -199,6 +205,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
     renderQueue();
     renderChips();
+    if (typeof onCounts === 'function') onCounts(state.summary);
   }
 
   /* --------------------------------------------------------- detail view */
@@ -242,7 +249,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const title = el('div');
     title.append(el('h2', '', request.customer?.name || 'مريض'),
       el('p', 'tr-card-meta', 'هاتف: ' + (request.customer?.phone || request.customer?.normalizedPhone || '—') + ' · أُرسل ' + formatDate(request.createdAt)));
-    head.append(title, el('span', 'tr-badge gold', STATUS_LABELS[request.status] || request.status));
+    head.append(title, el('span', 'tr-badge st-' + request.status, STATUS_LABELS[request.status] || request.status));
     wrap.append(head);
 
     if (canReview && request.status === 'submitted') {
@@ -602,6 +609,70 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
   }
 
+  /* ------------------------------------------------------- stock check */
+  /**
+   * Sellable-unit availability for the requested medicine and the quoted
+   * items, read from the same public catalog contract the pricing panel
+   * already uses. It exposes only the boolean `isAvailable` flag the API
+   * returns — never raw stock quantities.
+   */
+  function availabilitySection(request) {
+    const itemTerms = [...new Set((request.items || [])
+      .map(item => String(item.name || '').trim()).filter(Boolean))].slice(0, 10);
+    const wanted = String(request.medicineName || '').trim();
+    if ((!itemTerms.length && !wanted) || !state.branchId) return null;
+    const section = el('section', 'tr-stock');
+    section.append(el('h3', '', 'توفر المخزون'));
+    const list = el('div', 'tr-stock-list');
+    list.append(el('p', 'tr-empty', 'جارٍ فحص توفر الأصناف…'));
+    section.append(list);
+    const requestId = request.id;
+    const catalog = term => api.request('/storefront/branches/' + encodeURIComponent(state.branchId) +
+      '/products?limit=8&search=' + encodeURIComponent(term))
+      .then(result => result.products || []).catch(() => []);
+    Promise.all([
+      Promise.all(itemTerms.map(catalog)),
+      wanted ? catalog(wanted) : Promise.resolve([])
+    ]).then(([itemGroups, wantedProducts]) => {
+      if (state.selectedId !== requestId || state.detail !== request) return;
+      const byId = new Map();
+      for (const group of [...itemGroups, wantedProducts]) {
+        for (const product of group) if (!byId.has(product.id)) byId.set(product.id, product);
+      }
+      const quotedIds = new Set((request.items || []).map(item => item.productId));
+      const rows = [];
+      for (const item of request.items || []) {
+        rows.push({ label: item.name, product: byId.get(item.productId) || null, unitId: item.productUnitId, tag: 'في التسعيرة' });
+      }
+      for (const product of wantedProducts) {
+        if (!quotedIds.has(product.id)) rows.push({ label: product.name, product, unitId: null, tag: 'الصنف المطلوب' });
+      }
+      list.replaceChildren();
+      if (!rows.length) {
+        list.append(el('p', 'tr-empty', 'لا توجد أصناف مطابقة في دليل المتجر.'));
+        return;
+      }
+      for (const row of rows.slice(0, 12)) {
+        const line = el('div', 'tr-stock-row');
+        line.append(el('strong', '', row.label), el('small', '', row.tag));
+        if (!row.product) {
+          line.append(el('span', 'tr-stock-unit none', 'غير مدرج في دليل المتجر'));
+        } else {
+          const units = row.unitId
+            ? row.product.units.filter(unit => unit.productUnitId === row.unitId)
+            : row.product.units.slice(0, 3);
+          if (!units.length) line.append(el('span', 'tr-stock-unit none', 'لا وحدات بيع'));
+          for (const unit of units) {
+            line.append(el('span', 'tr-stock-unit ' + (unit.isAvailable ? 'on' : 'off'),
+              unit.name + ': ' + (unit.isAvailable ? 'متوفر' : 'غير متوفر')));
+          }
+        }
+        list.append(line);
+      }
+    });
+    return section;
+  }
+
   /* ---------------------------------------------------------------- tabs */
   function showTab(tab) {
     state.tab = tab;
@@ -620,6 +691,8 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     state.pricing = null;
     detailRoot.replaceChildren();
     detailRoot.append(patientFacts(request), imageViewer(request));
+    const stock = availabilitySection(request);
+    if (stock) detailRoot.append(stock);
 
     const tabs = el('div', 'tr-tabs');
     tabs.setAttribute('role', 'tablist');
@@ -682,8 +755,12 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
 
   return Object.freeze({
     async start() {
-      await loadQueue();
-      const target=location.hash.slice(1);
+      // Deep links from omni-search and notifications carry `?request=` and
+      // `?unread=`; the hash only selects the care tab, never a request id.
+      const params = new URLSearchParams(location.search);
+      if (params.get('unread') === 'true') await applyFilter('unread');
+      else await loadQueue();
+      const target = params.get('request') || location.hash.slice(1);
       if(target && state.requests.some(item=>item.id===target)) {
         await select(target);
         detailRoot.scrollIntoView();
@@ -691,6 +768,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       return api;
     },
     refresh: () => loadQueue(),
+    setFilter: key => applyFilter(key).catch(error => notify(error.message, true)),
     destroy() {
       teardownChat();
       revokePreview();

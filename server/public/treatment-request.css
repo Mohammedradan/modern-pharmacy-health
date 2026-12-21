@@ -553,3 +553,77 @@
   .tr-workspace { grid-template-columns: minmax(320px, .8fr) minmax(0, 1.6fr); }
 }
 
+/* ------------------------------------------------- status + stock badges */
+/* Semantic status pills: pastel background + readable text, never color alone
+   (the label text is always rendered next to the tint). */
+.tr-badge.st-submitted,
+.tr-badge.st-under_review,
+.tr-badge.st-needs_info {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning-line);
+}
+.tr-badge.st-quoted {
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  border: 1px solid var(--line-strong);
+}
+.tr-badge.st-approved,
+.tr-badge.st-converted_to_order {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-line);
+}
+.tr-badge.st-rejected,
+.tr-badge.st-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
+}
+
+/* Sellable-unit availability readout inside the review detail. */
+.tr-stock {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+.tr-stock h3 { margin: 0; font-size: var(--text-md); color: var(--ink-2); }
+.tr-stock-list { display: grid; gap: var(--s-xs); }
+.tr-stock-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-xs);
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.tr-stock-row strong { font-size: var(--text-sm); color: var(--ink); }
+.tr-stock-row small { color: var(--muted); font-size: var(--text-2xs); }
+.tr-stock-unit {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+.tr-stock-unit.on {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success-line);
+}
+.tr-stock-unit.off {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.tr-stock-unit.none {
+  background: var(--surface-muted);
+  color: var(--muted);
+  border-color: var(--line-strong);
+}
+

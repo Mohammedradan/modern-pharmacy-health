@@ -331,19 +331,21 @@ export function createTreatmentRequestsHttpHandlers(db,{
       /* ---------------- Staff: queue and review ---------------- */
       if(path==='/api/v1/treatment-requests'&&method==='GET'){
         const {identity,branch}=authorize(method,headers,'treatment_requests.read');
-        const requests=listBranchTreatmentRequests(db,{actorUserId:identity.userId,branchId:branch?.id??null,
+        const {requests,summary}=listBranchTreatmentRequests(db,{actorUserId:identity.userId,branchId:branch?.id??null,
           filter:typeof query.filter==='string'?query.filter:statusFilter(query.status),
           requestType:typeof query.type==='string'&&query.type?query.type:null,
           search:typeof query.search==='string'?query.search:'',
           limit:query.limit===undefined?100:Number(query.limit),
           unreadOnly:query.unread==='true'||query.unread===true});
         // `unreadStaff`/`patientName` keep the standalone console bindings working.
+        // `summary` carries branch-wide queue totals so KPI counters stay correct
+        // regardless of the active filter or the 100-row page limit.
         return response(200,{requests:requests.map(row=>({...row,
           patientName:row.customerName,patientPhone:row.customerPhone,
           unreadStaff:row.unreadStaffMessages,unreadPatient:row.unreadPatientMessages,
           symptoms:row.symptomsDescription,
           attachmentStorageKey:row.attachment?.storageKey??null,
-          attachmentMimeType:row.attachment?.mimeType??null})),branchId:branch?.id??null});
+          attachmentMimeType:row.attachment?.mimeType??null})),branchId:branch?.id??null,summary});
       }
       if(staffAttachmentUpload&&method==='POST'){
         const {identity}=authorize(method,headers,'treatment_requests.review');

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const request = vi.hoisted(() => vi.fn());
 const createBoard = vi.hoisted(() => vi.fn());
@@ -72,4 +72,27 @@ it('destroys the embedded pollers when the review workspace unmounts', async () 
   await waitFor(() => expect(start).toHaveBeenCalledOnce());
   ui.unmount();
   expect(destroy).toHaveBeenCalledOnce();
+});
+
+it('renders branch-wide KPI cards from the queue summary and forwards filter picks', async () => {
+  const setFilter = vi.fn();
+  const boardState = { filter: 'all' };
+  let emitCounts: ((counts: unknown) => void) | undefined;
+  start.mockResolvedValue(undefined);
+  createBoard.mockImplementation((options: { onCounts?: (counts: unknown) => void }) => {
+    emitCounts = options.onCounts;
+    return { start, destroy, setFilter, state: boardState };
+  });
+
+  render(<TreatmentReviewWorkspace staff={staff} />);
+  await waitFor(() => expect(createBoard).toHaveBeenCalledOnce());
+  emitCounts?.({ total: 5, new: 2, unread: 1, awaitingPatient: 1, needsInfo: 1, completed: 0 });
+
+  const fresh = await screen.findByRole('button', { name: /طلبات جديدة/ });
+  expect(fresh.textContent).toContain('2');
+  expect(screen.getByRole('button', { name: /رسائل غير مقروءة/ }).textContent).toContain('1');
+  expect(screen.getByRole('button', { name: /بانتظار موافقة المريض/ }).textContent).toContain('1');
+
+  fireEvent.click(fresh);
+  expect(setFilter).toHaveBeenCalledWith('new');
 });

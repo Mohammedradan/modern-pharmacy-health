@@ -15,9 +15,12 @@ import {createTreatmentRequestsHttpHandlers} from '../src/platform/treatment-req
 const now='2026-12-13T00:00:00.000Z',origin='https://pharmacy.example.test';
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'platform-treatment-')),dbPath=join(dir,'db.sqlite'),storageDir=join(dir,'private'),publicDir=join(dir,'public');
- mkdirSync(publicDir,{recursive:true});t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ mkdirSync(publicDir,{recursive:true});
  migrateDatabase({dbPath});const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001',now});
  const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON;');t.after(()=>db.close());
+ // t.after hooks run in registration order: close SQLite before removing the
+ // temp dir, otherwise Windows keeps the db file locked (EPERM on rmSync).
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const ownerSession=createSession(db,{userId:boot.userId,now});
  const ownerHeaders={origin,cookie:'__Host-pharmacy_session='+ownerSession.token,'x-csrf-token':ownerSession.csrfToken};
  const customer=createCustomer(db,{actorUserId:boot.userId,branchId:boot.branchId,displayName:'Patient A',phone:'777123456',idempotencyKey:'tr-customer-001',now});
@@ -157,4 +160,21 @@ test('treatment queue and detail preserve SQLite amounts outside the safe JS num
  const own=await f.handler({method:'GET',path:path+'/'+request.id,headers});
  assert.equal(list.body.requests[0].quotedTotalMinor,'9007199254740993');
  assert.equal(own.body.request.quotedTotalMinor,'9007199254740993');
+});
+
+test('staff queue returns branch-wide summary counters regardless of the active filter',async t=>{
+ const f=fixture(t),path='/api/v1/customer/treatment-requests',headers=f.customerHeaders;
+ const first=await f.handler({method:'POST',path,headers,body:{requestType:'medicine_name',medicineName:'Paracetamol'}});
+ assert.equal(first.status,201);
+ const second=await f.handler({method:'POST',path,headers:{...headers,'idempotency-key':'care-summary-002'},body:{requestType:'symptom_consultation',symptoms:'صداع شديد',symptomDuration:'يوم واحد'}});
+ assert.equal(second.status,201);
+ const all=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders});
+ assert.equal(all.status,200);
+ assert.deepEqual(all.body.summary,{total:2,new:2,unread:0,awaitingPatient:0,needsInfo:0,completed:0});
+ const filtered=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders,query:{filter:'new'}});
+ assert.equal(filtered.body.requests.length,2);
+ assert.deepEqual(filtered.body.summary,all.body.summary);
+ const completed=await f.handler({method:'GET',path:'/api/v1/treatment-requests',headers:f.staffHeaders,query:{filter:'completed'}});
+ assert.equal(completed.body.requests.length,0);
+ assert.equal(completed.body.summary.new,2);
 });
