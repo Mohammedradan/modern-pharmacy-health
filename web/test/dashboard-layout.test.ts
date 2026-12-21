@@ -25,9 +25,11 @@ describe('responsive dashboard composition', () => {
     expect(main).toContain('aria-live="polite"');
   });
 
-  it('uses a five-slot desktop metric rhythm without inventing additional values', () => {
-    expect(styles).toMatch(/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s);
-    expect(styles).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*span 2/s);
+  it('uses four equal desktop KPI cards and a 2×2 mobile grid without inventing values', () => {
+    const referenceGrid = styles.slice(styles.lastIndexOf('.dashboard-metrics {'));
+    expect(referenceGrid).toMatch(/grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    expect(referenceGrid).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*auto/s);
+    expect(referenceGrid).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?grid-template-columns:\s*repeat\(2,/);
     expect(main).toContain('const salesSummary = data.today ? salesSummaryLabels(data.today) : undefined;');
     expect(main).toContain('title: \'مبيعات اليوم\'');
     expect(main).toContain('value: data.today?.orders');
