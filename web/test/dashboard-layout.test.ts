@@ -45,6 +45,13 @@ describe('responsive dashboard composition', () => {
   });
 
 
+  it('uses the light emerald staff rail from the approved reference', () => {
+    expect(styles).toContain('.staff-layout > aside,');
+    expect(styles).toMatch(/\.staff-layout > aside,[\s\S]*?background:\s*var\(--surface\)/);
+    expect(styles).toMatch(/\.staff-layout \.staff-navigation > a\.current\s*\{[^}]*background:\s*var\(--brand\)/);
+    expect(styles).toMatch(/\.staff-layout \.staff-navigation \.nav-group-toggle\[aria-expanded='true'\][\s\S]*?background:\s*var\(--brand-soft\)/);
+  });
+
   it('positions only the mobile drawer close button absolutely, never accordion toggles', () => {
     expect(styles).toMatch(/\.drawer\s*>\s*button\s*\{[^}]*position:\s*absolute;/);
     expect(styles).not.toMatch(/\.drawer\s+button\s*\{[^}]*position:\s*absolute;/);
