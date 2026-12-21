@@ -57,6 +57,7 @@ it('does not submit surrounding forms or confirm on cancel', async () => {
   );
   // jsdom lacks native dialog methods. Real focus and Escape are tested in Chromium.
   const dialog = document.querySelector('dialog')!;
+  expect(document.querySelector('.ui-dialog-body')?.textContent).toBe('متابعة؟');
   dialog.showModal = () => {
     dialog.open = true;
   };
