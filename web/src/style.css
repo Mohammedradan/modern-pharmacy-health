@@ -29,7 +29,7 @@
   box-sizing: border-box;
 }
 :root {
-  --app-ink: #004d40;
+  --app-ink: var(--brand-hover);
   --app-radius-card: 12px;
   --violet: #6d28d9;
   --violet-soft: #f5f3ff;
