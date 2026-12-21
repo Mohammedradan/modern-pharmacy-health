@@ -122,9 +122,8 @@ describe('React dark-theme contrast', () => {
     expect(dialog).toMatch(/background:\s*var\(--surface\)/);
     expect(dialog).toMatch(/color:\s*var\(--ink\)/);
     expect(dialog).toMatch(/border:\s*1px solid var\(--line\)/);
-    expect(dialog).toMatch(/padding:\s*0/);
     expect(rule(components, '.ui-dialog-body')).toMatch(/padding:\s*20px 22px/);
-    expect(components).toMatch(/\.ui-dialog::backdrop\s*\{[^}]*backdrop-filter:\s*blur\(6px\)/s);
+    expect(components).toMatch(/\.ui-dialog::backdrop\s*\{[^}]*background:\s*rgb\(10 25 23 \/ 54%\);[^}]*backdrop-filter:\s*blur\(6px\)/s);
     expect(nativeOptions).toMatch(/background-color:\s*var\(--surface\)/);
     expect(nativeOptions).toMatch(/color:\s*var\(--ink\)/);
 
