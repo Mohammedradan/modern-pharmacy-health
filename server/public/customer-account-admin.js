@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, startWorkspace } from './platform-shell.js';
 import { installCustomerRegistrationAdmin } from './customer-registration-admin.js';
 
 const $ = selector => document.querySelector(selector);
@@ -226,7 +226,7 @@ async function refreshData() {
 }
 async function setCustomerStatus(customer, isActive, button) {
   const action = isActive ? 'إعادة تفعيل' : 'تعليق';
-  if (!window.confirm(`هل تريد ${action} حساب العميل «${customer.displayName}»؟ سيتم إنهاء الجلسات عند التعليق.`)) return;
+  if (!(await confirmDialog(`هل تريد ${action} حساب العميل «${customer.displayName}»؟ سيتم إنهاء الجلسات عند التعليق.`, { title: action + ' حساب العميل' }))) return;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
@@ -315,7 +315,7 @@ $('#provision-account-form').addEventListener('submit', async event => {
   catch (error) { showMessage(errorMessage(error, 'تم تنفيذ العملية، لكن تعذر تحديث قائمة العملاء.'), true); }
 });
 async function issueEnrollment(customer, button) {
-  if (!window.confirm(`إصدار رمز تفعيل جديد للعميل «${customer.displayName}»؟ سيُبطل الرمز السابق.`)) return;
+  if (!(await confirmDialog(`إصدار رمز تفعيل جديد للعميل «${customer.displayName}»؟ سيُبطل الرمز السابق.`, { title: 'إصدار رمز تفعيل' }))) return;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
@@ -325,7 +325,7 @@ async function issueEnrollment(customer, button) {
   finally { button.disabled = false; button.removeAttribute('aria-busy'); }
 }
 async function resetPassword(customer, button) {
-  if (!window.confirm(`إصدار رابط إعادة تعيين كلمة المرور للعميل «${customer.displayName}»؟ سيتم إبطال جلساته الحالية.`)) return;
+  if (!(await confirmDialog(`إصدار رابط إعادة تعيين كلمة المرور للعميل «${customer.displayName}»؟ سيتم إبطال جلساته الحالية.`, { title: 'إعادة تعيين كلمة المرور' }))) return;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
   try {
