@@ -138,7 +138,7 @@
 .team-branch {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: linear-gradient(var(--brand-soft), white 48%);
+  background: var(--surface);
   padding: 17px;
   display: flex;
   flex-direction: column;
