@@ -1,4 +1,4 @@
-import { api, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const basket = new Map();
@@ -291,7 +291,7 @@ async function openSale(id) {
     note.textContent = 'راجع أسعار الخادم. الترحيل يخصم المخزون ولا يُسجّل تحصيلًا ماليًا.';
     if (can('sales.sale.post')) {
       actions.append(button('ترحيل البيع وخصم المخزون', () => run(async () => {
-        if (!window.confirm('تأكيد ترحيل البيع وخصم المخزون بقيمة ' + amount(sale.total_minor) + '؟')) return;
+        if (!(await confirmDialog('تأكيد ترحيل البيع وخصم المخزون بقيمة ' + amount(sale.total_minor) + '؟',{title:'ترحيل البيع',confirmLabel:'ترحيل وخصم المخزون'}))) return;
         await write('/sales/' + id + '/post', {}, pendingKey('post:' + id));
         pendingKeys.delete('post:' + id);
         pendingKeys.delete('cancel:' + id);
@@ -300,7 +300,7 @@ async function openSale(id) {
     }
     if (can('sales.sale.create')) {
       actions.append(button('إلغاء المسودة', () => run(async () => {
-        const reason = window.prompt('أدخل سبب إلغاء المسودة');
+        const reason = await promptDialog('أدخل سبب إلغاء مسودة البيع. سيُحفظ السبب ضمن سجل العملية.',{title:'إلغاء مسودة البيع',confirmLabel:'تأكيد الإلغاء',minLength:3});
         if (!reason?.trim()) return;
         const trimmed = reason.trim();
         await write('/sales/' + id + '/cancel', {reason:trimmed}, pendingKey('cancel:' + id, trimmed));
