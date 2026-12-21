@@ -63,7 +63,7 @@
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--muted);
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   gap: var(--s-md);
