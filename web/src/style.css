@@ -1563,3 +1563,31 @@ footer {
 .staff-layout .drawer-account button {
   color: var(--danger);
 }
+
+
+.review-summary {
+  display: grid;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+.review-summary .dashboard-metrics {
+  margin: 0;
+}
+.review-summary-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: var(--s-xs);
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.review-summary-refresh:hover {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
