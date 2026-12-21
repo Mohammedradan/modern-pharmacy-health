@@ -78,6 +78,16 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
         <Icon name="chevron" />
       </button>
       <button
+        className="account-logout-shortcut"
+        type="button"
+        aria-label="تسجيل الخروج"
+        title="تسجيل الخروج"
+        onClick={() => open('logout')}
+      >
+        <Icon name="logout" />
+        <span>تسجيل الخروج</span>
+      </button>
+      <button
         className="account"
         aria-label="حسابي"
         aria-haspopup="dialog"
