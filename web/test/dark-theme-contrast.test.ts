@@ -43,7 +43,7 @@ function rule(source: string, selector: string): string {
 describe('React dark-theme contrast', () => {
   it('provides dark-safe semantic pairs for actions, inverse surfaces and count badges', () => {
     expect(dark['--brand-action-bg']).toBe('#00796b');
-    expect(dark['--brand-action-hover']).toBe('#00594c');
+    expect(dark['--brand-action-hover']).toBe('#004d40');
     expect(dark['--brand-action-text']).toBe('#ffffff');
     expect(contrast(dark['--brand-action-text']!, dark['--brand-action-bg']!)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(dark['--brand-action-text']!, dark['--brand-action-hover']!)).toBeGreaterThanOrEqual(4.5);
