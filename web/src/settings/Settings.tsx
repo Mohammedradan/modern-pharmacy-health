@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
+import { confirmAction } from '../ui/confirm';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, Icon } from '../ui/controls';
 import {
@@ -108,8 +109,8 @@ function Editor({
   useEffect(() => {
     if (patch) dialog.current?.showModal();
   }, [patch]);
-  function move(next: Section) {
-    if (dirty && !confirm('تجاهل التعديلات غير المحفوظة؟')) return;
+  async function move(next: Section) {
+    if (dirty && !(await confirmAction('تجاهل التعديلات غير المحفوظة؟', { title: 'تجاهل التعديلات' }))) return;
     edit(false);
     load(undefined);
     set(undefined);
