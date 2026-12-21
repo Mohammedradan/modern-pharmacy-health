@@ -42,7 +42,7 @@
   gap: var(--s2);
   padding: var(--s3);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--app-radius-card);
   background: var(--surface);
 }
 .treatment-review-board .tr-filter-row {
@@ -76,7 +76,7 @@
   min-width: 0;
   padding: var(--s4);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--app-radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -88,7 +88,7 @@
 }
 .treatment-review-board .tr-patient-card,
 .treatment-review-board .tr-viewer-stage {
-  border-radius: 12px;
+  border-radius: var(--app-radius-card);
 }
 .treatment-review-board .tr-actions {
   position: sticky;
@@ -96,7 +96,7 @@
   z-index: 15;
   padding: var(--s2);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--app-radius-card);
   background: var(--surface);
   box-shadow: 0 8px 22px rgb(16 42 38 / 10%);
 }
