@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, startWorkspace } from './platform-shell.js';
 import { createTreatmentChat } from './treatment-chat.js';
 
 /**
@@ -496,7 +496,7 @@ function requestCard(request) {
     cancel.type = 'button';
     cancel.textContent = 'إلغاء الطلب';
     cancel.addEventListener('click', async () => {
-      if (!window.confirm('هل تريد إلغاء طلب العلاج؟ لا يمكن التراجع بعد الإلغاء.')) return;
+      if (!(await confirmDialog('هل تريد إلغاء طلب العلاج؟ لا يمكن التراجع بعد الإلغاء.',{title:'إلغاء طلب العلاج',confirmLabel:'إلغاء الطلب'}))) return;
       cancel.disabled = true;
       try {
         await api.request('/customer/treatment-requests/' + encodeURIComponent(request.id) + '/cancel', {

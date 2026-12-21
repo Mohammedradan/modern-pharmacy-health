@@ -1,3 +1,5 @@
+import { confirmDialog } from './platform-shell.js';
+
 export const mountSupport=async(root,api,esc)=>{
 const categories={delivery:'التوصيل',complaint:'شكوى',account:'مشكلة في الحساب أو التطبيق',clinical:'سؤال دوائي أو وصفة',other:'أخرى'};
 const labels={pending:'بانتظار المراجعة',ready:'جاهز للتعيين',assigned:'مع وكيل التوصيل',delivering:'في الطريق',delivered:'تم التسليم',cancelled:'ملغي'};
@@ -137,7 +139,7 @@ root.addEventListener('click',async event=>{
     if(action==='draft'){
       const form=button.closest('form');
       const field=form.elements.reply;
-      if(field.value.trim() && !window.confirm('استبدال النص الحالي بالمسودة المقترحة؟')) return;
+      if(field.value.trim() && !(await confirmDialog('استبدال النص الحالي بالمسودة المقترحة؟',{title:'استبدال نص الرد'}))) return;
       const result=await api('support/tickets/'+button.dataset.id+'/draft','POST',{});
       field.value=result.draft;
       form.querySelector('.support-feedback').textContent=result.source==='ai'?'مسودة بالذكاء الاصطناعي. راجعها قبل الإرسال.':'مسودة مقترحة. راجعها قبل الإرسال.';

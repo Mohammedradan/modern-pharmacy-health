@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
 const state={suppliers:[],receipts:[],invoices:[],methods:[],payments:[],returns:[],returnableLines:[],currency:'YER',loading:false};
@@ -180,7 +180,7 @@ async function toggleSupplier(supplier,isActive,button){
  const warning=isActive
   ?`سيتم تفعيل ${supplier.name}. هل تريد المتابعة؟`
   :`سيتم تعطيل ${supplier.name}. الفواتير والمستندات السابقة ستبقى محفوظة والمورد لن يصبح متاحاً للاستخدام الجديد. هل تريد المتابعة؟`;
- if(!confirm(warning))return;
+ if(!(await confirmDialog(warning,{title:'تغيير حالة المورد'})))return;
  let succeeded=false;
  if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
  try{

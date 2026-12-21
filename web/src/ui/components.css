@@ -300,3 +300,104 @@
 }
 .orders-skeleton span:nth-child(2) { width: 93%; }
 .orders-skeleton span:nth-child(3) { width: 86%; }
+
+/* Dialogs use a clear title/body/action hierarchy, with adaptive surfaces. */
+.ui-dialog {
+  width: min(92vw, 500px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 72px rgb(8 34 29 / 26%), 0 3px 12px rgb(8 34 29 / 12%);
+  max-height: min(88vh, 820px);
+  max-height: min(88dvh, 820px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ui-dialog[open] { animation: ui-dialog-in 180ms cubic-bezier(.2, .75, .25, 1) both; }
+@keyframes ui-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.ui-dialog::backdrop {
+  background: rgb(10 25 23 / 54%);
+  -webkit-backdrop-filter: blur(6px) saturate(112%);
+  backdrop-filter: blur(6px) saturate(112%);
+}
+.ui-dialog > .ui-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--brand-line);
+  background: linear-gradient(120deg, var(--brand-soft), var(--surface) 76%);
+}
+.ui-dialog > .ui-title h2 {
+  color: var(--brand-hover);
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+.ui-dialog > .ui-title button {
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.ui-dialog-body { padding: 20px 22px; }
+.ui-dialog .ui-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+@media (max-width: 740px) {
+  .ui-dialog {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+    max-height: min(88vh, 820px);
+    max-height: min(88dvh, 820px);
+  }
+  .ui-dialog-body { padding: 16px; }
+  .ui-dialog .ui-actions {
+    padding-inline: 16px;
+    flex-wrap: wrap;
+  }
+  .ui-dialog .ui-actions > button { flex: 1 1 120px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog[open] { animation: none; }
+}
+
+.ui-confirm-dialog {
+  width: min(92vw, 460px);
+  padding: 0;
+}
+.ui-confirm-dialog > .ui-title {
+  position: static;
+}
+.ui-confirm-dialog .ui-dialog-body {
+  margin: 0;
+  padding: 20px 22px;
+  color: var(--text-secondary, var(--muted));
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.ui-confirm-dialog .ui-actions {
+  position: static;
+  justify-content: flex-start;
+  padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.ui-confirm-dialog .ui-actions button { min-width: 112px; }
+@media (max-width: 740px) {
+  .ui-confirm-dialog { width: calc(100vw - 20px); }
+  .ui-confirm-dialog .ui-dialog-body { padding: 16px; }
+  .ui-confirm-dialog .ui-actions { padding-inline: 16px; }
+  .ui-confirm-dialog .ui-actions button { flex: 1 1 120px; }
+}

@@ -988,3 +988,158 @@ dialog :where(.dialog-grid, .settings-grid) { min-width: 0; }
 @media (orientation: landscape) and (max-height: 480px) {
   .page :where(.data-table-wrap, .table-scroll, .table-wrap) { max-height: none; }
 }
+
+
+/* ==========================================================================
+   Modern shared modal system
+   Keep the native dialog API; refresh only its visual presentation.
+   ========================================================================== */
+dialog.form-dialog,
+dialog.password-dialog {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  box-shadow: 0 24px 72px rgb(8 34 29 / 26%), 0 3px 12px rgb(8 34 29 / 12%);
+  padding: 0;
+  width: min(600px, calc(100vw - 32px));
+  max-width: calc(100vw - 24px);
+  max-height: min(88vh, 860px);
+  max-height: min(88dvh, 860px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+dialog.form-dialog.wide { width: min(900px, calc(100vw - 32px)); }
+dialog.form-dialog::backdrop,
+dialog.password-dialog::backdrop {
+  background: rgb(10 25 23 / 54%);
+  -webkit-backdrop-filter: blur(6px) saturate(112%);
+  backdrop-filter: blur(6px) saturate(112%);
+}
+dialog.form-dialog[open],
+dialog.password-dialog[open] {
+  animation: pharmacy-dialog-in 180ms cubic-bezier(.2, .75, .25, 1) both;
+}
+@keyframes pharmacy-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+dialog.form-dialog > form,
+dialog.password-dialog > form,
+dialog.form-dialog.supplier-dialog > form {
+  display: grid;
+  gap: var(--s-md);
+  padding: 24px;
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog.form-dialog > form > h2:first-child,
+dialog.password-dialog > form > h2:first-child {
+  margin: -24px -24px 2px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--brand-line);
+  background: linear-gradient(120deg, var(--brand-soft), var(--surface) 76%);
+  color: var(--brand-hover);
+  font-size: var(--text-title);
+  font-weight: 800;
+  line-height: 1.45;
+}
+dialog.form-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(120deg, var(--brand-soft), var(--surface) 76%);
+}
+dialog.form-dialog > header h2 {
+  margin: 0;
+  color: var(--brand-hover);
+  font-size: var(--text-title);
+  font-weight: 800;
+}
+dialog.form-dialog > header button {
+  flex: none;
+  min-height: 40px;
+  border-radius: var(--radius-control);
+}
+dialog.form-dialog .dialog-actions,
+dialog.password-dialog .dialog-actions {
+  align-items: center;
+  gap: var(--s2);
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+dialog.form-dialog .dialog-actions button,
+dialog.password-dialog .dialog-actions button {
+  min-height: 44px;
+  border-radius: var(--radius-control);
+}
+dialog.form-dialog :where(input, select, textarea):focus-visible,
+dialog.password-dialog :where(input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+@media (max-width: 680px) {
+  dialog.form-dialog,
+  dialog.password-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: min(88vh, 820px);
+    max-height: min(88dvh, 820px);
+  }
+  dialog.form-dialog > form,
+  dialog.password-dialog > form,
+  dialog.form-dialog.supplier-dialog > form { padding: 20px; }
+  dialog.form-dialog > form > h2:first-child,
+  dialog.password-dialog > form > h2:first-child {
+    margin: -20px -20px 2px;
+    padding: 17px 20px 15px;
+  }
+  dialog.form-dialog .dialog-actions button,
+  dialog.password-dialog .dialog-actions button { flex: 1 1 132px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.form-dialog[open],
+  dialog.password-dialog[open] { animation: none; }
+}
+
+/* Focused action dialogs for in-app confirmations and short reasons. */
+dialog.action-dialog { width: min(480px, calc(100vw - 32px)); }
+dialog.action-dialog > form { gap: var(--s-md); }
+dialog.action-dialog .dialog-copy {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.85;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+dialog.action-dialog .action-dialog-input {
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 14px;
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.7;
+}
+dialog.action-dialog .action-dialog-input:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-color: var(--brand);
+}
+dialog.action-dialog .form-feedback:empty { display: none; }
+dialog.action-dialog .dialog-actions { justify-content: flex-start; }
+dialog.action-dialog .dialog-actions button { min-width: 112px; }
+@media (max-width: 680px) {
+  dialog.action-dialog { width: calc(100vw - 16px); }
+  dialog.action-dialog .dialog-actions button { flex: 1 1 120px; }
+}

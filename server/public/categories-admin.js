@@ -1,4 +1,4 @@
-import { api, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
@@ -293,7 +293,7 @@ async function toggleCategory(category, next) {
   const warning = next
     ? `سيتم تفعيل الفئة «${category.nameAr}». هل تريد المتابعة؟`
     : `سيتم تعطيل الفئة «${category.nameAr}» ومنع استخدامها في الجهات الجديدة. هل تريد المتابعة؟`;
-  if (!window.confirm(warning)) return;
+  if (!(await confirmDialog(warning, { title: 'تغيير حالة الفئة' }))) return;
   try {
     await api.request(`/admin/categories/${encodeURIComponent(category.code)}`, {
       method: 'PATCH',

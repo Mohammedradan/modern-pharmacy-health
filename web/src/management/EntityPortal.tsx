@@ -1,3 +1,4 @@
+import { confirmAction } from '../ui/confirm';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { actionError, api, changePassword, logout } from '../dashboard';
@@ -261,7 +262,11 @@ export function EntityPortal() {
   }
 
   async function deleteDraft(offer: Offer) {
-    if (!window.confirm('هل تريد حذف مسودة العرض نهائياً؟ لا يمكن التراجع عن هذا الإجراء.')) return;
+    if (!(await confirmAction('هل تريد حذف مسودة العرض نهائياً؟ لا يمكن التراجع عن هذا الإجراء.', {
+      title: 'حذف مسودة العرض',
+      confirmLabel: 'حذف المسودة',
+      destructive: true,
+    }))) return;
     setBusy(true); setError('');
     try {
       await api.request('/entity/offers/' + encodeURIComponent(offer.offerId), { method: 'DELETE' });

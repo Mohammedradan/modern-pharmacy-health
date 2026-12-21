@@ -1,4 +1,4 @@
-import { api, currencyName, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, currencyName, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
 const state={products:[],categories:new Map(),units:new Map(),categoryRows:[],unitRows:[],currencies:[],search:'',afterSku:null,hasMore:false,loading:false,detailLoading:false,detail:null,branchId:null,permissions:[],statusKeys:new Map()};
@@ -220,7 +220,7 @@ async function saveTaxonomyEdit(f){
 async function deactivateTaxonomy(button){
  if(button.disabled)return;
  const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
- if(!confirm('سيتم تعطيل هذا التعريف ومنع استخدامه في عمليات جديدة. هل تريد المتابعة؟'))return;
+ if(!(await confirmDialog('سيتم تعطيل هذا التعريف ومنع استخدامه في عمليات جديدة. هل تريد المتابعة؟',{title:'تعطيل تعريف الكتالوج'})))return;
  let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
   {method:'PATCH',body:{isActive:false},idempotencyKey:statusCommandKey(kind,id,false)});
@@ -231,7 +231,7 @@ async function deactivateTaxonomy(button){
 async function reactivateTaxonomy(button){
  if(button.disabled)return;
  const kind=button.dataset.action.endsWith('category')?'category':'unit',id=button.dataset.id;
- if(!confirm('سيعاد تفعيل هذا التعريف ويصبح قابلاً للاستخدام في عمليات جديدة. هل تريد المتابعة؟'))return;
+ if(!(await confirmDialog('سيعاد تفعيل هذا التعريف ويصبح قابلاً للاستخدام في عمليات جديدة. هل تريد المتابعة؟',{title:'إعادة تفعيل تعريف الكتالوج'})))return;
  let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');try{await api.request('/catalog/'+(kind==='category'?'categories/':'units/')+encodeURIComponent(id)+'/status',
   {method:'PATCH',body:{isActive:true},idempotencyKey:statusCommandKey(kind,id,true)});
@@ -332,7 +332,7 @@ async function toggleProductArchive(button){
  const warning=active
   ?'سيتم أرشفة هذا الصنف. يجب أن يخلو من رصد المخزون الحالي والمخزون المحجوز والطلبات المفتوحة والاستلامات المسودة. هل تريد المتابعة؟'
   :'سيتم تفعيل هذا الصنف مجدداً. هل تريد المتابعة؟';
- if(!confirm(warning))return;
+ if(!(await confirmDialog(warning,{title:active?'أرشفة الصنف':'إعادة تفعيل الصنف'})))return;
  let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');
  try{
@@ -353,7 +353,7 @@ $('#product-status-button').addEventListener('click',async()=>{
  const warning=isActive
   ?'سيُعاد تفعيل الصنف في الكتالوج، لكنه لن يُنشر تلقائياً في أي فرع. هل تريد المتابعة؟'
   :'الأرشفة عامة على جميع الفروع، وتخفي الصنف من المتاجر. يجب أن يكون رصيده وحجوزاته صفراً وألا توجد طلبات مفتوحة أو استلامات مسودة. هل تريد المتابعة؟';
- if(!window.confirm(warning))return;
+ if(!(await confirmDialog(warning,{title:active?'إلغاء نشر الصنف':'نشر الصنف'})))return;
  let succeeded=false;
  button.disabled=true;button.setAttribute('aria-busy','true');
  try{

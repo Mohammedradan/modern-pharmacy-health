@@ -107,7 +107,7 @@ export function Dialog({
           <h2 id={id}>{title}</h2>
           <Button aria-label="إغلاق" icon="close" onClick={() => ref.current?.close()} />
         </div>
-        {children}
+        <div className="ui-dialog-body">{children}</div>
         {confirm && (
           <div className="ui-actions">
             <Button className="quiet" onClick={() => ref.current?.close()}>

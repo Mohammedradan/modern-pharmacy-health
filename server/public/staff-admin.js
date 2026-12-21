@@ -1,4 +1,4 @@
-import { api, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
@@ -254,7 +254,7 @@ async function toggleMembership(member) {
   const warning = member.memberActive
     ? `سيتم إيقاف عضوية ${member.displayName} في الفرع؛ لن يتمكن من الوصول إلى بيانات الفرع. هل تريد المتابعة؟`
     : `سيتم تفعيل عضوية ${member.displayName} في الفرع. هل تريد المتابعة؟`;
-  if (!window.confirm(warning)) return;
+  if (!(await confirmDialog(warning, { title: 'تغيير حالة العضوية' }))) return;
   try {
     await api.request(`/branches/${encodeURIComponent(state.branchId)}/users/${encodeURIComponent(member.userId)}/status`, {
       method: 'PATCH', body: { isActive: !member.memberActive }
@@ -270,7 +270,7 @@ async function toggleAccount(member) {
   const warning = member.accountActive
     ? `سيتم تعطيل الحساب الخاص بـ ${member.displayName} وإنهاء جلساته فوراً. هل تريد المتابعة؟`
     : `سيتم تفعيل حساب ${member.displayName}. هل تريد المتابعة؟`;
-  if (!window.confirm(warning)) return;
+  if (!(await confirmDialog(warning, { title: 'تغيير حالة الحساب' }))) return;
   try {
     await api.request(`/users/${encodeURIComponent(member.userId)}/status`, {
       method: 'PATCH', body: { isActive: !member.accountActive }

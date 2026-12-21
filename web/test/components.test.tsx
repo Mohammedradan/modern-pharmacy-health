@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Orders } from '../src/orders';
 import { Button, Dialog, Notice } from '../src/ui/controls';
+import { confirmAction } from '../src/ui/confirm';
 import { CheckoutLayout, CustomerLayout, StaffLayout } from '../src/ui/layouts';
 
 const rows = ['سليم', 'ريم', null, 'ليلى'].map((name, index) => ({
@@ -57,6 +58,7 @@ it('does not submit surrounding forms or confirm on cancel', async () => {
   );
   // jsdom lacks native dialog methods. Real focus and Escape are tested in Chromium.
   const dialog = document.querySelector('dialog')!;
+  expect(document.querySelector('.ui-dialog-body')?.textContent).toBe('متابعة؟');
   dialog.showModal = () => {
     dialog.open = true;
   };
@@ -139,4 +141,33 @@ it('intercepts ordinary permitted staff links without replacing the shell', asyn
   expect(navigate.mock.calls[0]?.[0].pathname).toBe('/app/orders');
   rerender(<StaffLayout home={{path:'/app/dashboard',label:'الرئيسية',icon:'dashboard'}} shortcuts={[{path:'/app/orders',label:'الطلبات',icon:'orders'}]} navigation="القائمة" toolbar="الأدوات" onNavigate={navigate} routeKey="orders">الطلبات</StaffLayout>);
   expect(document.querySelector('.staff-layout')).toBe(shell);
+});
+
+it('uses the styled in-app confirmation and resolves cancel without accepting', async () => {
+  const user = userEvent.setup();
+  const originalShow = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  try {
+    const accepted = confirmAction('تأكيد العملية؟', {
+      title: 'تأكيد البيع',
+      confirmLabel: 'متابعة',
+    });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.classList.contains('ui-confirm-dialog')).toBe(true);
+    expect(dialog.textContent).toContain('تأكيد العملية؟');
+    await user.click(screen.getByRole('button', { name: 'إلغاء' }));
+    await expect(accepted).resolves.toBe(false);
+
+    const deleted = confirmAction('حذف المسودة؟', { destructive: true, confirmLabel: 'حذف' });
+    expect(screen.getByRole('button', { name: 'حذف' }).className).toContain('negative');
+    await user.click(screen.getByRole('button', { name: 'حذف' }));
+    await expect(deleted).resolves.toBe(true);
+  } finally {
+    if (originalShow) HTMLDialogElement.prototype.showModal = originalShow;
+    else delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).showModal;
+    if (originalClose) HTMLDialogElement.prototype.close = originalClose;
+    else delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).close;
+  }
 });

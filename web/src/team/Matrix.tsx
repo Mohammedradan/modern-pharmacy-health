@@ -1,3 +1,4 @@
+import { confirmAction } from '../ui/confirm';
 import { permissionNames } from './permissions';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
@@ -123,8 +124,8 @@ export function MatrixDialog({
               label="الدور"
               value={code}
               options={data.roles.map((r) => ({ value: r.code, label: roleName(r.code) }))}
-              onChange={(next) => {
-                if (!changed || confirm('تجاهل تعديلات الدور غير المحفوظة؟')) {
+              onChange={async (next) => {
+                if (!changed || await confirmAction('تجاهل تعديلات الدور غير المحفوظة؟', { title: 'تجاهل التعديلات' })) {
                   reset();
                   role(next);
                 }

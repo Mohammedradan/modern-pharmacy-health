@@ -1,3 +1,4 @@
+import { confirmAction } from '../ui/confirm';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField } from '../ui/controls';
 import { CheckoutLayout } from '../ui/layouts';
@@ -143,8 +144,19 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
   // Do not silently discard an unsubmitted basket on an in-app link or reload.
   useEffect(() => {
     if (!rows.length && !busy) return;
+    let navigationPending = false;
     const warn = (event: Event) => {
-      if (!window.confirm('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟')) event.preventDefault();
+      const resume = (event as CustomEvent<{ resume?: () => void }>).detail?.resume;
+      event.preventDefault();
+      if (!resume || navigationPending) return;
+      navigationPending = true;
+      void confirmAction('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟', {
+        title: 'مغادرة الكاشير',
+        confirmLabel: 'مغادرة',
+      }).then((accepted) => {
+        navigationPending = false;
+        if (accepted) resume();
+      });
     };
     const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('pharmacy:before-navigate', warn);
@@ -181,8 +193,12 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
   if (restore === 'conflict') return <Notice kind="error">تغيّرت السلة في تبويب آخر. أغلق أحد التبويبين ثم أعد تحميل الصفحة.</Notice>;
   if (restore === 'error' || restore === 'uncertain') return <section className="panel">
     <Notice kind="error">{restore === 'uncertain' ? 'قد تكون مسودة البيع قد حُفظت. راجع سجل المبيعات قبل بدء سلة جديدة لتجنب التكرار.' : restoreMessage}</Notice>
-    <Button className="quiet" onClick={() => {
-      if (!confirm('هل راجعت سجل المبيعات وتريد حذف حالة السلة المحفوظة؟')) return;
+    <Button className="quiet" onClick={async () => {
+      if (!(await confirmAction('هل راجعت سجل المبيعات وتريد حذف حالة السلة المحفوظة؟', {
+        title: 'بدء سلة جديدة',
+        confirmLabel: 'حذف حالة السلة',
+        destructive: true,
+      }))) return;
       try { clearCart(viewerId, branch); cart([]); setRestore('ready'); }
       catch { setRestoreMessage('تعذّر الوصول للتخزين المحلي.'); setRestore('error'); }
     }}>راجعت السجل، بدء سلة جديدة</Button>
@@ -323,8 +339,12 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
           <Button
             className="quiet"
             disabled={busy}
-            onClick={() => {
-              if (confirm('تفريغ السلة؟')) {
+            onClick={async () => {
+              if (await confirmAction('تفريغ السلة الحالية؟', {
+                title: 'تفريغ سلة البيع',
+                confirmLabel: 'تفريغ السلة',
+                destructive: true,
+              })) {
                 cart([]);
                 assign(null);
                 fail('');
