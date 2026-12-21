@@ -1,4 +1,4 @@
-import { api, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, startWorkspace } from './platform-shell.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -314,7 +314,7 @@ function offerRow(offer) {
     del.className = 'mini-btn danger';
     del.textContent = 'حذف المسودة';
     del.addEventListener('click', async () => {
-      if (!confirm('سيتم حذف هذه المسودة نهائياً. هل تريد المتابعة؟')) return;
+      if (!(await confirmDialog('سيتم حذف هذه المسودة نهائياً. هل تريد المتابعة؟',{title:'حذف مسودة العرض',confirmLabel:'حذف المسودة'}))) return;
       notify('');
       try {
         await api.request(`/entity/offers/${encodeURIComponent(offer.offerId)}`, { method: 'DELETE' });
@@ -331,8 +331,8 @@ function offerRow(offer) {
     pause.type = 'button';
     pause.className = 'mini-btn';
     pause.textContent = 'إيقاف مؤقت';
-    pause.addEventListener('click', () => {
-      if (!confirm('سيتم إيقاف هذا العرض مؤقتاً وعدم إظهاره للجمهور. هل تريد المتابعة؟')) return;
+    pause.addEventListener('click', async () => {
+      if (!(await confirmDialog('سيتم إيقاف هذا العرض مؤقتاً وعدم إظهاره للجمهور. هل تريد المتابعة؟',{title:'إيقاف العرض مؤقتاً'}))) return;
       offerAction(offer.offerId, 'pause');
     });
     actions.append(pause);
