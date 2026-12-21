@@ -1,6 +1,25 @@
 @import '../../server/public/design-tokens.css';
 
 @font-face {
+  font-family: Tajawal;
+  src: url('/Tajawal-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Tajawal;
+  src: url('/Tajawal-Medium.ttf') format('truetype');
+  font-weight: 500 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Tajawal;
+  src: url('/Tajawal-Bold.ttf') format('truetype');
+  font-weight: 700 900;
+  font-display: swap;
+}
+
+@font-face {
   font-family: Alexandria;
   src: url('/alexandria-arabic.woff2') format('woff2');
   font-weight: 100 900;
@@ -10,6 +29,9 @@
   box-sizing: border-box;
 }
 :root {
+  --font-sans: 'Tajawal', 'Cairo', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ink: #004d40;
+  --radius-card: 12px;
   --violet: #6d28d9;
   --violet-soft: #f5f3ff;
   --rail: 275px; /* sidebar width — the rail color is --rail-color */
