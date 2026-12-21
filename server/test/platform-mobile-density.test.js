@@ -118,7 +118,7 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
       const version = href.startsWith('/storefront.css')
         ? /\?v=20261220c$/
         : /^\/design\.css/.test(href)
-          ? /\?v=20261220e$/
+          ? /\?v=20261221a$/
           : /^\/(?:admin-shell|care|pos|catalog-browser)\.css/.test(href)
             ? /\?v=20261220d$/
             : /^\/(?:platform-shell|platform-home|treatment-request|admin-mobile)\.css/.test(href)
