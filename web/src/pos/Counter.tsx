@@ -144,8 +144,19 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
   // Do not silently discard an unsubmitted basket on an in-app link or reload.
   useEffect(() => {
     if (!rows.length && !busy) return;
+    let navigationPending = false;
     const warn = (event: Event) => {
-      if (!window.confirm('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟')) event.preventDefault();
+      const resume = (event as CustomEvent<{ resume?: () => void }>).detail?.resume;
+      event.preventDefault();
+      if (!resume || navigationPending) return;
+      navigationPending = true;
+      void confirmAction('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟', {
+        title: 'مغادرة الكاشير',
+        confirmLabel: 'مغادرة',
+      }).then((accepted) => {
+        navigationPending = false;
+        if (accepted) resume();
+      });
     };
     const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('pharmacy:before-navigate', warn);
