@@ -18,6 +18,11 @@ public final class NetworkPolicyTest {
     }
 
     public static void main(String[] args) {
+        String example = NetworkPolicy.exampleLanAddress();
+        if (!"http://192.168.1.10:3210".equals(example)) {
+            throw new AssertionError("The LAN example must point to the public web-client port 3210, got " + example);
+        }
+        accepts(example, "http://192.168.1.10:3210/");
         accepts("https://pharmacy.example.test", "https://pharmacy.example.test/");
         accepts(" HTTPS://pharmacy.example.test:8443/ ", "https://pharmacy.example.test:8443/");
         accepts("192.168.1.10:3211", "http://192.168.1.10:3211/");
