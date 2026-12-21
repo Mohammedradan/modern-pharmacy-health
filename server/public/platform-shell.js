@@ -24,6 +24,111 @@ function element(tag, className, text) {
   return node;
 }
 
+let actionDialogSequence = 0;
+
+/**
+ * Reusable in-app confirmation / reason dialog. Uses the native dialog element
+ * for focus management and Escape handling, while keeping all text as text nodes.
+ */
+function actionDialog({ mode, title, message, confirmLabel, cancelLabel, placeholder, minLength = 0, maxLength = 1000 }) {
+  return new Promise(resolve => {
+    const previousFocus = document.activeElement;
+    const dialog = element('dialog', 'form-dialog action-dialog');
+    const form = element('form');
+    form.noValidate = true;
+    const titleId = 'action-dialog-title-' + (++actionDialogSequence);
+    const heading = element('h2', '', title);
+    heading.id = titleId;
+    dialog.setAttribute('aria-labelledby', titleId);
+    form.append(heading, element('p', 'dialog-copy', message));
+
+    let field = null;
+    let feedback = null;
+    if (mode === 'prompt') {
+      field = element('textarea', 'action-dialog-input');
+      field.rows = 4;
+      field.maxLength = maxLength;
+      field.placeholder = placeholder || '';
+      field.setAttribute('aria-label', title);
+      field.setAttribute('aria-describedby', 'action-dialog-feedback-' + actionDialogSequence);
+      feedback = element('p', 'form-feedback');
+      feedback.id = 'action-dialog-feedback-' + actionDialogSequence;
+      feedback.setAttribute('role', 'alert');
+      form.append(field, feedback);
+    }
+
+    const actions = element('div', 'dialog-actions');
+    const cancel = element('button', 'secondary', cancelLabel || 'إلغاء');
+    cancel.type = 'button';
+    const submit = element('button', 'primary', confirmLabel || (mode === 'prompt' ? 'حفظ' : 'متابعة'));
+    submit.type = 'submit';
+    actions.append(submit, cancel);
+    form.append(actions);
+    dialog.append(form);
+    document.body.append(dialog);
+
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(value);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+    cancel.addEventListener('click', () => finish(mode === 'confirm' ? false : null));
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      finish(mode === 'confirm' ? false : null);
+    });
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) finish(mode === 'confirm' ? false : null);
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (mode === 'confirm') {
+        finish(true);
+        return;
+      }
+      const value = field.value.trim();
+      if (value.length < minLength) {
+        feedback.textContent = minLength
+          ? 'يرجى إدخال ' + minLength + ' أحرف على الأقل.'
+          : 'يرجى إدخال قيمة صحيحة.';
+        field.focus();
+        return;
+      }
+      finish(value);
+    });
+
+    dialog.showModal();
+    (field || submit).focus();
+  });
+}
+
+export function confirmDialog(message, options = {}) {
+  return actionDialog({
+    mode: 'confirm',
+    title: options.title || 'تأكيد الإجراء',
+    message,
+    confirmLabel: options.confirmLabel || 'متابعة',
+    cancelLabel: options.cancelLabel || 'إلغاء'
+  });
+}
+
+export function promptDialog(message, options = {}) {
+  return actionDialog({
+    mode: 'prompt',
+    title: options.title || 'إدخال السبب',
+    message,
+    confirmLabel: options.confirmLabel || 'حفظ',
+    cancelLabel: options.cancelLabel || 'إلغاء',
+    placeholder: options.placeholder || '',
+    minLength: options.minLength ?? 1,
+    maxLength: options.maxLength ?? 1000
+  });
+}
+
 export function currencyName(code) {
   return ({ YER: 'ريال يمني', SAR: 'ريال سعودي', USD: 'دولار أمريكي' })[code] || code || '';
 }
