@@ -112,6 +112,14 @@ it('checks confirmation locally and clears form fields when a password change fa
   });
   expect(fields.every((field) => field.value === '')).toBe(true);
 });
+it('keeps a direct sign-out action visible in the staff toolbar', async () => {
+  const user = setup();
+  await user.click(button('تسجيل الخروج'));
+  expect(screen.getByText('هل تريد تسجيل الخروج من هذا الجهاز؟')).toBeTruthy();
+  await user.click(button('إلغاء'));
+  expect(api.logout).not.toHaveBeenCalled();
+});
+
 it('cancels sign out and does not claim success on a failed logout', async () => {
   const user = setup();
   await user.click(button('حسابي'));
