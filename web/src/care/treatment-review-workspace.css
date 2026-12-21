@@ -2,7 +2,7 @@
   display: grid;
   gap: var(--s3);
   min-width: 0;
-  color: var(--ink);
+  color: var(--app-ink);
 }
 .treatment-review-heading {
   display: flex;
@@ -108,7 +108,7 @@
 }
 .treatment-review-board :where(input, select, textarea) {
   border-color: var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface-muted);
   color: var(--ink);
 }
