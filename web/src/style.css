@@ -1439,3 +1439,37 @@ footer {
     overflow-wrap: anywhere;
   }
 }
+
+
+/* React /app palette and four-card KPI grid; legacy server pages keep their tokens. */
+.staff-layout {
+  --ink: #004d40;
+}
+.dashboard-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.dashboard-metrics > a.metric-green {
+  grid-column: auto;
+  min-height: 116px;
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+}
+@media (max-width: 1220px) {
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-metrics > a.metric-green {
+    grid-column: auto;
+  }
+}
+@media (max-width: 740px) {
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard-metrics > a,
+  .dashboard-metrics > a.metric-green {
+    grid-column: auto;
+    min-height: 112px;
+  }
+}
