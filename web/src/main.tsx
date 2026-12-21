@@ -195,9 +195,12 @@ function Dashboard({
             <Support key={workspace.activeBranchId} staff={workspace} />
           </Suspense>
         ) : reviewRoute ? (
-          <Suspense fallback={<Notice kind="loading">تحميل المراجعات…</Notice>}>
-            <Care key={workspace.activeBranchId} staff={workspace} />
-          </Suspense>
+          <>
+            <ReviewSummary workspace={workspace} refresh={refresh} />
+            <Suspense fallback={<Notice kind="loading">تحميل المراجعات…</Notice>}>
+              <Care key={workspace.activeBranchId} staff={workspace} />
+            </Suspense>
+          </>
         ) : booksRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل السجلات…</Notice>}>
             <Books
@@ -393,6 +396,59 @@ function Dashboard({
   );
 }
 
+function ReviewSummary({ workspace, refresh }: { workspace: Workspace; refresh: () => void }) {
+  const data = workspace.data;
+  const can = (path: string) => workspace.pages.some((page) => page.path === path);
+  const sales = data?.today ? salesSummaryLabels(data.today) : undefined;
+  const metrics = [
+    {
+      title: 'مبيعات اليوم',
+      value: sales ? <span className="dashboard-sales-value"><bdi>{sales.amount}</bdi><small>{sales.count}</small></span> : undefined,
+      icon: 'reports',
+      path: '/app/reports',
+      tone: 'green',
+    },
+    {
+      title: 'طلبات اليوم',
+      value: data?.today?.orders === undefined ? undefined : formatNumber(data.today.orders),
+      icon: 'orders',
+      path: '/app/orders',
+      tone: 'blue',
+    },
+    {
+      title: 'وصفات بانتظار المراجعة',
+      value: data?.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
+      icon: 'prescription',
+      path: '/app/review#prescriptions',
+      tone: 'orange',
+    },
+    {
+      title: 'تنبيهات المخزون المنخفض',
+      value: data?.inventory === undefined || !can('/app/inventory') ? undefined : formatNumber(data.inventory.lowStock),
+      icon: 'inventory',
+      path: '/app/inventory#lowStock',
+      tone: 'orange',
+    },
+  ].filter((item) => item.value !== undefined && can(item.path.split('#')[0] ?? item.path));
+  return (
+    <section className="review-summary" aria-label="مؤشرات الفرع">
+      {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات الفرع التي تم التحقق منها، ونعيد تحديثها الآن.</Notice>}
+      {workspace.summaryRefreshFailed && <Notice kind="error">تعذر تحديث مؤشرات الفرع. الأرقام المعروضة قديمة؛ استخدم التحديث لإعادة المحاولة.</Notice>}
+      {workspace.summaryError && <Notice kind="error">تعذر تحميل المؤشرات حالياً. تبقى مراجعة الطلبات متاحة.</Notice>}
+      {!data && !workspace.summaryError && <Notice kind="loading">تحميل مؤشرات الفرع…</Notice>}
+      {!!metrics.length && (
+        <section className="metrics dashboard-metrics" aria-label="مؤشرات اليوم">
+          {metrics.map((metric) => <Metric key={metric.title} {...metric} />)}
+        </section>
+      )}
+      <button type="button" className="review-summary-refresh" onClick={refresh} aria-label="تحديث مؤشرات الفرع">
+        <Icon name="refresh" />
+        تحديث المؤشرات
+      </button>
+    </section>
+  );
+}
+
 function DrawerAccount({ name, role }: { name: string; role: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -419,7 +475,7 @@ export function App() {
     document.title = pageTitleForPath(pathname);
   }, [pathname]);
   function refresh() {
-    if (pathname === '/app/dashboard' && loaded?.workspace.summaryStale) {
+    if ((pathname === '/app/dashboard' || pathname === '/app/review') && loaded?.workspace.summaryStale) {
       void revalidateDashboardSummary(loaded.workspace);
       return;
     }
@@ -479,7 +535,7 @@ export function App() {
     window.addEventListener('pharmacy:dashboard-summary-updated', onUpdated);
     window.addEventListener('pharmacy:dashboard-summary-failed', onFailed);
     window.addEventListener('pharmacy:summary-context-changed', onContextChanged);
-    if (pathname === '/app/dashboard' && workspace.summaryRevalidate) {
+    if ((pathname === '/app/dashboard' || pathname === '/app/review') && workspace.summaryRevalidate) {
       void revalidateDashboardSummary(workspace);
     }
     return () => {
