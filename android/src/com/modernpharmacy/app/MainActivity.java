@@ -5,10 +5,12 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.text.InputType;
@@ -29,6 +31,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -54,8 +57,18 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(DARK);
-        getWindow().setNavigationBarColor(DARK);
+        getWindow().setStatusBarColor(PAGE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getWindow().setNavigationBarColor(PAGE);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        } else {
+            // Android 7.x has no light-navigation-bar flag; keep the navigation
+            // bar dark there so its system icons retain readable contrast.
+            getWindow().setNavigationBarColor(DARK);
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+
         settings = getSharedPreferences("pharmacy.connection", MODE_PRIVATE);
         LinearLayout root = column();
         root.setBackgroundColor(PAGE);
@@ -63,18 +76,41 @@ public final class MainActivity extends Activity {
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         bar.setPadding(dp(14), 0, dp(14), 0);
-        bar.setBackgroundColor(DARK);
-        TextView name = text("✚  الصيدلية الحديثة", 17, Color.WHITE);
+        bar.setBackgroundColor(Color.WHITE);
+        bar.setElevation(dp(1));
+
+        TextView mark = text("✚", 18, Color.WHITE);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(background(BRAND, 11, null));
+        bar.addView(mark, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        LinearLayout identity = column();
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = text("الصيدلية الحديثة", 16, INK);
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        bar.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
-        name.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-        TextView connection = text("الاتصال", 15, Color.WHITE);
+        identity.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        TextView subtitle = text("نظام إدارة الصيدلية", 11, MUTED);
+        identity.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams identityParams = new LinearLayout.LayoutParams(0, -2, 1);
+        identityParams.setMargins(dp(10), 0, dp(8), 0);
+        bar.addView(identity, identityParams);
+
+        TextView connection = text("إعداد الاتصال", 13, BRAND);
         connection.setGravity(Gravity.CENTER);
-        connection.setPadding(dp(10), 0, dp(10), 0);
+        connection.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        connection.setPadding(dp(12), 0, dp(12), 0);
+        connection.setMinHeight(dp(40));
+        connection.setBackground(background(0xffe0f2f1, 11, 0xffb2dfdb));
+        connection.setContentDescription("فتح إعدادات الاتصال");
         connection.setOnClickListener(v -> configuration(null));
-        bar.addView(connection, new LinearLayout.LayoutParams(-2, -1));
-        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(52)));
+        bar.addView(connection, new LinearLayout.LayoutParams(-2, dp(40)));
+
+        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(62)));
+        View divider = new View(this);
+        divider.setBackgroundColor(0xffe5ebea);
+        root.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
 
         body = new FrameLayout(this);
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -129,25 +165,43 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         LinearLayout sheet = column();
-        sheet.setPadding(dp(22), dp(34), dp(22), dp(24));
-        sheet.setGravity(Gravity.CENTER_VERTICAL);
+        sheet.setPadding(dp(22), dp(28), dp(22), dp(28));
+        sheet.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
         scroll.addView(sheet);
 
-        TextView logo = text("✚", 32, Color.WHITE);
+        TextView logo = text("✚", 30, Color.WHITE);
         logo.setGravity(Gravity.CENTER);
-        logo.setBackground(background(BRAND, 17, null));
-        sheet.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
-        TextView heading = text("اتصل بالصيدلية", 30, INK);
+        logo.setBackground(background(BRAND, 18, null));
+        sheet.addView(logo, new LinearLayout.LayoutParams(dp(60), dp(60)));
+
+        TextView eyebrow = text("إعداد آمن للاتصال", 13, BRAND);
+        eyebrow.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        eyebrow.setGravity(Gravity.CENTER);
+        add(sheet, eyebrow, 14);
+
+        TextView heading = text("اتصل بنظام الصيدلية", 27, INK);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        add(sheet, heading, 16);
-        add(sheet, text("شغّل خادم الصيدلية على الكمبيوتر ثم أدخل العنوان الظاهر في نافذته. للتجربة المحلية، وصّل الهاتف والكمبيوتر بالشبكة نفسها.", 16, MUTED), 7);
+        heading.setGravity(Gravity.CENTER);
+        add(sheet, heading, 5);
+
+        TextView intro = text("شغّل خادم الصيدلية على الكمبيوتر، ثم أدخل عنوان الويب الظاهر في نافذة التشغيل. للاتصال المحلي، وصّل الهاتف والكمبيوتر بالشبكة نفسها.", 15, MUTED);
+        intro.setGravity(Gravity.CENTER);
+        add(sheet, intro, 8);
 
         LinearLayout panel = column();
-        panel.setPadding(dp(16), dp(15), dp(16), dp(14));
-        panel.setBackground(background(Color.WHITE, 18, 0xffcfdbd9));
-        add(sheet, panel, 19);
+        panel.setPadding(dp(17), dp(16), dp(17), dp(16));
+        panel.setBackground(background(Color.WHITE, 18, 0xffe5ebea));
+        panel.setElevation(dp(2));
+        LinearLayout.LayoutParams panelLayout = new LinearLayout.LayoutParams(
+                Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(44)), -2);
+        panelLayout.topMargin = dp(20);
+        panelLayout.gravity = Gravity.CENTER_HORIZONTAL;
+        sheet.addView(panel, panelLayout);
+
         TextView label = text("عنوان الخادم", 15, INK);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         add(panel, label, 0);
         EditText address = new EditText(this);
         address.setId(View.generateViewId());
@@ -160,26 +214,35 @@ public final class MainActivity extends Activity {
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setTextSize(16);
         address.setTextColor(INK);
-        address.setHint("http://192.168.1.10:3211");
+        address.setHint(NetworkPolicy.exampleLanAddress());
         address.setText(current != null ? current.toString() : settings.getString("address", ""));
-        address.setPadding(dp(12), dp(9), dp(12), dp(9));
-        address.setBackground(background(PAGE, 10, 0xffe5ebea));
-        add(panel, address, 6);
+        address.setPadding(dp(12), dp(10), dp(12), dp(10));
+        address.setBackground(background(0xfff9fbfb, 11, 0xffcfdbd9));
+        address.setContentDescription("عنوان خادم الصيدلية");
+        add(panel, address, 7);
+
+        TextView hint = text("عنوان الويب المحلي يستخدم المنفذ 3210، وليس منفذ API الداخلي 3211.", 12, MUTED);
+        add(panel, hint, 5);
+
         TextView error = text(message == null ? "" : message, 14, 0xffc62828);
+        error.setPadding(dp(10), dp(8), dp(10), dp(8));
+        error.setBackground(background(0xffffebee, 9, 0xffffcdd2));
         error.setVisibility(message == null ? View.GONE : View.VISIBLE);
-        add(panel, error, 6);
+        add(panel, error, 8);
+
         Button open = new Button(this);
-        open.setText("اتصال");
+        open.setText("اتصال بالخادم");
         open.setTextSize(16);
+        open.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         open.setTextColor(Color.WHITE);
         open.setAllCaps(false);
-        open.setMinHeight(dp(46));
-        open.setBackground(background(BRAND, 11, null));
+        open.setMinHeight(dp(50));
+        open.setBackground(background(BRAND, 12, null));
         open.setOnClickListener(v -> {
             String value = address.getText().toString().trim();
             Uri uri = validAddress(value);
             if (uri == null) {
-                error.setText("أدخل عنوان HTTPS أو عنوان IPv4 محليًا مثل المثال.");
+                error.setText("أدخل عنوان HTTPS أو عنوان IPv4 محليًا صالحًا مثل المثال.");
                 error.setVisibility(View.VISIBLE);
                 return;
             }
@@ -187,13 +250,16 @@ public final class MainActivity extends Activity {
             keyboard.hideSoftInputFromWindow(address.getWindowToken(), 0);
             connect(uri.toString());
         });
-        add(panel, open, 10);
+        add(panel, open, 12);
         address.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_GO) return false;
             open.performClick();
             return true;
         });
-        add(sheet, text("النسخة التجريبية مخصصة للبيانات والوصفات الوهمية.", 14, MUTED), 14);
+
+        TextView security = text("الإنتاج يتطلب HTTPS. يسمح باتصال HTTP فقط بعنوان IPv4 خاص في نسخة التطوير المحلية.", 13, MUTED);
+        security.setGravity(Gravity.CENTER);
+        add(sheet, security, 17);
         sheet.setFocusableInTouchMode(true);
         body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         sheet.requestFocus();
@@ -370,11 +436,32 @@ public final class MainActivity extends Activity {
     }
 
     private final class ProgressView {
-        final TextView label = text("جارٍ الاتصال بالصيدلية…", 16, MUTED);
+        final View label;
+
         ProgressView() {
-            label.setGravity(Gravity.CENTER);
-            label.setBackgroundColor(PAGE);
+            LinearLayout card = column();
+            card.setGravity(Gravity.CENTER);
+            card.setPadding(dp(24), dp(24), dp(24), dp(24));
+            card.setBackgroundColor(PAGE);
+
+            ProgressBar spinner = new ProgressBar(MainActivity.this);
+            spinner.setIndeterminate(true);
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(BRAND));
+            LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+            spinnerParams.gravity = Gravity.CENTER_HORIZONTAL;
+            card.addView(spinner, spinnerParams);
+
+            TextView title = text("جارٍ الاتصال بالصيدلية…", 17, INK);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setGravity(Gravity.CENTER);
+            add(card, title, 16);
+
+            TextView detail = text("يتم التحقق من عنوان الخادم وتحميل الصفحة.", 13, MUTED);
+            detail.setGravity(Gravity.CENTER);
+            add(card, detail, 5);
+            label = card;
         }
+
         void hide() { label.setVisibility(View.GONE); }
     }
 
