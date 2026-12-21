@@ -29,9 +29,8 @@
   box-sizing: border-box;
 }
 :root {
-  --font-sans: 'Tajawal', 'Cairo', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --ink: #004d40;
-  --radius-card: 12px;
+  --app-radius-card: 12px;
   --violet: #6d28d9;
   --violet-soft: #f5f3ff;
   --rail: 275px; /* sidebar width — the rail color is --rail-color */
@@ -40,6 +39,7 @@
   --mobile-dock-clearance: 110px;
   --z-mobile-dock: 20;
   font: 16px/1.6 var(--font-sans);
+  font-family: 'Tajawal', var(--font-sans);
   color: var(--ink);
   background: var(--page);
   overflow-wrap: anywhere;
@@ -936,6 +936,7 @@ footer {
   gap: var(--s-md);
 }
 .dashboard-metrics > a {
+  border-radius: var(--app-radius-card);
   min-width: 0;
   min-height: 116px;
   padding: var(--s-md);
