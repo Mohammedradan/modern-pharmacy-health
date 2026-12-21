@@ -26,7 +26,7 @@ describe('responsive dashboard composition', () => {
   });
 
   it('uses four equal desktop KPI cards and a 2×2 mobile grid without inventing values', () => {
-    const referenceGrid = styles.slice(styles.lastIndexOf('.dashboard-metrics {'));
+    const referenceGrid = styles.slice(styles.lastIndexOf('/* React /app palette and four-card KPI grid'));
     expect(referenceGrid).toMatch(/grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
     expect(referenceGrid).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*auto/s);
     expect(referenceGrid).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?grid-template-columns:\s*repeat\(2,/);
