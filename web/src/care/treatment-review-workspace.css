@@ -1,0 +1,137 @@
+.treatment-review-workspace {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  color: var(--app-ink);
+}
+.treatment-review-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.treatment-review-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-title);
+}
+.treatment-review-heading p,
+.treatment-review-limit {
+  margin: var(--s-xs) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.treatment-review-branch {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.treatment-review-limit {
+  margin: 0;
+}
+.treatment-review-board {
+  min-width: 0;
+}
+.treatment-review-board .toolbar {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--app-radius-card);
+  background: var(--surface);
+}
+.treatment-review-board .tr-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-xs);
+}
+.treatment-review-board .tr-chip {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  padding: 6px 12px;
+}
+.treatment-review-board .tr-chip[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+}
+.treatment-review-board .tr-count {
+  margin-inline-start: 6px;
+  opacity: .8;
+}
+.treatment-review-board .tr-workspace {
+  grid-template-columns: minmax(290px, .9fr) minmax(0, 1.55fr);
+  gap: var(--s3);
+  align-items: start;
+}
+.treatment-review-board .tr-workspace > .panel {
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--app-radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.treatment-review-board .tr-queue {
+  max-height: min(68vh, 760px);
+}
+.treatment-review-board .tr-review {
+  gap: var(--s3);
+}
+.treatment-review-board .tr-patient-card,
+.treatment-review-board .tr-viewer-stage {
+  border-radius: var(--app-radius-card);
+}
+.treatment-review-board .tr-actions {
+  position: sticky;
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  z-index: 15;
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--app-radius-card);
+  background: var(--surface);
+  box-shadow: 0 8px 22px rgb(16 42 38 / 10%);
+}
+.treatment-review-board :where(button, input, select, textarea) {
+  font-family: inherit;
+}
+.treatment-review-board :where(button, input, select, textarea) {
+  min-height: 44px;
+}
+.treatment-review-board :where(input, select, textarea) {
+  border-color: var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.treatment-review-board :where(input:focus-visible, select:focus-visible, textarea:focus-visible) {
+  outline: 1.5px solid var(--brand);
+  outline-offset: 1px;
+}
+@media (max-width: 1060px) {
+  .treatment-review-board .tr-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .treatment-review-board .tr-queue {
+    max-height: 330px;
+  }
+}
+@media (max-width: 740px) {
+  .treatment-review-heading {
+    flex-direction: column;
+  }
+  .treatment-review-board .tr-workspace > .panel {
+    padding: var(--s3);
+  }
+  .treatment-review-board .tr-actions {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}

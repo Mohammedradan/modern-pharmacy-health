@@ -254,12 +254,13 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
       : '';
     const cacheGeneration = activateSummaryContext(cacheKey);
     const isDashboard = pathname === '/app/dashboard';
+    const needsSummary = isDashboard || reviewRoute;
     let data: Summary | null = null;
     let summaryError = false;
     let summaryStale = false;
     let summaryRevalidate = false;
 
-    if (isDashboard && branch.activeBranchId) {
+    if (needsSummary && branch.activeBranchId) {
       const beforeRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
       if (beforeRead === 'unauthenticated') return login();
       if (beforeRead === 'changed') return location.reload();

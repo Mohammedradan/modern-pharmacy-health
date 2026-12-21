@@ -19,9 +19,10 @@ import {
 import { Intake } from './Forms';
 import { Detail } from './Detail';
 import { PatientMenu } from './PatientMenu';
+import { TreatmentReviewWorkspace } from './TreatmentReviewWorkspace';
 import './care.css';
 export default function Care({ staff }: { staff?: Workspace }) {
-  const [hash, route] = useState(location.hash),
+  const [hash, route] = useState(() => location.hash || (staff?.permissions?.includes('treatment_requests.read') ? '#treatment' : '')),
     [viewer, set] = useState(staff?.viewerId),
     [profileName, setProfileName] = useState('حساب العميل'),
     [error, fail] = useState('');
@@ -92,6 +93,7 @@ export default function Care({ staff }: { staff?: Workspace }) {
           {error} <a href={location.pathname}>إعادة التحميل</a>
         </p>
       ) : viewer ? (
+        staff && !rx ? <TreatmentReviewWorkspace staff={staff} /> :
         <Board key={hash + viewer} viewer={viewer} rx={rx} staff={staff} />
       ) : (
         'جارٍ التحقق من الحساب…'

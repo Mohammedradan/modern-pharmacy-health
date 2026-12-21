@@ -162,3 +162,34 @@ header .account {
 @media (max-width: 740px) {
   .account-role { max-width: 42vw; }
 }
+
+
+/* Keep a direct sign-out action visible beside the account in the staff toolbar. */
+header .account-logout-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-xs);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger);
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+header .account-logout-shortcut:hover {
+  background: var(--danger-line);
+}
+@media (max-width: 740px) {
+  header .account-logout-shortcut {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+  }
+  header .account-logout-shortcut span {
+    display: none;
+  }
+}
