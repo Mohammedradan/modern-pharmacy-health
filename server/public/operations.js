@@ -1,4 +1,4 @@
-import { api, currencyName, startWorkspace } from './platform-shell.js';
+import { api, currencyName, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false, pendingKeys: new Map() };
@@ -104,7 +104,7 @@ async function perform(action,button) {
   if(action==='review'||action==='accept'||action==='reject') {
     path='/orders/'+encodeURIComponent(order.id)+'/'+action;
     if(action==='reject') {
-      const reason=window.prompt('سبب رفض الطلب:');
+      const reason=await promptDialog('اكتب سبب رفض الطلب. سيتم حفظ السبب مع سجل الطلب.',{title:'رفض الطلب',confirmLabel:'تأكيد الرفض',minLength:3});
       if(!reason || reason.trim().length<3) return;
       body.reason=reason.trim();
     }
