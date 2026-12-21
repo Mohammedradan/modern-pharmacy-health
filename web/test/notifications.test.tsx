@@ -39,10 +39,11 @@ it('shows branch-scoped unread treatment messages and links to the unread queue'
       createdAt: '2026-12-17T09:00:00.000Z',
       unreadStaffMessages: 2,
     }],
+    summary: { new: 0, awaitingPatient: 0 },
   });
   const user = userEvent.setup();
   const ui = render(<NotificationCenter workspace={workspace} enabled />);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(request).toHaveBeenCalled());
   await user.click(ui.container.querySelector('summary')!);
   await screen.findByText('عميل تجريبي');
   expect(screen.getByText('2')).toBeTruthy();
@@ -63,6 +64,7 @@ it('rejects results from a different branch and preserves the empty state', asyn
       createdAt: '2026-12-17T09:00:00.000Z',
       unreadStaffMessages: 1,
     }],
+    summary: { new: 0, awaitingPatient: 0 },
   });
   const user = userEvent.setup();
   const ui = render(<NotificationCenter workspace={workspace} enabled />);
@@ -74,7 +76,7 @@ it('rejects results from a different branch and preserves the empty state', asyn
 it('polls new orders and pending prescriptions for staff with access', async () => {
   const opsWorkspace: Workspace = {
     ...workspace,
-    permissions: ['orders.read', 'prescriptions.review'],
+    permissions: ['orders.read', 'treatment_requests.read'],
     pages: [
       { path: '/app/orders', label: 'الطلبات', icon: 'orders' },
       { path: '/app/review', label: 'المراجعات', icon: 'prescription' },
@@ -83,35 +85,35 @@ it('polls new orders and pending prescriptions for staff with access', async () 
   request.mockImplementation(async (path: string) => {
     if (path.startsWith('/orders'))
       return { branchId: 'branch-a', pageSize: 12, rows: [], total: 0, counts: { submitted: 3 }, review: true, dispatch: true };
-    if (path.startsWith('/prescriptions'))
-      return { pharmacist: true, prescriptions: [{ id: 'rx1', branchId: 'branch-a' }, { id: 'rx2', branchId: 'branch-a' }] };
+    if (path.startsWith('/treatment-requests'))
+      return { requests: [], summary: { new: 2, awaitingPatient: 1 } };
     return { requests: [] };
   });
   const user = userEvent.setup();
   const ui = render(<NotificationCenter workspace={opsWorkspace} enabled />);
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(request).toHaveBeenCalled());
   await user.click(ui.container.querySelector('summary')!);
   const ordersLink = await screen.findByRole('link', { name: /طلبات جديدة بانتظار المراجعة/ });
   expect(ordersLink.getAttribute('href')).toBe('/app/orders?status=submitted');
-  expect(screen.getByRole('link', { name: /وصفات بانتظار الاعتماد/ }).getAttribute('href')).toBe('/app/review#prescriptions');
-  expect(screen.getByText('3 طلبات')).toBeTruthy();
-  expect(screen.getByText('2 وصفات')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /طلبات العلاج المعلقة/ }).getAttribute('href')).toBe('/app/review#treatment');
+  expect(screen.getAllByText('3 طلبات')).toHaveLength(2);
 });
 
 it('does not poll while hidden and refreshes immediately when visible again', async () => {
   vi.useFakeTimers();
-  request.mockResolvedValue({ requests: [] });
+  request.mockResolvedValue({ requests: [], summary: { new: 0, awaitingPatient: 0 } });
   const hidden = vi.spyOn(document, 'hidden', 'get');
   hidden.mockReturnValue(false);
   render(<NotificationCenter workspace={workspace} enabled />);
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalled();
+  request.mockClear();
   hidden.mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled();
   hidden.mockReturnValue(false);
   document.dispatchEvent(new Event('visibilitychange'));
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalled();
 });

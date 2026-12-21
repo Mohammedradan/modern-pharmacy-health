@@ -16,11 +16,7 @@ const requestRow = z.object({
   createdAt: z.string(),
   unreadStaffMessages: z.number().int().nonnegative(),
 });
-const responseSchema = z.object({ requests: z.array(requestRow) });
-const prescriptionListSchema = z.object({
-  pharmacist: z.boolean(),
-  prescriptions: z.array(z.object({ id: z.string(), branchId: z.string() })),
-});
+const responseSchema = z.object({ requests: z.array(requestRow), summary: z.object({ new: z.number().int().nonnegative().optional(), awaitingPatient: z.number().int().nonnegative().optional() }).nullish() });
 const labels: Record<string, string> = {
   medicine_name: 'طلب دواء',
   symptom_consultation: 'استشارة صيدلانية',
@@ -35,7 +31,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
   const permissions = workspace.permissions ?? [];
   const pages = workspace.pages.map((page) => page.path);
   const canOrders = permissions.includes('orders.read') && pages.includes('/app/orders');
-  const canPrescriptions = permissions.includes('prescriptions.review') && pages.includes('/app/review');
+  const canPrescriptions = permissions.includes('treatment_requests.read') && pages.includes('/app/review');
   const permitted = permissions.includes('treatment_requests.read') && pages.includes('/app/review');
   const [items, setItems] = useState<z.infer<typeof requestRow>[]>([]);
   const [newOrders, setNewOrders] = useState(0);
@@ -92,12 +88,10 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
         if (canPrescriptions)
           jobs.push(
             api
-              .request('/prescriptions?status=pending_review&limit=100', options)
+              .request('/treatment-requests?limit=1', options)
               .then((payload) => {
-                const list = prescriptionListSchema.parse(payload);
-                if (list.prescriptions.some((item) => item.branchId !== branch))
-                  throw new Error('Branch context changed');
-                if (live && list.pharmacist) setPendingPrescriptions(list.prescriptions.length);
+                const summary = responseSchema.parse(payload).summary as { new?: number; awaitingPatient?: number } | null;
+                if (live) setPendingPrescriptions((summary?.new ?? 0) + (summary?.awaitingPatient ?? 0));
                 else if (live) setPendingPrescriptions(0);
               }),
           );
@@ -168,13 +162,13 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
           </a>
         )}
         {canPrescriptions && (
-          <a className="notification-ops" href="/app/review#prescriptions">
+          <a className="notification-ops" href="/app/review#treatment">
             <span className="notification-icon">
               <Icon name="prescription" />
             </span>
             <span className="notification-copy">
-              <strong>وصفات بانتظار الاعتماد</strong>
-              <small>{pendingPrescriptions ? pendingPrescriptions + ' وصفات' : 'لا توجد وصفات معلقة'}</small>
+              <strong>طلبات العلاج المعلقة</strong>
+              <small>{pendingPrescriptions ? pendingPrescriptions + ' طلبات' : 'لا توجد طلبات معلقة'}</small>
             </span>
             {pendingPrescriptions > 0 && (
               <bdi className="notification-unread">{pendingPrescriptions}</bdi>
