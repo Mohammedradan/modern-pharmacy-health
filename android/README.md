@@ -30,6 +30,12 @@ This selects AndroidManifest.lan.xml and produces a development APK that can con
 
 The standard APK build uses the secure manifest unless -AllowLanHttp is explicitly supplied.
 
+## Native connection screen
+
+The native Android shell uses the shared emerald identity: a light status/navigation bar where supported, a compact pharmacy toolbar, and a centered connection card that remains scrollable when the keyboard is open. The saved server address is retained after a successful same-origin load; the connection screen does not change the network allowlist.
+
+The local example address is generated from `NetworkPolicy.exampleLanAddress()` and uses the **web-client port 3210**. Do not enter the API-only port 3211. A host-side regression assertion runs as part of both APK builds. Android 7.x keeps a dark navigation bar because that version does not support light navigation-bar icons.
+
 ## Automated build
 
 The Android APK workflow builds both the default HTTPS-only APK and the explicitly enabled LAN-development APK on a Windows runner for pull requests and changes to the Android build. The generated demo-signed artifacts are retained for seven days and are for validation only; they are not production signing artifacts.
