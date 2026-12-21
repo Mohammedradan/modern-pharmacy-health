@@ -80,7 +80,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
       <button
         className="account-logout-shortcut"
         type="button"
-        aria-label="تسجيل الخروج"
+        aria-label="تسجيل الخروج مباشرة"
         title="تسجيل الخروج"
         onClick={() => open('logout')}
       >
