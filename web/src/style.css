@@ -1464,9 +1464,6 @@ footer {
 
 
 /* React /app palette and four-card KPI grid; legacy server pages keep their tokens. */
-.staff-layout {
-  --ink: #004d40;
-}
 .dashboard-metrics {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
