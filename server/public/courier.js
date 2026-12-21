@@ -1,4 +1,4 @@
-import { api, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $=selector=>document.querySelector(selector);
 const state={assignments:[],busy:new Set(),pendingKeys:new Map()};
@@ -37,10 +37,10 @@ async function loadAssignments(){
 async function complete(button){
  const id=button.dataset.id,action=button.dataset.action;
  if(state.busy.has(id))return;
- if(action==='deliver'&&!window.confirm('هل تؤكد تسليم هذا الطلب للعميل؟'))return;
+ if(action==='deliver'&&!(await confirmDialog('هل تؤكد تسليم هذا الطلب للعميل؟',{title:'تأكيد التسليم',confirmLabel:'تم التسليم'})))return;
  let body={};
  if(action==='fail'){
-   const reason=window.prompt('اذكر سبب تعذر التسليم:');
+   const reason=await promptDialog('اذكر سبب تعذر التسليم ليظهر ضمن سجل المهمة.',{title:'تعذر التسليم',confirmLabel:'تسجيل السبب',minLength:3});
    if(!reason||reason.trim().length<3)return;
    body.reason=reason.trim();
  }
