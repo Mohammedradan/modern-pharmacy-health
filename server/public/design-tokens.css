@@ -7,14 +7,11 @@
 }
 
 /* ==========================================================================
-   Modern Pharmacy — canonical shared design tokens
+   Modern Pharmacy — canonical shared design tokens (Hotel Identity)
    --------------------------------------------------------------------------
    This file is the single light-theme token source for the legacy platform
    (design.css) and the React dashboard (web/src/style.css).
-
-   Keep product-specific dark theme overrides in the React stylesheet. The
-   platform's historical --rail name is a compatibility alias; --rail-color
-   is the shared color token so it cannot collide with React's --rail width.
+   Identity: Bahbah Royal Tourist Hotel (Flutter PMS) — extracted 2026-12-22.
    ========================================================================== */
 
 :root {
@@ -22,11 +19,11 @@
    * The core palette (brand, ink, surfaces, rail, teal, line, radius,
    * shadows) is declared exactly once in the second :root near the bottom
    * of this file — UI audit: one identity, one source per token. */
-  --accent: #b8860b;            /* gold — Bahbah accent, darkened for text contrast */
+  --accent: #b8860b;
   --accent-soft: #fbf8f1;
   --accent-line: #eadcc0;
 
-  /* Semantic states — Bahbah palette: green / orange / red */
+  /* Semantic states — hotel palette */
   --success: #2e7d32;
   --success-soft: #e8f5e9;
   --success-line: #c8e6c9;
@@ -37,12 +34,12 @@
   --danger-hover: #932c2c;
   --danger-soft: #ffebee;
   --danger-line: #ffcdd2;
-  --info: #2c5f8e;
-  --info-soft: #ecf2fa;
-  --info-line: #c5d8ec;
+  --info: #1565c0;
+  --info-soft: #eff6ff;
+  --info-line: #bfdbfe;
 
   /* Rail accent (sidebar highlight) */
-  --rail-accent: #4db6ac;
+  --rail-accent: #80cbc4;
 
   /* Radius ladder: 3 (decorative) → 8 (sm) → 10 (control/panel) → 12 (card) → 14 (dialog) → pill */
   --radius-sm: 8px;
@@ -136,7 +133,7 @@
 }
 
 :root {
-  /* Bahbah emerald identity — deep emerald brand on mint neutrals. */
+  /* Hotel identity — dark navy sidebar, emerald brand, mint neutrals. */
   --brand: #00594c;
   --brand-hover: #004d40;
   --brand-soft: #e0f2f1;
