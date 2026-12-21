@@ -6,7 +6,14 @@ import java.util.Locale;
 /** Pure-Java URL policy shared by the Android connection screen and host-side tests. */
 /** Cleartext HTTP is permitted only for RFC1918 private IPv4 LAN hosts. */
 final class NetworkPolicy {
+    private static final int DEFAULT_WEB_PORT = 3210;
+
     private NetworkPolicy() {}
+
+    static String exampleLanAddress() {
+        // start-phone.mjs exposes the web client on 3210; 3211 is API-only.
+        return "http://192.168.1.10:" + DEFAULT_WEB_PORT;
+    }
 
     static String normalizeAddress(String raw) {
         try {
