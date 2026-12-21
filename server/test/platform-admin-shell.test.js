@@ -37,7 +37,7 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
       const version = href.startsWith('/storefront.css')
         ? /\?v=20261220c$/
         : /^\/design\.css/.test(href)
-          ? /\?v=20261220e$/
+          ? /\?v=20261221a$/
           : /^\/(?:admin-shell|care|pos|catalog-browser)\.css/.test(href)
             ? /\?v=20261220d$/
             : /^\/(?:platform-shell|platform-home|treatment-request|admin-mobile)\.css/.test(href)
@@ -214,4 +214,18 @@ test('admin drawer stacks full-width touch rows and pins its account footer abov
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*width:\s*100%/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group a\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*#ffb4ab/i);
+});
+
+
+test('shared platform dialogs use the modern responsive modal system', () => {
+  const design = read('design.css');
+  const pos = read('pos.css');
+  const purchasing = read('purchasing.css');
+  assert.match(design, /dialog\.form-dialog > form > h2:first-child/);
+  assert.match(design, /backdrop-filter:\s*blur\(6px\)/);
+  assert.match(design, /max-height:\s*min\(88dvh, 860px\)/);
+  assert.match(design, /dialog\.form-dialog \.dialog-actions[^}]*border-top:\s*1px solid var\(--line\)/s);
+  assert.match(pos, /\.pos dialog\.form-dialog > header[^}]*background:\s*linear-gradient/s);
+  assert.doesNotMatch(pos, /\.pos \.product, \.pos dialog\.form-dialog \{ padding:12px \}/);
+  assert.match(purchasing, /\.form-dialog\.supplier-dialog h2[^}]*font-size:\s*var\(--text-title\)/s);
 });
