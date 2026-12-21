@@ -1,4 +1,4 @@
-import { api, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
 const messageBox = $('#message');
@@ -220,7 +220,7 @@ function openDialog(branch) {
 }
 
 async function setDefault(branch) {
-  if (!window.confirm(`سيُعيَّن ${branch.name} كفرع افتراضي للنظام. هل تريد المتابعة؟`)) return;
+  if (!(await confirmDialog(`سيُعيَّن ${branch.name} كفرع افتراضي للنظام. هل تريد المتابعة؟`, { title: 'تعيين الفرع الافتراضي' }))) return;
   try {
     await api.request(`/admin/branches/${encodeURIComponent(branch.id)}`, {
       method: 'PATCH', body: { isDefault: true }
@@ -236,7 +236,7 @@ async function toggleActive(branch, isActive) {
   const warning = isActive
     ? `سيتم تفعيل ${branch.name}. هل تريد المتابعة؟`
     : `سيتم تعطيل ${branch.name}. سيفقد الأعضاء الوصول إلى هذا الفرع. هل تريد المتابعة؟`;
-  if (!window.confirm(warning)) return;
+  if (!(await confirmDialog(warning, { title: 'تغيير حالة الفرع' }))) return;
   try {
     await api.request(`/admin/branches/${encodeURIComponent(branch.id)}`, {
       method: 'PATCH', body: { isActive }
