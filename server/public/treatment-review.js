@@ -20,7 +20,7 @@ const TYPE_LABELS = {
 };
 const STATUS_LABELS = {
   submitted: 'جديد', under_review: 'قيد المراجعة', needs_info: 'يحتاج توضيحاً', quoted: 'بانتظار موافقة المريض',
-  approved: 'معتمد', converted_to_order: 'مكتمل · محوّل لطلب', rejected: 'مرفوض', cancelled: 'ملغى'
+  approved: 'معتمد', converted_to_order: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغى'
 };
 const FILTERS = [
   ['all', 'الكل'], ['new', 'جديد'], ['unread', 'رسائل غير مقروءة'],
@@ -56,6 +56,24 @@ function formatDate(value) {
   try { return new Intl.DateTimeFormat('ar-YE-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
   catch { return String(value); }
 }
+function bidiLtr(value) {
+  const node = el('bdi');
+  node.dir = 'ltr';
+  node.textContent = String(value ?? '');
+  return node;
+}
+function formatPhone(value) {
+  const compact = String(value || '').trim().replace(/[\s()-]/g, '');
+  const match = /^\+(\d{3})(\d{3})(\d{3})(\d{3})$/.exec(compact);
+  return match ? '+' + match[1] + ' ' + match[2] + ' ' + match[3] + ' ' + match[4] : compact;
+}
+function formatCompactDate(value, withYear = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const pad = n => String(n).padStart(2, '0');
+  const day = pad(date.getDate()) + '/' + pad(date.getMonth() + 1) + (withYear ? '/' + date.getFullYear() : '');
+  return day + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+}
 function currencyName(code) { return ({ YER: 'ريال يمني', SAR: 'ريال سعودي', USD: 'دولار أمريكي' })[code] || code || ''; }
 function formatMinor(value, scale = 2, currency = 'YER') {
   try {
@@ -88,7 +106,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     chip.type = 'button';
     chip.dataset.filter = key;
     chip.setAttribute('aria-pressed', String(key === 'all'));
-    chip.append(el('span', '', label), el('span', 'tr-count', '0'));
+    chip.append(el('span', 'tr-chip-label', label), el('span', 'tr-count', '0'));
     chip.addEventListener('click', () => {
       applyFilter(key).catch(error => notify(error.message, true));
     });
@@ -97,7 +115,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
   }
   const searchField = el('input');
   searchField.type = 'search';
-  searchField.placeholder = 'ابحث باسم المريض أو رقم الهاتف أو الدواء';
+  searchField.placeholder = 'ابحث بالاسم أو الدواء…';
   searchField.setAttribute('aria-label', 'بحث في طابور طلبات العلاج');
   let searchTimer = null;
   searchField.addEventListener('input', () => {
@@ -113,22 +131,22 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     typeField.append(option);
   }
   typeField.addEventListener('change', () => { state.type = typeField.value; loadQueue().catch(() => {}); });
-  const toolbarRow = el('div', 'tr-grid-2');
+  const toolbarRow = el('div', 'tr-grid-2 tr-filter-fields');
   toolbarRow.append(searchField, typeField);
   toolbar.append(filterRow, toolbarRow);
 
   const workspace = el('div', 'tr-workspace');
-  const queuePanel = el('section', 'panel');
+  const queuePanel = el('section', 'panel tr-queue-panel');
   const queueHead = el('div', 'section-heading');
-  const refresh = el('button', 'secondary');
+  const refresh = el('button', 'secondary tr-refresh-btn');
   refresh.type = 'button';
   refresh.append(svgIcon('refresh'), 'تحديث');
   refresh.addEventListener('click', () => loadQueue().catch(error => notify(error.message, true)));
-  queueHead.append(el('h2', '', 'طابور طلبات العلاج'), refresh);
+  queueHead.append(el('h2', '', 'طابور الطلبات'), refresh);
   const queue = el('div', 'tr-queue');
   queuePanel.append(queueHead, queue);
 
-  const detailPanel = el('section', 'panel');
+  const detailPanel = el('section', 'panel tr-detail-panel');
   const detailRoot = el('div', 'tr-review');
   detailPanel.append(detailRoot);
   workspace.append(queuePanel, detailPanel);
@@ -154,14 +172,30 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       const button = el('button', 'tr-queue-item');
       button.type = 'button';
       button.setAttribute('aria-current', String(item.id === state.selectedId));
-      const head = el('strong');
-      head.append(el('span', '', item.customerName || 'مريض'),
-        item.unreadStaffMessages > 0 ? el('span', 'tr-badge unread', String(item.unreadStaffMessages)) : el('span', ''));
-      button.append(head,
-        el('small', '', (TYPE_LABELS[item.requestType] || '') + ' · ' + (STATUS_LABELS[item.status] || item.status)),
-        el('small', '', (item.medicineName || item.customerPhone || '') + (item.itemCount ? ' · ' + item.itemCount + ' صنف مسعّر' : '')),
-        el('small', '', 'آخر نشاط: ' + formatDate(item.lastMessageAt || item.updatedAt)));
-      button.addEventListener('click', () => select(item.id).catch(error => notify(error.message, true)));
+      const statusText = STATUS_LABELS[item.status] || item.status;
+      const top = el('strong', 'tr-q-top');
+      top.append(el('span', 'tr-q-person', item.customerName || 'مريض'));
+      if (item.unreadStaffMessages > 0) top.append(el('span', 'tr-badge unread', String(item.unreadStaffMessages)));
+      const statusRow = el('div', 'tr-q-badges');
+      statusRow.append(el('span', 'tr-badge st-' + item.status, statusText));
+
+      const medicine = item.medicineName
+        || (item.requestType === 'prescription_image' ? 'صورة وصفة طبية' : item.requestType === 'symptom_consultation' ? 'استشارة أعراض' : TYPE_LABELS[item.requestType]);
+      const detailText = medicine + (item.dosageQuantity ? ' · ' + item.dosageQuantity : '');
+      const detail = el('small', 'tr-q-detail', detailText);
+
+      const foot = el('small', 'tr-q-foot');
+      const phoneNode = bidiLtr(formatPhone(item.customerPhone || '—'));
+      phoneNode.classList.add('tr-q-phone');
+      const timeNode = bidiLtr(formatCompactDate(item.lastMessageAt || item.updatedAt));
+      timeNode.classList.add('tr-q-time');
+      foot.append(phoneNode, document.createTextNode(' · '), timeNode);
+
+      button.setAttribute('aria-label',
+        (item.customerName || 'مريض') + '، ' + statusText + '، ' + medicine
+        + (item.unreadStaffMessages > 0 ? '، ' + item.unreadStaffMessages + ' رسالة غير مقروءة' : ''));
+      button.append(top, detail, statusRow, foot);
+      button.addEventListener('click', () => select(item.id, true).catch(error => notify(error.message, true)));
       queue.append(button);
     }
   }
@@ -177,8 +211,8 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
     for (const [key, chip] of chips) {
       const count = counts[key] || 0;
-      chip.querySelector('.tr-count').textContent = count ? String(count) : '';
-      chip.disabled = key !== 'all' && count === 0;
+      chip.querySelector('.tr-count').textContent = String(count);
+      chip.disabled = false;
     }
   }
 
@@ -218,7 +252,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     state.objectUrl = null;
   }
 
-  async function select(id) {
+  async function select(id, scrollToDetail = false) {
     revokePreview();
     teardownChat();
     state.selectedId = id;
@@ -228,12 +262,16 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     state.tab = 'pricing';
     const result = await api.request('/treatment-requests/' + encodeURIComponent(id));
     state.detail = result.request;
+    state.quote = (result.request.items || []).map(item => ({ ...item }));
     renderQueue();
     renderDetail();
     const index = state.requests.findIndex(item => item.id === id);
     if (index >= 0) state.requests[index] = { ...state.requests[index], unreadStaffMessages: 0 };
     renderChips();
-    if (state.branchId) loadCatalog('').catch(() => {});
+    if (scrollToDetail && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 1060px)').matches) {
+      detailPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   async function reloadDetail() {
@@ -246,14 +284,15 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
   function patientFacts(request) {
     const wrap = el('div', 'tr-patient-card');
     const head = el('div', 'tr-card-head');
-    const title = el('div');
-    title.append(el('h2', '', request.customer?.name || 'مريض'),
-      el('p', 'tr-card-meta', 'هاتف: ' + (request.customer?.phone || request.customer?.normalizedPhone || '—') + ' · أُرسل ' + formatDate(request.createdAt)));
+    const title = el('div', 'tr-card-title');
+    const meta = el('p', 'tr-card-meta');
+    meta.append(el('span', '', 'أُرسل في'), bidiLtr(formatCompactDate(request.createdAt, true)));
+    title.append(el('h2', '', request.customer?.name || 'مريض'), meta);
     head.append(title, el('span', 'tr-badge st-' + request.status, STATUS_LABELS[request.status] || request.status));
     wrap.append(head);
 
     if (canReview && request.status === 'submitted') {
-      const claim = el('button', 'primary');
+      const claim = el('button', 'primary tr-claim-btn');
       claim.type = 'button';
       claim.append(svgIcon('clipboard'), 'استلام المراجعة');
       claim.addEventListener('click', async () => {
@@ -271,12 +310,15 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
 
     const grid = el('div', 'tr-patient-grid');
-    const push = (label, value) => {
+    const push = (label, value, ltr = false) => {
       if (value === null || value === undefined || value === '') return;
       const cell = el('div', 'tr-cell');
-      cell.append(el('small', '', label), el('strong', '', String(value)));
+      const strong = el('strong');
+      if (ltr) strong.append(bidiLtr(value)); else strong.textContent = String(value);
+      cell.append(el('small', '', label), strong);
       grid.append(cell);
     };
+    push('هاتف المريض', formatPhone(request.customer?.phone || request.customer?.normalizedPhone || '') || '—', true);
     push('نوع الطلب', TYPE_LABELS[request.requestType]);
     push('اسم الدواء', request.medicineName);
     push('الكمية أو التركيز', request.dosageQuantity);
@@ -284,15 +326,15 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     push('الفئة العمرية', ({ child: 'طفل', teen: 'مراهق', adult: 'بالغ', elderly: 'كبير سن' })[request.ageGroup]);
     push('الحساسية الدوائية', request.allergies || 'لا يوجد');
     push('الأمراض المزمنة', request.chronicConditions || 'لا يوجد');
-    push('مطابقة الوصفة', request.prescriptionVerifiedAt ? 'موثّقة ' + formatDate(request.prescriptionVerifiedAt) : 'لم تُؤشر بعد');
+    push('مطابقة الوصفة', request.prescriptionVerifiedAt ? 'مؤشرة ومطابقة' : 'لم تُؤشر بعد');
     wrap.append(grid);
     if (request.symptomsDescription) {
-      wrap.append(el('p', '', 'الأعراض: ' + request.symptomsDescription));
+      wrap.append(el('p', 'tr-fact-note', 'الأعراض: ' + request.symptomsDescription));
     }
-    if (request.patientNote) wrap.append(el('p', 'muted', 'ملاحظة المريض: ' + request.patientNote));
+    if (request.patientNote) wrap.append(el('p', 'tr-fact-note', 'ملاحظة المريض: ' + request.patientNote));
     if (request.rejectionReason) wrap.append(el('p', 'tr-safety', 'سبب الرفض: ' + request.rejectionReason));
     if (request.order) {
-      wrap.append(el('p', 'notice', 'تم تحويل الطلب إلى أمر شراء ' + request.order.orderNumber + ' · الحالة ' + request.order.status + '.'));
+      wrap.append(el('p', 'tr-order-note', 'تم تحويل الطلب إلى أمر شراء ' + request.order.orderNumber + ' · الحالة ' + request.order.status + '.'));
     }
     return wrap;
   }
@@ -305,7 +347,10 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     let image = null;
 
     if (!request.attachment) {
-      stage.append(el('p', 'tr-pdf', 'لا يوجد مرفق مرئي لهذا الطلب.'));
+      viewer.classList.add('no-attachment');
+      const none = el('p', 'tr-pdf');
+      none.append(svgIcon('info'), el('span', '', 'لا يوجد مرفق مرئي لهذا الطلب.'));
+      stage.append(none);
     } else if (pdf) {
       const open = el('button', 'secondary');
       open.type = 'button';
@@ -321,7 +366,9 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       stage.append(el('p', 'tr-pdf', 'مستند PDF محمي · ' + Math.ceil(request.attachment.sizeBytes / 1024) + ' كيلوبايت'));
       tools.append(open);
     } else {
-      stage.append(el('p', 'tr-pdf', 'جارٍ تحميل الصورة المحمية…'));
+      const prompt = el('p', 'tr-pdf');
+      prompt.append(svgIcon('prescription'), el('span', '', 'اضغط «عرض الصورة المحمية» للاطلاع على الوصفة المرفقة.'));
+      stage.append(prompt);
       const zoomOut = el('button', 'secondary');
       zoomOut.type = 'button'; zoomOut.append(svgIcon('zoom-out'), 'تصغير');
       const zoomIn = el('button', 'secondary');
@@ -367,8 +414,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
 
     if (canReview && request.attachment && ['prescription_image', 'medicine_name', 'symptom_consultation'].includes(request.requestType)) {
       const verify = el('button', 'secondary');
-      verify.type = 'button';
-      verify.append(svgIcon('check'), request.prescriptionVerifiedAt ? 'مطابقة الوصفة مؤشرة' : 'تأشير مطابقة الوصفة');
+      verify.type = 'button'; verify.className = 'secondary tr-verify-btn'; verify.append(svgIcon('check'), request.prescriptionVerifiedAt ? 'مطابقة الوصفة مؤشرة' : 'تأشير مطابقة الوصفة');
       verify.disabled = Boolean(request.prescriptionVerifiedAt);
       verify.addEventListener('click', async () => {
         verify.disabled = true;
@@ -390,15 +436,15 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
 
   /* ------------------------------------------------------------- pricing */
   function pricingPanel(request) {
-    const panel = el('div', 'tr-panel');
+    const panel = el('div', 'tr-panel tr-pricing-panel');
     panel.id = 'tr-panel-pricing';
     if (!canReview) {
-      panel.append(el('p', 'notice', 'حسابك يقرأ طلبات العلاج فقط؛ التسعير والتأشير والرد الصيدلاني تتطلب صلاحية treatment_requests.review.'));
+      panel.append(el('p', 'tr-note-banner', 'حسابك يقرأ طلبات العلاج فقط؛ التسعير والتأشير والرد الصيدلاني تتطلب صلاحية treatment_requests.review.'));
       if (request.quote?.items?.length) panel.append(el('p', 'muted', 'التسعيرة الحالية محفوظة لدى الصيدلي المختص.'));
       return panel;
     }
     if (CLOSED.has(request.status)) {
-      panel.append(el('p', 'notice', request.status === 'converted_to_order'
+      panel.append(el('p', 'tr-note-banner', request.status === 'converted_to_order'
         ? 'تم اعتماد هذا الطلب وتحويله إلى أمر شراء. التسعيرة والمحادثة محفوظتان كمرجع.'
         : 'الطلب مغلق؛ لا يمكن تعديل التسعيرة أو إرسال عرض جديد.'));
     }
@@ -415,6 +461,15 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       clearTimeout(search._timer);
       const term = search.value.trim();
       search._timer = setTimeout(() => loadCatalog(term).catch(() => {}), 220);
+    });
+    search.addEventListener('focus', () => {
+      loadCatalog(search.value.trim()).catch(() => {});
+    });
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { suggestions.replaceChildren(); }
+    });
+    searchWrap.addEventListener('focusout', event => {
+      if (!searchWrap.contains(event.relatedTarget)) suggestions.replaceChildren();
     });
     searchWrap.append(label, search, suggestions);
     panel.append(searchWrap);
@@ -518,14 +573,14 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const { cartList, totalValue } = parts;
     cartList.replaceChildren();
     if (!state.quote.length) {
-      cartList.append(el('p', 'tr-empty', 'لم تُضف أصنافاً بعد. ابحث في الدليل وأضف الصنف أو البديل مع الجرعة.'));
+      cartList.append(el('p', 'tr-cart-empty', 'لم تُضف أصنافاً بعد. ابحث في الدليل وأضف الصنف أو البديل مع الجرعة.'));
       totalValue.textContent = '—';
       return;
     }
     let total = 0n;
     state.quote.forEach((line, index) => {
       const row = el('div', 'tr-cart-row');
-      const info = el('div');
+      const info = el('div', 'tr-cart-info');
       const title = el('strong', '', line.name);
       if (line.isAlternative) title.append(el('span', 'tr-alt-flag', 'بديل'));
       info.append(title, el('small', '', line.sku + ' · ' + formatMinor(line.unitPriceMinor, 2, state.detail.currencyCode)));
@@ -535,6 +590,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       const controls = el('div', 'tr-cart-line');
       const qty = el('input');
       qty.type = 'number'; qty.min = '1'; qty.max = '999'; qty.step = '1';
+      qty.setAttribute('aria-label', 'الكمية');
       qty.value = String(line.quantityNumerator);
       qty.addEventListener('change', () => {
         const next = Math.max(1, Math.min(999, Number(qty.value) || 1));
@@ -624,7 +680,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const section = el('section', 'tr-stock');
     section.append(el('h3', '', 'توفر المخزون'));
     const list = el('div', 'tr-stock-list');
-    list.append(el('p', 'tr-empty', 'جارٍ فحص توفر الأصناف…'));
+    list.append(el('p', 'tr-stock-hint', 'جارٍ فحص توفر الأصناف…'));
     section.append(list);
     const requestId = request.id;
     const catalog = term => api.request('/storefront/branches/' + encodeURIComponent(state.branchId) +
@@ -649,7 +705,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       }
       list.replaceChildren();
       if (!rows.length) {
-        list.append(el('p', 'tr-empty', 'لا توجد أصناف مطابقة في دليل المتجر.'));
+        list.append(el('p', 'tr-stock-hint', 'لا توجد أصناف مطابقة في دليل المتجر.'));
         return;
       }
       for (const row of rows.slice(0, 12)) {
@@ -680,7 +736,17 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       button.setAttribute('aria-selected', String(button.dataset.tab === tab));
     }
     detailRoot.querySelector('#tr-panel-pricing').hidden = tab !== 'pricing';
-    detailRoot.querySelector('#tr-panel-chat').hidden = tab !== 'chat';
+    const chatPanelEl = detailRoot.querySelector('#tr-panel-chat');
+    chatPanelEl.hidden = tab !== 'chat';
+    if (tab === 'chat') {
+      // Initial chat history can arrive while this tab is still hidden (scrollHeight === 0);
+      // jump to the latest message once the stream is laid out and visible.
+      const stream = chatPanelEl.querySelector('.tr-chat-stream');
+      const jumpToLatest = () => { if (stream && detailRoot.contains(stream)) stream.scrollTop = stream.scrollHeight; };
+      jumpToLatest();
+      setTimeout(jumpToLatest, 60);
+      setTimeout(jumpToLatest, 320);
+    }
   }
 
   function renderDetail() {
@@ -699,7 +765,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const pricingTab = el('button', 'tr-tab');
     pricingTab.type = 'button'; pricingTab.dataset.tab = 'pricing';
     pricingTab.setAttribute('role', 'tab');
-    pricingTab.append(svgIcon('pill'), 'أدوات التسعير والبدائل');
+    pricingTab.append(svgIcon('pill'), 'التسعير والبدائل');
     const chatTab = el('button', 'tr-tab');
     chatTab.type = 'button'; chatTab.dataset.tab = 'chat';
     chatTab.setAttribute('role', 'tab');
@@ -709,7 +775,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     tabs.append(pricingTab, chatTab);
 
     const pricing = pricingPanel(request);
-    const chatPanel = el('div', 'tr-panel');
+    const chatPanel = el('div', 'tr-panel tr-chat-panel');
     chatPanel.id = 'tr-panel-chat';
     chatPanel.hidden = true;
     const quick = el('div', 'tr-quick-replies');
@@ -723,17 +789,26 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       });
       quick.append(button);
     }
-    const history = el('ul', 'tr-history');
-    for (const eventRow of request.history || []) {
-      const li = el('li');
-      li.append(el('strong', '', (eventRow.actorName || '') + ' · ' + (STATUS_LABELS[eventRow.eventType] || eventRow.eventType)),
-        el('small', '', formatDate(eventRow.occurredAt) + (eventRow.note ? ' · ' + eventRow.note : '')));
-      history.append(li);
+    if (canReview && quick.childNodes.length) {
+      chatPanel.append(el('p', 'tr-section-caption', 'ردود سريعة للمريض'), quick);
     }
-    if (canReview) chatPanel.append(el('p', 'tr-inline-note', 'ردود صيدلانية جاهزة (عدّلها قبل الإرسال):'));
-    chatPanel.append(quick, history);
     const chatHost = el('div', 'tr-chat');
     chatPanel.append(chatHost);
+    if ((request.history || []).length) {
+      const historyBox = el('details', 'tr-history-box');
+      const summaryRow = el('summary', '');
+      summaryRow.append(el('span', '', 'سجل حالة الطلب'), el('bdi', 'tr-history-count', String(request.history.length)));
+      summaryRow.querySelector('bdi').dir = 'ltr';
+      const history = el('ul', 'tr-history');
+      for (const eventRow of request.history || []) {
+        const li = el('li');
+        li.append(el('strong', '', (eventRow.actorName || '') + ' · ' + (STATUS_LABELS[eventRow.eventType] || eventRow.eventType)),
+          el('small', '', formatDate(eventRow.occurredAt) + (eventRow.note ? ' · ' + eventRow.note : '')));
+        history.append(li);
+      }
+      historyBox.append(summaryRow, history);
+      chatPanel.append(historyBox);
+    }
 
     detailRoot.append(tabs, pricing, chatPanel);
     showTab(state.tab === 'chat' ? 'chat' : 'pricing');

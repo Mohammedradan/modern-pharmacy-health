@@ -29,8 +29,13 @@ const KPI_CARDS = [
   { filter: 'new', summaryKey: 'new', label: 'طلبات جديدة', icon: 'inbox', tone: 'warn' },
   { filter: 'unread', summaryKey: 'unread', label: 'رسائل غير مقروءة', icon: 'bell', tone: 'danger' },
   { filter: 'awaiting_patient', summaryKey: 'awaitingPatient', label: 'بانتظار موافقة المريض', icon: 'clipboard', tone: 'neutral' },
-  { filter: 'needs_info', summaryKey: 'needsInfo', label: 'يحتاج توضيحًا', icon: 'chat', tone: 'warn' },
+  { filter: 'needs_info', summaryKey: 'needsInfo', label: 'يحتاج توضيحًا', icon: 'chat', tone: 'info' },
 ] as const;
+
+function initialFilterFromLocation(): string {
+  if (typeof window === 'undefined') return 'all';
+  return new URLSearchParams(window.location.search).get('unread') === 'true' ? 'unread' : 'all';
+}
 
 /**
  * Reuse the already-proven quote, alternative, protected attachment and chat
@@ -43,6 +48,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [summary, setSummary] = useState<QueueSummary>(null);
+  const [activeFilter, setActiveFilter] = useState(initialFilterFromLocation);
   const branchId = staff.activeBranchId;
   const viewerId = staff.viewerId;
   const canReview = staff.permissions?.includes('treatment_requests.review') === true;
@@ -54,6 +60,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
     setError('');
     setNotice('');
     setSummary(null);
+    setActiveFilter(initialFilterFromLocation());
 
     const scopedApi = {
       request(path: string, options: PlatformRequestOptions = {}) {
@@ -70,7 +77,10 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       root: host,
       canReview,
       onCounts: (counts: QueueSummary) => {
-        if (live) setSummary(counts);
+        if (!live) return;
+        setSummary(counts);
+        const current = (board as BoardHandle).state?.filter;
+        if (current) setActiveFilter(current);
       },
       notify(message = '', failed = false) {
         if (!live) return;
@@ -85,12 +95,23 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
     }) as BoardHandle;
     boardRef.current = board;
 
+    // Chip clicks inside the imperative board bubble after applyFilter updates
+    // board.state.filter, so mirror it onto the KPI quick-filter cards too.
+    const onHostClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const chip = target?.closest<HTMLButtonElement>('.tr-chip[data-filter]');
+      if (!chip || chip.disabled) return;
+      setActiveFilter(board.state?.filter || chip.dataset.filter || 'all');
+    };
+    host.addEventListener('click', onHostClick);
+
     void board.start().catch((cause: unknown) => {
       if (live) setError(cause instanceof Error ? cause.message : 'تعذر تحميل طابور طلبات العلاج.');
     });
 
     return () => {
       live = false;
+      host.removeEventListener('click', onHostClick);
       boardRef.current = null;
       board.destroy();
       host.replaceChildren();
@@ -103,27 +124,30 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
 
   return (
     <section className="treatment-review-workspace" aria-labelledby="treatment-review-title">
-      <header className="treatment-review-heading">
-        <div>
+      <div className="treatment-review-heading">
+        <div className="treatment-review-heading-main">
           <h2 id="treatment-review-title">طلبات العلاج والمحادثة</h2>
-          <p>مراجعة الطلب والمرفق، إعداد التسعيرة والبدائل، والتواصل مع المريض ضمن الفرع النشط.</p>
+          <span className="treatment-review-branch">{staff.branches.find((item) => item.id === branchId)?.name ?? 'الفرع النشط'}</span>
         </div>
-        <span className="treatment-review-branch">{staff.branches.find((item) => item.id === branchId)?.name ?? 'الفرع النشط'}</span>
-      </header>
+        <p>مراجعة الوصفة والتسعير والتواصل مع المريض.</p>
+      </div>
       {!!summary && (
         <section className="tr-kpis" aria-label="مؤشرات طابور طلبات العلاج">
           {KPI_CARDS.map((card) => {
             const count = summary[card.summaryKey] ?? 0;
-            const active = boardRef.current?.state?.filter === card.filter;
+            const active = activeFilter === card.filter;
             return (
               <button
                 key={card.filter}
                 type="button"
                 className={'tr-kpi ' + card.tone}
                 aria-pressed={active}
-                onClick={() => void boardRef.current?.setFilter?.(card.filter)}
+                onClick={() => {
+                  setActiveFilter(card.filter);
+                  void boardRef.current?.setFilter?.(card.filter);
+                }}
               >
-                <span className="tr-kpi-icon"><Icon name={card.icon} /></span>
+                <span className="tr-kpi-icon" aria-hidden="true"><Icon name={card.icon} /></span>
                 <span className="tr-kpi-text">
                   <strong>{count}</strong>
                   <small>{card.label}</small>
@@ -133,12 +157,12 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
           })}
         </section>
       )}
-      <p className="treatment-review-limit">
-        تعرض القائمة حتى 100 نتيجة لكل استعلام. أعداد بطاقات المؤشرات تخص الفرع كاملًا، بينما أعداد شرائح التصفية تخص النتائج المحمّلة.
-      </p>
       {error && <Notice kind="error">{error}</Notice>}
       {notice && <Notice kind="success">{notice}</Notice>}
       <div ref={root} className="treatment-review-board" />
+      <p className="treatment-review-limit">
+        تعرض القائمة حتى 100 نتيجة لكل استعلام؛ أعداد البطاقات للفرع كاملًا، بينما أعداد شرائح التصفية تخص النتائج المحمّلة.
+      </p>
     </section>
   );
 }
