@@ -140,3 +140,91 @@ it('excludes customer-only roles from staff role filters', () => {
     'cashier', 'pharmacist',
   ]);
 });
+
+it('honors initialRoleCode in MatrixDialog while keeping pharmacist as default fallback', () => {
+  const { unmount } = render(
+    <MatrixDialog data={data} initialRoleCode="cashier" onClose={vi.fn()} onSaved={vi.fn()} />,
+  );
+  expect((screen.getByLabelText('الدور') as HTMLSelectElement).value).toBe('cashier');
+  unmount();
+  render(<MatrixDialog data={data} initialRoleCode="missing-role" onClose={vi.fn()} onSaved={vi.fn()} />);
+  expect((screen.getByLabelText('الدور') as HTMLSelectElement).value).toBe('pharmacist');
+});
+
+it('renders staff roles as chips and links details, role permissions and back navigation', async () => {
+  const user = userEvent.setup();
+  const staffTeam: TeamData = {
+    branchId: 'a',
+    staff: [
+      {
+        ...member,
+        userId: 'u1',
+        displayName: 'عبدالحفيظ تجريبي',
+        phone: '+967770900099',
+        email: 'multi.roles@example.test',
+        roleCodes: ['accountant', 'branch_manager', 'support_agent'],
+      },
+      { ...member, userId: 'u2', displayName: 'كاشير تجريبي', roleCodes: ['cashier'] },
+    ],
+    access: { ...team.access, actor: 'u9', matrix: true },
+  };
+  request.mockImplementation((path: string) => {
+    if (path === '/admin/staff?workspace=1') return Promise.resolve(staffTeam);
+    if (String(path).startsWith('/admin/roles-matrix')) {
+      return Promise.resolve({
+        ...data,
+        roles: [
+          ...data.roles,
+          { code: 'accountant', name: 'accountant', isActive: true },
+          { code: 'branch_manager', name: 'branch_manager', isActive: true },
+          { code: 'support_agent', name: 'support_agent', isActive: true },
+        ],
+        grants: { ...data.grants, accountant: ['orders.read'], branch_manager: [], support_agent: [] },
+      });
+    }
+    return Promise.resolve({});
+  });
+  const workspace = {
+    activeBranchId: 'a',
+    branches: [{ id: 'a', name: 'الفرع الرئيسي', code: 'MAIN' }],
+    name: 'مدير الصيدلية',
+    role: 'owner',
+    pages: [],
+    data: null,
+    viewerId: 'u9',
+    canAdjust: false,
+    canAddProduct: false,
+    canPrice: false,
+    canPublish: false,
+  };
+  const { Team } = await import('../src/team/Team');
+  const { container } = render(
+    <Team mode="staff" workspace={workspace} refresh={vi.fn()} />,
+  );
+  expect(await screen.findAllByText('عبدالحفيظ تجريبي')).not.toHaveLength(0);
+  const rows = container.querySelectorAll('.ui-table tbody tr');
+  expect(rows.length).toBe(2);
+  const chips = [...rows[0]!.querySelectorAll('.team-role-chip')].map((n) => n.textContent);
+  expect(chips).toEqual(['محاسب', 'مدير الفرع', 'موظف الدعم']);
+  expect((screen.getByLabelText('الحالة') as HTMLSelectElement).textContent).toContain('كل الحالات');
+
+  const detailsButtons = screen.getAllByRole('button', { name: 'التفاصيل' });
+  await user.click(detailsButtons[0]!);
+  const dialog = document.querySelector('dialog.team-dialog') as HTMLDialogElement;
+  expect(dialog.open).toBe(true);
+  expect(dialog.querySelector('.ui-dialog-body')).toBeTruthy();
+  expect(dialog.querySelector('.team-detail-list')?.textContent).toContain('الفرع الرئيسي');
+  expect(dialog.querySelector('.team-detail-list')?.textContent).toContain('+967770900099');
+  expect(dialog.querySelector('.team-detail-roles')?.textContent).toContain('محاسب');
+
+  await user.click(screen.getByRole('button', { name: 'إسناد دور', exact: true }));
+  expect(dialog.textContent).toContain('الأدوار الحالية');
+  expect(screen.getByRole('button', { name: 'رجوع لتفاصيل الموظف' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'رجوع لتفاصيل الموظف' }));
+  expect(dialog.querySelector('.team-detail-list')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'عرض صلاحيات محاسب' }));
+  expect(await screen.findByRole('dialog', { name: /ضبط وتخصيص الصلاحيات/ })).toBeTruthy();
+  const matrixSelects = screen.getAllByLabelText('الدور') as HTMLSelectElement[];
+  expect(matrixSelects.some((s) => s.value === 'accountant')).toBe(true);
+});

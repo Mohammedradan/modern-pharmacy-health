@@ -8,13 +8,18 @@ export function MatrixDialog({
   data,
   onClose,
   onSaved,
+  initialRoleCode,
 }: {
   data: MatrixData;
   onClose: () => void;
   onSaved: () => void;
+  initialRoleCode?: string | undefined;
 }) {
   const [code, role] = useState(
-    data.roles.find((r) => r.code === 'pharmacist')?.code ?? data.roles[0]?.code ?? '',
+    data.roles.find((r) => r.code === initialRoleCode)?.code ??
+      data.roles.find((r) => r.code === 'pharmacist')?.code ??
+      data.roles[0]?.code ??
+      '',
   );
   const [query, search] = useState('');
   const [scope, filter] = useState('');
@@ -75,39 +80,39 @@ export function MatrixDialog({
         </h2>
         <Button disabled={busy} icon="close" aria-label="إغلاق" onClick={() => ref.current?.close()} />
       </div>
-      <small className="team-matrix-role">
-        {roleName(code)}
-        {editable ? ' · التغيير يسري على جميع الفروع' : ' · صلاحيات للقراءة فقط'}
-      </small>
       {review ? (
-        <div className="team-review">
-          <p>
-            أنت على وشك حفظ {changed} تغيير على دور {roleName(code)}. سيُطبَّق على جميع
-            الفروع فور تأكيد الحفظ.
-          </p>
-          <div className="team-review-cols">
-            {added.length > 0 && (
-              <section>
-                <h3 className="team-review-add">سيتم منحها ({added.length})</h3>
-                <ul>
-                  {added.map((c) => (
-                    <li key={c}>{label(c)}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {removed.length > 0 && (
-              <section>
-                <h3 className="team-review-remove">سيتم سحبها ({removed.length})</h3>
-                <ul>
-                  {removed.map((c) => (
-                    <li key={c}>{label(c)}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
+        <>
+          <div className="ui-dialog-body team-matrix-review">
+            <div className="team-review">
+              <p>
+                أنت على وشك حفظ {changed} تغيير على دور {roleName(code)}. سيُطبَّق على جميع
+                الفروع فور تأكيد الحفظ.
+              </p>
+              <div className="team-review-cols">
+                {added.length > 0 && (
+                  <section>
+                    <h3 className="team-review-add">سيتم منحها ({added.length})</h3>
+                    <ul>
+                      {added.map((c) => (
+                        <li key={c}>{label(c)}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {removed.length > 0 && (
+                  <section>
+                    <h3 className="team-review-remove">سيتم سحبها ({removed.length})</h3>
+                    <ul>
+                      {removed.map((c) => (
+                        <li key={c}>{label(c)}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
+            </div>
+            {error && <Notice kind="error">{error}</Notice>}
           </div>
-          {error && <Notice kind="error">{error}</Notice>}
           <div className="ui-actions">
             <Button className="quiet" disabled={busy} onClick={() => setReview(false)}>
               رجوع للتعديل
@@ -116,76 +121,92 @@ export function MatrixDialog({
               {busy ? 'جارٍ الحفظ…' : 'تأكيد الحفظ'}
             </Button>
           </div>
-        </div>
+        </>
       ) : (
         <>
-          <div className="team-tools">
-            <SelectField
-              label="الدور"
-              value={code}
-              options={data.roles.map((r) => ({ value: r.code, label: roleName(r.code) }))}
-              onChange={async (next) => {
-                if (!changed || await confirmAction('تجاهل تعديلات الدور غير المحفوظة؟', { title: 'تجاهل التعديلات' })) {
-                  reset();
-                  role(next);
-                }
-              }}
-            />
-            <SearchField label="بحث في الصلاحيات" value={query} onChange={search} />
-            <SelectField
-              label="النطاق"
-              value={scope}
-              onChange={filter}
-              options={[
-                { value: '', label: 'كل النطاقات' },
-                { value: 'branch', label: 'على مستوى الفرع' },
-                { value: 'global', label: 'على مستوى النظام' },
-              ]}
-            />
-          </div>
-          <div className="team-strip">
-            <div>
-              <strong>
-                {selected.length} من {data.permissions.length} صلاحية مفعّلة
-              </strong>
-              <small>
-                {code === 'owner'
-                  ? 'صلاحيات المالك محمية'
-                  : editable
-                    ? changed
-                      ? 'لديك ' + changed + ' تغيير غير محفوظ.'
-                      : 'عدّل الصلاحيات ثم اضغط حفظ لعرض المراجعة.'
-                    : 'للقراءة فقط'}
-              </small>
-            </div>
-            {editable && changed > 0 && (
-              <Button className="quiet" disabled={busy} onClick={reset}>
-                تراجع
-              </Button>
-            )}
-          </div>
-          {error && <Notice kind="error">{error}</Notice>}
-          {!rows.length && <Notice kind="empty">لا توجد صلاحيات مطابقة.</Notice>}
-          <div className="team-permissions">
-            {rows.map((p) => (
-              <label key={p.code} title={p.code}>
-                <input
-                  type="checkbox"
-                  aria-label={permissionNames[p.code] ?? p.code}
-                  disabled={!editable || busy}
-                  checked={selected.includes(p.code)}
-                  onChange={(e) =>
-                    set(
-                      e.target.checked
-                        ? [...selected, p.code]
-                        : selected.filter((v) => v !== p.code),
-                    )
-                  }
+          <div className="ui-dialog-body team-matrix-top">
+            <div className="team-matrix-filters">
+              <div className="team-matrix-filter">
+                <span className="team-filter-caption">الدور</span>
+                <SelectField
+                  label="الدور"
+                  value={code}
+                  options={data.roles.map((r) => ({ value: r.code, label: roleName(r.code) }))}
+                  onChange={async (next) => {
+                    if (!changed || await confirmAction('تجاهل تعديلات الدور غير المحفوظة؟', { title: 'تجاهل التعديلات' })) {
+                      reset();
+                      role(next);
+                    }
+                  }}
                 />
-                <span className="team-perm-name">{permissionNames[p.code] ?? p.description}</span>
-                <small>{p.scope === 'global' ? 'النظام' : 'الفرع'}</small>
-              </label>
-            ))}
+              </div>
+              <div className="team-matrix-filter team-matrix-search">
+                <span className="team-filter-caption">بحث في الصلاحيات</span>
+                <SearchField label="بحث في الصلاحيات" value={query} onChange={search} />
+              </div>
+              <div className="team-matrix-filter">
+                <span className="team-filter-caption">النطاق</span>
+                <SelectField
+                  label="النطاق"
+                  value={scope}
+                  onChange={filter}
+                  options={[
+                    { value: '', label: 'كل النطاقات' },
+                    { value: 'branch', label: 'على مستوى الفرع' },
+                    { value: 'global', label: 'على مستوى النظام' },
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="team-matrix-summary">
+              <div className="team-matrix-summary-text">
+                <strong>
+                  {selected.length} من {data.permissions.length} صلاحية مفعّلة
+                </strong>
+                <small>
+                  {code === 'owner'
+                    ? 'صلاحيات المالك محمية'
+                    : editable
+                      ? (changed
+                        ? 'لديك ' + changed + ' تغيير غير محفوظ. '
+                        : 'عدّل الصلاحيات ثم اضغط حفظ لعرض المراجعة. ') +
+                        (code !== 'owner' ? 'التغيير يسري على جميع الفروع.' : '')
+                      : 'للقراءة فقط'}
+                </small>
+              </div>
+              {editable && changed > 0 && (
+                <Button className="quiet" disabled={busy} onClick={reset}>
+                  تراجع
+                </Button>
+              )}
+            </div>
+            {error && <Notice kind="error">{error}</Notice>}
+          </div>
+          <div className="team-matrix-list">
+            {!rows.length && <Notice kind="empty">لا توجد صلاحيات مطابقة.</Notice>}
+            {rows.length > 0 && (
+              <div className="team-permissions">
+                {rows.map((p) => (
+                  <label key={p.code} title={p.code}>
+                    <input
+                      type="checkbox"
+                      aria-label={permissionNames[p.code] ?? p.code}
+                      disabled={!editable || busy}
+                      checked={selected.includes(p.code)}
+                      onChange={(e) =>
+                        set(
+                          e.target.checked
+                            ? [...selected, p.code]
+                            : selected.filter((v) => v !== p.code),
+                        )
+                      }
+                    />
+                    <span className="team-perm-name">{permissionNames[p.code] ?? p.description}</span>
+                    <small>{p.scope === 'global' ? 'النظام' : 'الفرع'}</small>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
           <div className="ui-actions">
             <Button className="quiet" disabled={busy} onClick={() => ref.current?.close()}>
