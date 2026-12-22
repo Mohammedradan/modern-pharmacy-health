@@ -3,12 +3,11 @@ import { Button, Icon, Notice } from '../ui/controls';
 import { writer } from '../command';
 import { amount } from '../directory/model';
 import { statusLabel } from '../orders';
-import { OrderStepper } from '../orders/OrderStepper';
+import { formatOrderMoment, OrderStepper } from '../orders/OrderStepper';
 import {
   actions,
   available,
   command,
-  date,
   message,
   methodName,
   quantity,
@@ -26,41 +25,102 @@ export function Contact({
   phone,
   address,
   notes,
+  courier,
 }: {
   name: string;
   phone: string | null;
   address?: string | null | undefined;
   notes?: string | null | undefined;
+  courier?: string | null | undefined;
 }) {
   const number = phone?.replace(/[^0-9+]/g, '');
+  const hasRows = Boolean(phone || address || notes || courier);
   return (
     <div className="dispatch-contact">
-      <strong>
-        <Icon name="user" />
-        {name}
-      </strong>
-      {phone && (
-        <a href={'tel:' + number}>
-          <bdi dir="ltr">{phone}</bdi> · اتصال
-        </a>
-      )}
-      {address && (
-        <div>
-          <Icon name="pin" />
-          {address}
+      <div className="dispatch-contact-head">
+        <span className="dispatch-contact-avatar" aria-hidden="true">
+          <Icon name="user" />
+        </span>
+        <div className="dispatch-contact-identity">
+          <span className="dispatch-kicker">العميل</span>
+          <strong className="dispatch-contact-name">{name}</strong>
         </div>
+      </div>
+      {hasRows && (
+        <dl className="dispatch-contact-rows">
+          {phone && (
+            <>
+              <dt>الهاتف</dt>
+              <dd>
+                <a className="dispatch-phone-link" href={'tel:' + number}>
+                  <bdi dir="ltr">{phone}</bdi>
+                  <span className="dispatch-call-chip">اتصال</span>
+                </a>
+              </dd>
+            </>
+          )}
+          {address && (
+            <>
+              <dt>العنوان</dt>
+              <dd className="dispatch-contact-address">{address}</dd>
+            </>
+          )}
+          {notes && (
+            <>
+              <dt>ملاحظات</dt>
+              <dd className="dispatch-contact-notes">{notes}</dd>
+            </>
+          )}
+          {courier && (
+            <>
+              <dt>المندوب</dt>
+              <dd>{courier}</dd>
+            </>
+          )}
+        </dl>
       )}
-      {notes && <div>ملاحظات: {notes}</div>}
     </div>
   );
 }
-function Details({ order: o, canOpenPos }: { order: Order; canOpenPos: boolean }) {
+function Details({
+  order: o,
+  canOpenPos,
+  branchName,
+}: {
+  order: Order;
+  canOpenPos: boolean;
+  branchName: string;
+}) {
   const hold = o.hold;
+  const holdText = hold
+    ? hold.status === 'active'
+      ? 'نشط'
+      : { expired: 'منتهي الصلاحية', released: 'تم تحريره', consumed: 'تم صرفه' }[hold.status]
+    : 'لا يوجد';
   return (
-    <>
-      <div className="dispatch-head">
-        <span className={'status ' + o.status}>{statusLabel(o.status)}</span>
-        {methodName(o.delivery_method)} · {date(o.submitted_at)}
+    <div className="dispatch-details">
+      <div className="dispatch-summary">
+        <div className="dispatch-summary-top">
+          <span className={'status ' + o.status}>{statusLabel(o.status)}</span>
+          <span className="dispatch-method-tag">
+            <Icon name={o.delivery_method === 'delivery' ? 'courier' : 'building'} />
+            {methodName(o.delivery_method)}
+          </span>
+        </div>
+        <div className="dispatch-summary-meta">
+          <div className="dispatch-meta-cell">
+            <span className="dispatch-meta-label">الفرع</span>
+            <span className="dispatch-meta-value">{branchName}</span>
+          </div>
+          <div className="dispatch-meta-cell">
+            <span className="dispatch-meta-label">وقت الإرسال</span>
+            <span className="dispatch-meta-value dispatch-time-value">
+              <time dateTime={o.submitted_at}>
+                <bdi dir="ltr">{formatOrderMoment(o.submitted_at)}</bdi>
+              </time>
+            </span>
+          </div>
+        </div>
       </div>
       <OrderStepper status={o.status} method={o.delivery_method} events={o.events} />
       <Contact
@@ -68,59 +128,111 @@ function Details({ order: o, canOpenPos }: { order: Order; canOpenPos: boolean }
         phone={o.contact_phone}
         address={o.delivery_address}
         notes={o.delivery_notes}
+        courier={o.fulfillment?.courierName}
       />
-      {o.fulfillment?.courierName && <p>المندوب: {o.fulfillment.courierName}</p>}
-      <h3>أصناف الطلب ({o.lines.length})</h3>
-      {o.lines.map((l) => (
-        <div key={l.id} className="dispatch-line">
-          <strong>
-            {l.name} {l.requiresPrescription && <span>يتطلب وصفة معتمدة</span>}
-          </strong>
-          <div>
-            <bdi>{quantity(l.enteredQuantityNumerator, l.enteredQuantityDenominator)}</bdi> {l.unit}
-          </div>
-          <small>
-            <bdi>{l.sku}</bdi>
-          </small>
-          <small>
-            سعر الوحدة:{' '}
-            <bdi>
-              {l.quotedUnitPriceMinor === null
-                ? 'غير محدد'
-                : amount(l.quotedUnitPriceMinor, o.scale, l.currencyCode)}
-            </bdi>
-          </small>
+      <section className="dispatch-items" aria-label="أصناف الطلب">
+        <div className="dispatch-section-head">
+          <h3 className="dispatch-section-title">أصناف الطلب</h3>
+          <span className="dispatch-count-badge">{o.lines.length}</span>
         </div>
-      ))}
-      <p className="hold">
-        <Icon name="inventory" /> حجز المخزون:{' '}
-        {hold
-          ? {
-              active: 'نشط حتى ' + date(hold.expiresAt),
-              expired: 'منتهي الصلاحية',
-              released: 'تم تحريره',
-              consumed: 'تم صرفه',
-            }[hold.status]
-          : 'لا يوجد'}
-      </p>
-      {o.sale && (
-        <p className="hold">
-          <Icon name="cart" /> البيع: <bdi>{o.sale.saleNumber}</bdi> ·{' '}
-          {o.sale.invoiceId
-            ? 'فاتورة ' +
-              (o.sale.invoiceStatus === 'issued' ? 'صادرة' : o.sale.invoiceStatus) +
-              (o.sale.settlementStatus === 'paid'
-                ? ' · مسددة'
-                : o.sale.settlementStatus === 'credit'
-                  ? ' · آجلة'
-                  : '')
-            : 'بانتظار إصدار الفاتورة من نقطة البيع'}
-        </p>
-      )}
-      {o.sale && !o.sale.invoiceId && canOpenPos && (
-        <p>
-          <a href={'/app/pos?sale=' + encodeURIComponent(o.sale.id)}>فتح البيع في نقطة البيع</a>
-        </p>
+        {o.lines.length ? (
+          <div className="dispatch-items-list">
+            {o.lines.map((l) => (
+              <div key={l.id} className="dispatch-line">
+                <div className="dispatch-line-top">
+                  <strong className="dispatch-item-name">{l.name}</strong>
+                  <span className="dispatch-item-qty">
+                    <bdi dir="ltr">
+                      {quantity(l.enteredQuantityNumerator, l.enteredQuantityDenominator)}
+                    </bdi>
+                    <span>{l.unit}</span>
+                  </span>
+                </div>
+                {l.requiresPrescription && (
+                  <div className="dispatch-item-badges">
+                    <span className="dispatch-rx-badge">
+                      <Icon name="prescription" />
+                      <span>يتطلب وصفة معتمدة</span>
+                    </span>
+                  </div>
+                )}
+                <div className="dispatch-line-meta">
+                  <span className="dispatch-item-sku">
+                    <span className="dispatch-meta-label">الرمز</span>
+                    <bdi dir="ltr">{l.sku}</bdi>
+                  </span>
+                  <span className="dispatch-item-price">
+                    <span className="dispatch-meta-label">سعر الوحدة</span>
+                    <bdi className="dispatch-price-value">
+                      {l.quotedUnitPriceMinor === null
+                        ? 'غير محدد'
+                        : amount(l.quotedUnitPriceMinor, o.scale, l.currencyCode)}
+                    </bdi>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="dispatch-empty-lines">لا توجد أصناف مسجّلة لهذا الطلب.</p>
+        )}
+      </section>
+      {(hold || o.sale) && (
+        <div className="dispatch-ops">
+          <div className="dispatch-ops-row">
+            <span className="dispatch-ops-icon" aria-hidden="true">
+              <Icon name="inventory" />
+            </span>
+            <div className="dispatch-ops-text">
+              <span className="dispatch-meta-label">حجز المخزون</span>
+              <strong className="dispatch-ops-value">
+                {hold ? (
+                  hold.status === 'active' ? (
+                    <span className="dispatch-hold-active">
+                      <span>نشط حتى</span>
+                      <bdi dir="ltr">{formatOrderMoment(hold.expiresAt)}</bdi>
+                    </span>
+                  ) : (
+                    holdText
+                  )
+                ) : (
+                  'لا يوجد'
+                )}
+              </strong>
+            </div>
+          </div>
+          {o.sale && (
+            <div className="dispatch-ops-row">
+              <span className="dispatch-ops-icon" aria-hidden="true">
+                <Icon name="cart" />
+              </span>
+              <div className="dispatch-ops-text">
+                <span className="dispatch-meta-label">البيع</span>
+                <strong className="dispatch-ops-value dispatch-sale-number">
+                  <bdi dir="ltr">{o.sale.saleNumber}</bdi>
+                </strong>
+                <small className="dispatch-sale-status">
+                  {o.sale.invoiceId
+                    ? 'فاتورة ' +
+                      (o.sale.invoiceStatus === 'issued' ? 'صادرة' : o.sale.invoiceStatus) +
+                      (o.sale.settlementStatus === 'paid'
+                        ? ' · مسددة'
+                        : o.sale.settlementStatus === 'credit'
+                          ? ' · آجلة'
+                          : '')
+                    : 'بانتظار إصدار الفاتورة من نقطة البيع'}
+                </small>
+              </div>
+            </div>
+          )}
+          {o.sale && !o.sale.invoiceId && canOpenPos && (
+            <div className="dispatch-ops-footer">
+              <a className="ui-button quiet dispatch-pos-link" href={'/app/pos?sale=' + encodeURIComponent(o.sale.id)}>
+                فتح البيع في نقطة البيع
+              </a>
+            </div>
+          )}
+        </div>
       )}
       {o.status === 'ready' && !o.handoverReady && (
         <p className="warn">
@@ -129,20 +241,44 @@ function Details({ order: o, canOpenPos }: { order: Order; canOpenPos: boolean }
             : 'التسليم معلّق حتى تحويل الطلب إلى بيع وإصدار فاتورة مسوّاة نقدًا أو آجلًا.'}
         </p>
       )}
-      <details>
-        <summary>سجل الطلب ({o.events.length})</summary>
-        {o.events.map((e, i) => (
-          <p key={i}>
-            {e.eventType === 'sale_converted'
-              ? 'تحويل إلى بيع'
-              : e.eventType === 'pickup_collected'
-                ? 'استلام من الفرع'
-                : statusLabel(e.toStatus ?? e.eventType)}{' '}
-            · {date(e.occurredAt)} {e.reason === 'reservation_expired' ? 'انتهى الحجز' : e.reason}
-          </p>
-        ))}
+      <details className="dispatch-log">
+        <summary>
+          <span className="dispatch-log-title">
+            <Icon name="audit" />
+            <span>سجل الطلب</span>
+          </span>
+          <span className="dispatch-log-tools">
+            <span className="dispatch-count-badge">{o.events.length}</span>
+            <span className="dispatch-log-chevron" aria-hidden="true">
+              <Icon name="chevron" />
+            </span>
+          </span>
+        </summary>
+        <ul className="dispatch-log-list">
+          {o.events.map((e, i) => (
+            <li key={i} className="dispatch-log-item">
+              <div className="dispatch-log-line">
+                <strong>
+                  {e.eventType === 'sale_converted'
+                    ? 'تحويل إلى بيع'
+                    : e.eventType === 'pickup_collected'
+                      ? 'استلام من الفرع'
+                      : statusLabel(e.toStatus ?? e.eventType)}
+                </strong>
+                <time dateTime={e.occurredAt}>
+                  <bdi dir="ltr">{formatOrderMoment(e.occurredAt)}</bdi>
+                </time>
+              </div>
+              {e.reason && (
+                <small className="dispatch-log-reason">
+                  {e.reason === 'reservation_expired' ? 'انتهى الحجز' : e.reason}
+                </small>
+              )}
+            </li>
+          ))}
+        </ul>
       </details>
-    </>
+    </div>
   );
 }
 type Props = {
@@ -245,6 +381,7 @@ export function OrderDialog({
     }
   }
   const negative = action === 'fail' || action === 'reject';
+  const viewActions = order && !action ? available(order, rights) : [];
   return (
     <dialog
       className="ui-dialog dispatch-dialog"
@@ -255,67 +392,86 @@ export function OrderDialog({
         if (!busy) close();
       }}
     >
-      <div className="dispatch-head">
+      <div className="ui-title">
         <h2 id="dispatch-title">
-          طلب <bdi>{row.orderNumber}</bdi>
+          <Icon name="orders" />
+          <span>
+            طلب <bdi dir="ltr">{row.orderNumber}</bdi>
+          </span>
         </h2>
-        <Button className="quiet" icon="close" disabled={busy} aria-label="إغلاق" onClick={close} />
+        <Button icon="close" disabled={busy} aria-label="إغلاق" onClick={close} />
       </div>
-      <small>{branchName}</small>
-      {note && <Notice kind="success">{note}</Notice>}
-      {action ? (
-        <>
-          <h3>{actions[action]}</h3>
-          <Contact
-            name={order?.contact_name ?? row.contactName}
-            phone={order?.contact_phone ?? row.contactPhone}
-            address={order?.delivery_address ?? row.address}
-          />
-          {action === 'accept' && <p>يُحجز المخزون المتاح دون ترحيل بيع أو تحصيل مبلغ.</p>}
-          {action === 'convert-to-sale' && (
-            <p>يُرحّل البيع ويرصّد المخزون المحجوز دون تسجيل تحصيل. تصدر الفاتورة لاحقًا من نقطة البيع.</p>
-          )}
-          {action === 'assign-courier' &&
-            (roster ? (
-              roster.length ? (
-                <div className="dispatch-assignment">
-                  <label htmlFor="dispatch-courier">المندوب</label>
-                  <select id="dispatch-courier" className="ui-select" value={courier} onChange={(e) => setCourier(e.target.value)} disabled={busy}>
-                    <option value="">اختر المندوب</option>
-                    {roster.map((c) => (
-                      <option key={c.id} value={c.id}>{c.displayName}{c.phone ? ` · ${c.phone}` : ''}</option>
-                    ))}
-                  </select>
-                  {!courier && <small>اختر مندوبًا لتفعيل تأكيد العملية.</small>}
-                </div>
+      <div className="ui-dialog-body dispatch-body">
+        {note && <Notice kind="success">{note}</Notice>}
+        {action ? (
+          <div className="dispatch-action-body">
+            <div className="dispatch-action-intro">
+              <h3 className="dispatch-action-heading">{actions[action]}</h3>
+              <span className="dispatch-action-branch">
+                <Icon name="branches" />
+                <span>{branchName}</span>
+              </span>
+            </div>
+            <Contact
+              name={order?.contact_name ?? row.contactName}
+              phone={order?.contact_phone ?? row.contactPhone}
+              address={order?.delivery_address ?? row.address}
+            />
+            {action === 'accept' && (
+              <p className="dispatch-info-note">يُحجز المخزون المتاح دون ترحيل بيع أو تحصيل مبلغ.</p>
+            )}
+            {action === 'convert-to-sale' && (
+              <p className="dispatch-info-note">
+                يُرحّل البيع ويرصّد المخزون المحجوز دون تسجيل تحصيل. تصدر الفاتورة لاحقًا من نقطة البيع.
+              </p>
+            )}
+            {action === 'assign-courier' &&
+              (roster ? (
+                roster.length ? (
+                  <div className="dispatch-assignment">
+                    <label htmlFor="dispatch-courier">المندوب</label>
+                    <select id="dispatch-courier" className="ui-select" value={courier} onChange={(e) => setCourier(e.target.value)} disabled={busy}>
+                      <option value="">اختر المندوب</option>
+                      {roster.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.displayName}
+                          {c.phone ? ' · \u2066' + c.phone + '\u2069' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {!courier && <small className="dispatch-field-hint">اختر مندوبًا لتفعيل تأكيد العملية.</small>}
+                  </div>
+                ) : (
+                  <Notice kind="empty">لا يوجد مندوب آخر متاح في الفرع.</Notice>
+                )
               ) : (
-                <Notice kind="empty">لا يوجد مندوب آخر متاح في الفرع.</Notice>
-              )
-            ) : (
-              !error && <Notice kind="loading">تحميل المندوبين…</Notice>
-            ))}
-          {(negative || action === 'revalidate') && (
-            <label>
-              السبب (3–500 حرف)
-              <textarea
-                maxLength={500}
-                value={reason}
-                disabled={busy}
-                onChange={(e) => explain(e.target.value)}
-              />
-            </label>
-          )}
-          {(action === 'deliver' || action === 'collect') && (
-            <p>أكّد فقط بعد استلام العميل للطلب فعليًا.</p>
-          )}
-        </>
-      ) : order ? (
-        <Details order={order} canOpenPos={canOpenPos} />
-      ) : (
-        !error && <Notice kind="loading">تحميل الطلب…</Notice>
-      )}
-      {error && <Notice kind="error">{error}</Notice>}
-      <div className="dispatch-actions">
+                !error && <Notice kind="loading">تحميل المندوبين…</Notice>
+              ))}
+            {(negative || action === 'revalidate') && (
+        <label className="dispatch-field">
+          <span>
+            السبب <bdi dir="ltr">(3–500)</bdi> حرف
+          </span>
+                <textarea
+                  maxLength={500}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => explain(e.target.value)}
+                />
+              </label>
+            )}
+            {(action === 'deliver' || action === 'collect') && (
+              <p className="dispatch-info-note">أكّد فقط بعد استلام العميل للطلب فعليًا.</p>
+            )}
+          </div>
+        ) : order ? (
+          <Details order={order} canOpenPos={canOpenPos} branchName={branchName} />
+        ) : (
+          !error && <Notice kind="loading">تحميل الطلب…</Notice>
+        )}
+        {error && <Notice kind="error">{error}</Notice>}
+      </div>
+      <div className={'ui-actions dispatch-actions' + (!action && viewActions.length === 0 ? ' is-refresh-only' : '')}>
         {action ? (
           <>
             <Button
@@ -331,22 +487,21 @@ export function OrderDialog({
           </>
         ) : (
           <>
-            {order &&
-              available(order, rights).map((a) => (
-                <Button
-                  key={a}
-                  className={a === 'reject' ? 'negative' : ''}
-                  onClick={() => {
-                    reset();
-                    choose(a);
-                  }}
-                >
-                  {a === 'assign-courier' && order.fulfillment?.courierUserId
-                    ? 'تغيير المندوب'
-                    : actions[a]}
-                </Button>
-              ))}
-            <Button className="quiet" icon="refresh" onClick={update}>
+            {viewActions.map((a, index) => (
+              <Button
+                key={a}
+                className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
+                onClick={() => {
+                  reset();
+                  choose(a);
+                }}
+              >
+                {a === 'assign-courier' && order?.fulfillment?.courierUserId
+                  ? 'تغيير المندوب'
+                  : actions[a]}
+              </Button>
+            ))}
+            <Button className="quiet dispatch-refresh-btn" icon="refresh" onClick={update}>
               تحديث الطلب
             </Button>
           </>
