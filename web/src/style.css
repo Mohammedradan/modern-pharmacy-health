@@ -248,7 +248,7 @@ h2 svg,
   color: var(--brand);
 }
 .bell,
-.account span,
+.account > span,
 .metrics > a > span,
 .alert span {
   display: grid;
@@ -265,12 +265,13 @@ h2 svg,
   padding-inline-start: 20px;
   border-inline-start: 1px solid var(--line);
 }
-.account span,
+.account > span,
 .green {
   background: var(--success-soft);
   color: var(--brand);
 }
-.account span {
+/* Only the avatar: the role label nests its own spans. */
+.account > span {
   border-radius: 50%;
   font-size: 18px;
 }
@@ -676,7 +677,7 @@ footer {
     padding: 0;
     border: none;
   }
-  .account span,
+  .account > span,
   .bell {
     width: 40px;
     height: 40px;

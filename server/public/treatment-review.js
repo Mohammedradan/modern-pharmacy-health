@@ -412,7 +412,9 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     }
     viewer.append(stage, tools);
 
-    if (canReview && request.attachment && ['prescription_image', 'medicine_name', 'symptom_consultation'].includes(request.requestType)) {
+    // A rejected or cancelled request can no longer be verified; an earlier verification stays visible.
+    const verifiable = request.prescriptionVerifiedAt || !['rejected', 'cancelled'].includes(request.status);
+    if (canReview && verifiable && request.attachment && ['prescription_image', 'medicine_name', 'symptom_consultation'].includes(request.requestType)) {
       const verify = el('button', 'secondary');
       verify.type = 'button'; verify.className = 'secondary tr-verify-btn'; verify.append(svgIcon('check'), request.prescriptionVerifiedAt ? 'مطابقة الوصفة مؤشرة' : 'تأشير مطابقة الوصفة');
       verify.disabled = Boolean(request.prescriptionVerifiedAt);
@@ -447,6 +449,9 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       panel.append(el('p', 'tr-note-banner', request.status === 'converted_to_order'
         ? 'تم اعتماد هذا الطلب وتحويله إلى أمر شراء. التسعيرة والمحادثة محفوظتان كمرجع.'
         : 'الطلب مغلق؛ لا يمكن تعديل التسعيرة أو إرسال عرض جديد.'));
+      // The server refuses every pricing action from here on, so only show what was saved.
+      panel.append(...savedQuote(request));
+      return panel;
     }
 
     const searchWrap = el('div', 'tr-field tr-suggest-wrap');
@@ -563,6 +568,38 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     state.pricing = { panel, cartList, totalValue, notes, usage };
     renderQuoteCart();
     return panel;
+  }
+
+  /** Read-only copy of the last sent quote; unsent edits are never shown as saved. */
+  function savedQuote(request) {
+    const nodes = [];
+    const items = request.items || [];
+    if (items.length) {
+      const list = el('div', 'tr-cart-list');
+      let total = 0n;
+      for (const line of items) {
+        const row = el('div', 'tr-cart-row');
+        const info = el('div', 'tr-cart-info');
+        const title = el('strong', '', line.name);
+        if (line.isAlternative) title.append(el('span', 'tr-alt-flag', 'بديل'));
+        const divisor = String(line.quantityDenominator || '1');
+        const quantity = String(line.quantityNumerator) + (divisor === '1' ? '' : '/' + divisor);
+        info.append(title,
+          // The Latin SKU goes last so it cannot pull the price away from its currency.
+          el('small', '', 'الكمية: ' + quantity + ' · ' + formatMinor(line.unitPriceMinor, 2, request.currencyCode) + ' · ' + line.sku));
+        if (line.dosageNote) info.append(el('small', '', 'الجرعة: ' + line.dosageNote));
+        row.append(info);
+        list.append(row);
+        try { total += BigInt(line.lineTotalMinor); } catch {}
+      }
+      const totalRow = el('div', 'tr-total-row');
+      totalRow.append(el('span', '', 'إجمالي العرض'),
+        el('strong', '', formatMinor(request.quotedTotalMinor ?? total.toString(), 2, request.currencyCode || 'YER')));
+      nodes.push(list, totalRow);
+    }
+    if (request.pharmacistNotes) nodes.push(el('p', 'muted', 'ملاحظات الصيدلي: ' + request.pharmacistNotes));
+    if (request.usageInstructions) nodes.push(el('p', 'muted', 'تعليمات الاستخدام: ' + request.usageInstructions));
+    return nodes;
   }
 
   // The catalogue panel is long-lived: adding a product only repaints the cart, so
@@ -779,7 +816,8 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     chatPanel.id = 'tr-panel-chat';
     chatPanel.hidden = true;
     const quick = el('div', 'tr-quick-replies');
-    if (canReview) for (const text of QUICK_REPLIES) {
+    // Quick replies fill the composer, which a closed conversation no longer has.
+    if (canReview && !CLOSED.has(request.status)) for (const text of QUICK_REPLIES) {
       const button = el('button', '');
       button.type = 'button';
       button.textContent = text;

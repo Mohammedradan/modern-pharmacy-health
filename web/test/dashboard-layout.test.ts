@@ -45,6 +45,11 @@ describe('responsive dashboard composition', () => {
   });
 
 
+  it('draws the account avatar circle on the avatar only, not on the nested role label', () => {
+    expect(styles).toMatch(/\.account > span \{[^}]*border-radius:\s*50%/);
+    expect(styles).not.toMatch(/\.account span\b/);
+  });
+
   it('uses the light emerald staff rail from the approved reference', () => {
     expect(styles).toContain('.staff-layout > aside,');
     expect(styles).toMatch(/\.staff-layout > aside,[\s\S]*?background:\s*var\(--surface\)/);
