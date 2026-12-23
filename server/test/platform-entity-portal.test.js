@@ -49,6 +49,24 @@ test('entity portal request panel reflects only the existing registration lifecy
   assert.match(js, /profile\.status/);
 });
 
+test('partner pharmacist sections stay inside the three-section workspace', () => {
+  for (const tab of ['partner_inbound', 'partner_purchasing']) {
+    assert.match(html, new RegExp('data-entity-tab="' + tab + '"[^>]*data-module="' + tab + '"'));
+    assert.match(html, new RegExp('id="panel-' + tab.replace(/_/g, '-') + '"[^>]*data-entity-panel="' + tab + '"[^>]*data-module="' + tab + '"'));
+  }
+  assert.match(js, /setupEntityTabs\(profile\)[\s\S]*'partner_inbound', 'partner_purchasing'/);
+  assert.match(js, /\$\('\[data-entity-tab="requests"\]'\)\.hidden = isPartner/);
+  assert.match(js, /setupPartnerPortal\(\)/);
+  assert.match(js, /\/partner\/inbox\//);
+  assert.match(js, /\/partner\/purchases/);
+  assert.match(js, /\/partner\/exchanges/);
+  assert.match(css, /\.partner-workspace/);
+  assert.match(html, /صندوق الطلبات الواردة/);
+  assert.match(html, /مشترياتي وطلبات التبادل/);
+  assert.match(html, /الملف الشخصي/);
+  assert.equal((html.match(/data-entity-tab=/g) || []).length, 5);
+});
+
 test('entity portal tabs meet mobile touch and keyboard focus requirements', () => {
   assert.match(css, /\.entity-tabs button\s*\{[\s\S]*?min-height:\s*44px/);
   assert.match(css, /\.entity-tabs button:focus-visible\s*\{/);

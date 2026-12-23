@@ -125,7 +125,7 @@ function cleanIcon(value) {
 
 function cleanModules(value) {
   if (!Array.isArray(value)) throw new EntityPlatformError('INVALID_CATEGORY', 'enabledModules must be an array.');
-  const allowed = new Set(['storefront', 'profile', 'stats', 'offers']);
+  const allowed = new Set(['storefront', 'profile', 'stats', 'offers', 'partner_inbound', 'partner_purchasing']);
   const modules = [];
   for (const entry of value) {
     const moduleName = typeof entry === 'string' ? entry.trim() : '';

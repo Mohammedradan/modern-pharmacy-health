@@ -1,5 +1,5 @@
 import { it, expect, vi, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { displayMinor, toMinor, writer, readProduct } from '../src/catalog/model';
 import { Catalog } from '../src/catalog/Catalog';
@@ -115,6 +115,45 @@ it('shows separated product details, accessible section controls and barcode rep
     expect(screen.getByText('اسحب لعرض بقية الأقسام ←')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'الباركود' }));
     expect(screen.getByLabelText('أوافق على استبدال الربط السابق لهذا الباركود إن وُجد.').hasAttribute('required')).toBe(true);
+  } finally {
+    HTMLDialogElement.prototype.showModal = original;
+  }
+});
+
+it('offers an optional wholesale price in dark/light dialog and posts to the separate wholesale book', async () => {
+  const { Editor } = await import('../src/catalog/Editor');
+  const original = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const user = userEvent.setup();
+  request.mockImplementation(async (path: string) => {
+    if (path === '/catalog/products/p') return {
+      branchId: 'a',
+      product: {
+        id: 'p', name: 'دواء', sku: 'MP-009', genericName: null, categoryId: null,
+        baseUnitId: 'u', trackingPolicy: 'not_tracked', isSplittable: 1, isActive: true,
+        requiresPrescription: false, canManageLifecycle: false, hasInventoryHistory: false,
+      },
+      units: [{ id: 'pu', name: 'علبة', unitId: 'u', versionNo: 1, toBaseNumerator: '1', toBaseDenominator: '1', canPurchase: 1, canSell: 1, validTo: null }],
+      barcodes: [],
+      prices: [{ unitName: 'علبة', currencyCode: 'YER', minorUnitScale: 2, amountMinor: '5000', source: 'global' }],
+      wholesalePrices: [{ unitName: 'علبة', currencyCode: 'YER', minorUnitScale: 2, amountMinor: '3200' }],
+      currencies: [{ code: 'YER', name: 'ريال يمني', minorUnitScale: 2 }],
+    };
+    return {};
+  });
+  try {
+    render(<Editor access={{ manage: true, price: true, branchId: 'a', branchName: 'الفرع' }} tax={{ categories: [], units: [] }} target={{ kind: 'products', id: 'p' }} close={() => {}} saved={() => {}} />);
+    expect(await screen.findByText('32.00 ر.ي')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'التسعير' }));
+    expect(screen.getByRole('option', { name: 'سعر الجملة للصيادلة الشركاء' })).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('نطاق السعر'), 'wholesale');
+    await user.type(screen.getByLabelText('السعر بالعملة المحددة'), '45.00');
+    await user.click(screen.getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith(
+      '/catalog/products/p/wholesale-prices',
+      expect.objectContaining({ method: 'POST', body: expect.objectContaining({ amountMinor: '4500', currencyCode: 'YER' }) }),
+    ));
   } finally {
     HTMLDialogElement.prototype.showModal = original;
   }

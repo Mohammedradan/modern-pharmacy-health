@@ -17,6 +17,7 @@ import { createPrescriptionsHttpHandlers } from './src/platform/prescriptions/ht
 import { createTreatmentRequestsHttpHandlers } from './src/platform/treatment-requests/http-treatment-requests.js';
 import { createAdminHttpHandlers } from './src/platform/admin/http-admin.js';
 import { createEntityHttpHandlers } from './src/platform/entities/http-entities.js';
+import { createPartnerHttpHandlers } from './src/platform/partner/http-partner.js';
 import { assertDatabaseReady } from './src/platform/runtime/readiness.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
@@ -63,7 +64,8 @@ const treatmentRequestsHandler = createTreatmentRequestsHttpHandlers(db, { allow
   publicDir:join(serverDir,'public'),defaultCountryCode:process.env.PHARMACY_DEFAULT_COUNTRY_CODE || '+967' });
 const adminHandler = createAdminHttpHandlers(db, { allowedOrigins, secureCookies });
 const entityHandler = createEntityHttpHandlers(db, { allowedOrigins, secureCookies, throttleSecret });
-const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, treatmentRequestsHandler, identityHandler, adminHandler, entityHandler });
+const partnerHandler = createPartnerHttpHandlers(db, { allowedOrigins, secureCookies });
+const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, treatmentRequestsHandler, identityHandler, adminHandler, entityHandler, partnerHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,
   trustedProxyAddresses,

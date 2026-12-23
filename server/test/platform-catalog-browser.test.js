@@ -54,7 +54,10 @@ test('catalog browser uses authorized platform catalog reads and server-side sea
  assert.match(script,/form\.addEventListener\('input',reset\);form\.addEventListener\('change',reset\)/);
  assert.match(script,/resetCommandKey\(\$\(id\)\)/);
  assert.match(script,/statusButton\.disabled=false/);
- assert.equal([...script.matchAll(/effectiveAt:commandEffectiveAt\(form\)/g)].length,3);
+ assert.match(html,/id="wholesale-price-form"/);
+ assert.match(script,/wholesalePrices/);
+ assert.match(script,/\/wholesale-prices/);
+ assert.equal([...script.matchAll(/effectiveAt:commandEffectiveAt\(form\)/g)].length,4);
  assert.match(script,/canManageLifecycle/);
  assert.match(script,/status/);
  assert.match(script,/storefrontsHidden/);

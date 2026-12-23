@@ -85,7 +85,7 @@ async function showProductDetail(productId,rethrow=false){
   const data=await api.request('/catalog/products/'+encodeURIComponent(productId));
   const p=data.product,unitNames=new Map((data.units||[]).map(u=>[u.id,u.name+(u.symbol?' ('+u.symbol+')':'')])),unitNamesById=new Map((data.units||[]).map(u=>[u.unitId,u.name+(u.symbol?' ('+u.symbol+')':'')]));
   state.detail=p;state.branchId=data.branchId;state.currencies=data.currencies||[];
-  for(const id of ['#product-edit-form','#product-unit-form','#barcode-form','#branch-price-form'])resetCommandKey($(id));
+  for(const id of ['#product-edit-form','#product-unit-form','#barcode-form','#branch-price-form','#wholesale-price-form'])resetCommandKey($(id));
   const statusButton=$('#product-status-button');
   statusButton.disabled=false;
   statusButton.hidden=!p.canManageLifecycle;
@@ -122,6 +122,8 @@ async function showProductDetail(productId,rethrow=false){
     fillSelect($('#barcode-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
   fillSelect($('#price-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
+  fillSelect($('#wholesale-unit'),currentUnits.map(u=>option(u.id,unitNames.get(u.id)||u.code)),'اختر الوحدة');
+  fillSelect($('#wholesale-currency'),state.currencies.map(x=>option(x.code,x.name+' ('+x.code+')')),'اختر العملة');
   $('#detail-name').textContent=p.name;$('#detail-sku').textContent='رمز الصنف: '+p.sku;
   $('#detail-summary').innerHTML='<div><span>الاسم العلمي</span><strong>'+esc(p.genericName||'—')+'</strong></div>'+
    '<div><span>الوحدة الأساسية</span><strong>'+esc(unitNamesById.get(p.baseUnitId)||p.baseUnitId)+'</strong></div>'+
@@ -130,7 +132,9 @@ async function showProductDetail(productId,rethrow=false){
    '<div><span>الحالة</span><strong>'+ (p.isActive?'نشط':'موقوف')+'</strong></div>';
   const bars=(data.barcodes||[]).filter(b=>!b.validTo);
   $('#detail-barcodes').innerHTML=bars.length?bars.map(b=>'<div class="detail-list-item"><strong>'+esc(b.code)+'</strong><span>'+esc(unitNames.get(b.productUnitId)||'وحدة غير معروفة')+'</span>'+(b.isPrimary?'<i class="pill">رئيسي</i>':'')+'</div>').join(''):'<p class="muted">لا يوجد باركود ساري لهذا الصنف.</p>';
-  $('#detail-prices').innerHTML=(data.prices||[]).length?data.prices.map(p=>'<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(currencyName(p.currencyCode))+'</td><td>'+ (p.source==='branch'?'سعر خاص بالفرع':'السعر العام')+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">لا يوجد سعر ساري حالياً.</td></tr>';
+  const priceRows=(data.prices||[]).map(p=>'<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(currencyName(p.currencyCode))+'</td><td>'+ (p.source==='branch'?'سعر خاص بالفرع':'السعر العام')+'</td></tr>');
+  for(const p of (data.wholesalePrices||[])) priceRows.push('<tr><td>'+esc(p.unitName)+'</td><td class="price-value">'+esc(formatMinor(p.amountMinor,p.minorUnitScale))+'</td><td>'+esc(currencyName(p.currencyCode))+'</td><td>سعر الجملة للشركاء</td></tr>');
+  $('#detail-prices').innerHTML=priceRows.length?priceRows.join(''):'<tr><td colspan="4" class="empty">لا يوجد سعر ساري حالياً.</td></tr>';
   panel.scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){panel.hidden=true;if(rethrow)throw e;msg(e.message||'تعذر تحميل تفاصيل الصنف.',true);}
  finally{state.detailLoading=false;}
@@ -315,6 +319,20 @@ $('#branch-price-form').addEventListener('submit',async e=>{
   resetCommandKey(form);form.reset();
   await refreshAfter('تم تحديث سعر الفرع.','تم تحديث سعر الفرع، لكن تعذر تحديث التفاصيل. استخدم زر التحديث لمراجعة الحالة.',()=>showProductDetail(productId,true));
  }catch(err){msg(err.message||'تعذر تحديث السعر.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
+});
+
+$('#wholesale-price-form').addEventListener('submit',async e=>{
+ e.preventDefault();if(!state.detail){msg('اختر صنفاً أولاً.',true);return;}
+ const form=e.currentTarget,button=form.querySelector('button[type="submit"]');button.disabled=true;button.setAttribute('aria-busy','true');
+ const productId=state.detail.id,base={productUnitId:$('#wholesale-unit').value,currencyCode:$('#wholesale-currency').value,
+  amountMinor:$('#wholesale-amount').value};
+ const key=commandKey(form,[productId,base]);
+ const body={...base,effectiveAt:commandEffectiveAt(form)};
+ try{await api.request('/catalog/products/'+encodeURIComponent(productId)+'/wholesale-prices',
+  {method:'POST',body,idempotencyKey:key});
+  resetCommandKey(form);form.reset();
+  await refreshAfter('تم تحديث سعر الجملة.','تم تحديث سعر الجملة، لكن تعذر تحديث التفاصيل. استخدم زر التحديث لمراجعة الحالة.',()=>showProductDetail(productId,true));
+ }catch(err){msg(err.message||'تعذر تحديث سعر الجملة.',true);}finally{button.disabled=false;button.removeAttribute('aria-busy');}
 });
 
 $('#products').addEventListener('click',async e=>{

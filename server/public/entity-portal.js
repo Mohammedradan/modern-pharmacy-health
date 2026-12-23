@@ -1,4 +1,4 @@
-import { api, confirmDialog, icon, startWorkspace } from './platform-shell.js';
+import { api, confirmDialog, icon, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -16,7 +16,17 @@ const STATUS_LABELS = Object.freeze({
 const KIND_LABELS = { offer: 'عرض', service: 'خدمة', package: 'باقة' };
 
 const PAGE_SIZE = 12;
-const state = { profile: null, offers: null, editingOfferId: null, offset: 0, filter: 'all' };
+const state = {
+  profile: null, offers: null, editingOfferId: null, offset: 0, filter: 'all',
+  partner: null, inboxFilter: 'pending'
+};
+const PARTNER_LABELS = Object.freeze({
+  pending: 'بانتظار موافقتك',
+  accepted: 'مقبولة',
+  rejected: 'مرفوضة',
+  expired: 'منتهية الصلاحية'
+});
+const INBOX_SOURCE = 'تبادل مع صيدلية شريكة';
 
 function fmtMoney(minor, currencyCode) {
   if (minor === null || minor === undefined) return '—';
@@ -88,12 +98,21 @@ function activateEntityTab(name, focus = false) {
     if (state.offers) renderOffers();
     else void refreshOffers('all', 0);
   }
+  if (name === 'partner_inbound') void refreshPartnerInbox();
+  if (name === 'partner_purchasing') void refreshPartnerPurchasing();
 }
 
 function setupEntityTabs(profile) {
   const enabled = new Set(profile.enabledModules || []);
+  const isPartner = enabled.has('partner_inbound') && enabled.has('partner_purchasing');
   const offersTab = $('[data-entity-tab="offers"]');
-  offersTab.hidden = profile.status !== 'approved' || !enabled.has('offers');
+  offersTab.hidden = profile.status !== 'approved' || !enabled.has('offers') || isPartner;
+  // Partner pharmacists get exactly three sections: inbox, purchasing/exchange and profile.
+  $('[data-entity-tab="requests"]').hidden = isPartner;
+  for (const name of ['partner_inbound', 'partner_purchasing']) {
+    const tab = $('[data-entity-tab="' + name + '"]');
+    tab.hidden = profile.status !== 'approved' || !enabled.has(name);
+  }
   for (const button of document.querySelectorAll('[data-entity-tab]')) {
     button.addEventListener('click', () => activateEntityTab(button.dataset.entityTab));
     button.addEventListener('keydown', event => {
@@ -129,7 +148,15 @@ function setupShortcuts() {
       $('#add-offer').click();
     });
   }
-  action('الطلبات', 'orders', () => activateEntityTab('requests'));
+  if (!$('[data-entity-tab="partner_inbound"]').hidden) {
+    action('الصندوق الوارد', 'orders', () => activateEntityTab('partner_inbound'));
+  }
+  if (!$('[data-entity-tab="partner_purchasing"]').hidden) {
+    action('المشتريات', 'purchasing', () => activateEntityTab('partner_purchasing'));
+  }
+  if (state.profile?.enabledModules?.includes('requests')) {
+    action('الطلبات', 'orders', () => activateEntityTab('requests'));
+  }
   if (!$('#edit-profile').hidden) action('بياناتي', 'building', () => {
     activateEntityTab('profile');
     $('#edit-profile').click();
@@ -219,6 +246,233 @@ function readableAccent(hex) {
 
 function statusLabel(status) {
   return STATUS_LABELS[status] || 'حالة غير معروفة';
+}
+
+function partnerNote(text, error = false) {
+  const node = $('#partner-message');
+  node.textContent = text || '';
+  node.classList.toggle('error', !!error);
+}
+function inboxNote(text, error = false) {
+  const node = $('#partner-inbox-message');
+  node.textContent = text || '';
+  node.classList.toggle('error', !!error);
+}
+function requestKey(salt) {
+  return 'pw-' + crypto.randomUUID() + '-' + salt;
+}
+function itemsSummary(items) {
+  return (items || []).map(item => {
+    const quantity = item.quantityNumerator + (item.quantityDenominator !== '1' ? '/' + item.quantityDenominator : '');
+    return `${item.name || item.sku || 'صنف'} (${item.unitName || 'وحدة'}) × ${quantity} · ${fmtMoney(item.lineTotalMinor, item.currencyCode)}`;
+  });
+}
+function child(node, tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  node.append(el);
+  return el;
+}
+function renderPartnerLines(container, items) {
+  container.replaceChildren();
+  for (const [index, item] of items.entries()) {
+    const row = document.createElement('div');
+    row.className = 'partner-line';
+    const label = document.createElement('label');
+    label.textContent = (index + 1) + '. ' + (item.name || item.sku || 'صنف') + ' · ' + fmtMoney(item.amountMinor, item.currencyCode);
+    const input = document.createElement('input');
+    input.name = 'qty';
+    input.type = 'number';
+    input.min = '1';
+    input.step = '1';
+    input.max = '999999';
+    input.placeholder = 'الكمية';
+    input.dataset.productUnitId = item.productUnitId;
+    label.append(input);
+    row.append(label);
+    container.append(row);
+  }
+}
+function selectedPartnerLines(form, container) {
+  const byUnit = new Map([...container.querySelectorAll('input[name="qty"]')]
+    .map(input => [input.dataset.productUnitId, input.value.trim()]));
+  const lines = [];
+  for (const input of container.querySelectorAll('input[name="qty"]')) {
+    const qty = input.value.trim();
+    if (!qty) continue;
+    lines.push({ productUnitId: input.dataset.productUnitId, quantityNumerator: qty, quantityDenominator: '1' });
+  }
+  if (!lines.length) throw new Error('أدخل كمية صنف واحد على الأقل.');
+  return lines;
+}
+
+function renderPartnerInbox(result) {
+  const list = $('#partner-inbox-list');
+  list.replaceChildren();
+  const counts = result.counts || {};
+  $('#partner-inbox-count').textContent = `قيد الانتظار: ${counts.pending ?? 0} · مقبولة: ${counts.accepted ?? 0} · مرفوضة: ${counts.rejected ?? 0} · منتهية: ${counts.expired ?? 0}`;
+  if (!result.rows.length) {
+    child(list, 'p', 'muted', 'لا توجد طلبات في هذه الحالة.');
+    return;
+  }
+  for (const item of result.rows) {
+    const card = child(list, 'article', 'partner-item');
+    const head = child(card, 'div', 'partner-item-head');
+    child(head, 'strong', '', INBOX_SOURCE);
+    child(head, 'span', 'badge-status', PARTNER_LABELS[item.status] || item.status).dataset.status = item.status;
+    child(card, 'p', 'partner-origin', `${item.senderBusinessName}${item.senderAreaText ? ' · ' + item.senderAreaText : ''}`);
+    child(card, 'small', 'muted', `أُنشئ: ${fmtDate(item.createdAt)} · ينتهي: ${fmtDate(item.expiresAt)}`);
+    const ul = child(card, 'ul', 'partner-items');
+    for (const line of itemsSummary(item.items)) child(ul, 'li', '', line);
+    if (item.decisionReason) child(card, 'p', 'muted', 'سبب القرار: ' + item.decisionReason);
+    if (item.status === 'pending') {
+      const actions = child(card, 'div', 'partner-actions');
+      const accept = child(actions, 'button', 'mini-btn', 'قبول الطلب');
+      accept.type = 'button';
+      accept.addEventListener('click', () => void decidePartnerInbox(item.id, 'accept'));
+      const reject = child(actions, 'button', 'mini-btn danger', 'رفض الطلب');
+      reject.type = 'button';
+      reject.addEventListener('click', async () => {
+        const reason = await promptDialog('اكتب سبب رفض طلب التبادل (8 إلى 500 حرف).', {
+          title: 'رفض طلب التبادل', confirmLabel: 'تأكيد الرفض', destructive: true, minLength: 8, maxLength: 500
+        });
+        if (reason) await decidePartnerInbox(item.id, 'reject', reason);
+      });
+    }
+  }
+}
+
+async function refreshPartnerInbox() {
+  try {
+    const result = await api.request('/partner/inbox?status=' + encodeURIComponent(state.inboxFilter));
+    renderPartnerInbox(result);
+    inboxNote('');
+  } catch (error) {
+    inboxNote(error.message || 'تعذر تحميل صندوق الطلبات الواردة.', true);
+  }
+}
+
+async function decidePartnerInbox(id, decision, reason) {
+  inboxNote('');
+  try {
+    await api.request(`/partner/inbox/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: { decision, ...(reason !== undefined ? { reason } : {}) },
+      idempotencyKey: requestKey('decision')
+    });
+    inboxNote(decision === 'accept' ? 'تم قبول طلب التبادل وتسجيل اتفاق التوريد بين الشريكين.' : 'تم رفض طلب التبادل.');
+    await refreshPartnerInbox();
+  } catch (error) {
+    inboxNote(error.message || 'تعذر تسجيل القرار.', true);
+    await refreshPartnerInbox();
+  }
+}
+
+function renderPartnerPurchasing(data) {
+  const directory = $('#partner-directory');
+  directory.replaceChildren();
+  if (!data.partners.length) child(directory, 'p', 'muted', 'لا يوجد شركاء معتمدون آخرون حالياً.');
+  const target = $('#partner-exchange-target');
+  target.replaceChildren(new Option('اختر الصيدلية الشريكة', ''));
+  for (const partner of data.partners) {
+    const row = child(directory, 'div', 'partner-item');
+    child(row, 'strong', '', partner.businessName);
+    if (partner.areaText) child(row, 'small', 'muted', partner.areaText);
+    target.add(new Option(partner.businessName + (partner.areaText ? ' · ' + partner.areaText : ''), partner.profileId));
+  }
+  const catalog = $('#partner-catalog');
+  catalog.replaceChildren();
+  if (!data.catalog.length) child(catalog, 'p', 'muted', 'لا توجد أصناف بسعر جملة سارٍ حالياً.');
+  for (const item of data.catalog) {
+    const row = child(catalog, 'div', 'partner-item');
+    child(row, 'strong', '', item.name);
+    child(row, 'small', 'muted', `${item.sku} · ${item.unitName} · ${fmtMoney(item.amountMinor, item.currencyCode)}`);
+  }
+  renderPartnerLines($('#partner-purchase-lines'), data.catalog);
+  const exchangeItems = data.catalog.map(item => ({
+    ...item,
+    unitPriceMinor: item.amountMinor,
+    lineTotalMinor: item.amountMinor
+  }));
+  renderPartnerLines($('#partner-exchange-lines'), exchangeItems);
+  const purchases = $('#partner-purchases');
+  purchases.replaceChildren();
+  if (!data.activity.purchases.length) child(purchases, 'p', 'muted', 'لا توجد مشتريات جملة بعد.');
+  for (const order of data.activity.purchases) {
+    child(purchases, 'div', 'partner-item', `طلب ${order.orderNumber} · ${order.status} · ${fmtDate(order.submittedAt)}`);
+  }
+  const exchanges = $('#partner-exchanges');
+  exchanges.replaceChildren();
+  if (!data.activity.exchanges.length) child(exchanges, 'p', 'muted', 'لا توجد طلبات تبادل صادرة بعد.');
+  for (const exchange of data.activity.exchanges) {
+    const row = child(exchanges, 'div', 'partner-item');
+    child(row, 'strong', '', `${exchange.targetBusinessName} · ${PARTNER_LABELS[exchange.status] || exchange.status}`);
+    child(row, 'small', 'muted', fmtDate(exchange.createdAt));
+    if (exchange.decisionReason) child(row, 'small', 'muted', 'سبب القرار: ' + exchange.decisionReason);
+  }
+}
+
+async function refreshPartnerPurchasing() {
+  try {
+    const [partners, catalog, activity] = await Promise.all([
+      api.request('/partner/directory'),
+      api.request('/partner/catalog'),
+      api.request('/partner/purchases')
+    ]);
+    renderPartnerPurchasing({ partners: partners.partners, catalog: catalog.items, activity });
+    partnerNote('');
+  } catch (error) {
+    partnerNote(error.message || 'تعذر تحميل بيانات الشريك.', true);
+  }
+}
+
+function setupPartnerPortal() {
+  $('#partner-inbox-filter').addEventListener('change', event => {
+    state.inboxFilter = event.target.value;
+    void refreshPartnerInbox();
+  });
+  $('#partner-inbox-refresh').addEventListener('click', () => void refreshPartnerInbox());
+  $('#partner-refresh').addEventListener('click', () => void refreshPartnerPurchasing());
+  const purchaseForm = $('#partner-purchase-form');
+  purchaseForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = purchaseForm.querySelector('[type="submit"]');
+    submit.disabled = true;
+    partnerNote('');
+    try {
+      const lines = selectedPartnerLines(purchaseForm, $('#partner-purchase-lines'));
+      await api.request('/partner/purchases', {
+        method: 'POST', body: { lines, deliveryNotes: purchaseForm.deliveryNotes.value.trim() || null },
+        idempotencyKey: requestKey('purchase')
+      });
+      purchaseForm.reset();
+      partnerNote('تم إرسال طلب الشراء بالجملة إلى مستودعنا بأسعار الجملة المجمّدة.');
+      await refreshPartnerPurchasing();
+    } catch (error) {
+      partnerNote(error.message || 'تعذر إرسال طلب الشراء.', true);
+    } finally { submit.disabled = false; }
+  });
+  const exchangeForm = $('#partner-exchange-form');
+  exchangeForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = exchangeForm.querySelector('[type="submit"]');
+    submit.disabled = true;
+    partnerNote('');
+    try {
+      const lines = selectedPartnerLines(exchangeForm, $('#partner-exchange-lines'));
+      await api.request('/partner/exchanges', {
+        method: 'POST',
+        body: { targetProfileId: exchangeForm.targetProfileId.value, lines, note: exchangeForm.note.value.trim() || null },
+        idempotencyKey: requestKey('exchange')
+      });
+      exchangeForm.note.value = '';
+      partnerNote('تم إرسال طلب التبادل إلى صندوق الطرف الآخر.');
+      await refreshPartnerPurchasing();
+    } catch (error) {
+      partnerNote(error.message || 'تعذر إرسال طلب التبادل.', true);
+    } finally { submit.disabled = false; }
+  });
 }
 
 function renderRequestPanel(profile) {
@@ -441,6 +695,9 @@ startWorkspace(async () => {
   setupEntityTabs(profile);
   setupShortcuts();
   if (profile.status !== 'approved') return;
+  const enabledModules = new Set(profile.enabledModules || []);
+  const isPartner = enabledModules.has('partner_inbound') && enabledModules.has('partner_purchasing');
+  if (isPartner) setupPartnerPortal();
 
   for (const [index, glyph] of ['gift', 'globe', 'audit', 'pause'].entries()) {
     $('#panel-stats').children[index].prepend(icon(glyph));
@@ -574,4 +831,5 @@ startWorkspace(async () => {
   });
 
   if (!$('[data-entity-tab="offers"]').hidden) await refreshOffers();
+  if (isPartner) await refreshPartnerInbox();
 });

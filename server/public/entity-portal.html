@@ -34,6 +34,8 @@
       <button id="tab-profile" type="button" role="tab" aria-selected="true" aria-controls="panel-profile" data-entity-tab="profile">الملف الشخصي</button>
       <button id="tab-offers" type="button" role="tab" aria-selected="false" aria-controls="panel-offers" data-entity-tab="offers" tabindex="-1">العروض والخدمات</button>
       <button id="tab-requests" type="button" role="tab" aria-selected="false" aria-controls="panel-requests" data-entity-tab="requests" tabindex="-1">الطلبات</button>
+      <button id="tab-partner-inbound" type="button" role="tab" aria-selected="false" aria-controls="panel-partner-inbound" data-entity-tab="partner_inbound" data-module="partner_inbound" tabindex="-1" hidden>صندوق الطلبات الواردة</button>
+      <button id="tab-partner-purchasing" type="button" role="tab" aria-selected="false" aria-controls="panel-partner-purchasing" data-entity-tab="partner_purchasing" data-module="partner_purchasing" tabindex="-1" hidden>مشترياتي وطلبات التبادل</button>
     </nav>
 
     <section id="panel-profile" class="entity-tab-panel" role="tabpanel" aria-labelledby="tab-profile" data-entity-panel="profile">
@@ -133,6 +135,81 @@
         </dl>
         <p class="entity-request-note">تعرض هذه الصفحة حالة طلب تسجيل/اعتماد الجهة المسجلة في النظام. لا توجد حالياً واجهة مستقلة لطلبات التوريد أو طلبات العملاء ضمن بوابة الجهة.</p>
       </article>
+    </section>
+
+    <section id="panel-partner-inbound" class="panel entity-tab-panel" role="tabpanel" aria-labelledby="tab-partner-inbound" data-entity-panel="partner_inbound" data-module="partner_inbound" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>صندوق الطلبات الواردة</h2>
+          <p class="muted">طلبات التبادل من الصيادلة الشركاء المعتمدين. يجب البت خلال 24 ساعة، وإلا انتهت صلاحية الطلب تلقائياً عند فتح الصندوق أو اتخاذ قرار.</p>
+        </div>
+        <button id="partner-inbox-refresh" class="secondary" type="button">تحديث الصندوق</button>
+      </div>
+      <div class="offer-controls">
+        <label for="partner-inbox-filter">الحالة</label>
+        <select id="partner-inbox-filter">
+          <option value="pending">بانتظار القرار</option>
+          <option value="accepted">مقبولة</option>
+          <option value="rejected">مرفوضة</option>
+          <option value="expired">منتهية</option>
+          <option value="all">جميع الحالات</option>
+        </select>
+        <span id="partner-inbox-count" class="muted"></span>
+      </div>
+      <p id="partner-inbox-message" role="status"></p>
+      <div id="partner-inbox-list" class="partner-list" aria-live="polite"></div>
+    </section>
+
+    <section id="panel-partner-purchasing" class="panel entity-tab-panel" role="tabpanel" aria-labelledby="tab-partner-purchasing" data-entity-panel="partner_purchasing" data-module="partner_purchasing" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>مشترياتي وطلبات التبادل</h2>
+          <p class="muted">شراء الجملة من مستودعنا بأسعار الجملة المعتمدة، أو إرسال طلب تبادل إلى صيدلية شريكة معتمدة دون مساس بمخزوننا.</p>
+        </div>
+        <button id="partner-refresh" class="secondary" type="button">تحديث</button>
+      </div>
+      <p id="partner-message" role="status"></p>
+      <div class="partner-workspace">
+        <section class="partner-card">
+          <h3>دليل الصيادلة الشركاء للتبادل</h3>
+          <p class="muted">يعرض الاسم التجاري والمنطقة فقط للشركاء المعتمدين.</p>
+          <div id="partner-directory" class="partner-list"></div>
+        </section>
+        <section class="partner-card">
+          <h3>أصناف الجملة</h3>
+          <p class="muted">الأصناف التي لها سعر جملة سارٍ فقط؛ الأسعار المعروضة هي أسعار الجملة.</p>
+          <div id="partner-catalog" class="partner-list"></div>
+        </section>
+        <section class="partner-card">
+          <h3>طلب شراء من مستودعنا</h3>
+          <p class="muted">يُحوّل إلى طلب توريد عادي بسعر الجملة المجمّد، ويمر عبر صف الفروع والفواتير.</p>
+          <form id="partner-purchase-form" class="partner-form">
+            <label>ملاحظة (اختياري)<input name="deliveryNotes" maxlength="500"></label>
+            <div id="partner-purchase-lines" class="partner-lines"></div>
+            <button class="primary" type="submit">إرسال طلب الشراء</button>
+          </form>
+        </section>
+        <section class="partner-card">
+          <h3>إرسال طلب تبادل إلى شريك</h3>
+          <p class="muted">يصل إلى صندوق الطلبات الواردة لدى الطرف الآخر؛ لا يُحجز ولا يُخصم من مخزوننا.</p>
+          <form id="partner-exchange-form" class="partner-form">
+            <label>الصيدلية الشريكة المستهدفة
+              <select id="partner-exchange-target" name="targetProfileId" required></select>
+            </label>
+            <label>ملاحظة (اختياري)<input name="note" maxlength="500"></label>
+            <div id="partner-exchange-lines" class="partner-lines"></div>
+            <button class="primary" type="submit">إرسال طلب التبادل</button>
+          </form>
+        </section>
+        <section class="partner-card">
+          <h3>مشترياتي</h3>
+          <div id="partner-purchases" class="partner-list"></div>
+        </section>
+        <section class="partner-card">
+          <h3>طلبات التبادل الصادرة مني</h3>
+          <div id="partner-exchanges" class="partner-list"></div>
+        </section>
+      </div>
     </section>
 
     <dialog id="offer-editor" class="form-dialog wide" aria-labelledby="editor-title">
