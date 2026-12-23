@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button, Notice } from '../ui/controls';
+import { DialogActions, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { writer } from '../command';
 import { isRecord } from '../lib/errors';
 import { amount } from '../directory/model';
@@ -57,20 +59,12 @@ const verbs = {
   bill: '',
 };
 export function Editor({ branch, name, stock, task, can, close, saved }: Props) {
-  const ref = useRef<HTMLDialogElement>(null),
-    [step, choose] = useState(task),
+  const [step, choose] = useState(task),
     [plan, review] = useState<Plan>(),
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
-    [write] = useState(() => writer(branch));
-  useEffect(() => {
-    const d = ref.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
-  useEffect(() => {
-    ref.current?.scrollTo?.(0, 0);
-  }, [step, plan]);
+    [write] = useState(() => writer(branch)),
+    guard = useUnsavedGuard();
   const kind = step.kind,
     b = 'bill' in step ? step.bill : null,
     r = 'receipt' in step ? step.receipt : null;
@@ -213,19 +207,15 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
   else if (kind === 'invoice' || kind === 'payment' || kind === 'return')
     content = <FinanceForm branch={branch} kind={kind} bill={b} review={review} />;
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="su-title"
-      className="ui-dialog su-dialog"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
+    <DialogFrame
+      title={plan ? 'مراجعة العملية' : titles[kind]}
+      className="su-dialog"
+      busy={busy}
+      dismissible={(kind === 'bill' || kind === 'receipt') && !plan}
+      guard={guard}
+      scrollKey={plan ?? step}
+      onClose={close}
     >
-      <div className="su-head">
-        <h2 id="su-title">{plan ? 'مراجعة العملية' : titles[kind]}</h2>
-        <Button disabled={busy} className="quiet" icon="close" aria-label="إغلاق" onClick={close} />
-      </div>
       <small>
         {name} · {today()} UTC
       </small>
@@ -243,7 +233,12 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       <div hidden={!!plan}>
         {content}
         {step !== task && (
-          <Button className="quiet" onClick={() => choose(task)}>
+          <Button
+            className="quiet"
+            onClick={async () => {
+              if (await guard.leave()) choose(task);
+            }}
+          >
             رجوع
           </Button>
         )}
@@ -256,7 +251,7 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
             </p>
           ))}
           {error && <Notice kind="error">{error}</Notice>}
-          <div className="su-actions">
+          <DialogActions>
             <Button disabled={busy} onClick={submit}>
               {busy ? 'جارٍ التنفيذ…' : error ? 'إعادة المحاولة' : 'تأكيد العملية'}
             </Button>
@@ -270,9 +265,9 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
             >
               رجوع
             </Button>
-          </div>
+          </DialogActions>
         </>
       )}
-    </dialog>
+    </DialogFrame>
   );
 }

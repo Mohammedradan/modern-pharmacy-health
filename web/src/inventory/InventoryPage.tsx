@@ -21,6 +21,11 @@ const tabs = { balances: 'الأرصدة', batches: 'الدفعات', alerts: '�
 type Tab = keyof typeof tabs;
 const states = { active: 'نشط', expired: 'منتهي', blocked: 'محظور', quarantine: 'حجر' };
 const alertLabels = { lowStock: 'مخزون منخفض', nearExpiry: 'قريب الانتهاء' };
+/** Orange for low stock and near expiry; red once nothing is left. */
+const alertState = (kind: keyof typeof alertLabels, quantity: number | string) =>
+  kind === 'lowStock' && Number(quantity) <= 0
+    ? { tone: 'outOfStock', label: 'نفد المخزون' }
+    : { tone: kind, label: alertLabels[kind] };
 const options = (label: string, items: Record<string, string>) => [
   { value: '', label },
   ...Object.entries(items).map(([value, label]) => ({ value, label })),
@@ -564,7 +569,13 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
                 empty="لا توجد تنبيهات مطابقة."
                 columns={[
                   { label: 'الصنف', cell: (r) => <Item name={r.name} sku={r.sku} /> },
-                  { label: 'التنبيه', cell: (r) => alertLabels[r.kind] },
+                  {
+                    label: 'التنبيه',
+                    cell: (r) => {
+                      const state = alertState(r.kind, r.quantity);
+                      return <span className={'stock-status ' + state.tone}>{state.label}</span>;
+                    },
+                  },
                   {
                     label: 'الدفعة والصلاحية',
                     cell: (r) => (

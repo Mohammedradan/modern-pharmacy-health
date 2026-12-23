@@ -73,7 +73,7 @@
   gap: var(--s-md);
 }
 .care-panel {
-  background: white;
+  background: var(--surface);
   padding: clamp(14px, 2vw, 26px);
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
@@ -99,7 +99,7 @@
   color: inherit;
   min-height: 44px;
   border: 1px solid var(--line-control);
-  background: white;
+  background: var(--surface);
   border-radius: var(--radius-control);
   padding: 10px 13px;
   min-width: 0;
@@ -226,30 +226,11 @@
   min-width: 112px;
   color: var(--brand-hover);
   border-color: var(--line-control);
-  background: white;
+  background: var(--surface);
 }
 
 .care-account-dialog {
   width: min(440px, calc(100vw - 28px));
-  max-height: min(82vh, 680px);
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
-  color: var(--ink);
-  background: white;
-  box-shadow: var(--shadow-md);
-}
-
-.care-account-dialog::backdrop {
-  background: rgb(11 27 50 / 54%);
-}
-
-.care-account-dialog .ui-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  margin-bottom: var(--s4);
 }
 
 .care-account-identity {
@@ -296,21 +277,10 @@
   background: var(--danger-soft);
 }
 
-.care-account-dialog .ui-actions {
-  display: flex;
-  justify-content: flex-start;
-  gap: var(--s2);
-  margin-top: var(--s4);
-}
-
 @media (max-width: 940px) {
   .care-head-actions {
     width: 100%;
     justify-content: space-between;
-  }
-
-  .care-account-dialog {
-    padding: 16px;
   }
 }
 

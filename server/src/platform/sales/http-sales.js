@@ -11,13 +11,34 @@ function idempotency(headers) {
   if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
   return value;
 }
-function mapError(error,onError) {
+/** Name the item and express both quantities in the sale's own unit, or in the base unit when that is not exact. */
+function stockShortage(db,saleId,shortage) {
+  if(!shortage) return {};
+  const name=db.prepare('SELECT name FROM products WHERE id=?').get(shortage.productId)?.name;
+  if(!name) return {};
+  const units=saleId?db.prepare(`SELECT DISTINCT u.name,CAST(l.conversion_numerator AS TEXT) AS numerator,CAST(l.conversion_denominator AS TEXT) AS denominator
+    FROM sale_lines l JOIN product_units pu ON pu.id=l.product_unit_id JOIN units u ON u.id=pu.unit_id
+    WHERE l.sale_id=? AND l.product_id=?`).all(saleId,shortage.productId):[];
+  const quantities=[shortage.availableBase,shortage.requestedBase].map(BigInt);
+  let unit=units.length===1?units[0]:null;
+  if(unit&&quantities.some(value=>value*BigInt(unit.denominator)%BigInt(unit.numerator)!==0n)) unit=null;
+  const [available,requested]=quantities.map(value=>String(unit?value*BigInt(unit.denominator)/BigInt(unit.numerator):value));
+  const unitName=unit?.name??db.prepare('SELECT u.name FROM product_units pu JOIN units u ON u.id=pu.unit_id WHERE pu.product_id=? AND pu.is_base=1 AND pu.valid_to IS NULL')
+    .get(shortage.productId)?.name??'وحدة أساس';
+  return {
+    message:'المخزون غير كافٍ من «'+name+'»: المتاح '+available+' '+unitName+' والمطلوب '+requested+' '+unitName+'.',
+    shortage:{productId:shortage.productId,productName:name,unitName,availableQuantity:available,requestedQuantity:requested}
+  };
+}
+function mapError(error,onError,shortageDetails=()=>({})) {
   onError(error);
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
   if(error instanceof SaleIdempotencyError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error instanceof SaleConflictError) return response(409,{error:'SALE_CONFLICT',message:error.message});
+  // Stock shortages are raised as RangeError; they must be matched before generic input errors.
+  if(/Insufficient eligible stock|Available inventory changed|Reserved stock/.test(String(error?.message||'')))
+    return response(409,{error:'INSUFFICIENT_STOCK',...shortageDetails(error?.shortage)});
   if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_SALE_REQUEST',message:error.message});
-  if(/Insufficient eligible stock|Available inventory changed|Reserved stock/.test(String(error?.message||''))) return response(409,{error:'INSUFFICIENT_STOCK'});
   if(/reservation|sale issue|stock projection/i.test(String(error?.message||''))) return response(409,{error:'SALE_CONFLICT'});
   if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'SALE_CONFLICT'});
   return response(500,{error:'INTERNAL_ERROR'});
@@ -109,6 +130,8 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
           orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       return response(404,{error:'NOT_FOUND'});
-    } catch(error) { return mapError(error,onError); }
+    } catch(error) {
+      return mapError(error,onError,shortage=>stockShortage(db,saleAction&&decodeURIComponent(saleAction[1]),shortage));
+    }
   };
 }

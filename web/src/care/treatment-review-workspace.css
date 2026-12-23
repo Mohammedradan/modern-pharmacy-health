@@ -366,7 +366,7 @@
 }
 
 :is(.treatment-review-board, #treatment-board) .tr-chip[aria-pressed='true'] .tr-count {
-  background: rgb(255 255 255 / 18%);
+  background: rgb(0 0 0 / 22%);
   color: var(--brand-action-text);
 }
 

@@ -31,13 +31,6 @@ afterEach(() => {
 });
 function setup() {
   render(<AccountControls profile={profile} refresh={refresh} />);
-  const dialog = document.querySelector('dialog')!;
-  dialog.showModal = () => {
-    dialog.open = true;
-  };
-  dialog.close = () => {
-    dialog.open = false;
-  };
   return userEvent.setup();
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name });

@@ -739,7 +739,14 @@ export function postSaleIssueWithinTransaction(db,{actorUserId,branchId,saleId,s
         allocatedByBin.set(allocationKey,already+take);
         remaining-=take;
       }
-      if(remaining>0n) throw new RangeError('Insufficient eligible stock for sale product '+line.productId+'.');
+      if(remaining>0n) {
+        const sum=values=>String(values.reduce((total,value)=>total+value,0n));
+        throw Object.assign(new RangeError('Insufficient eligible stock for sale product '+line.productId+'.'),{shortage:{
+          productId:line.productId,
+          requestedBase:sum(lines.filter(other=>other.productId===line.productId).map(other=>other.baseQuantity)),
+          availableBase:sum(candidates.map(item=>BigInt(item.on_hand_base)-BigInt(item.reserved_base)))
+        }});
+      }
     }
   }
   const movementId=randomUUID();

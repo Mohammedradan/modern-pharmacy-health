@@ -2,10 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const load = vi.hoisted(() => vi.fn());
+const verify = vi.hoisted(() => vi.fn());
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
-vi.mock('../src/dashboard', async (original) => ({ ...(await original<typeof import('../src/dashboard')>()), loadWorkspace: load }));
+vi.mock('../src/dashboard', async (original) => ({ ...(await original<typeof import('../src/dashboard')>()), loadWorkspace: load, verifyWorkspaceContext: verify }));
 vi.mock('../src/account', () => ({ AccountControls: () => <span>الفرع</span> }));
-vi.mock('../src/dispatch/Dispatch', () => ({ Dispatch: () => <p>محتوى الطلبات</p> }));
+vi.mock('../src/dispatch/Dispatch', () => ({ Dispatch: () => <><p>محتوى الطلبات</p><input aria-label="مسودة" /></> }));
 import { App } from '../src/main';
 const workspace = {
   name: 'اختبار', role: 'موظف', viewerId: 'u', activeBranchId: 'b', branches: [{ id: 'b', name: 'الفرع', code: 'B' }],
@@ -148,4 +149,23 @@ it('shows at most four quick actions and only for destinations granted to the us
   const links = Array.from(shortcuts.querySelectorAll('a')).map((link) => link.getAttribute('href'));
   expect(links).toEqual(['/app/catalog#new', '/app/pos', '/app/orders', '/app/review']);
   expect(links).toHaveLength(4);
+});
+
+it('refreshes behind the page after a write and rebuilds only when the branch really changed', async () => {
+  history.replaceState(null, '', '/app/orders');
+  load.mockResolvedValue(workspace);
+  verify.mockResolvedValue('ok');
+  render(<App />);
+  const draft = await screen.findByLabelText<HTMLInputElement>('مسودة');
+  await userEvent.type(draft, 'لم يُحفظ');
+  window.dispatchEvent(new Event('pharmacy:platform-mutated'));
+  await waitFor(() => expect(verify).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByLabelText('مسودة')).toBe(draft);
+  expect(draft.value).toBe('لم يُحفظ');
+  expect(load).toHaveBeenCalledTimes(1);
+
+  verify.mockResolvedValue('changed');
+  window.dispatchEvent(new Event('pharmacy:platform-mutated'));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
 });

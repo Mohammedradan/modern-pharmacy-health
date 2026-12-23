@@ -386,7 +386,7 @@ main {
 .metrics a > span.violet + div strong { color: var(--violet); }
 .metrics a > span.orange + div strong,
 .metrics a > span.nearExpiry + div strong { color: var(--warning); }
-.metrics a > span.lowStock + div strong { color: var(--danger); }
+.metrics a > span.lowStock + div strong { color: var(--warning); }
 .blue {
   color: var(--info);
   background: var(--info-soft);
@@ -401,6 +401,10 @@ main {
   background: var(--warning-soft);
 }
 .lowStock {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.outOfStock {
   color: var(--danger);
   background: var(--danger-soft);
 }
@@ -1295,7 +1299,10 @@ footer {
   --count-badge-text: #102a26;
   --status-fefo-critical: var(--danger);
   --status-fefo-warn: var(--warning);
-  --status-low-stock: var(--danger);
+  --status-low-stock: var(--warning);
+  --status-out-of-stock: var(--danger);
+  /* Filled destructive buttons: one red in both themes, always under white text. */
+  --danger-action-bg: var(--danger);
   --status-rx-pending: var(--warning);
   /* Status roles consume the shared mobile identity tokens from
      design-tokens.css (available / occupied / cleaning / maintenance). */
@@ -1339,6 +1346,7 @@ footer {
   --teal-soft: #14332e;
   --teal-line: #2f5c4e;
   --danger: #ff9292;
+  --danger-action-bg: #c62828;
   --danger-soft: #472724;
   --danger-line: #6e3a34;
   --success: #8fe0b0;
@@ -1523,8 +1531,8 @@ footer {
   color: var(--brand-hover);
 }
 .staff-layout .staff-navigation > a.current {
-  color: #ffffff;
-  background: var(--brand);
+  color: var(--brand-action-text);
+  background: var(--brand-action-bg);
   box-shadow: inset -3px 0 0 var(--teal);
 }
 .staff-layout .staff-navigation .nav-group-toggle {

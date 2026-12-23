@@ -208,7 +208,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     path = '/sales/' + encodeURIComponent(id);
   const snapshot = data && <Snapshot {...data} branch={ctx.name} />;
   return (
-    <Modal title={invoice ? 'فاتورة صادرة' : 'تفاصيل البيع'} busy={busy} close={close}>
+    <Modal title={invoice ? 'فاتورة صادرة' : 'تفاصيل البيع'} busy={busy} close={close} resetKey={version}>
       {problem ? (
         <Notice kind="error">{problem}</Notice>
       ) : !sale ? (

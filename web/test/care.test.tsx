@@ -21,14 +21,8 @@ const file = new File(['test'], 'sample.png', { type: 'image/png' });
 it('provides patient navigation and a confirmed logout action from the care menu', async () => {
   const user = userEvent.setup();
   render(<PatientMenu name="حساب عميل تجريبي" />);
-  const dialog = document.querySelector('dialog') as HTMLDialogElement;
-  dialog.showModal = () => { dialog.open = true; };
-  dialog.close = () => {
-    dialog.open = false;
-    dialog.dispatchEvent(new Event('close'));
-  };
-
   await user.click(screen.getByRole('button', { name: 'القائمة' }));
+  const dialog = screen.getByRole('dialog') as HTMLDialogElement;
   expect(dialog.open).toBe(true);
   expect(screen.getByText('حساب عميل تجريبي')).toBeTruthy();
   expect(screen.getByRole('link', { name: /العودة إلى المتجر/ }).getAttribute('href')).toBe('/app/store');

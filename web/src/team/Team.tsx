@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
 import type { Workspace } from '../dashboard';
 import { isApiError } from '../lib/errors';
@@ -76,43 +78,40 @@ function TeamDialog({
 }) {
   const { member } = editor;
   const [action, choose] = useState(editor.action);
-  const ref = useRef<HTMLDialogElement>(null);
+  const guard = useUnsavedGuard();
   const [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [locked, lock] = useState(false);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="ui-dialog team-dialog"
-      aria-labelledby="team-title"
+    <DialogFrame
+      className="team-dialog"
+      title={action?.title ?? member?.displayName}
+      icon={member ? 'user' : 'clipboard'}
+      busy={busy}
+      dismissible={!action}
+      guard={guard}
+      scrollKey={action}
       onClose={close}
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
+      headerAction={
+        action &&
+        member && (
+          <Button
+            className="quiet team-back-btn"
+            disabled={busy}
+            icon="arrow"
+            aria-label="رجوع لتفاصيل الموظف"
+            onClick={async () => {
+              if (!(await guard.leave())) return;
+              fail('');
+              lock(false);
+              choose(undefined);
+            }}
+          />
+        )
+      }
     >
-      <div className="ui-title">
-        <h2 id="team-title">
-          <Icon name={member ? 'user' : 'clipboard'} />
-          {action?.title ?? member?.displayName}
-        </h2>
-        <div className="team-title-buttons">
-          {action && member && (
-            <Button
-              className="quiet team-back-btn"
-              disabled={busy}
-              icon="arrow"
-              aria-label="رجوع لتفاصيل الموظف"
-              onClick={() => choose(undefined)}
-            />
-          )}
-          <Button disabled={busy} icon="close" aria-label="إغلاق" onClick={() => ref.current?.close()} />
-        </div>
-      </div>
       {!action && member ? (
-        <div className="ui-dialog-body team-dialog-body">
+        <div className="team-dialog-body">
           <dl className="team-detail-list">
             <div>
               <dt>الفرع</dt>
@@ -188,7 +187,7 @@ function TeamDialog({
               }
             }}
           >
-            <div className="ui-dialog-body team-dialog-body team-form-body">
+            <div className="team-dialog-body team-form-body">
               {member && (
                 <div className="team-form-subject">
                   <Icon name="user" />
@@ -236,18 +235,20 @@ function TeamDialog({
               )}
               {error && <Notice kind="error">{error}</Notice>}
             </div>
-            <div className="ui-actions">
-              <Button className="quiet" disabled={busy} onClick={() => ref.current?.close()}>
-                إلغاء
-              </Button>
-              <Button type="submit" disabled={busy || locked}>
+            <DialogActions>
+              <Button
+                type="submit"
+                className={action.destructive ? 'negative' : ''}
+                disabled={busy || locked}
+              >
                 {busy ? 'جارٍ التنفيذ…' : action.fields ? 'حفظ' : 'تأكيد'}
               </Button>
-            </div>
+              <DialogCancel disabled={busy} initialFocus={action.destructive === true} />
+            </DialogActions>
           </form>
         )
       )}
-    </dialog>
+    </DialogFrame>
   );
 }
 function BranchCard({
@@ -296,7 +297,7 @@ function BranchCard({
             {row.isActive && (
               <button onClick={() => open(branchChange(row, true))}>تعيين كافتراضي</button>
             )}
-            <button className={row.isActive ? 'danger' : ''} onClick={() => open(branchChange(row))}>
+            <button className={row.isActive ? 'ui-button negative' : ''} onClick={() => open(branchChange(row))}>
               {row.isActive ? 'تعطيل' : 'تفعيل'}
             </button>
           </>
@@ -309,10 +310,13 @@ export function Team({
   mode,
   workspace,
   refresh,
+  sync = refresh,
 }: {
   mode: 'branches' | 'staff';
   workspace: Workspace;
   refresh: () => void;
+  /** Updates the shell (branch names, permissions) without rebuilding this page. */
+  sync?: () => void;
 }) {
   const staff = mode === 'staff';
   const branchId = workspace.activeBranchId ?? '';
@@ -372,12 +376,17 @@ export function Team({
     };
   }, [branchId, staff, title, version]);
   function saved() {
-    if (!staff || editor?.member?.userId === team?.access.actor) {
+    if (staff && editor?.member?.userId === team?.access.actor) {
       refresh();
       return;
     }
     edit(undefined);
     say('تم حفظ التغيير.');
+    if (!staff) {
+      sync();
+      reload((n) => n + 1);
+      return;
+    }
     setTeam(undefined);
     setMatrix(undefined);
     setMatrixError('');
@@ -614,7 +623,7 @@ export function Team({
             openMatrix(false);
             setMatrixRole(undefined);
             say('تم حفظ الصلاحيات وتسجيلها في سجل الرقابة.');
-            refresh();
+            sync();
             reload((n) => n + 1);
           }}
         />

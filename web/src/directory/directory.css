@@ -33,7 +33,7 @@
 }
 .dir-head .quiet,
 .dir-tools .quiet {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line-control);
 }
 .dir-metrics {
@@ -45,7 +45,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .dir-metrics button {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 16px;
@@ -180,9 +180,12 @@
   font-size: var(--text-md);
   margin: 16px 0 8px;
 }
+.dir-dialog .dir-actions {
+  flex-wrap: wrap;
+}
 .dir-dialog p,
 .dir-dialog .dir-actions,
-.dir-dialog > small {
+.dir-dialog .ui-dialog-body > small {
   margin: 10px 0;
 }
 .dir-dialog a {
@@ -317,9 +320,6 @@
   }
   .dir-grid {
     padding: 0 12px 8px;
-  }
-  .dir-dialog {
-    padding: 16px;
   }
   .dir-dialog label {
     min-width: 0;

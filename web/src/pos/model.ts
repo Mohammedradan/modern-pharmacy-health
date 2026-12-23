@@ -108,7 +108,8 @@ export function message(e: unknown) {
   if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';
-    if (e.code === 'INSUFFICIENT_STOCK') return 'لا يتوفر مخزون صالح يكفي لترحيل البيع.';
+    // The server names the item with its available and requested quantities.
+    if (e.code === 'INSUFFICIENT_STOCK') return getErrorMessage(e, 'لا يتوفر مخزون صالح يكفي لترحيل البيع.');
     if (e.status === 403) return 'لا تملك صلاحية هذا الإجراء في الفرع.';
     if (e.message.includes('credit limit')) return 'يتجاوز المبلغ حد الائتمان. راجع المسؤول.';
     if (e.message.includes('Cash balance changed'))

@@ -67,6 +67,8 @@ export function clearSummaryCache() {
 
 const INVALIDATION_KEY = 'pharmacy.platform.cache.invalidate';
 if (typeof window !== 'undefined') {
+  // A write happened here or in another tab. Listeners refresh in the background;
+  // only a verified branch or permission change may rebuild the page.
   const refreshWorkspace = () => {
     invalidateSummaryCache();
     window.dispatchEvent(new Event('pharmacy:summary-context-changed'));

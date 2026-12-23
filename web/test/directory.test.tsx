@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Directory } from '../src/directory/Directory';
 import { RecordDialog } from '../src/directory/RecordDialog';
@@ -95,6 +95,11 @@ it('issues a one-time password reset link through the authorized customer endpoi
   });
   render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword invoices={false} close={vi.fn()} refresh={vi.fn()} />);
   await userEvent.click(await screen.findByRole('button', { name: 'إصدار رابط إعادة تعيين كلمة المرور' }));
+  // Issuing the link ends the customer's sessions, so it asks first and starts on cancel.
+  const confirm = await screen.findByRole('alertdialog');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(document.activeElement?.textContent).toBe('إلغاء');
+  await userEvent.click(within(confirm).getByRole('button', { name: 'إصدار الرابط' }));
   expect(request).toHaveBeenLastCalledWith('/branches/branch-a/customers/customer-a/password', { method: 'POST', body: {} });
   expect((await screen.findByLabelText('رابط التفعيل لمرة واحدة')).getAttribute('value')).toContain('/app/enroll#identifier=%2B967770000000');
 });

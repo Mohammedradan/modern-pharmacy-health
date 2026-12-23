@@ -44,7 +44,7 @@
 }
 .till-tabs {
   padding: 5px;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   gap: var(--s1);
@@ -202,7 +202,7 @@
 }
 .till-account .ui-button {
   margin-top: 6px;
-  background: white;
+  background: var(--surface);
 }
 .till .till-mobile,
 .till-print {
@@ -213,7 +213,6 @@
 }
 .till-modal.ui-dialog {
   width: min(550px, 94vw);
-  overflow-wrap: anywhere;
 }
 .till-modal .till-head {
   margin-bottom: 12px;
@@ -351,9 +350,6 @@
   .till-search .ui-button,
   .till-tools .ui-button {
     padding: 0 12px;
-  }
-  .till-modal.ui-dialog {
-    padding: 14px;
   }
   .till-modal .till-actions button {
     flex: 1 0 auto;

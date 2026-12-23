@@ -86,6 +86,8 @@ export function message(e: unknown) {
 }
 export type Action = {
   title: string;
+  /** Removes access; the dialog uses the danger colour and starts on cancel. */
+  destructive?: boolean;
   note?: string;
   fields?: Field[];
   send: (values: FormData) => Promise<void>;
@@ -137,6 +139,7 @@ export function branchEditor(row?: Branch): Action {
 export function branchChange(row: Branch, promote = false): Action {
   return {
     title: promote ? 'تعيين كافتراضي' : row.isActive ? 'تعطيل الفرع' : 'تفعيل الفرع',
+    destructive: !promote && row.isActive,
     note:
       row.name +
       ' · ' +
@@ -241,6 +244,7 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
       if (choices.length)
         actions.push({
           title: action === 'assign' ? 'إسناد دور' : 'سحب دور',
+          destructive: action !== 'assign',
           fields: [{ name: 'roleCode', label: 'الدور في هذا الفرع', choices }],
           async send(form) {
             await write(path + '/roles', 'POST', { action, roleCode: value(form, 'roleCode') });
@@ -268,6 +272,7 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
   if (access.manage && m.accountActive)
     actions.push({
       title: m.memberActive ? 'إيقاف العضوية' : 'تفعيل العضوية',
+      destructive: m.memberActive,
       note: m.memberActive
         ? 'ستُسحب كل أدوار الموظف في هذا الفرع. لا تعود تلقائيًا عند التفعيل.'
         : 'ستعود العضوية في هذا الفرع فقط. راجع الأدوار بعد التفعيل.',
@@ -278,6 +283,7 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
   if (access.accounts)
     actions.push({
       title: m.accountActive ? 'تعطيل الحساب' : 'تفعيل الحساب',
+      destructive: m.accountActive,
       note: m.accountActive
         ? 'سيُعطّل الحساب في جميع الفروع وتنتهي جلساته.'
         : 'سيعود الحساب للعمل في جميع الفروع بحسب عضوياته.',

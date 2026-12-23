@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Supply } from './purchasing/Supply';
 import { Dispatch } from './dispatch/Dispatch';
@@ -14,7 +14,9 @@ import {
   logout,
   actionError,
   loadWorkspace,
+  login,
   revalidateDashboardSummary,
+  verifyWorkspaceContext,
   type Page,
   type Summary,
   type Workspace,
@@ -23,6 +25,7 @@ import './style.css';
 import './management/management.css';
 
 import { Button, Icon, Notice } from './ui/controls';
+import { canLeave, hasUnsavedChanges } from './ui/unsaved';
 import { Metric, Panel } from './ui/data';
 import { StaffLayout } from './ui/layouts';
 import { CustomerDock } from './ui/CustomerDock';
@@ -140,7 +143,7 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
       {!stock.alerts.length && <Notice kind="empty">المخزون متوازن: لا توجد تنبيهات مخزون حاليًا.</Notice>}
       {stock.alerts.map((item, i) => (
         <div className="alert" key={i}>
-          <span className={item.kind}>
+          <span className={item.kind === 'lowStock' && Number(item.quantity) <= 0 ? 'outOfStock' : item.kind}>
             <Icon name={item.kind === 'lowStock' ? 'inventory' : 'calendar'} />
           </span>
           <div>
@@ -159,16 +162,22 @@ function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
 
 function Dashboard({
   workspace,
+  live = workspace,
   refresh,
+  sync,
   updated,
   pathname,
 }: {
   workspace: Workspace;
+  /** Same workspace with the newest summary; feature pages keep the stable one. */
+  live?: Workspace;
   refresh: () => void;
+  /** Re-reads the workspace behind the mounted page after a save that changes it. */
+  sync: () => void;
   updated: boolean;
   pathname: string;
 }) {
-  const { name, data } = workspace;
+  const { name, data } = live;
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute,
     teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
   const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
@@ -185,7 +194,7 @@ function Dashboard({
         ) : managementRoute === 'entities' ? (
           <Entities workspace={workspace} />
         ) : teamRoute ? (
-          <Team mode={teamRoute} workspace={workspace} refresh={refresh} />
+          <Team mode={teamRoute} workspace={workspace} refresh={refresh} sync={sync} />
         ) : !workspace.activeBranchId ? null : adminRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل الإدارة…</Notice>}>
             <Settings key={workspace.activeBranchId} mode={adminRoute} workspace={workspace} />
@@ -196,7 +205,7 @@ function Dashboard({
           </Suspense>
         ) : reviewRoute ? (
           <>
-            <ReviewSummary workspace={workspace} refresh={refresh} />
+            <ReviewSummary workspace={live} refresh={refresh} />
             <Suspense fallback={<Notice kind="loading">تحميل المراجعات…</Notice>}>
               <Care key={workspace.activeBranchId} staff={workspace} />
             </Suspense>
@@ -259,7 +268,7 @@ function Dashboard({
       </>
     );
   }
-  if (workspace.summaryError) return <section className="panel" role="alert"><h1>تعذّر تحميل ملخص الفرع</h1><Notice kind="error">لم نتمكن من التحقق من مؤشرات لوحة الإدارة. لم نعرض أرقامًا افتراضية.</Notice><Button icon="refresh" onClick={refresh}>إعادة المحاولة</Button></section>;
+  if (live.summaryError) return <section className="panel" role="alert"><h1>تعذّر تحميل ملخص الفرع</h1><Notice kind="error">لم نتمكن من التحقق من مؤشرات لوحة الإدارة. لم نعرض أرقامًا افتراضية.</Notice><Button icon="refresh" onClick={refresh}>إعادة المحاولة</Button></section>;
   if (!data) return <section className="no-branch panel"><Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice></section>;
   const pages = workspace.pages;
   const can = (path: string) => pages.some((p) => p.path === path);
@@ -342,9 +351,9 @@ function Dashboard({
     <div id="overview" className="dashboard-overview">
         <div className="dashboard-notices" aria-live="polite">
           {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
-          {workspace.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
-          {workspace.summaryRevalidate && !workspace.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
-          {workspace.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
+          {live.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
+          {live.summaryRevalidate && !live.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
+          {live.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
         </div>
         <section className="hero dashboard-hero" aria-label="ملخص الفرع">
           <span>
@@ -378,7 +387,7 @@ function Dashboard({
         )}
         <div className="columns dashboard-content">
           {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
-          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{workspace.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton ui-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
+          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{live.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton ui-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
           {inventory && <Inventory stock={inventory} />}
         </div>
         {!metrics.length && !tasks.length && !inventory && (
@@ -467,15 +476,31 @@ function DrawerAccount({ name, role }: { name: string; role: string }) {
 
 export function App() {
   const [url, setUrl] = useState(() => location.pathname + location.search + location.hash);
-  const [loaded, setLoaded] = useState<{ workspace: Workspace; url: string; attempt: number }>();
+  const [loaded, setLoaded] = useState<{ workspace: Workspace; summary?: Partial<Workspace>; url: string; attempt: number }>();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState(false);
   const pathname = url.split(/[?#]/, 1)[0] ?? '/app/dashboard';
+  const shownUrl = useRef(url);
+  shownUrl.current = url;
+  const attemptNow = useRef(attempt);
+  attemptNow.current = attempt;
+  // Re-read the workspace while the current page stays on screen.
+  const reloadQuietly = useRef(() => {});
+  reloadQuietly.current = () => {
+    const isCurrent = () => shownUrl.current === url && attemptNow.current === attempt;
+    loadWorkspace(pathname)
+      .then((workspace) => { if (workspace && isCurrent()) setLoaded({ workspace, url, attempt }); })
+      .catch(() => {
+        if (isCurrent())
+          setLoaded((current) => current && { ...current, summary: { ...current.summary, summaryRefreshFailed: true } });
+      });
+  };
   useEffect(() => {
     document.title = pageTitleForPath(pathname);
   }, [pathname]);
   function refresh() {
-    if ((pathname === '/app/dashboard' || pathname === '/app/review') && loaded?.workspace.summaryStale) {
+    const summaryStale = loaded?.summary?.summaryStale ?? loaded?.workspace.summaryStale;
+    if ((pathname === '/app/dashboard' || pathname === '/app/review') && loaded && summaryStale) {
       void revalidateDashboardSummary(loaded.workspace);
       return;
     }
@@ -491,12 +516,30 @@ export function App() {
     return () => { current = false; };
   }, [url, pathname, attempt]);
   useEffect(() => {
-    const onPop = () => { setSearchIntent(''); setUrl(location.pathname + location.search + location.hash); };
+    let leaving = false;
+    const onPop = () => {
+      const target = location.pathname + location.search + location.hash;
+      const shown = shownUrl.current;
+      const samePage = target.split('#', 1)[0] === shown.split('#', 1)[0];
+      if (!leaving && !samePage && hasUnsavedChanges()) {
+        // Put the address back until the user accepts losing the form.
+        history.pushState(null, '', shown);
+        void canLeave().then((accepted) => {
+          if (!accepted) return;
+          leaving = true;
+          history.back();
+        });
+        return;
+      }
+      leaving = false;
+      setSearchIntent('');
+      setUrl(target);
+    };
     const restore = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const refreshDashboardOnFocus = () => {
       if (document.visibilityState === 'visible' && location.pathname === '/app/dashboard') {
         invalidateSummaryCache();
-        setAttempt((value) => value + 1);
+        reloadQuietly.current();
       }
     };
     window.addEventListener('popstate', onPop);
@@ -508,6 +551,7 @@ export function App() {
       window.removeEventListener('focus', refreshDashboardOnFocus);
     };
   }, []);
+  const rebuildPrompt = useRef(false);
   const pending = !loaded || loaded.url !== url || loaded.attempt !== attempt;
   useEffect(() => {
     if (!loaded || loaded.url !== url || loaded.attempt !== attempt) return;
@@ -520,7 +564,7 @@ export function App() {
       if (detail?.key !== key) return;
       setLoaded((current) => {
         if (!current || current.url !== url || current.attempt !== attempt) return current;
-        return { ...current, workspace: { ...current.workspace, data: detail.data, summaryError: false, summaryStale: false, summaryRefreshFailed: false, summaryRevalidate: false } };
+        return { ...current, summary: { data: detail.data, summaryError: false, summaryStale: false, summaryRefreshFailed: false, summaryRevalidate: false } };
       });
     };
     const onFailed = (event: Event) => {
@@ -528,17 +572,47 @@ export function App() {
       if (detail?.key !== key) return;
       setLoaded((current) => {
         if (!current || current.url !== url || current.attempt !== attempt) return current;
-        return { ...current, workspace: { ...current.workspace, summaryRefreshFailed: true, summaryRevalidate: false } };
+        return { ...current, summary: { ...current.summary, summaryRefreshFailed: true, summaryRevalidate: false } };
       });
     };
-    const onContextChanged = () => setAttempt((value) => value + 1);
+    let live = true;
+    // The branch or permissions really changed: rebuild, but never drop typed data silently.
+    const onWorkspaceChanged = () => {
+      if (rebuildPrompt.current) return;
+      rebuildPrompt.current = true;
+      void canLeave('تغيّر الفرع النشط أو صلاحيات حسابك من مكان آخر. إعادة تحميل الصفحة ستفقدك ما لم تحفظه.')
+        .then((accepted) => { if (accepted && attemptNow.current === attempt) setAttempt((value) => value + 1); })
+        .finally(() => { rebuildPrompt.current = false; });
+    };
+    // Any write, here or in another tab: refresh numbers without touching the mounted page.
+    let verifying = false;
+    let again = false;
+    const onMutation = async () => {
+      if (verifying) { again = true; return; }
+      verifying = true;
+      do {
+        again = false;
+        if (pathname === '/app/dashboard' || pathname === '/app/review') await revalidateDashboardSummary(workspace);
+        else {
+          const state = await verifyWorkspaceContext(workspace).catch(() => 'unknown' as const);
+          if (!live) return;
+          if (state === 'unauthenticated') { login(); return; }
+          if (state === 'changed') onWorkspaceChanged();
+        }
+      } while (live && again);
+      verifying = false;
+    };
+    const onContextChanged = () => void onMutation();
     window.addEventListener('pharmacy:dashboard-summary-updated', onUpdated);
     window.addEventListener('pharmacy:dashboard-summary-failed', onFailed);
     window.addEventListener('pharmacy:summary-context-changed', onContextChanged);
-    if ((pathname === '/app/dashboard' || pathname === '/app/review') && workspace.summaryRevalidate) {
+    window.addEventListener('pharmacy:workspace-changed', onWorkspaceChanged);
+    if ((pathname === '/app/dashboard' || pathname === '/app/review') && workspace.summaryRevalidate && !loaded.summary) {
       void revalidateDashboardSummary(workspace);
     }
     return () => {
+      live = false;
+      window.removeEventListener('pharmacy:workspace-changed', onWorkspaceChanged);
       window.removeEventListener('pharmacy:dashboard-summary-updated', onUpdated);
       window.removeEventListener('pharmacy:dashboard-summary-failed', onFailed);
       window.removeEventListener('pharmacy:summary-context-changed', onContextChanged);
@@ -578,7 +652,7 @@ export function App() {
       routeKey={url}
       toolbar={<><OmniSearch key={'search:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={'notifications:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
     >
-      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} refresh={refresh} updated={attempt > 0} pathname={pathname} />}
+      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} live={loaded.summary ? { ...workspace, ...loaded.summary } : workspace} refresh={refresh} sync={() => { invalidateSummaryCache(); reloadQuietly.current(); }} updated={attempt > 0} pathname={pathname} />}
     </StaffLayout>
   );
 }

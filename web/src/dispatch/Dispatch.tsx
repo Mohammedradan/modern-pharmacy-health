@@ -291,7 +291,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                             <Button className="quiet" onClick={() => select({ row: r, action: 'accept' })}>
                               قبول
                             </Button>
-                            <Button className="quiet" onClick={() => select({ row: r, action: 'reject' })}>
+                            <Button className="negative" onClick={() => select({ row: r, action: 'reject' })}>
                               رفض
                             </Button>
                           </>

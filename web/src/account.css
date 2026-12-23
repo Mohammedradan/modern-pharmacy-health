@@ -20,18 +20,12 @@ header .account {
   text-align: start;
   order: 1;
 }
-.workspace-dialog {
-  font-weight: 400;
-}
-.workspace-dialog .ui-title {
-  margin-bottom: 16px;
-}
 .workspace-dialog p {
   font-size: var(--text-sm);
   color: var(--muted);
 }
 .workspace-dialog .identity,
-.workspace-dialog > button:not(.ui-button),
+.workspace-dialog .ui-dialog-body > button:not(.ui-button),
 .workspace-dialog fieldset label {
   display: flex;
   align-items: center;
@@ -47,10 +41,10 @@ header .account {
   font-weight: 600;
   margin-bottom: 10px;
 }
-.workspace-dialog > button:not(.ui-button) {
+.workspace-dialog .ui-dialog-body > button:not(.ui-button) {
   border-bottom: 1px solid var(--line);
 }
-.workspace-dialog > button:not(.ui-button):hover {
+.workspace-dialog .ui-dialog-body > button:not(.ui-button):hover {
   background: var(--surface-muted);
 }
 .workspace-dialog .exit {
@@ -85,7 +79,7 @@ header .account {
   color: var(--brand);
   margin-inline-start: auto;
 }
-.workspace-dialog > button.ui-button {
+.workspace-dialog .ui-dialog-body > button.ui-button {
   width: 100%;
 }
 .workspace-dialog form label {
@@ -132,9 +126,6 @@ header .account {
   }
   header .search {
     min-height: 44px;
-  }
-  .workspace-dialog {
-    padding: 16px;
   }
 }
 

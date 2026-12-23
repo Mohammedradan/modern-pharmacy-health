@@ -50,7 +50,7 @@
 .pref-card,
 .pref-tabs {
   border-radius: var(--radius-card);
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   padding: clamp(15px, 2vw, 26px);
   box-shadow: 0 6px 18px rgb(16 42 38 / 3%);
@@ -112,7 +112,7 @@
   font: inherit;
   color: var(--ink);
   font-weight: 400;
-  background: white;
+  background: var(--surface);
 }
 .prefs textarea {
   resize: vertical;
@@ -151,12 +151,6 @@
 .pref-change p:last-child {
   color: var(--brand-hover);
 }
-.prefs .ui-dialog {
-  overflow-wrap: anywhere;
-}
-.prefs .ui-dialog h2 {
-  margin-bottom: 12px;
-}
 .audit-item {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
@@ -188,7 +182,7 @@
   margin: 12px;
 }
 .audit-data .pref-change {
-  background: white;
+  background: var(--surface);
 }
 .audit-data bdi {
   overflow-wrap: anywhere;

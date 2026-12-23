@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import { invalidateSummaryCache } from '../summary-cache';
@@ -6,7 +6,9 @@ import { writer } from '../command';
 import { isApiError, isRecord } from '../lib/errors';
 import { formatDateTime } from '../lib/formatters';
 import type { PlatformRequestOptions } from '../lib/api-client';
-import { Button, Icon, Notice } from '../ui/controls';
+import { Button, Notice } from '../ui/controls';
+import { confirmAction } from '../ui/confirm';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { statusLabel } from '../orders';
 import {
   customerPath,
@@ -163,9 +165,7 @@ export function RecordDialog({
   const [activation, setActivation] = useState<z.infer<typeof issued>>();
   const [activationPurpose, setActivationPurpose] = useState<'create' | 'reset' | 'reissue'>('create');
   const [write] = useState(() => writer(branchId));
-  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    dialog.current?.showModal();
     let live = true;
     async function load() {
       if (customer) {
@@ -194,7 +194,16 @@ export function RecordDialog({
         : (row ? 'تعديل ' : 'إضافة ') + (client ? 'عميل' : 'مورد');
   const current = data?.customer ?? row;
   function dismiss() {
-    if (!busy) dialog.current?.close();
+    if (activation)
+      refresh(
+        activationPurpose === 'create'
+          ? 'تم إنشاء العميل بانتظار التفعيل.'
+          : activationPurpose === 'reset'
+            ? 'تم إصدار رابط إعادة التعيين.'
+            : 'تم إصدار رابط تفعيل جديد.',
+      );
+    else if (unknown) refresh('');
+    else close();
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -266,6 +275,13 @@ export function RecordDialog({
   }
   async function reissueEnrollment() {
     if (!customer || !manage || busy) return;
+    if (
+      !(await confirmAction(
+        `سيُصدر رابط تفعيل جديد للعميل «${customer.displayName}» ويتوقف الرابط السابق فورًا. تحقق من هوية العميل قبل المتابعة.`,
+        { title: 'إصدار رابط تفعيل جديد', confirmLabel: 'إصدار الرابط', destructive: true },
+      ))
+    )
+      return;
     setBusy(true);
     fail('');
     try {
@@ -285,6 +301,13 @@ export function RecordDialog({
   }
   async function issuePasswordReset() {
     if (!customer || !canResetPassword || busy) return;
+    if (
+      !(await confirmAction(
+        `سيُصدر رابط لمرة واحدة لإعادة تعيين كلمة مرور العميل «${customer.displayName}» وتنتهي جلساته الحالية. تحقق من هوية العميل قبل المتابعة.`,
+        { title: 'إصدار رابط إعادة تعيين كلمة المرور', confirmLabel: 'إصدار الرابط', destructive: true },
+      ))
+    )
+      return;
     setBusy(true);
     fail('');
     try {
@@ -303,24 +326,16 @@ export function RecordDialog({
     }
   }
   return (
-    <dialog
-      className="ui-dialog dir-dialog"
-      ref={dialog}
-      aria-labelledby="dir-title"
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
-      onClose={() =>
-        activation ? refresh(activationPurpose === 'create' ? 'تم إنشاء العميل بانتظار التفعيل.' : activationPurpose === 'reset' ? 'تم إصدار رابط إعادة التعيين.' : 'تم إصدار رابط تفعيل جديد.') : unknown ? refresh('') : close()
-      }
+    <DialogFrame
+      className="dir-dialog"
+      title={title}
+      icon={client ? 'customers' : 'building'}
+      busy={busy}
+      dismissible={view === 'detail' && !activation}
+      resetKey={activation}
+      scrollKey={activation ?? view}
+      onClose={dismiss}
     >
-      <div className="ui-title">
-        <h2 id="dir-title">
-          <Icon name={client ? 'customers' : 'building'} />
-          {title}
-        </h2>
-        <Button icon="close" aria-label="إغلاق" disabled={busy} onClick={dismiss} />
-      </div>
       <small>{branchName}</small>
       {activation ? (
         <>
@@ -342,7 +357,9 @@ export function RecordDialog({
             />
           </label>
           <small>ينتهي في {formatDateTime(activation.expiresAt)}</small>
-          <Button onClick={dismiss}>تم</Button>
+          <DialogActions>
+            <Button onClick={dismiss}>تم</Button>
+          </DialogActions>
         </>
       ) : view === 'detail' && row && current ? (
         <>
@@ -356,7 +373,7 @@ export function RecordDialog({
               <Button icon="edit" onClick={() => show('edit')}>
                 تعديل البيانات
               </Button>
-              <Button className="quiet" onClick={() => show('status')}>
+              <Button className={active ? 'negative' : 'quiet'} onClick={() => show('status')}>
                 {action}
               </Button>
               {manage && customer && data?.customer.status === 'pending' && (
@@ -458,17 +475,20 @@ export function RecordDialog({
               </label>
             ))
           )}
-          <div className="dir-actions">
-            <Button disabled={busy} className="quiet" onClick={dismiss}>
-              إلغاء
+          {error && <Notice kind="error">{error}</Notice>}
+          <DialogActions>
+            <Button
+              type="submit"
+              className={view === 'status' && active ? 'negative' : ''}
+              disabled={busy || unknown}
+            >
+              {busy ? 'جارٍ الحفظ…' : view === 'status' ? action : 'حفظ'}
             </Button>
-            <Button type="submit" disabled={busy || unknown}>
-              {busy ? 'جارٍ الحفظ…' : view === 'status' ? 'تأكيد' : 'حفظ'}
-            </Button>
-          </div>
+            <DialogCancel disabled={busy} initialFocus={view === 'status' && active} />
+          </DialogActions>
         </form>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
-    </dialog>
+      {error && view === 'detail' && <Notice kind="error">{error}</Notice>}
+    </DialogFrame>
   );
 }

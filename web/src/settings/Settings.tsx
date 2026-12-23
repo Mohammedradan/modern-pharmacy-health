@@ -1,5 +1,6 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
-import { confirmAction } from '../ui/confirm';
+import { useState, useMemo, useEffect } from 'react';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { confirmDiscard, useUnsavedChanges } from '../ui/unsaved';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, Icon } from '../ui/controls';
 import {
@@ -88,7 +89,7 @@ function Editor({
   const [config, set] = useState<Config>(),
     [before, load] = useState<Values>(),
     [patch, review] = useState<Values>();
-  const dialog = useRef<HTMLDialogElement>(null);
+  useUnsavedChanges(dirty);
   useEffect(() => {
     let live = true;
     async function read() {
@@ -106,11 +107,8 @@ function Editor({
       live = false;
     };
   }, [tab, version, service]);
-  useEffect(() => {
-    if (patch) dialog.current?.showModal();
-  }, [patch]);
   async function move(next: Section) {
-    if (dirty && !(await confirmAction('تجاهل التعديلات غير المحفوظة؟', { title: 'تجاهل التعديلات' }))) return;
+    if (dirty && !(await confirmDiscard())) return;
     edit(false);
     load(undefined);
     set(undefined);
@@ -128,12 +126,11 @@ function Editor({
       load(saved);
       edit(false);
       say('حُفظت التغييرات وسُجّلت في سجل الرقابة.');
+      review(undefined);
     } catch (e) {
       fail(problem(e));
     } finally {
       wait(false);
-      dialog.current?.close();
-      review(undefined);
     }
   }
   const scope = tab.scope === 'store' ? branch : 'جميع الفروع';
@@ -162,7 +159,7 @@ function Editor({
           </Button>
         </div>
         <p>{tab.hint}</p>
-        {error && <Notice kind="error">{error}</Notice>}
+        {error && !patch && <Notice kind="error">{error}</Notice>}
         {notice && <Notice kind="success">{notice}</Notice>}
         {before && config ? (
           <form
@@ -258,20 +255,17 @@ function Editor({
         ) : (
           !error && <Notice kind="loading">تحميل الإعدادات…</Notice>
         )}
-        <dialog
-          ref={dialog}
-          className="ui-dialog"
-          aria-labelledby="change-title"
-          onCancel={(e) => {
-            if (busy) e.preventDefault();
+        {before && patch && (
+        <DialogFrame
+          title={'تأكيد تعديل ' + tab.name}
+          busy={busy}
+          onClose={() => {
+            review(undefined);
+            fail('');
           }}
-          onClose={() => review(undefined)}
         >
-          <h2 id="change-title">تأكيد تعديل {tab.name}</h2>
           <p>نطاق التغيير: {scope}</p>
-          {before &&
-            patch &&
-            tab.fields
+          {tab.fields
               .filter((f) => f.key in patch)
               .map((f) => (
                 <div className="pref-change" key={f.key}>
@@ -280,15 +274,15 @@ function Editor({
                   <p>بعد: {display(f.key, { ...before, ...patch }, config)}</p>
                 </div>
               ))}
-          <div className="pref-actions">
+          {error && <Notice kind="error">{error}</Notice>}
+          <DialogActions>
             <Button disabled={busy} onClick={save}>
               {busy ? 'جارٍ الحفظ…' : 'تأكيد الحفظ'}
             </Button>
-            <Button disabled={busy} className="quiet" onClick={() => dialog.current?.close()}>
-              إلغاء
-            </Button>
-          </div>
-        </dialog>
+            <DialogCancel disabled={busy} />
+          </DialogActions>
+        </DialogFrame>
+        )}
       </div>
     </div>
   );

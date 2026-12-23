@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { actionError, changePassword, logout, switchBranch, type Profile } from './dashboard';
 import { Button, Icon, Notice } from './ui/controls';
+import { DialogActions, DialogFrame } from './ui/dialog';
+import { canLeave, useUnsavedGuard } from './ui/unsaved';
 import { summarizeRoles } from './lib/role-summary';
 import './account.css';
 
@@ -21,8 +23,9 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
     try { localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light'); } catch { /* Theme remains active for this page session. */ }
   }, [darkMode]);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [shown, setShown] = useState(false);
   const [view, setView] = useState<View>('profile');
+  const guard = useUnsavedGuard(view);
   const [selection, setSelection] = useState(activeBranchId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -32,8 +35,18 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     setError('');
     setView(next);
     setSelection(activeBranchId);
-    if (!dialog.current?.open) dialog.current?.showModal();
-    dialog.current?.querySelector('button')?.focus();
+    setShown(true);
+  }
+  function close() {
+    if (uncertain) refresh();
+    setUncertain(false);
+    setShown(false);
+    setView('profile');
+    setError('');
+  }
+  async function activate(branchId: string) {
+    if (busy || !(await canLeave('تبديل الفرع يعيد تحميل الصفحة، وستفقد البيانات التي لم تحفظها.'))) return;
+    await run(() => switchBranch(branchId));
   }
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -41,8 +54,11 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     setError('');
     try {
       await action();
-      if (view === 'branches') refresh();
-      else if (view === 'logout') location.replace('/app/login');
+      if (view === 'branches') {
+        setBusy(false);
+        close();
+        refresh();
+      } else if (view === 'logout') location.replace('/app/login');
       else {
         setSuccess(true);
         setTimeout(() => location.replace('/app/login'), 1200);
@@ -63,6 +79,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     if (password !== values.get('confirmPassword')) return setError('كلمتا المرور غير متطابقتين.');
     if (current === password) return setError('اختر كلمة مرور مختلفة عن الحالية.');
     form.reset();
+    guard.reset();
     void run(() => changePassword(current, password));
   }
   return (
@@ -99,164 +116,158 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
           <small className="account-role" title={roleSummary.title} aria-label={roleSummary.title}><span>{roleSummary.visible}</span>{roleSummary.remaining > 0 && <span className="account-role-count">+{roleSummary.remaining}</span>}</small>
         </div>
       </button>
-      <dialog
-        ref={dialog}
-        className="ui-dialog workspace-dialog"
-        aria-labelledby="workspace-title"
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-          if (uncertain) refresh();
-        }}
-        onClose={() => {
-          setView('profile');
-          setError('');
-        }}
-      >
-        <div className="ui-title">
-          <h2 id="workspace-title">{titles[view]}</h2>
-          <Button
-            aria-label="إغلاق"
-            disabled={busy}
-            icon="close"
-            onClick={() => (uncertain ? refresh() : dialog.current?.close())}
-          />
-        </div>
-        {error && <Notice kind="error">{error}</Notice>}
-        {success ? (
-          <Notice kind="success">تم تغيير كلمة المرور. سجّل الدخول مجددًا.</Notice>
-        ) : uncertain ? (
-          <Button icon="refresh" onClick={refresh}>
-            إعادة تحميل الفرع النشط
-          </Button>
-        ) : (
-          <>
-            {view === 'branches' && (
-              <>
-                <p>اختر الفرع الذي تريد عرض بياناته في المنصة.</p>
-                <fieldset disabled={busy} aria-label="الفروع المتاحة">
-                  {branches.map((b) => (
-                    <label key={b.id}>
-                      <input
-                        type="radio"
-                        name="branch"
-                        value={b.id}
-                        checked={selection === b.id}
-                        onChange={() => setSelection(b.id)}
-                      />
-                      <span>
-                        {b.name}
-                        <small>{b.code}</small>
-                      </span>
-                      {activeBranchId === b.id && <strong>نشط</strong>}
-                    </label>
-                  ))}
-                </fieldset>
-                {!branches.length ? (
-                  <Notice kind="empty">لا توجد فروع متاحة لهذا الحساب.</Notice>
-                ) : (
-                  <Button
-                    icon="branches"
-                    disabled={busy || !selection || selection === activeBranchId}
-                    onClick={() => selection && run(() => switchBranch(selection))}
-                  >
-                    {busy ? 'جارٍ التبديل…' : 'تفعيل الفرع'}
-                  </Button>
-                )}
-              </>
-            )}
-            {view === 'profile' && (
-              <>
-                <div className="identity">
-                  <Icon name="user" />
-                  <div>
-                    {name}
-                    <small>{role}</small>
+      {shown && (
+        <DialogFrame
+          className="workspace-dialog"
+          title={titles[view]}
+          busy={busy}
+          dismissible={view === 'profile'}
+          guard={guard}
+          scrollKey={view}
+          onClose={close}
+        >
+          {error && <Notice kind="error">{error}</Notice>}
+          {success ? (
+            <Notice kind="success">تم تغيير كلمة المرور. سجّل الدخول مجددًا.</Notice>
+          ) : uncertain ? (
+            <Button icon="refresh" onClick={close}>
+              إعادة تحميل الفرع النشط
+            </Button>
+          ) : (
+            <>
+              {view === 'branches' && (
+                <>
+                  <p>اختر الفرع الذي تريد عرض بياناته في المنصة.</p>
+                  <fieldset disabled={busy} aria-label="الفروع المتاحة" data-unguarded>
+                    {branches.map((b) => (
+                      <label key={b.id}>
+                        <input
+                          type="radio"
+                          name="branch"
+                          value={b.id}
+                          checked={selection === b.id}
+                          onChange={() => setSelection(b.id)}
+                        />
+                        <span>
+                          {b.name}
+                          <small>{b.code}</small>
+                        </span>
+                        {activeBranchId === b.id && <strong>نشط</strong>}
+                      </label>
+                    ))}
+                  </fieldset>
+                  {!branches.length ? (
+                    <Notice kind="empty">لا توجد فروع متاحة لهذا الحساب.</Notice>
+                  ) : (
+                    <Button
+                      icon="branches"
+                      disabled={busy || !selection || selection === activeBranchId}
+                      onClick={() => selection && void activate(selection)}
+                    >
+                      {busy ? 'جارٍ التبديل…' : 'تفعيل الفرع'}
+                    </Button>
+                  )}
+                </>
+              )}
+              {view === 'profile' && (
+                <>
+                  <div className="identity">
+                    <Icon name="user" />
+                    <div>
+                      {name}
+                      <small>{role}</small>
+                    </div>
                   </div>
-                </div>
-                <button onClick={() => open('branches')}>
-                  <Icon name="pin" />
-                  {active?.name ?? 'اختيار الفرع'}
-                  <Icon name="chevron" />
-                </button>
-                <button type="button" onClick={() => setDarkMode((value) => !value)}>
-                  <Icon name={darkMode ? 'sun' : 'moon'} />
-                  {darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
-                </button>
-                <button onClick={() => open('password')}>
-                  <Icon name="lock" />
-                  تغيير كلمة المرور
-                  <Icon name="chevron" />
-                </button>
-                <button className="exit" onClick={() => open('logout')}>
-                  <Icon name="logout" />
-                  تسجيل الخروج
-                </button>
-              </>
-            )}
-            {view === 'logout' && (
-              <>
-                <p>هل تريد تسجيل الخروج من هذا الجهاز؟</p>
-                <div className="ui-actions">
-                  <Button className="quiet" disabled={busy} onClick={() => open('profile')}>
-                    إلغاء
-                  </Button>
-                  <Button disabled={busy} onClick={() => run(logout)}>
+                  <button onClick={() => open('branches')}>
+                    <Icon name="pin" />
+                    {active?.name ?? 'اختيار الفرع'}
+                    <Icon name="chevron" />
+                  </button>
+                  <button type="button" onClick={() => setDarkMode((value) => !value)}>
+                    <Icon name={darkMode ? 'sun' : 'moon'} />
+                    {darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
+                  </button>
+                  <button onClick={() => open('password')}>
+                    <Icon name="lock" />
+                    تغيير كلمة المرور
+                    <Icon name="chevron" />
+                  </button>
+                  <button className="exit" onClick={() => open('logout')}>
+                    <Icon name="logout" />
                     تسجيل الخروج
-                  </Button>
-                </div>
-              </>
-            )}
-            {view === 'password' && (
-              <form onSubmit={submit}>
-                <label>
-                  كلمة المرور الحالية
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    name="currentPassword"
-                    maxLength={1024}
-                    disabled={busy}
-                  />
-                </label>
-                <label>
-                  كلمة المرور الجديدة
-                  <input
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                    name="password"
-                    minLength={12}
-                    maxLength={1024}
-                    disabled={busy}
-                  />
-                </label>
-                <label>
-                  تأكيد كلمة المرور الجديدة
-                  <input
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                    name="confirmPassword"
-                    minLength={12}
-                    maxLength={1024}
-                    disabled={busy}
-                  />
-                </label>
-                <p>استخدم 12 حرفًا على الأقل. ستحتاج إلى تسجيل الدخول مجددًا بعد الحفظ.</p>
-                <div className="ui-actions">
-                  <Button className="quiet" disabled={busy} onClick={() => open('profile')}>
-                    إلغاء
-                  </Button>
-                  <Button type="submit" disabled={busy}>
-                    حفظ التغيير
-                  </Button>
-                </div>
-              </form>
-            )}
-          </>
-        )}
-      </dialog>
+                  </button>
+                </>
+              )}
+              {view === 'logout' && (
+                <>
+                  <p>هل تريد تسجيل الخروج من هذا الجهاز؟</p>
+                  <DialogActions>
+                    <Button
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await canLeave()) await run(logout);
+                      }}
+                    >
+                      تسجيل الخروج
+                    </Button>
+                    <Button className="quiet" disabled={busy} onClick={() => open('profile')}>
+                      إلغاء
+                    </Button>
+                  </DialogActions>
+                </>
+              )}
+              {view === 'password' && (
+                <form onSubmit={submit}>
+                  <label>
+                    كلمة المرور الحالية
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      name="currentPassword"
+                      maxLength={1024}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label>
+                    كلمة المرور الجديدة
+                    <input
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      name="password"
+                      minLength={12}
+                      maxLength={1024}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label>
+                    تأكيد كلمة المرور الجديدة
+                    <input
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      name="confirmPassword"
+                      minLength={12}
+                      maxLength={1024}
+                      disabled={busy}
+                    />
+                  </label>
+                  <p>استخدم 12 حرفًا على الأقل. ستحتاج إلى تسجيل الدخول مجددًا بعد الحفظ.</p>
+                  <DialogActions>
+                    <Button type="submit" disabled={busy}>
+                      حفظ التغيير
+                    </Button>
+                    <Button className="quiet" disabled={busy} onClick={() => open('profile')}>
+                      إلغاء
+                    </Button>
+                  </DialogActions>
+                </form>
+              )}
+            </>
+          )}
+        </DialogFrame>
+      )}
     </>
   );
 }

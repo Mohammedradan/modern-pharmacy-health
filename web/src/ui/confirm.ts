@@ -5,6 +5,8 @@ export type ConfirmActionOptions = {
   destructive?: boolean;
 };
 
+let sequence = 0;
+
 /**
  * Promise-based in-app confirmation built on the native dialog element.
  * It keeps focus management and Escape behaviour without browser-native prompts.
@@ -17,9 +19,12 @@ export function confirmAction(
     const previousFocus = document.activeElement;
     const dialog = document.createElement('dialog');
     dialog.className = 'ui-dialog ui-confirm-dialog';
+    if (options.destructive) dialog.setAttribute('role', 'alertdialog');
 
     const heading = document.createElement('h2');
     heading.textContent = options.title ?? 'تأكيد الإجراء';
+    heading.id = 'ui-confirm-title-' + ++sequence;
+    dialog.setAttribute('aria-labelledby', heading.id);
     const titleRow = document.createElement('div');
     titleRow.className = 'ui-title';
     titleRow.append(heading);
@@ -27,6 +32,8 @@ export function confirmAction(
     const body = document.createElement('p');
     body.className = 'ui-dialog-body';
     body.textContent = message;
+    body.id = heading.id + '-message';
+    dialog.setAttribute('aria-describedby', body.id);
 
     const actions = document.createElement('div');
     actions.className = 'ui-actions';
@@ -38,7 +45,8 @@ export function confirmAction(
     confirm.type = 'button';
     confirm.className = options.destructive ? 'ui-button negative' : 'ui-button';
     confirm.textContent = options.confirmLabel ?? 'متابعة';
-    actions.append(cancel, confirm);
+    // Confirm first (rightmost in RTL), then cancel.
+    actions.append(confirm, cancel);
     dialog.append(titleRow, body, actions);
     document.body.append(dialog);
 
@@ -63,6 +71,7 @@ export function confirmAction(
     });
 
     dialog.showModal();
-    confirm.focus();
+    // An accidental Enter must never run a destructive action.
+    (options.destructive ? cancel : confirm).focus();
   });
 }

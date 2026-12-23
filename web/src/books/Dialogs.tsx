@@ -1,43 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { writer, type Change } from '../command';
 import { Button, Notice } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { details, formatter, problem, type Period } from './model';
-function Dialog({
-  title,
-  close,
-  busy,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  busy?: boolean;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return (
-    <dialog
-      className="ui-dialog books-dialog"
-      aria-label={title}
-      ref={ref}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <div className="books-head">
-        <h2>{title}</h2>
-        <Button className="quiet" aria-label="إغلاق" icon="close" disabled={busy} onClick={close} />
-      </div>
-      {children}
-    </dialog>
-  );
-}
 export function Journal({ branch, id, close }: { branch: string; id: string; close: () => void }) {
   const [data, set] = useState<Awaited<ReturnType<typeof details>>>(),
     [error, fail] = useState('');
@@ -57,7 +23,7 @@ export function Journal({ branch, id, close }: { branch: string; id: string; clo
   }, [branch, id]);
   const j = data?.journal;
   return (
-    <Dialog title="تفاصيل القيد" close={close}>
+    <DialogFrame className="books-dialog" title="تفاصيل القيد" dismissible onClose={close}>
       {error ? (
         <Notice kind="error">{error}</Notice>
       ) : data && j ? (
@@ -79,7 +45,7 @@ export function Journal({ branch, id, close }: { branch: string; id: string; clo
       ) : (
         <Notice kind="loading">تحميل القيد…</Notice>
       )}
-    </Dialog>
+    </DialogFrame>
   );
 }
 export function periodCommand(
@@ -162,7 +128,7 @@ export function ChangePeriod({
     }
   }
   return (
-    <Dialog title={title} close={close} busy={busy}>
+    <DialogFrame className="books-dialog" title={title} busy={busy === true} onClose={close}>
       <p>{name}</p>
       {p && (
         <>
@@ -179,7 +145,8 @@ export function ChangePeriod({
       {review ? (
         <>
           <p>{p ? reason : code + ' · ' + start + ' — ' + end}</p>
-          <div className="books-head">
+          {error && <Notice kind="error">{error}</Notice>}
+          <DialogActions>
             <Button disabled={busy} onClick={confirm}>
               تأكيد {title}
             </Button>
@@ -193,7 +160,7 @@ export function ChangePeriod({
             >
               تعديل
             </Button>
-          </div>
+          </DialogActions>
         </>
       ) : (
         <form
@@ -239,10 +206,13 @@ export function ChangePeriod({
               </label>
             </>
           )}
-          <Button type="submit">مراجعة العملية</Button>
+          {error && <Notice kind="error">{error}</Notice>}
+          <DialogActions>
+            <Button type="submit">مراجعة العملية</Button>
+            <DialogCancel />
+          </DialogActions>
         </form>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
-    </Dialog>
+    </DialogFrame>
   );
 }

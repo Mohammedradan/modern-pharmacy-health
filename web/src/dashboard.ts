@@ -208,6 +208,17 @@ async function verifyDashboardContext(
   return 'ok';
 }
 
+/** Confirm, without touching the mounted page, that its session, permissions and branch still hold. */
+export async function verifyWorkspaceContext(workspace: Workspace) {
+  const branchId = workspace.activeBranchId;
+  if (!branchId) return 'ok' as const;
+  return verifyDashboardContext(
+    workspace.viewerId,
+    branchId,
+    summaryContextKey(workspace.viewerId, branchId, workspace.permissions ?? []),
+  );
+}
+
 export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
   const user = await sessionUser(api);
@@ -276,15 +287,15 @@ export async function loadWorkspace(pathname = location.pathname): Promise<Works
           const readSequence = beginSummaryRead();
           const fresh = summary.parse(await api.request('/dashboard'));
           if (pathname !== location.pathname) return;
-          if (!isLatestSummaryRead(readSequence)) return location.reload();
           if (fresh.branchId !== branch.activeBranchId) throw new Error('Branch context changed');
           const afterRead = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
           if (afterRead === 'unauthenticated') return login();
           if (afterRead === 'changed') return location.reload();
           if (pathname !== location.pathname) return;
-          if (!isLatestSummaryRead(readSequence)) return location.reload();
           data = fresh;
-          writeSummary(cacheKey, cacheGeneration, cacheSafeSummary(fresh));
+          // A write during this read makes the numbers old, not wrong: show them and refresh behind the page.
+          if (isLatestSummaryRead(readSequence)) writeSummary(cacheKey, cacheGeneration, cacheSafeSummary(fresh));
+          else summaryRevalidate = true;
         } catch (error) {
           if (isApiError(error) && error.status === 401) return login();
           const contextAfterError = await verifyDashboardContext(user.id, branch.activeBranchId, cacheKey);
@@ -334,7 +345,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
     const currentUser = await sessionUser(api);
     if (!currentUser) {
       clearSummaryCache();
-      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      window.dispatchEvent(new Event('pharmacy:workspace-changed'));
       return;
     }
     const currentPermissions = currentUser.permissions ?? [];
@@ -346,7 +357,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
         !currentBranch.branches.some((item) => item.id === branchId)) {
       if (currentKey === key) clearSummaryCache();
       else activateSummaryContext(currentKey);
-      window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+      window.dispatchEvent(new Event('pharmacy:workspace-changed'));
       return;
     }
     if (!isLatestSummaryRead(readSequence) || !writeSummary(key, expectedGeneration, cacheSafeSummary(fresh))) return;
@@ -373,7 +384,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
       if (currentKey !== key || !currentBranch?.branches.some((item) => item.id === branchId)) {
         if (currentKey === key) clearSummaryCache();
         else activateSummaryContext(currentKey);
-        window.dispatchEvent(new Event('pharmacy:summary-context-changed'));
+        window.dispatchEvent(new Event('pharmacy:workspace-changed'));
         return;
       }
     } catch (contextError) {

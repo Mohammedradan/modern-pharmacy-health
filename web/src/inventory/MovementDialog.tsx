@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Icon, Notice } from '../ui/controls';
+import { useState } from 'react';
+import { Button, Notice } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { writer } from '../command';
 import { isApiError, isRecord } from '../lib/errors';
 import { type Stock, type Draft, type Operation, fmt, message, prepare } from './model';
@@ -20,10 +21,6 @@ type Props = {
   refresh: (notice: string) => void;
 };
 export function MovementDialog({ data, branchName, action, close, refresh }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
   const [draft, setDraft] = useState<Draft>({
     batchId: '',
     locationId: '',
@@ -47,7 +44,8 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
     setDraft({ ...draft, ...fields });
   }
   function dismiss() {
-    if (!busy) dialog.current?.close();
+    if (uncertain) refresh('');
+    else close();
   }
   async function confirm() {
     if (!review || busy) return;
@@ -67,22 +65,15 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
     }
   }
   return (
-    <dialog
-      className="ui-dialog stock-dialog"
-      ref={dialog}
-      aria-labelledby="stock-title"
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
-      onClose={() => (uncertain ? refresh('') : close())}
+    <DialogFrame
+      className="stock-dialog"
+      title={titles[op]}
+      icon={transfer ? 'branches' : status ? 'lock' : 'clipboard'}
+      busy={busy}
+      resetKey={uncertain}
+      scrollKey={review}
+      onClose={dismiss}
     >
-      <div className="ui-title">
-        <h2 id="stock-title">
-          <Icon name={transfer ? 'branches' : status ? 'lock' : 'clipboard'} />
-          {titles[op]}
-        </h2>
-        <Button icon="close" aria-label="إغلاق" disabled={busy} onClick={dismiss} />
-      </div>
       <small>{branchName}</small>
       {review ? (
         <div className="stock-review">
@@ -92,7 +83,10 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
           ))}
           {!status && <small>الأرصدة المتوقعة حسب آخر تحديث. يتحقق الخادم من الرصيد عند التنفيذ.</small>}
           {error && <Notice kind="error">{error}</Notice>}
-          <div className="ui-actions">
+          <DialogActions>
+            <Button className={op === 'block' ? 'negative' : ''} disabled={busy} onClick={confirm}>
+              {busy ? 'جارٍ التنفيذ…' : uncertain ? 'إعادة نفس الطلب' : 'تأكيد التنفيذ'}
+            </Button>
             <Button
               className="quiet"
               disabled={busy}
@@ -106,10 +100,7 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
             >
               {uncertain ? 'تحديث السجل' : 'تعديل'}
             </Button>
-            <Button disabled={busy} onClick={confirm}>
-              {busy ? 'جارٍ التنفيذ…' : uncertain ? 'إعادة نفس الطلب' : 'تأكيد التنفيذ'}
-            </Button>
-          </div>
+          </DialogActions>
         </div>
       ) : (
         <form
@@ -223,11 +214,14 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
             />
           </label>
           {error && <Notice kind="error">{error}</Notice>}
-          <Button icon="eye" type="submit">
-            مراجعة العملية
-          </Button>
+          <DialogActions>
+            <Button icon="eye" type="submit">
+              مراجعة العملية
+            </Button>
+            <DialogCancel />
+          </DialogActions>
         </form>
       )}
-    </dialog>
+    </DialogFrame>
   );
 }

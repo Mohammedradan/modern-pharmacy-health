@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { entityStatuses, statusLabels } from '../lib/statuses';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { DataTable, Pagination } from '../ui/data';
 import { entityList, numberText, pageCount, pageSize, problem, type EntityProfile } from './model';
 
@@ -20,9 +21,9 @@ export function Entities({ workspace }: { workspace: Workspace }) {
   const [page, setPage] = useState(1);
   const [decision, setDecision] = useState<{ row: EntityProfile; action: Decision } | null>(null);
   const [error, setError] = useState('');
+  const [decisionError, setDecisionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
   const canManage = workspace.permissions?.includes('entities.manage') === true;
   async function load() {
     setError('');
@@ -36,10 +37,6 @@ export function Entities({ workspace }: { workspace: Workspace }) {
     } catch (cause) { setError(problem(cause)); }
   }
   useEffect(() => { void load(); }, [status, category, search, page]);
-  useEffect(() => {
-    if (decision) dialog.current?.showModal();
-    else if (dialog.current?.open) dialog.current.close();
-  }, [decision]);
   const categoryOptions = useMemo(() => [
     { value: '', label: 'كل الفئات' },
     ...Array.from(new Map(rows.map((row) => [row.categoryCode, row.categoryName])).entries()).map(([value, label]) => ({ value, label })),
@@ -47,18 +44,20 @@ export function Entities({ workspace }: { workspace: Workspace }) {
   async function submitDecision(form: FormData) {
     if (!decision) return;
     const note = String(form.get('note') ?? '').trim();
-    if (decision.action !== 'reactivate' && note.length < 8) { setError('ملاحظة القرار يجب ألا تقل عن 8 أحرف.'); return; }
-    setBusy(true); setError(''); setNotice('');
+    if (decision.action !== 'reactivate' && note.length < 8) { setDecisionError('ملاحظة القرار يجب ألا تقل عن 8 أحرف.'); return; }
+    setBusy(true); setDecisionError(''); setNotice('');
     try {
       await api.request('/admin/entities/' + encodeURIComponent(decision.row.profileId), { method: 'PATCH', body: { decision: decision.action, note } });
       setDecision(null); setNotice('تم تسجيل قرار الجهة.'); await load();
-    } catch (cause) { setError(problem(cause)); }
+    } catch (cause) { setDecisionError(problem(cause)); }
     finally { setBusy(false); }
   }
+  const decide = (row: EntityProfile, action: Decision) => { setDecisionError(''); setDecision({ row, action }); };
+  const destructive = decision?.action === 'reject' || decision?.action === 'suspend';
   function action(row: EntityProfile) {
-    if (row.status === 'pending') return <><Button onClick={() => setDecision({ row, action: 'approve' })}>اعتماد</Button><Button className="danger" onClick={() => setDecision({ row, action: 'reject' })}>رفض</Button></>;
-    if (row.status === 'approved') return <Button className="quiet" onClick={() => setDecision({ row, action: 'suspend' })}>تعليق</Button>;
-    if (row.status === 'suspended') return <Button onClick={() => setDecision({ row, action: 'reactivate' })}>إعادة تفعيل</Button>;
+    if (row.status === 'pending') return <><Button onClick={() => decide(row, 'approve')}>اعتماد</Button><Button className="negative" onClick={() => decide(row, 'reject')}>رفض</Button></>;
+    if (row.status === 'approved') return <Button className="negative" onClick={() => decide(row, 'suspend')}>تعليق</Button>;
+    if (row.status === 'suspended') return <Button onClick={() => decide(row, 'reactivate')}>إعادة تفعيل</Button>;
     return '—';
   }
   const pages = pageCount(total, page, rows.length);
@@ -81,10 +80,11 @@ export function Entities({ workspace }: { workspace: Workspace }) {
         { label: 'الإجراء', cell: (row) => canManage ? <span className="management-row-actions">{action(row)}</span> : '—' },
       ]} />
     <Pagination page={page} pages={pages} onChange={setPage} />
-    {decision && <dialog ref={dialog} className="management-dialog" aria-labelledby="entity-decision-title" onCancel={(event) => { event.preventDefault(); if (!busy) setDecision(null); }}><form onSubmit={(event) => { event.preventDefault(); void submitDecision(new FormData(event.currentTarget)); }}>
-      <h2 id="entity-decision-title">{decisionLabel[decision.action]}</h2><p>{decision.row.businessName} · {statusLabel[decision.row.status]}</p>
+    {decision && <DialogFrame className="management-dialog" title={decisionLabel[decision.action]} busy={busy} onClose={() => setDecision(null)}><form onSubmit={(event) => { event.preventDefault(); void submitDecision(new FormData(event.currentTarget)); }}>
+      <p>{decision.row.businessName} · {statusLabel[decision.row.status]}</p>
       <label>ملاحظة القرار{decision.action !== 'reactivate' ? ' (8 أحرف على الأقل)' : ' (اختيارية)'}<textarea name="note" rows={4} maxLength={500} minLength={decision.action === 'reactivate' ? 0 : 8} required={decision.action !== 'reactivate'} /></label>
-      <div className="management-actions"><Button type="submit" disabled={busy}>{busy ? 'جارٍ الإرسال…' : decisionLabel[decision.action]}</Button><Button className="quiet" onClick={() => setDecision(null)}>إلغاء</Button></div>
-    </form></dialog>}
+      {decisionError && <Notice kind="error">{decisionError}</Notice>}
+      <DialogActions><Button type="submit" className={destructive ? 'negative' : ''} disabled={busy}>{busy ? 'جارٍ الإرسال…' : decisionLabel[decision.action]}</Button><DialogCancel disabled={busy} initialFocus={destructive} /></DialogActions>
+    </form></DialogFrame>}
   </section>;
 }

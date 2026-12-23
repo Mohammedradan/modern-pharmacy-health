@@ -48,7 +48,7 @@ describe('responsive dashboard composition', () => {
   it('uses the light emerald staff rail from the approved reference', () => {
     expect(styles).toContain('.staff-layout > aside,');
     expect(styles).toMatch(/\.staff-layout > aside,[\s\S]*?background:\s*var\(--surface\)/);
-    expect(styles).toMatch(/\.staff-layout \.staff-navigation > a\.current\s*\{[^}]*background:\s*var\(--brand\)/);
+    expect(styles).toMatch(/\.staff-layout \.staff-navigation > a\.current\s*\{[^}]*background:\s*var\(--brand-action-bg\)/);
     expect(styles).toMatch(/\.staff-layout \.staff-navigation \.nav-group-toggle\[aria-expanded='true'\][\s\S]*?background:\s*var\(--brand-soft\)/);
   });
 

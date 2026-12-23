@@ -44,7 +44,7 @@
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: white;
+  background: var(--surface);
   gap: var(--s-xs) var(--s-sm);
   box-shadow: 0 4px 10px rgb(16 42 38 / 2%);
 }
@@ -120,8 +120,6 @@
 }
 .su-dialog.ui-dialog {
   width: min(620px, 94vw);
-  padding: 22px;
-  overflow-wrap: anywhere;
 }
 .su-dialog small {
   color: var(--muted);
@@ -156,7 +154,7 @@
   width: 100%;
   height: 46px;
   color: var(--ink);
-  background: white;
+  background: var(--surface);
   padding: 0 10px;
   font: inherit;
 }
@@ -244,9 +242,6 @@
   }
   .su-dialog .su-fields {
     grid-template-columns: 1fr;
-  }
-  .su-dialog.ui-dialog {
-    padding: 15px;
   }
   .su-dialog label:not(.ui-search) {
     margin: 7px 0;
