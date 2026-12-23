@@ -42,6 +42,8 @@ export interface OrderQueueRow {
   sortAt: string;
   /** Staff queue only: order has prescription-required lines without an approved prescription. */
   rxPending?: boolean | undefined;
+  /** Exact badge when a request returns from a partner who rejected or did not respond. */
+  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
   address?: string | null | undefined;
   notes?: string | null | undefined;
 }
@@ -118,6 +120,7 @@ export interface OrderDetail {
   lines: OrderDetailLine[];
   events: OrderEvent[];
   fulfillment: OrderFulfillment | null;
+  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
 }
 
 /** GET /api/v1/couriers?workspace=1 */

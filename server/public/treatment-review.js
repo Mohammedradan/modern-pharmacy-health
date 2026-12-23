@@ -85,7 +85,7 @@ function formatMinor(value, scale = 2, currency = 'YER') {
   } catch { return String(value ?? '') + ' ' + currencyName(currency); }
 }
 
-export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, onCounts, confirm = confirmDialog }) {
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, canRoutePartner = false, onCounts, confirm = confirmDialog }) {
   if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
   if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
 
@@ -178,6 +178,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       if (item.unreadStaffMessages > 0) top.append(el('span', 'tr-badge unread', String(item.unreadStaffMessages)));
       const statusRow = el('div', 'tr-q-badges');
       statusRow.append(el('span', 'tr-badge st-' + item.status, statusText));
+      if (item.partnerReturnBadge) statusRow.append(el('span', 'tr-badge tr-partner-return', item.partnerReturnBadge));
 
       const medicine = item.medicineName
         || (item.requestType === 'prescription_image' ? 'صورة وصفة طبية' : item.requestType === 'symptom_consultation' ? 'استشارة أعراض' : TYPE_LABELS[item.requestType]);
@@ -289,8 +290,16 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     meta.append(el('span', '', 'أُرسل في'), bidiLtr(formatCompactDate(request.createdAt, true)));
     title.append(el('h2', '', request.customer?.name || 'مريض'), meta);
     head.append(title, el('span', 'tr-badge st-' + request.status, STATUS_LABELS[request.status] || request.status));
+    if (request.partnerReturnBadge) head.append(el('span', 'tr-badge tr-partner-return', request.partnerReturnBadge));
     wrap.append(head);
 
+    if (canRoutePartner && !CLOSED.has(request.status)) {
+      const route = el('button', 'tr-route-partner-btn');
+      route.type = 'button';
+      route.append('تحويل إلى صيدلي شريك');
+      route.addEventListener('click', () => openPartnerRouteDialog(request).catch(error => notify(error.message, true)));
+      wrap.append(route);
+    }
     if (canReview && request.status === 'submitted') {
       const claim = el('button', 'primary tr-claim-btn');
       claim.type = 'button';
@@ -434,6 +443,60 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       viewer.append(verify);
     }
     return viewer;
+  }
+
+  async function openPartnerRouteDialog(request) {
+    const queue = await api.request('/partner/routing-queue?limit=50');
+    const partners = queue.partners || [];
+    if (!partners.length) { notify('لا توجد صيدليات شريكة معتمدة حالياً.', true); return; }
+    const dialog = el('dialog', 'form-dialog');
+    dialog.setAttribute('aria-label', 'تحويل طلب العلاج إلى صيدلي شريك');
+    const form = el('form');
+    form.append(el('h2', '', 'تحويل إلى صيدلي شريك'));
+    form.append(el('p', 'tr-note-banner', 'لا تُشارك إلا بيانات الدواء أو خطوط التسعير. الأعراض والحساسية والأمراض المزمنة والمرفقات الطبية لا تُرسل للشريك أبداً.'));
+    const label = el('label', '', 'الصيدلية الشريكة المعتمدة');
+    const select = el('select');
+    for (const partner of partners) {
+      const option = el('option', '', partner.businessName + (partner.areaText ? ' · ' + partner.areaText : ''));
+      option.value = partner.profileId;
+      select.append(option);
+    }
+    label.append(select);
+    form.append(label);
+    const consentLabel = el('label', '', 'أؤكد وجود موافقة صريحة من المريض على المشاركة الخارجية');
+    const consent = el('input');
+    consent.type = 'checkbox';
+    consentLabel.prepend(consent);
+    form.append(consentLabel);
+    const actions = el('div', 'dialog-actions');
+    const submit = el('button', 'primary', 'إرسال إلى الشريك');
+    submit.type = 'submit';
+    const cancel = el('button', 'secondary', 'إلغاء');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => dialog.close());
+    actions.append(submit, cancel);
+    form.append(actions);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!consent.checked) { notify('يلزم موافقة صريحة من المريض قبل التحويل.', true); return; }
+      submit.disabled = true;
+      try {
+        await api.request('/partner/route', { method: 'POST', body: {
+          sourceType: 'treatment_request', sourceId: request.id,
+          partnerProfileId: select.value, consentGranted: true
+        } });
+        dialog.close();
+        notify('تم تحويل طلب العلاج إلى الشريك (مهلة الرد 4 ساعات).');
+        await Promise.all([loadQueue(), reloadDetail()]);
+      } catch (error) {
+        notify(error.message || 'تعذر تحويل الطلب.', true);
+        submit.disabled = false;
+      }
+    });
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.showModal();
   }
 
   /* ------------------------------------------------------------- pricing */

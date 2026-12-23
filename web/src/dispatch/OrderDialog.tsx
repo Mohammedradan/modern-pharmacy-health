@@ -237,11 +237,14 @@ function Details({
         </div>
       )}
       {o.status === 'ready' && !o.handoverReady && (
+        <>
+        {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
         <p className="warn">
           {o.sale
             ? 'البيع مرحّل. أصدر الفاتورة من نقطة البيع حتى يمكن التسليم أو الاستلام.'
             : 'التسليم معلّق حتى تحويل الطلب إلى بيع وإصدار فاتورة مسوّاة نقدًا أو آجلًا.'}
         </p>
+        </>
       )}
       <details className="dispatch-log">
         <summary>

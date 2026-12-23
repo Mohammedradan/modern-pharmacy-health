@@ -42,7 +42,73 @@ const moduleLabels: Record<string, string> = {
   offers: 'العروض والخدمات',
   stats: 'ملخص إحصاءات العروض',
   storefront: 'الظهور في المتجر',
+  partner_inbound: 'صندوق الطلبات الواردة',
+  partner_purchasing: 'مشترياتي وطلبات التبادل',
 };
+
+const partnerItemSchema = z.object({
+  name: z.string().optional(),
+  sku: z.string().optional(),
+  unitName: z.string().optional(),
+  amountMinor: z.string().optional(),
+  unitPriceMinor: z.string().optional(),
+  quantityNumerator: z.string().optional(),
+  quantityDenominator: z.string().optional(),
+  currencyCode: z.string().optional(),
+  kind: z.string().optional(),
+});
+export const partnerInboundRowSchema = z.object({
+  id: z.string(),
+  sourceType: z.enum(['wholesale_exchange', 'customer_order', 'treatment_request']),
+  sourceLabel: z.string(),
+  sourceRef: z.string().nullable().optional(),
+  senderBusinessName: z.string().nullable().optional(),
+  senderAreaText: z.string().nullable().optional(),
+  items: z.array(partnerItemSchema),
+  currencyCode: z.string(),
+  status: z.enum(['pending', 'accepted', 'rejected', 'expired']),
+  decisionReason: z.string().nullable().optional(),
+  returnBadge: z.string().nullable().optional(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+});
+export type PartnerInboundRow = z.infer<typeof partnerInboundRowSchema>;
+const partnerInboxSchema = z.object({
+  rows: z.array(partnerInboundRowSchema),
+  counts: z.record(z.string(), z.number()),
+});
+const partnerCatalogSchema = z.object({
+  items: z.array(z.object({
+    productId: z.string(), productUnitId: z.string(), sku: z.string(), name: z.string(), unitName: z.string(),
+    amountMinor: z.string(), currencyCode: z.string(),
+    barcode: z.string().nullable().optional(), requiresPrescription: z.boolean(),
+  })),
+});
+const partnerDirectorySchema = z.object({
+  partners: z.array(z.object({ profileId: z.string(), businessName: z.string(),
+    areaText: z.string().nullable().optional() })),
+});
+const partnerActivitySchema = z.object({
+  purchases: z.array(z.object({ id: z.string(), orderNumber: z.string(), status: z.string(),
+    currencyCode: z.string(), submittedAt: z.string() })),
+  exchanges: z.array(z.object({ id: z.string(), status: z.string(),
+    decisionReason: z.string().nullable().optional(), currencyCode: z.string(),
+    createdAt: z.string(), expiresAt: z.string(), targetBusinessName: z.string(),
+    targetAreaText: z.string().nullable().optional() })),
+});
+const partnerSourceLabels: Record<PartnerInboundRow['sourceType'], string> = {
+  wholesale_exchange: 'تبادل مع صيدلية شريكة',
+  customer_order: 'طلب عميل',
+  treatment_request: 'طلب علاج',
+};
+function idempotencyKey(prefix: string) {
+  return prefix + '-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) => v.toString(16).padStart(2, '0')).join('');
+}
+function partnerLineText(item: z.infer<typeof partnerItemSchema>) {
+  return [item.name, item.sku, item.unitName,
+    item.quantityNumerator ? item.quantityNumerator + '/' + (item.quantityDenominator ?? '1') : '',
+    item.amountMinor ?? item.unitPriceMinor].filter(Boolean).join(' · ');
+}
 
 function formatDate(value: string | null | undefined) {
   if (!value || !Number.isFinite(new Date(value).getTime())) return '';
@@ -67,6 +133,21 @@ export function EntityPortal() {
   const [accountSuccess, setAccountSuccess] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const accountGuard = useUnsavedGuard(accountView);
+  // Partner pharmacist workspace: one unified inbox plus purchasing/exchange tools.
+  const [inbox, setInbox] = useState<z.infer<typeof partnerInboxSchema>>();
+  const [inboxFilter, setInboxFilter] = useState<'pending' | 'accepted' | 'rejected' | 'expired' | 'all'>('pending');
+  const [partnerCatalog, setPartnerCatalog] = useState<z.infer<typeof partnerCatalogSchema>>();
+  const [partnerDirectory, setPartnerDirectory] = useState<z.infer<typeof partnerDirectorySchema>>();
+  const [partnerActivity, setPartnerActivity] = useState<z.infer<typeof partnerActivitySchema>>();
+  const [decision, setDecision] = useState<{ row: PartnerInboundRow; action: 'accept' | 'reject' } | null>(null);
+  const [decisionError, setDecisionError] = useState('');
+  const decisionGuard = useUnsavedGuard(decision?.row.id ?? null);
+  const [partnerForm, setPartnerForm] = useState<'purchase' | 'exchange' | null>(null);
+  const partnerFormGuard = useUnsavedGuard(partnerForm);
+  const [partnerFormError, setPartnerFormError] = useState('');
+  const [partnerNotice, setPartnerNotice] = useState('');
+  const isPartner = (profile?.enabledModules ?? []).includes('partner_inbound')
+    && (profile?.enabledModules ?? []).includes('partner_purchasing');
   // Which inline form holds typed data; opening, saving or cancelling one clears it.
   const [dirtyForm, setDirtyForm] = useState<'offer' | 'edit' | 'profile'>();
   useUnsavedChanges(dirtyForm !== undefined);
@@ -94,6 +175,10 @@ export function EntityPortal() {
         setOffers([]);
         setOfferCounts({});
       }
+      if (nextProfile.enabledModules.includes('partner_inbound') &&
+          nextProfile.enabledModules.includes('partner_purchasing')) {
+        await loadPartnerWorkspace(nextProfile);
+      }
     } catch (cause) {
       setError(problem(cause));
     } finally {
@@ -102,6 +187,81 @@ export function EntityPortal() {
   }
 
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (isPartner && profile?.status === 'approved') void loadPartnerInbox(inboxFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inboxFilter, isPartner, profile?.status]);
+
+  async function loadPartnerInbox(status: typeof inboxFilter) {
+    try {
+      const raw: unknown = await api.request('/partner/inbox?status=' + encodeURIComponent(status));
+      setInbox(partnerInboxSchema.parse(raw));
+    } catch (cause) { setError(problem(cause)); }
+  }
+  async function loadPartnerWorkspace(nextProfile?: Profile) {
+    if (nextProfile && !nextProfile.enabledModules.includes('partner_purchasing')) return;
+    try {
+      const [catalogRaw, directoryRaw, activityRaw] = await Promise.all([
+        api.request('/partner/catalog?limit=100'),
+        api.request('/partner/directory'),
+        api.request('/partner/purchases?limit=50'),
+      ]);
+      setPartnerCatalog(partnerCatalogSchema.parse(catalogRaw));
+      setPartnerDirectory(partnerDirectorySchema.parse(directoryRaw));
+      setPartnerActivity(partnerActivitySchema.parse(activityRaw));
+    } catch (cause) { setError(problem(cause)); }
+  }
+  async function submitDecision(form: FormData) {
+    if (!decision) return;
+    const reason = String(form.get('reason') ?? '').trim();
+    if (decision.action === 'reject' && (reason.length < 8 || reason.length > 500)) {
+      setDecisionError('سبب الرفض يجب أن يكون بين 8 و500 حرف.');
+      return;
+    }
+    setBusy(true); setDecisionError(''); setPartnerNotice('');
+    try {
+      await api.request('/partner/inbox/' + encodeURIComponent(decision.row.id) + '/decision', {
+        method: 'POST',
+        body: { decision: decision.action, ...(decision.action === 'reject' ? { reason } : {}) },
+        idempotencyKey: idempotencyKey('partner-decision'),
+      });
+      setDecision(null);
+      setPartnerNotice(decision.action === 'accept' ? 'تم قبول الطلب الوارد.' : 'تم رفض الطلب وإعادته إلى قائمة الصيادلة الداخليين.');
+      await loadPartnerInbox(inboxFilter);
+    } catch (cause) { setDecisionError(problem(cause)); }
+    finally { setBusy(false); }
+  }
+  async function submitPartnerForm(form: FormData) {
+    if (!partnerForm) return;
+    const target = String(form.get('targetProfileId') ?? '').trim();
+    const selected = form.getAll('line').map(String);
+    if (!selected.length) { setPartnerFormError('اختر صنفاً واحداً على الأقل.'); return; }
+    const lines = selected.map((productId) => {
+      const unit = partnerCatalog?.items.find((item) => item.productId === productId);
+      return {
+        productUnitId: unit?.productUnitId,
+        quantityNumerator: '1', quantityDenominator: '1',
+        ...(partnerForm === 'exchange' && unit ? { unitPriceMinor: unit.amountMinor } : {}),
+      };
+    }).filter((line) => Boolean(line.productUnitId));
+    setBusy(true); setPartnerFormError(''); setPartnerNotice('');
+    try {
+      if (partnerForm === 'purchase') {
+        await api.request('/partner/purchases', { method: 'POST',
+          body: { lines }, idempotencyKey: idempotencyKey('partner-purchase') });
+        setPartnerNotice('تم إرسال طلب الشراء بالجملة بأسعار الجملة المجمّدة.');
+      } else {
+        if (!target) { setPartnerFormError('اختر الصيدلية الشريكة المستهدفة.'); setBusy(false); return; }
+        await api.request('/partner/exchanges', { method: 'POST',
+          body: { targetProfileId: target, lines, currencyCode: partnerCatalog?.items[0]?.currencyCode ?? 'YER' },
+          idempotencyKey: idempotencyKey('partner-exchange') });
+        setPartnerNotice('تم إرسال طلب التبادل إلى الصندوق الوارد للطرف الآخر.');
+      }
+      setPartnerForm(null);
+      await loadPartnerWorkspace();
+    } catch (cause) { setPartnerFormError(problem(cause)); }
+    finally { setBusy(false); }
+  }
 
   function openAccount() {
     setAccountView('menu');
@@ -317,6 +477,11 @@ export function EntityPortal() {
           <a href="#entity-overview">الرئيسية</a>
           {profile?.status === 'approved' && profile.enabledModules.includes('offers') &&
             <a href="#entity-offers">العروض والخدمات</a>}
+          {isPartner && profile?.status === 'approved' && <>
+            <a href="#entity-partner-inbound">الصندوق الوارد</a>
+            <a href="#entity-partner-catalog">أسعار الجملة</a>
+            <a href="#entity-partner-purchasing">مشترياتي وتبادلي</a>
+          </>}
           <a href="#entity-profile">بيانات الشركة</a>
         </nav>
         <button
@@ -496,6 +661,126 @@ export function EntityPortal() {
             ) : profile.status === 'approved' ? (
               <Notice kind="empty">حساب الشركة معتمد، لكن وحدة العروض غير مفعّلة لهذه الفئة حالياً. راجع إدارة المنصة لتفعيلها.</Notice>
             ) : null}
+
+            {isPartner && profile.status === 'approved' && <>
+              {partnerNotice && <Notice kind="success">{partnerNotice}</Notice>}
+              <section id="entity-partner-inbound" className="entity-partner-panel" aria-labelledby="partner-inbound-title">
+                <div className="entity-section-heading">
+                  <div>
+                    <h2 id="partner-inbound-title">صندوق الطلبات الواردة</h2>
+                    <p>طلبات التبادل وطلبات العملاء وطلبات العلاج المصرّح بمشاركتها تصل إلى صندوق واحد. مهلة الرد 4 ساعات للطلبات الداخلية و24 ساعة للتبادل.</p>
+                  </div>
+                  <Button className="quiet" disabled={busy} onClick={() => void loadPartnerInbox(inboxFilter)}>تحديث الصندوق</Button>
+                </div>
+                <div className="entity-partner-filters">
+                  <label>الحالة<select value={inboxFilter} onChange={(event) => setInboxFilter(event.target.value as typeof inboxFilter)}>
+                    <option value="pending">قيد الانتظار</option>
+                    <option value="accepted">مقبولة</option>
+                    <option value="rejected">مرفوضة</option>
+                    <option value="expired">منتهية</option>
+                    <option value="all">الكل</option>
+                  </select></label>
+                  <span className="muted">
+                    قيد الانتظار: {inbox?.counts.pending ?? 0} · مقبولة: {inbox?.counts.accepted ?? 0} ·
+                    مرفوضة: {inbox?.counts.rejected ?? 0} · منتهية: {inbox?.counts.expired ?? 0}
+                  </span>
+                </div>
+                {inbox?.rows.length ? (
+                  <div className="partner-list">
+                    {inbox.rows.map((row) => (
+                      <article className="partner-item" key={row.id}>
+                        <div className="partner-item-head">
+                          <strong>{row.senderBusinessName || (row.sourceRef ? 'طلب #' + row.sourceRef : row.sourceLabel)}</strong>
+                          <span className={'entity-partner-source source-' + row.sourceType}>{row.sourceLabel || partnerSourceLabels[row.sourceType]}</span>
+                        </div>
+                        <div className="entity-partner-meta">
+                          <span>الحالة: {({ pending: 'قيد الانتظار', accepted: 'مقبول', rejected: 'مرفوض', expired: 'منتهي' })[row.status]}</span>
+                          <span>تنتهي: {formatDate(row.expiresAt)}</span>
+                          {row.returnBadge && <span className="entity-partner-return">{row.returnBadge}</span>}
+                        </div>
+                        {row.decisionReason && <p className="muted">سبب القرار: {row.decisionReason}</p>}
+                        <ul className="partner-items">
+                          {row.items.map((item, index) => <li key={index}>{partnerLineText(item)}</li>)}
+                        </ul>
+                        {row.status === 'pending' && (
+                          <div className="management-actions">
+                            <Button disabled={busy} onClick={() => { setDecisionError(''); setDecision({ row, action: 'accept' }); }}>قبول الطلب</Button>
+                            <Button className="negative" disabled={busy} onClick={() => { setDecisionError(''); setDecision({ row, action: 'reject' }); }}>رفض مع سبب</Button>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <Notice kind="empty">لا توجد طلبات واردة بهذه الحالة.</Notice>
+                )}
+              </section>
+
+              <section id="entity-partner-catalog" className="entity-partner-panel" aria-labelledby="partner-catalog-title">
+                <div className="entity-section-heading">
+                  <div>
+                    <h2 id="partner-catalog-title">دليل أسعار الجملة</h2>
+                    <p>الأصناف المتاحة بأسعار الجملة فقط؛ لا تظهر أسعار التجزئة أو أرصدة المخزون.</p>
+                  </div>
+                  <Button className="quiet" disabled={busy} onClick={() => void loadPartnerWorkspace()}>تحديث الدليل</Button>
+                </div>
+                {partnerCatalog?.items.length ? (
+                  <div className="partner-list">
+                    {partnerCatalog.items.map((item) => (
+                      <div className="partner-item" key={item.productUnitId}>
+                        <div className="partner-item-head"><strong>{item.name}</strong><span>{item.amountMinor} {item.currencyCode}</span></div>
+                        <small className="muted">{item.sku} · {item.unitName}{item.requiresPrescription ? ' · يتطلب وصفة' : ''}</small>
+                      </div>
+                    ))}
+                  </div>
+                ) : <Notice kind="empty">لا توجد أصناف بأسعار جملة فعّالة حالياً.</Notice>}
+              </section>
+
+              <section id="entity-partner-purchasing" className="entity-partner-panel" aria-labelledby="partner-purchasing-title">
+                <div className="entity-section-heading">
+                  <div>
+                    <h2 id="partner-purchasing-title">مشترياتي وطلبات التبادل</h2>
+                    <p>أنشئ طلب شراء بالجملة من مستودعنا أو طلب تبادل مع صيدلية شريكة معتمدة أخرى.</p>
+                  </div>
+                  <div className="management-actions">
+                    <Button disabled={busy || !partnerCatalog?.items.length} onClick={async () => {
+                      if (await leaveForm()) { setPartnerFormError(''); setPartnerForm('purchase'); }
+                    }}>طلب شراء بالجملة</Button>
+                    <Button className="quiet" disabled={busy || !partnerCatalog?.items.length || !partnerDirectory?.partners.length} onClick={async () => {
+                      if (await leaveForm()) { setPartnerFormError(''); setPartnerForm('exchange'); }
+                    }}>طلب تبادل مع شريك</Button>
+                  </div>
+                </div>
+                <div className="entity-partner-activity">
+                  <div>
+                    <h3>طلبات الشراء</h3>
+                    {partnerActivity?.purchases.length ? (
+                      <div className="partner-list">
+                        {partnerActivity.purchases.map((row) => (
+                          <div className="partner-item" key={row.id}>
+                            <div className="partner-item-head"><strong>طلب #{row.orderNumber}</strong><span>{row.status}</span></div>
+                            <small className="muted">{formatDate(row.submittedAt)} · {row.currencyCode}</small>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="muted">لا توجد مشتريات مسجلة.</p>}
+                  </div>
+                  <div>
+                    <h3>طلبات التبادل المرسلة</h3>
+                    {partnerActivity?.exchanges.length ? (
+                      <div className="partner-list">
+                        {partnerActivity.exchanges.map((row) => (
+                          <div className="partner-item" key={row.id}>
+                            <div className="partner-item-head"><strong>{row.targetBusinessName}</strong><span>{row.status}</span></div>
+                            <small className="muted">{formatDate(row.createdAt)}{row.decisionReason ? ' · ' + row.decisionReason : ''}</small>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="muted">لا توجد طلبات تبادل مرسلة.</p>}
+                  </div>
+                </div>
+              </section>
+            </>}
           </>
         )}
 
@@ -504,6 +789,10 @@ export function EntityPortal() {
           <a href="#entity-profile"><Icon name="building" /><span>بيانات الشركة</span></a>
           {profile?.status === 'approved' && profile.enabledModules.includes('offers') &&
             <a href="#entity-offers"><Icon name="gift" /><span>عروضي</span></a>}
+          {isPartner && profile?.status === 'approved' && <>
+            <a href="#entity-partner-inbound"><Icon name="orders" /><span>الوارد</span></a>
+            <a href="#entity-partner-purchasing"><Icon name="cart" /><span>مشترياتي</span></a>
+          </>}
           <button type="button" onClick={openAccount}><Icon name="user" /><span>حسابي</span></button>
         </nav>
       </main>
@@ -553,6 +842,95 @@ export function EntityPortal() {
           </form>
         )}
       </DialogFrame>}
+
+      {decision && <DialogFrame
+        className="entity-partner-dialog"
+        title={decision.action === 'accept' ? 'قبول الطلب الوارد' : 'رفض الطلب الوارد'}
+        busy={busy}
+        guard={decisionGuard}
+        dismissible={!decisionGuard.isDirty()}
+        onClose={async () => { if (await decisionGuard.leave()) setDecision(null); }}
+      >
+        <p className="muted">{decision.row.sourceLabel} · {decision.row.senderBusinessName || decision.row.sourceRef}</p>
+        {decision.action === 'reject' && <p className="entity-form-hint">
+          يؤدي الرفض مع سبب إلى إعادة الطلب تلقائياً إلى قائمة الصيادلة الداخليين بوسم «حوّل من شريك رفض».
+        </p>}
+        {decisionError && <Notice kind="error">{decisionError}</Notice>}
+        <form className="management-form" onChange={() => decisionGuard.mark()} onSubmit={(event) => void submitDecision(new FormData(event.currentTarget))}>
+          {decision.action === 'reject' && <label>
+            سبب الرفض (8 إلى 500 حرف)
+            <textarea name="reason" required minLength={8} maxLength={500} rows={3} />
+          </label>}
+          <DialogActions>
+            <Button type="submit" className={decision.action === 'reject' ? 'negative' : ''} disabled={busy}>
+              {busy ? 'جارٍ الحفظ…' : decision.action === 'accept' ? 'تأكيد القبول' : 'تأكيد الرفض'}
+            </Button>
+            <Button className="quiet" disabled={busy} onClick={async () => { if (await decisionGuard.leave()) setDecision(null); }}>إلغاء</Button>
+          </DialogActions>
+        </form>
+      </DialogFrame>}
+
+      {partnerForm && <PartnerOrderDialog
+        mode={partnerForm}
+        catalog={partnerCatalog?.items ?? []}
+        partners={partnerDirectory?.partners ?? []}
+        busy={busy}
+        error={partnerFormError}
+        onSubmit={(form) => void submitPartnerForm(form)}
+        onClose={async () => { if (await partnerFormGuard.leave()) setPartnerForm(null); }}
+      />}
     </div>
+  );
+}
+
+function PartnerOrderDialog({ mode, catalog, partners, busy, error, onSubmit, onClose }: {
+  mode: 'purchase' | 'exchange';
+  catalog: z.infer<typeof partnerCatalogSchema>['items'];
+  partners: z.infer<typeof partnerDirectorySchema>['partners'];
+  busy: boolean;
+  error: string;
+  onSubmit: (form: FormData) => void;
+  onClose: () => Promise<void> | void;
+}) {
+  const guard = useUnsavedGuard(mode);
+  const requestLeave = async () => { if (await guard.leave()) await onClose(); };
+  return (
+    <DialogFrame
+      className="entity-partner-dialog"
+      title={mode === 'purchase' ? 'طلب شراء بالجملة' : 'طلب تبادل مع صيدلية شريكة'}
+      busy={busy}
+      guard={guard}
+      dismissible={!guard.isDirty()}
+      onClose={requestLeave}
+    >
+      {error && <Notice kind="error">{error}</Notice>}
+      <form className="management-form" onChange={() => guard.mark()} onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(new FormData(event.currentTarget));
+      }}>
+        {mode === 'exchange' && <label>
+          الصيدلية الشريكة المستهدفة
+          <select name="targetProfileId" required>
+            <option value="">اختر الشريك</option>
+            {partners.map((partner) => <option key={partner.profileId} value={partner.profileId}>
+              {partner.businessName}{partner.areaText ? ' · ' + partner.areaText : ''}
+            </option>)}
+          </select>
+        </label>}
+        <fieldset className="entity-partner-lines">
+          <legend>اختر الأصناف</legend>
+          {catalog.map((item) => (
+            <label key={item.productUnitId}>
+              <input type="checkbox" name="line" value={item.productId} />
+              <span>{item.name} · {item.sku} · {item.amountMinor} {item.currencyCode}</span>
+            </label>
+          ))}
+        </fieldset>
+        <DialogActions>
+          <Button type="submit" disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'إرسال الطلب'}</Button>
+          <Button className="quiet" disabled={busy} onClick={() => void requestLeave()}>إلغاء</Button>
+        </DialogActions>
+      </form>
+    </DialogFrame>
   );
 }

@@ -4,6 +4,7 @@ import {authorizePlatformRequest,PlatformPolicyError} from '../runtime/request-p
 import {createTreatmentMediaStore,TreatmentAttachmentError,attachmentExtension} from './media.js';
 import {getLinkedCustomerForUser} from '../customers/accounts.js';
 import {listStorefrontProducts} from '../storefront/service.js';
+import {setTreatmentPartnerShareConsent,expireRoutedRequests} from '../partner/service.js';
 import {
   TreatmentRequestError,customerContext,createTreatmentRequest,listCustomerTreatmentRequests,
   getCustomerTreatmentRequest,getCustomerTreatmentAttachment,cancelCustomerTreatmentRequest,
@@ -196,6 +197,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
     const customerLegacyAttachment=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/attachments\/([0-9a-fA-F-]{36})$/.exec(path);
     const customerItem=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)$/.exec(path);
     const customerCatalog=/^\/api\/v1\/customer\/treatment-requests\/catalog$/.exec(path);
+    const customerConsent=/^\/api\/v1\/customer\/treatment-requests\/([^/]+)\/partner-consent$/.exec(path);
     const staffAttachmentUpload=/^\/api\/v1\/treatment-requests\/attachments$/.exec(path);
     const staffMessages=/^\/api\/v1\/treatment-requests\/([^/]+)\/messages$/.exec(path);
     const staffMessageAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/messages\/([^/]+)\/attachment$/.exec(path);
@@ -254,6 +256,14 @@ export function createTreatmentRequestsHttpHandlers(db,{
         const requests=listCustomerTreatmentRequests(db,{userId:identity.userId,
           limit:query.limit===undefined?50:Number(query.limit)});
         return requests===null?response(404,{error:'CUSTOMER_PROFILE_NOT_FOUND'}):response(200,{requests});
+      }
+      if(customerConsent&&method==='POST'){
+        const requestId=decodeURIComponent(customerConsent[1]);
+        const {identity}=authorize(method,headers,'customer.self.read');
+        assertCustomerOwns(requestId,identity.userId);
+        if(typeof body.consent!=='boolean')throw new TypeError('موافقة صريحة مطلوبة.');
+        return response(200,setTreatmentPartnerShareConsent(db,{userId:identity.userId,requestId,
+          consent:body.consent,now:clock().toISOString()}));
       }
       if(customerItem&&method==='GET'){
         const requestId=decodeURIComponent(customerItem[1]);
@@ -331,6 +341,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
       /* ---------------- Staff: queue and review ---------------- */
       if(path==='/api/v1/treatment-requests'&&method==='GET'){
         const {identity,branch}=authorize(method,headers,'treatment_requests.read');
+        expireRoutedRequests(db,{now:clock().toISOString()});
         const {requests,summary}=listBranchTreatmentRequests(db,{actorUserId:identity.userId,branchId:branch?.id??null,
           filter:typeof query.filter==='string'?query.filter:statusFilter(query.status),
           requestType:typeof query.type==='string'&&query.type?query.type:null,

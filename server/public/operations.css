@@ -59,3 +59,22 @@
   .courier-assignment select { width: 100%; }
   .courier-assignment button { width: 100%; }
 }
+.partner-return-badge {
+  display: inline-block;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.partner-routing-panel { margin-top: 18px; }
+.partner-routing-panel .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-sm); }
+.partner-routing-panel .section-heading :is(h2,p) { margin: 0; }
+.partner-routing-panel .section-heading p { margin-top: 4px; font-size: var(--text-sm); color: var(--muted); }
+.partner-list { display: grid; gap: var(--s2); }
+.partner-item { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 12px; background: var(--surface-muted); display: grid; gap: var(--s-xs); }
+.partner-item-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.partner-actions { display: flex; flex-wrap: wrap; gap: var(--s-xs); }
+.partner-actions button { width: auto; }

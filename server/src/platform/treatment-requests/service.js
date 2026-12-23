@@ -8,6 +8,7 @@ import {getEnabledStorefrontSettings} from '../storefront/service.js';
 import {readStoreSettings} from '../services/settings.js';
 import {createOrder,createStorefrontOrder,OrderConflictError} from '../orders/service.js';
 import {TREATMENT_ATTACHMENT_MIME_TYPES} from './media.js';
+import {partnerReturnBadgeLabel} from '../partner/badges.js';
 
 export class TreatmentRequestError extends Error {
   constructor(code,message){super(message??code);this.name='TreatmentRequestError';this.code=code;}
@@ -141,6 +142,9 @@ function shapeRow(row){
     prescriptionVerifiedAt:row.prescription_verified_at,
     reviewedBy:row.reviewed_by,quotedAt:row.quoted_at,approvedAt:row.approved_at,
     convertedAt:row.converted_at,cancelledAt:row.cancelled_at,
+    partnerShareConsent:row.partner_share_consent===1,
+    partnerShareConsentAt:row.partner_share_consent_at,
+    partnerReturnBadge:partnerReturnBadgeLabel(row.partner_return_badge),
     createdAt:row.created_at,updatedAt:row.updated_at,
     isClosed:CLOSED_STATUSES.includes(row.status),
     // The standalone console speaks a slightly older vocabulary; map it here so a

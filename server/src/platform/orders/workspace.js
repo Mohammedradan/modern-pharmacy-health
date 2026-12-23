@@ -1,4 +1,5 @@
 import { hasPermission } from '../services/authorization.js';
+import { partnerReturnBadgeLabel } from '../partner/badges.js';
 
 // The courier source is restricted before either counts or searches. No order
 // lines, internal notes or unrelated branch totals are sent to a courier.
@@ -29,6 +30,7 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
       AND f.delivery_method='delivery' AND f.status IN ('ready','dispatched')`
     : `SELECT id, status, submitted_at AS sortAt, order_number AS orderNumber,
       contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod,
+      partner_return_badge AS returnBadgeCode,
       CASE WHEN EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
         AND NOT EXISTS(SELECT 1 FROM prescriptions p WHERE p.order_id=orders.id AND p.branch_id=orders.branch_id AND p.status='approved')
        THEN 1 ELSE 0 END AS rxPending
@@ -46,7 +48,11 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     const rows = db
       .prepare(`SELECT * ${filter} ORDER BY ${priority}sortAt DESC,id DESC LIMIT ? OFFSET ?`)
       .all(...params, pageSize, (page - 1) * pageSize)
-      .map((row) => ({ ...row, rxPending: row.rxPending === undefined ? undefined : row.rxPending === 1 }));
+      .map((row) => ({
+        ...row,
+        rxPending: row.rxPending === undefined ? undefined : row.rxPending === 1,
+        ...(courier ? {} : { partnerReturnBadge: partnerReturnBadgeLabel(row.returnBadgeCode) }),
+      })).map(({ returnBadgeCode, ...row }) => row);
     const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });
     return {
       branchId,
