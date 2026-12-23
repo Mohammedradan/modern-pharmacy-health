@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Notice, SelectField, SearchField } from '../ui/controls';
+import { confirmAction } from '../ui/confirm';
 import { amount } from '../directory/model';
 import { policies, type Product } from '../catalog/model';
 import {
@@ -13,6 +14,7 @@ import {
   post,
   products,
   returnOptions,
+  shortExpiryWarning,
   today,
   units,
   type Plan,
@@ -30,7 +32,7 @@ export function Entry({
   const [error, fail] = useState('');
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         try {
           const fields: Record<string, string> = {};
@@ -39,7 +41,18 @@ export function Entry({
             if (String(v) && !fields[k]) throw new Error('أدخل قيمة غير فارغة.');
           });
           fail('');
-          review(build(fields));
+          const plan = build(fields);
+          if (
+            plan.warning &&
+            !(await confirmAction(plan.warning.message, {
+              title: plan.warning.title,
+              confirmLabel: plan.warning.confirmLabel,
+              cancelLabel: 'مراجعة التاريخ',
+              destructive: true,
+            }))
+          )
+            return;
+          review(plan);
         } catch (e) {
           fail(message(e));
         }
@@ -228,7 +241,8 @@ export function LineForm({
             review={review}
             build={(f) => {
               const { body, accepted } = calculateLine(p, u, stock, receipt, f);
-              return post(
+              const warning = shortExpiryWarning(p.name, body.batchNumber, body.expiryDate, stock);
+              const plan = post(
                 '/inventory/receipts/' + encodeURIComponent(receipt.id) + '/lines',
                 body,
                 `${p.sku} · ${p.name} · ${f.quantity} ${u.name} × ${f.cost} ${stock.currency.code}`,
@@ -236,6 +250,7 @@ export function LineForm({
                 `مقبول: ${accepted} أساس · ${stock.locations.find((l) => l.id === f.location)?.name} · مرفوض: ${body.rejectedQuantityBase}`,
                 `تكلفة الأساس: ${amount(body.unitCostScaled, 6, stock.currency.code)} · إضافة نهائية للمسودة دون ترحيل المخزون`,
               );
+              return warning ? { ...plan, warning } : plan;
             }}
           >
             <label>

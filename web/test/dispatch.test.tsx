@@ -1,7 +1,7 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { available, command, quantity, readQueue, readOrder, type Order } from '../src/dispatch/model';
+import { available, command, message, quantity, readQueue, readOrder, type Order } from '../src/dispatch/model';
 import { Dispatch } from '../src/dispatch/Dispatch';
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request } }));
@@ -225,4 +225,9 @@ it('explains why courier assignment is disabled and enables confirmation only af
     HTMLDialogElement.prototype.showModal = show;
     HTMLDialogElement.prototype.close = close;
   }
+});
+it('shows which item is short when an order cannot be reserved', () => {
+  const conflict = (text: string) => ({ status: 409, code: 'INSUFFICIENT_STOCK', message: text, details: null });
+  expect(message(conflict('المخزون غير كافٍ من «دواء»: المتاح 2 علبة والمطلوب 5 علبة.'))).toMatch(/«دواء»: المتاح 2/);
+  expect(message(conflict('Insufficient eligible stock'))).toBe('لا يتوفر مخزون صالح يكفي لحجز الطلب.');
 });

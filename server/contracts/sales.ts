@@ -60,3 +60,18 @@ export interface CreateSaleResponse {
     lines: DraftSaleLine[];
   };
 }
+
+// GET /api/v1/sales/availability?productIds=a,b — requires sales.sale.create.
+// Batches are listed in issue order; quantities use the product's base unit.
+export interface SaleAvailabilityResponse {
+  branchId: string;
+  today: string;
+  expiryAlertDays: number;
+  lowStockThreshold: number;
+  products: {
+    productId: string;
+    unitName: string;
+    availableBase: `${bigint}`;
+    batches: { batchNumber: string | null; expiryDate: string | null; availableBase: `${bigint}` }[];
+  }[];
+}

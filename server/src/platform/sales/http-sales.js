@@ -1,4 +1,7 @@
 import { creditCustomers, canUseCredit } from './credit.js';
+import { describeStockShortage } from '../inventory/shortage.js';
+import { readStoreSettings } from '../services/settings.js';
+import { parseProductIds,saleAvailability,saleDispensePreview } from './availability.js';
 import { hasPermission } from '../services/authorization.js';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { SaleConflictError,SaleIdempotencyError,createSale,postSale,convertOrderToSale,cancelSale,getSale } from './service.js';
@@ -11,25 +14,9 @@ function idempotency(headers) {
   if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
   return value;
 }
-/** Name the item and express both quantities in the sale's own unit, or in the base unit when that is not exact. */
-function stockShortage(db,saleId,shortage) {
-  if(!shortage) return {};
-  const name=db.prepare('SELECT name FROM products WHERE id=?').get(shortage.productId)?.name;
-  if(!name) return {};
-  const units=saleId?db.prepare(`SELECT DISTINCT u.name,CAST(l.conversion_numerator AS TEXT) AS numerator,CAST(l.conversion_denominator AS TEXT) AS denominator
-    FROM sale_lines l JOIN product_units pu ON pu.id=l.product_unit_id JOIN units u ON u.id=pu.unit_id
-    WHERE l.sale_id=? AND l.product_id=?`).all(saleId,shortage.productId):[];
-  const quantities=[shortage.availableBase,shortage.requestedBase].map(BigInt);
-  let unit=units.length===1?units[0]:null;
-  if(unit&&quantities.some(value=>value*BigInt(unit.denominator)%BigInt(unit.numerator)!==0n)) unit=null;
-  const [available,requested]=quantities.map(value=>String(unit?value*BigInt(unit.denominator)/BigInt(unit.numerator):value));
-  const unitName=unit?.name??db.prepare('SELECT u.name FROM product_units pu JOIN units u ON u.id=pu.unit_id WHERE pu.product_id=? AND pu.is_base=1 AND pu.valid_to IS NULL')
-    .get(shortage.productId)?.name??'وحدة أساس';
-  return {
-    message:'المخزون غير كافٍ من «'+name+'»: المتاح '+available+' '+unitName+' والمطلوب '+requested+' '+unitName+'.',
-    shortage:{productId:shortage.productId,productName:name,unitName,availableQuantity:available,requestedQuantity:requested}
-  };
-}
+const saleUnits=(db,saleId,shortage)=>saleId&&shortage?db.prepare(`SELECT DISTINCT u.name,CAST(l.conversion_numerator AS TEXT) AS numerator,CAST(l.conversion_denominator AS TEXT) AS denominator
+  FROM sale_lines l JOIN product_units pu ON pu.id=l.product_unit_id JOIN units u ON u.id=pu.unit_id
+  WHERE l.sale_id=? AND l.product_id=?`).all(saleId,shortage.productId):[];
 function mapError(error,onError,shortageDetails=()=>({})) {
   onError(error);
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
@@ -72,6 +59,12 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
           hasPermission(db, {userId:identity.userId, branchId:branch.id, permissionCode}));
         return response(200, {branchId:branch.id, branchName:branch.name, canCreate, sales:rows.slice(0,20), hasMore:rows.length>20});
       }
+      if (path === '/api/v1/sales/availability' && method === 'GET') {
+        const {branch}=authorize(method,headers,'sales.sale.create');
+        const at=clock().toISOString(),{expiryAlertDays,lowStockThreshold}=readStoreSettings(db);
+        return response(200,{branchId:branch.id,today:at.slice(0,10),expiryAlertDays,lowStockThreshold,
+          products:saleAvailability(db,branch.id,parseProductIds(query.productIds),at)});
+      }
       if (path === '/api/v1/sales/credit-customers' && method === 'GET') {
         const {identity,branch}=authorize(method,headers,'sales.sale.read');
         if(!canUseCredit(db,branch.id,identity.userId)) return response(403,{error:'FORBIDDEN'});
@@ -110,6 +103,12 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         if(query.workspace==='1' && sale?.customer_id && canUseCredit(db,branch.id,identity.userId)) {
           sale.creditCustomer=creditCustomers(db,branch.id,{customerId:sale.customer_id,currency:sale.currency_code})[0]??null;
         }
+        if(query.workspace==='1' && sale?.status==='draft' && sale.source_type==='pos' &&
+          hasPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'sales.sale.post'})) {
+          const at=clock().toISOString();
+          sale.dispense={today:at.slice(0,10),expiryAlertDays:readStoreSettings(db).expiryAlertDays,
+            items:saleDispensePreview(db,branch.id,sale,at)};
+        }
         return sale?response(200,{sale}):response(404,{error:'SALE_NOT_FOUND'});
       }
       if(saleAction&&method==='POST') {
@@ -131,7 +130,7 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
       }
       return response(404,{error:'NOT_FOUND'});
     } catch(error) {
-      return mapError(error,onError,shortage=>stockShortage(db,saleAction&&decodeURIComponent(saleAction[1]),shortage));
+      return mapError(error,onError,shortage=>describeStockShortage(db,shortage,saleUnits(db,saleAction&&decodeURIComponent(saleAction[1]),shortage)));
     }
   };
 }

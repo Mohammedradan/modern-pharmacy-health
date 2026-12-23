@@ -99,6 +99,36 @@ test('orders HTTP API enforces session and resource scope, then runs a non-posti
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
 });
 
+test('accepting an order beyond eligible stock is a named stock conflict, not a malformed request',async t=>{
+  const {db,userId,branchId,handler,headers}=setup(t);
+  const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-SHORT-001',name:'دواء النقص',
+    baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required',now});
+  addStock(db,userId,branchId,p);
+  const send=(path,key,body={})=>handler({method:'POST',path:'/api/v1/'+path,headers:{...headers,'idempotency-key':key},body});
+  const customer=await send('customers','m5-short-customer',{displayName:'عميل النقص',phone:'777123499'});
+  const line=quantityNumerator=>({productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator,quantityDenominator:1});
+  const created=await send('orders','m5-short-order-01',{channel:'manual',customerId:customer.body.customer.id,
+    deliveryMethod:'pickup',currencyCode:'YER',contactName:'عميل النقص',contactPhone:'777123499',lines:[line(25)]});
+  assert.equal(created.status,201);
+  const orderId=created.body.order.id;
+  assert.equal((await send('orders/'+orderId+'/review','m5-short-review-01')).status,200);
+  const short=await send('orders/'+orderId+'/accept','m5-short-accept-01');
+  assert.equal(short.status,409);
+  assert.equal(short.body.error,'INSUFFICIENT_STOCK');
+  assert.match(short.body.message,/«دواء النقص»: المتاح 20 .+ والمطلوب 25 /);
+  assert.equal(short.body.shortage.productId,p.id);
+  assert.equal(short.body.shortage.availableQuantity,'20');
+  assert.equal(short.body.shortage.requestedQuantity,'25');
+  // The failed acceptance leaves neither a reservation nor a status change behind.
+  assert.equal(listInventoryBalances(db,{branchId,productId:p.id,now})[0].reserved_base,'0');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(orderId).status,'under_review');
+  assert.equal(db.prepare("SELECT count(*) AS n FROM stock_reservations WHERE status='active'").get().n,0);
+  // Genuinely malformed input is still reported as such.
+  const invalid=await send('orders/'+orderId+'/accept','short');
+  assert.equal(invalid.status,400);
+  assert.equal(invalid.body.error,'INVALID_ORDER_REQUEST');
+});
+
 test('courier can see and update only an assigned delivery after dispatch',async t=>{
   const {db,userId,branchId,handler,headers,errors}=setup(t);
   const p=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'M5-COURIER-001',name:'دواء توصيل',

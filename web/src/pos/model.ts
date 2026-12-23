@@ -59,7 +59,23 @@ const doc = z.object({
   total_minor: digits,
   created_at: text,
 });
+const dispense = z.object({
+  today: text,
+  expiryAlertDays: z.int(),
+  items: z.array(
+    z.object({
+      productId: text,
+      productName: text,
+      unitName: text,
+      requestedBase: digits,
+      availableBase: digits,
+      batches: z.array(z.object({ batchNumber: optional, expiryDate: optional, quantityBase: digits })),
+    }),
+  ),
+});
 const sale = doc.extend({
+  /** What posting this draft would issue now; only sent to staff who may post it. */
+  dispense: dispense.optional(),
   sale_number: text,
   status,
   source_type: text,
@@ -90,15 +106,31 @@ const product = z.object({
   branchId: text,
   product: named.extend({ isActive: z.boolean(), requiresPrescription: z.boolean() }),
   prices: z.array(price),
-  units: z.array(z.object({ id: text, canSell: z.int(), validFrom: text, validTo: optional })),
+  units: z.array(
+    z.object({
+      id: text,
+      canSell: z.int(),
+      validFrom: text,
+      validTo: optional,
+      toBaseNumerator: digits.optional(),
+      toBaseDenominator: digits.optional(),
+    }),
+  ),
 });
 export type Customer = z.infer<typeof credit>;
 export type Shift = z.infer<typeof shift>;
 export type Box = z.infer<typeof cash>;
 export type Sale = z.infer<typeof sale>;
 export type Invoice = z.infer<typeof invoice>;
+export type Dispense = z.infer<typeof dispense>;
 export type Options = z.infer<typeof options>;
-export type Row = z.infer<typeof price> & { productId: string; name: string; quantity: string };
+export type Row = z.infer<typeof price> & {
+  productId: string;
+  name: string;
+  quantity: string;
+  /** How many base units one of this unit holds; absent when the server did not say. */
+  toBase?: { numerator: string; denominator: string };
+};
 export type Context = { branch: string; name: string; permissions: string[]; viewerId: string };
 export const date = (value: string) => formatDateTime(value);
 export const money = (value: string, precision: number, code: string) =>
@@ -183,7 +215,18 @@ export async function choose(branch: string, id: string, scanned?: string) {
       ),
   );
   if (!rows.length) throw new Error('لا توجد وحدة بيع بسعر ساري بالريال اليمني.');
-  return rows.map((p) => ({ ...p, name: data.product.name, productId: id, quantity: '1' }));
+  return rows.map((p): Row => {
+    const unit = data.units.find((u) => u.id === p.productUnitId);
+    return {
+      ...p,
+      name: data.product.name,
+      productId: id,
+      quantity: '1',
+      ...(unit?.toBaseNumerator && unit.toBaseDenominator
+        ? { toBase: { numerator: unit.toBaseNumerator, denominator: unit.toBaseDenominator } }
+        : {}),
+    };
+  });
 }
 export async function readDoc(branch: string, id: string) {
   const doc = await api.request('/sales/' + encodeURIComponent(id) + '?workspace=1');
@@ -276,6 +319,31 @@ export function issue(s: Sale, choice: Choice | null, reference: string, confirm
         ]
       : [],
   });
+}
+/** Notes and coins in circulation; other currencies are counted as one total. */
+const denominations: Record<string, number[]> = {
+  YER: [1000, 500, 250, 200, 100, 50, 20, 10, 5],
+  SAR: [500, 200, 100, 50, 20, 10, 5, 1],
+  USD: [100, 50, 20, 10, 5, 1],
+};
+export const denominationsFor = (currency: string) => denominations[currency] ?? [];
+/** Minor units for a drawer count: pieces per denomination plus one loose amount. */
+export function countCash(pieces: { value: number; count: string }[], other: string, precision: number) {
+  if (!other.trim() && pieces.every((p) => !p.count.trim()))
+    throw new Error('أدخل العدّ الفعلي أولًا. اكتب 0 إذا كان الصندوق فارغًا.');
+  let total = other.trim() ? BigInt(toMinor(other, precision)) : 0n;
+  for (const { value, count } of pieces) {
+    if (!count.trim()) continue;
+    let n: bigint;
+    try {
+      n = BigInt(toMinor(count, 0));
+    } catch {
+      throw new Error(`أدخل عددًا صحيحًا لفئة ${value}.`);
+    }
+    total += n * BigInt(value) * 10n ** BigInt(precision);
+  }
+  if (total > 9223372036854775807n) throw new Error('المبلغ أكبر من الحد المسموح.');
+  return String(total);
 }
 export function closeShift(s: Shift, input: string, reason: string, canVary: boolean) {
   const countedCashMinor = toMinor(input, s.scale),

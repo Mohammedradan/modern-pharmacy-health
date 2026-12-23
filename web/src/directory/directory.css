@@ -198,6 +198,10 @@
   display: grid;
   gap: var(--s3);
 }
+.dir-dialog .dir-copy {
+  width: 100%;
+  margin: 8px 0;
+}
 .dir-dialog input,
 .dir-dialog select {
   display: block;

@@ -45,7 +45,7 @@ export function Pos(ctx: Context) {
       </div>
       {sell && (
         <div hidden={tab !== 'sell'}>
-          <Counter ctx={ctx} open={open} />
+          <Counter ctx={ctx} open={open} viewing={id} />
         </div>
       )}
       {tab === 'sales' && <Journal branch={ctx.branch} open={open} refresh={id} />}

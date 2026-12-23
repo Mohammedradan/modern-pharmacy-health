@@ -1,9 +1,12 @@
 import { it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Supply } from '../src/purchasing/Supply';
+import { LineForm } from '../src/purchasing/Forms';
 import {
   calculateLine,
+  isShortDated,
+  today,
   payment,
   credit,
   totals,
@@ -180,4 +183,47 @@ it('reopens the newly persisted draft, without posting inventory', async () => {
   await screen.findByText('إضافة بند');
   expect(request.mock.calls[1][0]).toBe('/inventory/receipts');
   expect(request).toHaveBeenCalledTimes(3);
+});
+const inDays = (days: number) => new Date(Date.parse(today()) + days * 86_400_000).toISOString().slice(0, 10);
+it('uses the configured alert window for short-dated goods', () => {
+  expect(isShortDated(inDays(90), stock)).toBe(true);
+  expect(isShortDated(inDays(91), stock)).toBe(false);
+  expect(isShortDated(inDays(31), { ...stock, expiryAlertDays: 30 })).toBe(false);
+  expect(isShortDated(null, stock)).toBe(false);
+});
+it('asks before accepting a short expiry and keeps the entry when the date is reviewed', async () => {
+  const user = userEvent.setup(), review = vi.fn();
+  request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/units')
+        ? { productId: 'p', units: [{ id: 'unit', name: 'علبة', canPurchase: 1, validFrom: '2020-01-01', validTo: null,
+            toBaseNumerator: '1', toBaseDenominator: '1', precisionPolicy: 'integer' }] }
+        : { branchId: 'A', products: [{ id: 'p', name: 'زنك', sku: 'Z', genericName: null, categoryId: null, baseUnitId: 'b',
+            trackingPolicy: 'batch_expiry_required', isSplittable: true, isActive: true, requiresPrescription: false }] },
+    ),
+  );
+  render(<LineForm branch="A" receipt={receipt} review={review}
+    stock={{ ...stock, expiryAlertDays: 60, locations: [{ id: 'loc', code: 'M', name: 'المخزن' }] }} />);
+  await user.selectOptions(await screen.findByLabelText('الصنف'), 'p');
+  await user.type(await screen.findByLabelText('الكمية بوحدة الشراء'), '5');
+  await user.type(screen.getByLabelText(/تكلفة وحدة الشراء/), '10');
+  await user.type(screen.getByLabelText('رقم الدفعة'), 'LOT');
+  fireEvent.change(screen.getByLabelText('تاريخ الانتهاء'), { target: { value: inDays(20) } });
+  const submit = screen.getByRole('button', { name: 'مراجعة العملية' });
+  await user.click(submit);
+  let warning = await screen.findByRole('alertdialog', { name: 'صلاحية قصيرة' });
+  expect(warning.textContent).toMatch(/زنك.*LOT.*20 يومًا/);
+  await user.click(within(warning).getByRole('button', { name: 'مراجعة التاريخ' }));
+  expect(review).not.toHaveBeenCalled();
+  expect(screen.getByLabelText<HTMLInputElement>('رقم الدفعة').value).toBe('LOT');
+  await user.click(submit);
+  warning = await screen.findByRole('alertdialog', { name: 'صلاحية قصيرة' });
+  await user.click(within(warning).getByRole('button', { name: 'قبول الصلاحية القصيرة' }));
+  await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
+  expect(review.mock.calls[0]?.[0].change.body.expiryDate).toBe(inDays(20));
+  // A comfortable date goes straight to the review step.
+  fireEvent.change(screen.getByLabelText('تاريخ الانتهاء'), { target: { value: inDays(61) } });
+  await user.click(submit);
+  await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });

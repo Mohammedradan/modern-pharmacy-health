@@ -9,6 +9,7 @@ import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createCatalogProduct,setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
+import { saleAvailability } from '../src/platform/sales/availability.js';
 import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
 import { createOrder,reviewOrder,acceptOrder,prepareFulfillment,readyFulfillment } from '../src/platform/orders/service.js';
 
@@ -40,7 +41,7 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
     origin:headers.origin,cookie:'__Host-pharmacy_session='+restrictedSession.token,
     'x-csrf-token':restrictedSession.csrfToken,'idempotency-key':'m6-http-restricted-01'},body:{currencyCode:'YER',lines:[]}});
   assert.equal(restricted.status,403);
-  for (const path of ['/api/v1/sales', '/api/v1/sales/checkout-options']) {
+  for (const path of ['/api/v1/sales', '/api/v1/sales/checkout-options', '/api/v1/sales/availability']) {
     assert.equal((await handler({method:'GET',path})).status,401);
     const denied=await handler({method:'GET',path,headers:{cookie:'__Host-pharmacy_session='+restrictedSession.token}});
     assert.equal(denied.status,403);
@@ -117,6 +118,58 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   assert.equal(crossBranch.status,404);
 });
 
+test('sale availability lists only sellable batches in issue order and matches what posting deducts',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-availability-http-'));
+  const dbPath=join(dir,'availability.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  migrateDatabase({dbPath});
+  const boot=bootstrapPlatform({dbPath,ownerName:'Owner',ownerPhone:'+967700000001'});
+  const db=new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON;');
+  t.after(()=>db.close());
+  const {userId:actorUserId,branchId}=boot,common={actorUserId,branchId,now};
+  const session=createSession(db,{userId:actorUserId,now:'2026-06-02T08:00:00.000Z'});
+  const handler=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],clock:()=>new Date('2026-06-02T08:00:00.000Z')});
+  const headers={origin:'https://pharmacy.example.test',cookie:'__Host-pharmacy_session='+session.token,'x-csrf-token':session.csrfToken};
+  const p=createCatalogProduct(db,{...common,sku:'AVAIL-001',name:'دواء الدفعات',baseUnitId:'unit-tablet',trackingPolicy:'batch_expiry_required'});
+  setBranchProductPrice(db,{...common,productId:p.id,productUnitId:p.baseProductUnitId,currencyCode:'YER',amountMinor:'100',
+    effectiveAt:now,idempotencyKey:'avail-price-01'});
+  const saleable=createStockLocation(db,{...common,code:'MAIN',name:'المخزن',locationType:'saleable',idempotencyKey:'avail-location-01'});
+  const receipt=createGoodsReceipt(db,{...common,receiptNumber:'AVAIL-GR',sourceType:'opening',receivedAt:now,idempotencyKey:'avail-receipt-01'});
+  for(const [batchNumber,expiryDate,quantityNumerator] of [['LATE','2027-06-01',10],['SOON','2026-06-20',4],['TODAY','2026-06-02',7]])
+    addGoodsReceiptLine(db,{...common,receiptId:receipt.id,productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator,batchNumber,
+      expiryDate,locationId:saleable.id,unitCostScaled:'1000000',idempotencyKey:'avail-line-'+batchNumber});
+  postGoodsReceipt(db,{...common,receiptId:receipt.id,idempotencyKey:'avail-post-01'});
+  const stock=query=>handler({method:'GET',path:'/api/v1/sales/availability',headers,query});
+  const first=await stock({productIds:p.id+',unknown,'+p.id});
+  assert.equal(first.status,200);
+  assert.equal(first.body.branchId,branchId);
+  assert.equal(first.body.today,'2026-06-02');
+  assert.equal(first.body.expiryAlertDays,90);
+  // The batch expiring today can no longer be sold, and the earliest expiry is issued first.
+  assert.equal(first.body.products.length,1);
+  assert.equal(first.body.products[0].availableBase,'14');
+  assert.deepEqual(first.body.products[0].batches,[
+    {batchNumber:'SOON',expiryDate:'2026-06-20',availableBase:'4'},{batchNumber:'LATE',expiryDate:'2027-06-01',availableBase:'10'}]);
+  assert.equal((await stock({productIds:' , '})).status,400);
+  assert.equal((await stock({})).status,400);
+  const post=(path,key,body={})=>handler({method:'POST',path:'/api/v1/sales'+path,headers:{...headers,'idempotency-key':key},body});
+  const draft=await post('','avail-sale-01',{currencyCode:'YER',lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:6}]});
+  const id=draft.body.sale.id,read=query=>handler({method:'GET',path:'/api/v1/sales/'+id,headers,query});
+  assert.equal((await read({})).body.sale.dispense,undefined);
+  const {dispense}=(await read({workspace:'1'})).body.sale;
+  assert.equal(dispense.today,'2026-06-02');
+  assert.equal(dispense.items[0].requestedBase,'6');
+  assert.deepEqual(dispense.items[0].batches,[
+    {batchNumber:'SOON',expiryDate:'2026-06-20',quantityBase:'4'},{batchNumber:'LATE',expiryDate:'2027-06-01',quantityBase:'2'}]);
+  assert.equal((await post('/'+id+'/post','avail-sale-post')).status,200);
+  const issued=(await read({workspace:'1'})).body.sale;
+  assert.equal(issued.dispense,undefined);
+  const batch=db.prepare('SELECT batch_number AS batchNumber FROM batches WHERE id=?');
+  assert.deepEqual(issued.issue.lines.map(line=>[batch.get(line.batch_id).batchNumber,line.quantity_base]).sort(),[['LATE','2'],['SOON','4']]);
+  assert.deepEqual((await stock({productIds:p.id})).body.products[0].batches,[{batchNumber:'LATE',expiryDate:'2027-06-01',availableBase:'8'}]);
+});
+
 test('order conversion HTTP endpoint consumes reservation before fulfillment',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'modern-pharmacy-m6-convert-http-'));
   const dbPath=join(dir,'convert-http.sqlite');
@@ -150,6 +203,10 @@ test('order conversion HTTP endpoint consumes reservation before fulfillment',as
   const accepted=acceptOrder(db,{actorUserId:boot.userId,branchId:boot.branchId,orderId:order.id,idempotencyKey:'m6-http-convert-accept',now});
   prepareFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-prepare',now});
   readyFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-ready',now});
+  // Stock held for an order is not offered at the till until the hold expires.
+  const offered=at=>saleAvailability(db,boot.branchId,[p.id],at)[0].availableBase;
+  assert.equal(offered(now),'8');
+  assert.equal(offered('2026-06-01T12:00:00.000Z'),'10');
   const result=await handler({method:'POST',path:'/api/v1/orders/'+order.id+'/convert-to-sale',
     headers:{...headers,'idempotency-key':'m6-http-convert-post'},body:{}});
   assert.equal(result.status,200);

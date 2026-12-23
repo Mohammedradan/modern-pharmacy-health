@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Directory } from '../src/directory/Directory';
 import { RecordDialog } from '../src/directory/RecordDialog';
+import { hasUnsavedChanges } from '../src/ui/unsaved';
 import type { Customer } from '../src/directory/model';
 import {
   csvCell,
@@ -102,6 +103,39 @@ it('issues a one-time password reset link through the authorized customer endpoi
   await userEvent.click(within(confirm).getByRole('button', { name: 'إصدار الرابط' }));
   expect(request).toHaveBeenLastCalledWith('/branches/branch-a/customers/customer-a/password', { method: 'POST', body: {} });
   expect((await screen.findByLabelText('رابط التفعيل لمرة واحدة')).getAttribute('value')).toContain('/app/enroll#identifier=%2B967770000000');
+});
+it('copies the one-time link and never closes its window without asking', async () => {
+  const user = userEvent.setup(), refresh = vi.fn();
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+  request.mockResolvedValueOnce({
+    result: { userId: 'u1', enrollmentToken: 'y'.repeat(40), expiresAt: '2026-12-20T12:00:00.000Z' },
+  });
+  render(<RecordDialog mode="customers" branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword invoices={false} close={vi.fn()} refresh={refresh} />);
+  await user.type(screen.getByLabelText('الاسم الكامل'), 'عميل جديد');
+  await user.type(screen.getByLabelText('رقم الهاتف'), '777000111');
+  await user.type(screen.getByLabelText('ملاحظة التحقق الحضوري'), 'هوية شخصية');
+  await user.click(screen.getByRole('button', { name: 'حفظ' }));
+  const link = await screen.findByLabelText<HTMLInputElement>('رابط التفعيل لمرة واحدة');
+  // Every way out warns while the link has not been copied.
+  for (const leave of ['تم', 'إغلاق']) {
+    await user.click(screen.getByRole('button', { name: leave }));
+    const warning = await screen.findByRole('alertdialog', { name: 'لم تنسخ الرابط بعد' });
+    expect(document.activeElement?.textContent).toBe('العودة للرابط');
+    await user.click(within(warning).getByRole('button', { name: 'العودة للرابط' }));
+  }
+  expect(refresh).not.toHaveBeenCalled();
+  expect(hasUnsavedChanges()).toBe(true);
+  // A denied clipboard falls back to a clear manual instruction.
+  write.mockRejectedValueOnce(new Error('denied'));
+  await user.click(screen.getByRole('button', { name: 'نسخ الرابط' }));
+  await screen.findByText(/تعذّر النسخ التلقائي/);
+  await user.click(screen.getByRole('button', { name: 'نسخ الرابط' }));
+  await screen.findByText(/نُسخ الرابط\./);
+  expect(write).toHaveBeenLastCalledWith(link.value);
+  await user.click(screen.getByRole('button', { name: 'تم' }));
+  const confirm = await screen.findByRole('alertdialog', { name: 'إغلاق نافذة الرابط؟' });
+  await user.click(within(confirm).getByRole('button', { name: 'إغلاق النافذة' }));
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
 });
 it('quotes exported text and neutralizes spreadsheet formulas', () => {
   expect(csvCell('a,"b"')).toBe('"a,""b"""');

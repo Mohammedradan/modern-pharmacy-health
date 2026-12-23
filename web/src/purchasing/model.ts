@@ -5,6 +5,7 @@ import { amount, invoices, supplierList } from '../directory/model';
 import { list, toMinor, type Product } from '../catalog/model';
 import { convertToBase } from '../../../server/src/platform/catalog/quantity.js';
 import type { Change } from '../command';
+import { daysLeft, expiryDay, isNearExpiry } from '../lib/expiry';
 const text = z.string(),
   optional = text.nullable(),
   digits = text.regex(/^\d+$/),
@@ -68,6 +69,7 @@ const receiving = scoped.extend({
   locations: z.array(named.extend({ code: text })),
   currency: z.object({ code: text, minorUnitScale: scale }),
   quarantine: z.boolean(),
+  expiryAlertDays: z.int().optional(),
   receipts: z.array(receipt),
 });
 const eligible = scoped.extend({
@@ -283,7 +285,27 @@ export function calculateLine(
     },
   };
 }
-export type Plan = { change: Change; summary: string[] };
+export type Plan = {
+  change: Change;
+  summary: string[];
+  /** Shown as a separate confirmation before the review step. */
+  warning?: { title: string; message: string; confirmLabel: string };
+};
+/** Same default as the store setting, for a server that does not send it. */
+const EXPIRY_ALERT_DAYS = 90;
+export const isShortDated = (expiry: string | null, stock: Receiving) =>
+  isNearExpiry(expiry, today(), stock.expiryAlertDays ?? EXPIRY_ALERT_DAYS);
+/** Goods are accepted with a short expiry only after an explicit decision. */
+export function shortExpiryWarning(name: string, batch: string | null, expiry: string | null, stock: Receiving) {
+  if (!expiry || !isShortDated(expiry, stock)) return undefined;
+  return {
+    title: 'صلاحية قصيرة',
+    message:
+      `تنتهي صلاحية «${name}»${batch ? ` (الدفعة ${batch})` : ''} في ${expiryDay(expiry)}، والمتبقي ${daysLeft(expiry, today())}. ` +
+      `هذا ضمن حد التنبيه المعتمد (${stock.expiryAlertDays ?? EXPIRY_ALERT_DAYS} يومًا). تحقق من التاريخ على العبوة قبل قبول الدفعة.`,
+    confirmLabel: 'قبول الصلاحية القصيرة',
+  };
+}
 export const post = (path: string, body: Change['body'], ...summary: string[]): Plan => ({
   change: { path, body, method: 'POST' },
   summary,
