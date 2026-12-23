@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Workspace } from '../dashboard';
 import type { PlatformRequestOptions } from '../lib/api-client';
+import { confirmAction } from '../ui/confirm';
 import { Icon, Notice } from '../ui/controls';
 import { createTreatmentReviewBoard } from '../../../server/public/treatment-review.js';
 import '../../../server/public/treatment-request.css';
@@ -76,6 +77,8 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       api: scopedApi,
       root: host,
       canReview,
+      // The host's dialog: the board's own fallback is styled only on the legacy pages.
+      confirm: confirmAction,
       onCounts: (counts: QueueSummary) => {
         if (!live) return;
         setSummary(counts);

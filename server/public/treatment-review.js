@@ -85,7 +85,7 @@ function formatMinor(value, scale = 2, currency = 'YER') {
   } catch { return String(value ?? '') + ' ' + currencyName(currency); }
 }
 
-export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, onCounts }) {
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, onCounts, confirm = confirmDialog }) {
   if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
   if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
 
@@ -512,7 +512,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     reject.addEventListener('click', async () => {
       if (reasonField.hidden) { reasonField.hidden = false; reason.focus(); return; }
       if (reason.value.trim().length < 8) { notify('اكتب سبب رفض واضحاً من 8 أحرف على الأقل.', true); return; }
-      if (!(await confirmDialog('تأكيد رفض طلب العلاج؟ ستُغلق المحادثة للقراءة فقط.',{title:'رفض طلب العلاج',confirmLabel:'تأكيد الرفض'}))) return;
+      if (!(await confirm('تأكيد رفض طلب العلاج؟ ستُغلق المحادثة للقراءة فقط.',{title:'رفض طلب العلاج',confirmLabel:'تأكيد الرفض',destructive:true}))) return;
       try {
         await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/reject', {
           method: 'POST', body: { reason: reason.value.trim() }

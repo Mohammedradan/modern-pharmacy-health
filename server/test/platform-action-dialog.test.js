@@ -27,3 +27,10 @@ test('high-impact pharmacy workflows no longer use browser-native confirm or pro
     assert.match(source, /confirmDialog|promptDialog/, name + ' must import the shared dialog API');
   }
 });
+
+test('treatment rejection asks through a destructive confirmation that starts on cancel', () => {
+  const shell = read('platform-shell.js');
+  assert.match(shell, /destructive \? cancel : submit\)\)\.focus\(\)/);
+  assert.match(shell, /if \(destructive\) dialog\.setAttribute\('role', 'alertdialog'\)/);
+  assert.match(read('treatment-review.js'), /await confirm\('تأكيد رفض طلب العلاج[^)]*destructive:true/);
+});
