@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { partnerReturnBadgeLabel } from '../partner/badges.js';
 import { appendAuditEvent } from '../services/audit.js';
 import { assertPermission } from '../services/authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
@@ -407,8 +408,9 @@ export function createStorefrontOrder(db, {
 export function listOrders(db,{branchId,limit=50,status=null}={}) {
   if(!Number.isSafeInteger(limit)||limit<1||limit>100) throw new RangeError('limit must be between 1 and 100.');
   if(status!==null&&!['submitted','under_review','accepted','preparing','ready','dispatched','delivered','rejected','cancelled','delivery_failed','needs_revalidation'].includes(status)) throw new TypeError('Invalid order status filter.');
-  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
-    .all(branchId,status,status,limit);
+  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,partner_return_badge AS returnBadgeCode,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
+    .all(branchId,status,status,limit)
+    .map(({returnBadgeCode,...row})=>({...row,partnerReturnBadge:partnerReturnBadgeLabel(returnBadgeCode)}));
 }
 export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toISOString()}) {
   const order=db.prepare('SELECT * FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
@@ -437,10 +439,11 @@ export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toI
       FROM sales s LEFT JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id
       WHERE s.branch_id=? AND s.source_order_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 1`)
       .get(branchId,orderId)??null;
-    return {...order,lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
+    return {...order,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
+      lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
       handoverReady:Boolean(settledSale(db,branchId,orderId))};
   }
-  return {...order,lines,events,fulfillment};
+  return {...order,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {
   const at=iso(now);

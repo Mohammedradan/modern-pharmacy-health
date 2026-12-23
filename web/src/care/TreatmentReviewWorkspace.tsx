@@ -53,6 +53,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
   const branchId = staff.activeBranchId;
   const viewerId = staff.viewerId;
   const canReview = staff.permissions?.includes('treatment_requests.review') === true;
+  const canRoutePartner = staff.permissions?.includes('partner_requests.route') === true;
 
   useEffect(() => {
     const host = root.current;
@@ -77,6 +78,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       api: scopedApi,
       root: host,
       canReview,
+      canRoutePartner,
       // The host's dialog: the board's own fallback is styled only on the legacy pages.
       confirm: confirmAction,
       onCounts: (counts: QueueSummary) => {
@@ -119,7 +121,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       board.destroy();
       host.replaceChildren();
     };
-  }, [branchId, viewerId, canReview]);
+  }, [branchId, viewerId, canReview, canRoutePartner]);
 
   if (!branchId) {
     return <Notice kind="empty">اختر فرعاً نشطاً لعرض طلبات العلاج.</Notice>;

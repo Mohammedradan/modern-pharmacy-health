@@ -1,7 +1,7 @@
 import { api, currencyName, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
-const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false, pendingKeys: new Map() };
+const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false, canRoutePartner: false, routing: null, pendingKeys: new Map() };
 const labels = {
   submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول',
   preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل',
@@ -31,6 +31,7 @@ function renderOrders() {
     <button type="button" class="order-row" data-id="${escapeHtml(order.id)}" aria-pressed="${order.id===state.selectedId}">
       <strong>طلب #<bdi>${escapeHtml(order.orderNumber || '—')}</bdi></strong>
       <div class="order-meta"><span>${escapeHtml(order.contactName || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
+      ${order.partnerReturnBadge ? `<div class="order-meta"><span class="partner-return-badge">${escapeHtml(order.partnerReturnBadge)}</span></div>` : ''}
       <div class="order-meta"><span>${order.deliveryMethod==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
     </button>`).join('');
   root.querySelectorAll('[data-id]').forEach(button=>button.addEventListener('click',()=>loadDetail(button.dataset.id)));
@@ -50,6 +51,7 @@ function renderDetail() {
   if(state.canDispatch && order.status==='accepted' && f?.status==='pending') actions=actionButton('بدء التجهيز','prepare');
   if(state.canDispatch && order.status==='preparing' && f?.status==='preparing') actions=actionButton('تأكيد الجاهزية','ready');
   if(state.canDispatch && order.status==='ready' && f?.deliveryMethod==='pickup') actions=actionButton('تأكيد استلام العميل','collect');
+  if(state.canRoutePartner && ['submitted','under_review','needs_revalidation'].includes(order.status)) actions+=actionButton('تحويل إلى صيدلي شريك','partner-route');
   let deliveryControls='';
   if(state.canDispatch && order.status==='ready'&&f?.deliveryMethod==='delivery') {
     if(f.courierUserId) {
@@ -61,6 +63,7 @@ function renderDetail() {
     }
   }
   root.innerHTML=`
+    ${order.partnerReturnBadge ? `<p class="notice partner-return-badge">${escapeHtml(order.partnerReturnBadge)}</p>` : ''}
     <div class="detail-grid">
       <div class="detail-cell"><small>رقم الطلب</small><strong><bdi>${escapeHtml(order.orderNumber || '—')}</bdi></strong></div>
       <div class="detail-cell"><small>الحالة</small><strong>${labels[order.status] || escapeHtml(order.status)}</strong></div>
@@ -101,6 +104,11 @@ async function perform(action,button) {
   if(state.busy || !state.detail) return;
   const order=state.detail, fulfillment=order.fulfillment;
   let path, body={};
+  if(action==='partner-route') {
+    await openPartnerRouteDialog({ sourceType: 'customer_order', sourceId: order.id,
+      summary: `طلب #${order.orderNumber || '—'} · ${order.contactName || 'عميل'}` });
+    return;
+  }
   if(action==='review'||action==='accept'||action==='reject') {
     path='/orders/'+encodeURIComponent(order.id)+'/'+action;
     if(action==='reject') {
@@ -141,8 +149,78 @@ const requestedStatus=new URLSearchParams(location.search).get('status');
 if(requestedStatus&&[...$('#status-filter').options].some(option=>option.value===requestedStatus))$('#status-filter').value=requestedStatus;
 $('#status-filter').addEventListener('change',()=>loadOrders(false).catch(e=>message(e.message,true)));
 
+function routingMessage(text, error=false) {
+  const node=$('#partner-routing-message');
+  if(!node) return;
+  node.textContent=text;
+  node.className=error?'message visible error':'message visible';
+}
+async function loadRoutingQueue() {
+  if(!state.canRoutePartner) return;
+  const data=await api.request('/partner/routing-queue?limit=50');
+  state.routing=data;
+  const list=$('#partner-routing-list');
+  const rows=[
+    ...(data.orders||[]).map(row=>({...row,key:'customer_order:'+row.id,label:'طلب عميل '+row.orderNumber})),
+    ...(data.treatments||[]).map(row=>({...row,key:'treatment_request:'+row.id,label:'طلب علاج · '+(row.medicineName||'استشارة')}))
+  ];
+  if(!rows.length){list.innerHTML='<p class="empty-state">لا توجد طلبات قابلة للتحويل حالياً.</p>';return;}
+  list.innerHTML=rows.map(row=>`<article class="partner-item" data-route-key="${escapeHtml(row.key)}">
+    <div class="partner-item-head"><strong>${escapeHtml(row.label)}</strong><span class="status-chip">${escapeHtml(row.sourceLabel)}</span></div>
+    ${row.partnerReturnBadge?`<span class="partner-return-badge">${escapeHtml(row.partnerReturnBadge)}</span>`:''}
+    ${row.sourceType==='treatment_request'?`<p class="muted">${row.partnerShareConsent?'المريض وافق على المشاركة الخارجية':'بانتظار موافقة صريحة من المريض'}</p>`:''}
+    <div class="partner-actions"><button type="button" class="primary" data-route-source="${escapeHtml(row.sourceType)}" data-route-id="${escapeHtml(row.id)}">تحويل إلى شريك</button></div>
+  </article>`).join('');
+  list.querySelectorAll('[data-route-id]').forEach(button=>button.addEventListener('click',()=>{
+    const treatment=button.dataset.routeSource==='treatment_request';
+    const row=rows.find(item=>item.id===button.dataset.routeId&&item.sourceType===button.dataset.routeSource);
+    void openPartnerRouteDialog({ sourceType: button.dataset.routeSource, sourceId: button.dataset.routeId,
+      summary: row?.label || '', requiresConsent: treatment, consentGranted: treatment && row?.partnerShareConsent === true });
+  }));
+}
+async function openPartnerRouteDialog({ sourceType, sourceId, summary, requiresConsent=false, consentGranted=false }) {
+  if(!state.routing) await loadRoutingQueue();
+  const partners=state.routing?.partners||[];
+  const dialog=$('#partner-route-dialog');
+  if(!partners.length){routingMessage('لا توجد صيدليات شريكة معتمدة للتحويل حالياً.',true);return;}
+  $('#partner-route-summary').textContent=summary||'';
+  $('#partner-route-target').innerHTML=partners.map(p=>`<option value="${escapeHtml(p.profileId)}">${escapeHtml(p.businessName)}${p.areaText?' · '+escapeHtml(p.areaText):''}</option>`).join('');
+  $('#partner-route-consent-note').hidden=!requiresConsent;
+  $('#partner-route-consent-wrap').hidden=!requiresConsent;
+  $('#partner-route-consent').checked=false;
+  dialog.dataset.sourceType=sourceType;
+  dialog.dataset.sourceId=sourceId;
+  dialog.dataset.consentGranted=consentGranted?'1':'0';
+  dialog.showModal();
+}
+$('#partner-route-cancel')?.addEventListener('click',()=>$('#partner-route-dialog').close());
+$('#partner-route-form')?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const dialog=$('#partner-route-dialog'), sourceType=dialog.dataset.sourceType;
+  const requiresConsent=sourceType==='treatment_request';
+  if(requiresConsent && (!dialog.dataset.consentGranted || !$('#partner-route-consent').checked)) {
+    routingMessage('يلزم موافقة صريحة من المريض قبل تحويل طلب العلاج إلى شريك خارجي.',true);return;
+  }
+  const body={ sourceType, sourceId: dialog.dataset.sourceId,
+    partnerProfileId: $('#partner-route-target').value };
+  if(requiresConsent) body.consentGranted=true;
+  try {
+    const routePath='/partner/route';
+    await api.request(routePath,{method:'POST',body,idempotencyKey:pendingKey(routePath,JSON.stringify(body))});
+    state.pendingKeys.delete(routePath);
+    dialog.close();
+    routingMessage('تم تحويل الطلب إلى الصيدلية الشريكة. مهلة الرد 4 ساعات.');
+    await loadRoutingQueue();
+    if(state.selectedId) await loadDetail(state.selectedId,true);
+    await loadOrders(true);
+  } catch(error) { routingMessage(error.message||'تعذر تحويل الطلب.',true); }
+});
+$('#partner-routing-refresh')?.addEventListener('click',()=>loadRoutingQueue().catch(e=>routingMessage(e.message,true)));
+
 startWorkspace(user => {
   state.canReview = user.permissions.includes('orders.review');
   state.canDispatch = user.permissions.includes('fulfillment.dispatch');
-  return loadOrders(false);
+  state.canRoutePartner = user.permissions.includes('partner_requests.route');
+  $('#partner-routing').hidden=!state.canRoutePartner;
+  return Promise.all([loadOrders(false),loadRoutingQueue()]);
 }, { shell: 'admin' });

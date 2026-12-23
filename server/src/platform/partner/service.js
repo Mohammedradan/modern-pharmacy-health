@@ -1,9 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../services/audit.js';
+import { assertPermission } from '../services/authorization.js';
 import { lookupCatalogBarcode, resolveWholesalePrice } from '../catalog/service.js';
 import { createOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
+import { PARTNER_RETURN_BADGES, PARTNER_SOURCE_LABELS, partnerReturnBadgeLabel } from './badges.js';
 
 const EXCHANGE_TTL_MS = 24 * 60 * 60 * 1000;
+// Fixed internal 4-hour response window for requests routed to an external partner.
+const INTERNAL_RESPONSE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
+const ROUTABLE_ORDER_STATUSES = new Set(['submitted', 'under_review', 'needs_revalidation']);
+const ROUTABLE_TREATMENT_STATUSES = new Set(['submitted', 'under_review', 'needs_info', 'quoted']);
 const MAX = 9_223_372_036_854_775_807n;
 
 export class PartnerError extends Error {
@@ -294,15 +300,24 @@ export function createExchangeRequest(db, {
   });
 }
 
+function sourceLabel(sourceType) {
+  return PARTNER_SOURCE_LABELS[sourceType] ?? sourceType;
+}
+
 function shapeInbound(db, id) {
   const row = db.prepare(`SELECT r.*, s.business_name AS senderBusinessName,
       substr(trim(COALESCE(s.address_text,'')),1,80) AS senderAreaText
-    FROM partner_inbound_requests r JOIN entity_profiles s ON s.id=r.sender_partner_profile_id
+    FROM partner_inbound_requests r
+    LEFT JOIN entity_profiles s ON s.id=r.sender_partner_profile_id
     WHERE r.id=?`).get(id);
+  if (!row) return null;
   return {
     id: row.id,
     sourceType: row.source_type,
-    sourceLabel: 'تبادل مع صيدلية شريكة',
+    sourceLabel: sourceLabel(row.source_type),
+    sourceRef: row.source_ref,
+    sourceBranchId: row.source_branch_id,
+    sourceInternalId: row.source_internal_id,
     partnerProfileId: row.partner_profile_id,
     senderProfileId: row.sender_partner_profile_id,
     senderBusinessName: row.senderBusinessName,
@@ -312,26 +327,312 @@ function shapeInbound(db, id) {
     status: row.status,
     decisionReason: row.decision_reason,
     decidedAt: row.decided_at,
+    decidedBy: row.decided_by,
+    returnBadge: partnerReturnBadgeLabel(row.return_badge),
+    returnBadgeCode: row.return_badge,
+    reassignedAt: row.reassigned_at,
+    reassignedTo: row.reassigned_to,
     createdAt: row.created_at,
     expiresAt: row.expires_at
   };
 }
 
-/** Lazy expiry: no background job; every inbox read or decision enforces expires_at. */
-export function expireInboxForPartner(db, { partnerProfileId, now = new Date().toISOString() }) {
+/** Only order line names/skus/units/quantities: never customer or contact details. */
+function minimalOrderItems(db, { orderId, branchId }) {
+  return db.prepare(`SELECT ol.product_name_snapshot AS name,ol.sku_snapshot AS sku,
+      u.name AS unitName,CAST(ol.entered_quantity_numerator AS TEXT) AS quantityNumerator,
+      CAST(ol.entered_quantity_denominator AS TEXT) AS quantityDenominator
+    FROM order_lines ol
+    JOIN product_units pu ON pu.id=ol.product_unit_id
+    JOIN units u ON u.id=pu.unit_id
+    WHERE ol.order_id=? AND ol.branch_id=? ORDER BY ol.line_no`)
+    .all(orderId, branchId);
+}
+
+/**
+ * Only the medicine name or priced catalog lines. Symptoms, allergies, chronic
+ * conditions, patient notes and medical image attachments are never selected.
+ */
+function minimalTreatmentItems(db, { requestId }) {
+  const row = db.prepare('SELECT medicine_name FROM treatment_requests WHERE id=?').get(requestId);
+  const items = [];
+  if (row?.medicine_name) items.push({ kind: 'medicine_name', name: row.medicine_name });
+  const latest = db.prepare('SELECT MAX(quote_version) AS version FROM treatment_request_items WHERE request_id=?').get(requestId);
+  if (latest?.version) {
+    const lines = db.prepare(`SELECT product_name_snapshot AS name,sku_snapshot AS sku,
+        CAST(quantity_numerator AS TEXT) AS quantityNumerator,
+        CAST(quantity_denominator AS TEXT) AS quantityDenominator,
+        CAST(unit_price_minor AS TEXT) AS unitPriceMinor,
+        CAST(line_total_minor AS TEXT) AS lineTotalMinor,currency_code AS currencyCode
+      FROM treatment_request_items WHERE request_id=? AND quote_version=? ORDER BY line_no`)
+      .all(requestId, latest.version);
+    for (const line of lines) items.push({ kind: 'price_book_line', ...line });
+  }
+  return items;
+}
+
+function systemActor(db, fallback) {
+  const system = db.prepare("SELECT id FROM users WHERE id='system'").get();
+  return system?.id ?? fallback;
+}
+
+function appendPartnerEvent(db, { sourceType, sourceId, branchId, eventType, note, event, actorUserId, now }) {
+  const actor = systemActor(db, actorUserId);
+  if (sourceType === 'customer_order') {
+    db.prepare(`INSERT INTO order_events(id,order_id,branch_id,event_type,from_status,to_status,
+      reason,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,NULL,NULL,?,?,?,?)`)
+      .run(randomUUID(), sourceId, branchId, eventType, note, JSON.stringify(event ?? {}), actor, now);
+  } else if (sourceType === 'treatment_request') {
+    db.prepare(`INSERT INTO treatment_request_events(id,request_id,actor_user_id,event_type,note,occurred_at)
+      VALUES(?,?,?,?,?,?)`)
+      .run(randomUUID(), sourceId, actor, eventType, note, now);
+  }
+}
+
+/** Same-transaction return to our internal pharmacist queue, preserving event order. */
+function reassignToInternalQueue(db, { row, at, badgeCode, reason = null }) {
+  const label = PARTNER_RETURN_BADGES[badgeCode];
+  const table = row.source_type === 'customer_order' ? 'orders' : 'treatment_requests';
+  const updated = db.prepare(`UPDATE ${table}
+    SET partner_routed_profile_id=NULL,partner_return_badge=? WHERE id=? AND branch_id=?`)
+    .run(badgeCode, row.source_internal_id, row.source_branch_id);
+  if (updated.changes) {
+    const createdBy = db.prepare(`SELECT created_by AS id FROM ${table} WHERE id=?`).get(row.source_internal_id)?.id;
+    appendPartnerEvent(db, { sourceType: row.source_type,
+      sourceId: row.source_internal_id, branchId: row.source_branch_id,
+      actorUserId: row.decided_by ?? createdBy,
+      eventType: 'partner_returned', note: row.source_type === 'customer_order'
+        ? (reason ?? label) : (reason ? label + ': ' + reason : label),
+      event: { inboxRequestId: row.id, partnerProfileId: row.partner_profile_id,
+        returnBadge: badgeCode, returnBadgeLabel: label }, now: at });
+  }
+  audit(db, { action: 'partner.inbound.reassigned', entityType: row.source_type,
+    entityId: row.source_internal_id,
+    before: { inboxRequestId: row.id, status: row.status, partnerProfileId: row.partner_profile_id },
+    after: { status: row.status, returnBadge: badgeCode, returnBadgeLabel: label,
+      reassignedTo: 'internal_pharmacist', reassignedAt: at, inboxRequestId: row.id },
+    reason: reason ?? label, now: at });
+}
+
+function expireInboxRows(db, { partnerProfileId = null, now }) {
   const at = iso(now);
-  const rows = db.prepare("SELECT id FROM partner_inbound_requests WHERE partner_profile_id=? AND status='pending' AND expires_at<=?")
-    .all(partnerProfileId, at);
+  const rows = partnerProfileId === null
+    ? db.prepare(`SELECT * FROM partner_inbound_requests
+        WHERE status='pending' AND source_type IN ('customer_order','treatment_request')
+          AND expires_at<=? ORDER BY expires_at,id`).all(at)
+    : db.prepare(`SELECT * FROM partner_inbound_requests
+        WHERE partner_profile_id=? AND status='pending' AND expires_at<=? ORDER BY expires_at,id`)
+        .all(partnerProfileId, at);
   if (!rows.length) return 0;
   transaction(db, () => {
     for (const row of rows) {
-      db.prepare("UPDATE partner_inbound_requests SET status='expired', decided_at=? WHERE id=? AND status='pending'")
-        .run(at, row.id);
+      // Re-read status inside the transaction so a concurrent decision wins.
+      const fresh = db.prepare("SELECT * FROM partner_inbound_requests WHERE id=? AND status='pending'").get(row.id);
+      if (!fresh) continue;
+      if (fresh.source_type === 'wholesale_exchange') {
+        db.prepare("UPDATE partner_inbound_requests SET status='expired', decided_at=? WHERE id=? AND status='pending'")
+          .run(at, row.id);
+      } else {
+        db.prepare(`UPDATE partner_inbound_requests
+          SET status='expired',decided_at=?,return_badge='partner_no_response',
+              reassigned_at=?,reassigned_to='internal_pharmacist'
+          WHERE id=? AND status='pending'`).run(at, at, row.id);
+      }
       audit(db, { action: 'partner.inbound.expired', entityType: 'partner_inbound_request',
-        entityId: row.id, after: { status: 'expired' }, now: at });
+        entityId: row.id, before: { status: 'pending' },
+        after: { status: 'expired', expiresAt: fresh.expires_at }, now: at });
+      if (fresh.source_type !== 'wholesale_exchange') {
+        reassignToInternalQueue(db, { row: fresh, at, badgeCode: 'partner_no_response',
+          reason: PARTNER_RETURN_BADGES.partner_no_response });
+      }
     }
   });
   return rows.length;
+}
+
+/** Lazy expiry: no background job; every inbox read or decision enforces expires_at. */
+export function expireInboxForPartner(db, { partnerProfileId, now = new Date().toISOString() }) {
+  return expireInboxRows(db, { partnerProfileId, now });
+}
+
+/** Lazy expiry for internal pharmacist queue reads, without a background worker. */
+export function expireRoutedRequests(db, { now = new Date().toISOString() } = {}) {
+  return expireInboxRows(db, { partnerProfileId: null, now });
+}
+
+/** Explicit patient consent is required before any external partner sharing. */
+export function setTreatmentPartnerShareConsent(db, { userId, requestId, consent, now = new Date().toISOString() }) {
+  const at = iso(now);
+  if (typeof consent !== 'boolean') throw new TypeError('consent must be an explicit boolean.');
+  return transaction(db, () => {
+    const row = db.prepare(`SELECT tr.id,tr.customer_id,tr.status
+      FROM treatment_requests tr
+      JOIN customer_user_links cul ON cul.customer_id=tr.customer_id AND cul.revoked_at IS NULL
+      WHERE tr.id=? AND cul.user_id=?`).get(requestId, userId);
+    if (!row) throw new PartnerError('TREATMENT_REQUEST_NOT_FOUND', 404, 'طلب العلاج غير متاح لهذا الحساب.');
+    db.prepare(`UPDATE treatment_requests SET partner_share_consent=?,partner_share_consent_at=? WHERE id=?`)
+      .run(consent ? 1 : 0, consent ? at : null, row.id);
+    const action = consent ? 'treatment_request.partner_consent.granted' : 'treatment_request.partner_consent.revoked';
+    audit(db, { actorUserId: userId, action, entityType: 'treatment_request',
+      entityId: row.id, after: { partnerShareConsent: consent, at }, now: at });
+    return { requestId: row.id, partnerShareConsent: consent, partnerShareConsentAt: consent ? at : null };
+  });
+}
+
+function assertApprovedRoutingPartner(db, partnerProfileId) {
+  const id = text(partnerProfileId, 'partnerProfileId', 1, 64);
+  const target = db.prepare(`SELECT id,business_name FROM entity_profiles
+    WHERE id=? AND category_code='partner_pharmacist' AND status='approved'`).get(id);
+  if (!target) {
+    throw new PartnerError('TARGET_PARTNER_UNAVAILABLE', 404, 'الصيدلية الشريكة المطلوبة غير معتمدة أو غير متاحة.');
+  }
+  return target;
+}
+
+function assertRoutable(db, { sourceType, sourceId, sourceBranchId }) {
+  const id = text(sourceId, 'sourceId', 1, 64);
+  const branch = db.prepare('SELECT id FROM branches WHERE id=? AND is_active=1').get(text(sourceBranchId, 'sourceBranchId', 1, 64));
+  if (!branch) throw new PartnerError('BRANCH_UNAVAILABLE', 404, 'الفرع غير متاح.');
+  const table = sourceType === 'customer_order' ? 'orders' : 'treatment_requests';
+  const row = db.prepare(`SELECT id,status FROM ${table} WHERE id=? AND branch_id=?`).get(id, branch.id);
+  if (!row) throw new PartnerError('SOURCE_NOT_FOUND', 404, 'الطلب المطلوب غير متاح في هذا الفرع.');
+  const allowed = sourceType === 'customer_order' ? ROUTABLE_ORDER_STATUSES : ROUTABLE_TREATMENT_STATUSES;
+  if (!allowed.has(row.status)) {
+    throw new PartnerError('SOURCE_NOT_ROUTABLE', 409, 'لا يمكن تحويل هذا الطلب إلى شريك في حالته الحالية.');
+  }
+  const active = db.prepare(`SELECT id FROM partner_inbound_requests
+    WHERE source_type=? AND source_internal_id=? AND status IN ('pending','accepted')`)
+    .get(sourceType, id);
+  if (active) throw new PartnerError('ALREADY_ROUTED', 409, 'تم تحويل هذا الطلب إلى شريك مسبقاً.');
+  return row;
+}
+
+function routeInternalRequest(db, {
+  actorUserId, sourceType, sourceId, sourceBranchId, partnerProfileId,
+  items, idempotencyKey, now
+}) {
+  const at = iso(now);
+  assertPermission(db, { userId: actorUserId, permissionCode: 'partner_requests.route', branchId: sourceBranchId });
+  const target = assertApprovedRoutingPartner(db, partnerProfileId);
+  const source = assertRoutable(db, { sourceType, sourceId, sourceBranchId });
+  const sourceRef = sourceType === 'customer_order'
+    ? db.prepare('SELECT order_number FROM orders WHERE id=? AND branch_id=?').get(sourceId, sourceBranchId)?.order_number ?? sourceId
+    : 'TR-' + sourceId;
+  if (!Array.isArray(items) || !items.length) {
+    throw new PartnerError('MINIMAL_DISCLOSURE_REQUIRED', 409,
+      'لا توجد بيانات دواء أو خطوط تسعير كافية للمشاركة مع الشريك دون كشف بيانات طبية.');
+  }
+  const expiresAt = new Date(Date.parse(at) + INTERNAL_RESPONSE_TIMEOUT_MS).toISOString();
+  return partnerCommandTx(db, {
+    partnerProfileId: target.id, actorUserId, operation: 'partner.route.' + sourceType,
+    idempotencyKey, request: { sourceType, sourceId, sourceBranchId, partnerProfileId: target.id }, now: at
+  }, () => {
+    assertRoutable(db, { sourceType, sourceId, sourceBranchId });
+    const id = randomUUID();
+    const currency = db.prepare('SELECT code FROM currencies WHERE is_base=1 AND is_active=1').get();
+    if (!currency) throw new PartnerError('CURRENCY_UNAVAILABLE', 409, 'العملة الأساسية غير مفعّلة.');
+    db.prepare(`INSERT INTO partner_inbound_requests
+      (id,partner_profile_id,sender_partner_profile_id,source_type,source_ref,source_branch_id,
+       source_internal_id,items_json,currency_code,status,created_at,expires_at)
+      VALUES(?,?,NULL,?,?,?,?,?,?,'pending',?,?)`)
+      .run(id, target.id, sourceType, sourceRef, sourceBranchId, sourceId, JSON.stringify(items), currency.code, at, expiresAt);
+    appendPartnerEvent(db, { sourceType, sourceId, branchId: sourceBranchId,
+      eventType: 'partner_routed', note: PARTNER_SOURCE_LABELS[sourceType],
+      actorUserId, event: { inboxRequestId: id, partnerProfileId: target.id, expiresAt,
+        sourceLabel: sourceLabel(sourceType) }, now: at });
+    if (sourceType === 'customer_order') {
+      db.prepare('UPDATE orders SET partner_routed_profile_id=?,partner_return_badge=NULL WHERE id=? AND branch_id=?')
+        .run(target.id, sourceId, sourceBranchId);
+    } else {
+      db.prepare(`UPDATE treatment_requests SET partner_routed_profile_id=?,partner_return_badge=NULL
+        WHERE id=? AND branch_id=?`).run(target.id, sourceId, sourceBranchId);
+    }
+    audit(db, { actorUserId, action: 'partner.' + sourceType + '.routed',
+      entityType: sourceType, entityId: sourceId,
+      before: { status: source.status },
+      after: { inboxRequestId: id, partnerProfileId: target.id, expiresAt,
+        sourceLabel: sourceLabel(sourceType), items }, now: at });
+    return shapeInbound(db, id);
+  });
+}
+
+/** Admin/staff routing of a customer order: only minimal line identity is disclosed. */
+export function routeCustomerOrderToPartner(db, {
+  actorUserId, branchId, orderId, partnerProfileId, idempotencyKey, now = new Date().toISOString()
+}) {
+  return routeInternalRequest(db, {
+    actorUserId, sourceType: 'customer_order', sourceId: orderId, sourceBranchId: branchId,
+    partnerProfileId,
+    items: minimalOrderItems(db, { orderId, branchId }), idempotencyKey, now
+  });
+}
+
+/**
+ * Admin/staff routing of a treatment request. Requires an explicit patient
+ * consent flag AND a persisted consent record; shares only the medicine name
+ * or priced catalog lines, never symptoms, allergies, conditions or images.
+ */
+export function routeTreatmentRequestToPartner(db, {
+  actorUserId, branchId, requestId, partnerProfileId, consentGranted,
+  idempotencyKey, now = new Date().toISOString()
+}) {
+  const at = iso(now);
+  if (consentGranted !== true) {
+    throw new PartnerError('PATIENT_CONSENT_REQUIRED', 403,
+      'يلزم موافقة صريحة من المريض قبل مشاركة طلب العلاج مع صيدلي شريك.');
+  }
+  const consent = db.prepare(`SELECT partner_share_consent,partner_share_consent_at
+    FROM treatment_requests WHERE id=? AND branch_id=?`).get(requestId, branchId);
+  if (!consent || consent.partner_share_consent !== 1 || !consent.partner_share_consent_at) {
+    throw new PartnerError('PATIENT_CONSENT_REQUIRED', 403,
+      'لم يمنح المريض موافقة صريحة على مشاركة هذا الطلب مع جهة خارجية.');
+  }
+  return routeInternalRequest(db, {
+    actorUserId, sourceType: 'treatment_request', sourceId: requestId, sourceBranchId: branchId,
+    partnerProfileId,
+    items: minimalTreatmentItems(db, { requestId }), idempotencyKey, now: at
+  });
+}
+
+/** Dashboard read: approved partners plus currently routable internal requests. */
+export function listRoutingQueue(db, { branchId, limit = 50, now = new Date().toISOString() }) {
+  const at = iso(now);
+  expireRoutedRequests(db, { now: at });
+  const limitValue = Number(limit);
+  if (!Number.isSafeInteger(limitValue) || limitValue < 1 || limitValue > 100) throw new RangeError('limit must be 1 to 100.');
+  const branch = db.prepare('SELECT id FROM branches WHERE id=? AND is_active=1').get(branchId);
+  if (!branch) throw new PartnerError('BRANCH_UNAVAILABLE', 404, 'الفرع غير متاح.');
+  const partners = db.prepare(`SELECT id AS profileId,business_name AS businessName,
+      substr(trim(COALESCE(address_text,'')),1,80) AS areaText
+    FROM entity_profiles
+    WHERE category_code='partner_pharmacist' AND status='approved'
+    ORDER BY business_name,id`).all();
+  const orders = db.prepare(`SELECT o.id,o.order_number AS orderNumber,o.status,o.submitted_at AS submittedAt,
+      o.partner_return_badge AS returnBadgeCode,o.partner_routed_profile_id AS routedProfileId,
+      (SELECT count(*) FROM order_lines ol WHERE ol.order_id=o.id) AS lineCount
+    FROM orders o WHERE o.branch_id=? AND o.status IN ('submitted','under_review','needs_revalidation')
+      AND NOT EXISTS(SELECT 1 FROM partner_inbound_requests r
+        WHERE r.source_type='customer_order' AND r.source_internal_id=o.id
+          AND r.status IN ('pending','accepted'))
+    ORDER BY o.submitted_at DESC,o.id DESC LIMIT ?`).all(branch.id, limitValue)
+    .map(({ returnBadgeCode, ...row }) => ({ ...row, sourceType: 'customer_order',
+      sourceLabel: sourceLabel('customer_order'),
+      partnerReturnBadge: partnerReturnBadgeLabel(returnBadgeCode) }));
+  const treatments = db.prepare(`SELECT t.id,t.status,t.request_type AS requestType,t.medicine_name AS medicineName,
+      t.created_at AS createdAt,t.partner_share_consent AS partnerShareConsent,
+      t.partner_share_consent_at AS partnerShareConsentAt,
+      t.partner_return_badge AS returnBadgeCode,t.partner_routed_profile_id AS routedProfileId
+    FROM treatment_requests t
+    WHERE t.branch_id=? AND t.status IN ('submitted','under_review','needs_info','quoted')
+      AND NOT EXISTS(SELECT 1 FROM partner_inbound_requests r
+        WHERE r.source_type='treatment_request' AND r.source_internal_id=t.id
+          AND r.status IN ('pending','accepted'))
+    ORDER BY t.created_at DESC,t.id DESC LIMIT ?`).all(branch.id, limitValue)
+    .map(({ returnBadgeCode, ...row }) => ({ ...row, sourceType: 'treatment_request',
+      sourceLabel: sourceLabel('treatment_request'),
+      partnerShareConsent: row.partnerShareConsent === 1,
+      partnerReturnBadge: partnerReturnBadgeLabel(returnBadgeCode) }));
+  return { branchId: branch.id, partners, orders, treatments };
 }
 
 export function listInbox(db, { profile, status = 'pending', limit = 50, now = new Date().toISOString() }) {
@@ -396,12 +697,23 @@ export function decideInboundRequest(db, {
     const next = decision === 'accept' ? 'accepted' : 'rejected';
     // Exchange acceptance is an agreement/supply record between two partners:
     // no order in our warehouse, no FEFO reservation, no stock deduction.
-    db.prepare(`UPDATE partner_inbound_requests
-      SET status=?,decision_reason=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'`)
-      .run(next, requestHashReason, at, actorUserId, row.id);
+    if (decision === 'reject' && row.source_type !== 'wholesale_exchange') {
+      db.prepare(`UPDATE partner_inbound_requests
+        SET status=?,decision_reason=?,decided_at=?,decided_by=?,
+            return_badge='partner_rejected',reassigned_at=?,reassigned_to='internal_pharmacist'
+        WHERE id=? AND status='pending'`)
+        .run(next, requestHashReason, at, actorUserId, at, row.id);
+    } else {
+      db.prepare(`UPDATE partner_inbound_requests
+        SET status=?,decision_reason=?,decided_at=?,decided_by=? WHERE id=? AND status='pending'`)
+        .run(next, requestHashReason, at, actorUserId, row.id);
+    }
     audit(db, { actorUserId, action: 'partner.inbound.' + next, entityType: 'partner_inbound_request',
       entityId: row.id, before: { status: row.status },
       after: { status: next, decisionReason: requestHashReason }, reason: requestHashReason, now: at });
+    if (decision === 'reject' && row.source_type !== 'wholesale_exchange') {
+      reassignToInternalQueue(db, { row, at, badgeCode: 'partner_rejected', reason: requestHashReason });
+    }
     return shapeInbound(db, row.id);
   });
 }

@@ -1,6 +1,7 @@
 import { describeStockShortage } from '../inventory/shortage.js';
 import { hasPermission } from '../services/authorization.js';
 import { orderQueue } from './workspace.js';
+import { expireRoutedRequests } from '../partner/service.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customers/accounts.js';
@@ -128,7 +129,10 @@ export function createOrdersHttpHandlers(db,{
       }
       if(path==='/api/v1/orders'&&method==='GET') {
         const {identity,branch}=authorize(method,headers,'orders.read');
-        if(query.workspace==='1') return response(200,orderQueue(db,{branchId:branch.id,userId:identity.userId,courier:false,query}));
+        if(query.workspace==='1') {
+          expireRoutedRequests(db,{now:clock().toISOString()});
+          return response(200,orderQueue(db,{branchId:branch.id,userId:identity.userId,courier:false,query}));
+        }
         const limit=query.limit===undefined?50:Number(query.limit);
         return response(200,{orders:listOrders(db,{branchId:branch.id,limit,status:typeof query.status==='string'?query.status:null})});
       }

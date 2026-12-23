@@ -273,6 +273,9 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                         {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
                           <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
                         )}
+                        {r.partnerReturnBadge && (
+                          <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
+                        )}
                       </div>
                     ),
                   },

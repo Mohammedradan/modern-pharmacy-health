@@ -1118,3 +1118,7 @@
   line-height: 1.6;
   resize: vertical;
 }
+.partner-return-badge {
+  color: var(--warning);
+  background: var(--warning-soft);
+}

@@ -627,3 +627,12 @@
   border-color: var(--line-strong);
 }
 
+.tr-badge.tr-partner-return {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-line);
+}
+.tr-route-partner-btn {
+  width: auto;
+  margin-top: 8px;
+}

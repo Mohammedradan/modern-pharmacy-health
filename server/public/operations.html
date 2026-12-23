@@ -51,6 +51,30 @@
         </div>
       </section>
     </div>
+    <section id="partner-routing" class="panel partner-routing-panel" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>تحويل إلى صيدلي شريك</h2>
+          <p>صندوق موحّد لتحويل طلبات العملاء وطلبات العلاج التي يوافق عليها المريض إلى صيدلي شريك معتمد، مع مهلة رد داخلية 4 ساعات.</p>
+        </div>
+        <button id="partner-routing-refresh" class="secondary" type="button">تحديث قائمة التحويل</button>
+      </div>
+      <div id="partner-routing-list" class="partner-list" aria-live="polite"></div>
+      <p id="partner-routing-message" role="status"></p>
+    </section>
+    <dialog id="partner-route-dialog" class="form-dialog" aria-labelledby="partner-route-title">
+      <form id="partner-route-form">
+        <h2 id="partner-route-title">تحويل الطلب إلى صيدلي شريك</h2>
+        <p id="partner-route-summary"></p>
+        <label>الصيدلية الشريكة المعتمدة<select id="partner-route-target" required></select></label>
+        <p id="partner-route-consent-note" hidden>طلب العلاج: لا تُشارك إلا بيانات الدواء أو خطوط التسعير، ولا تُشارك الأعراض أو الحساسية أو الأمراض المزمنة أو المرفقات الطبية.</p>
+        <label id="partner-route-consent-wrap" hidden><input type="checkbox" id="partner-route-consent"> أؤكد وجود موافقة صريحة من المريض على المشاركة مع صيدلي شريك خارجي</label>
+        <div class="dialog-actions">
+          <button type="submit" class="primary">إرسال إلى الشريك</button>
+          <button type="button" id="partner-route-cancel" class="secondary">إلغاء</button>
+        </div>
+      </form>
+    </dialog>
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>

@@ -1,7 +1,10 @@
 import { authenticateSession, AuthenticationError, verifyCsrfToken } from '../auth/authentication.js';
+import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
+import { AuthorizationError } from '../services/authorization.js';
 import {
   PartnerError, requireApprovedPartner, partnerDirectory, partnerWholesaleCatalog,
-  createWholesalePurchase, createExchangeRequest, listInbox, listOwnActivity, decideInboundRequest
+  createWholesalePurchase, createExchangeRequest, listInbox, listOwnActivity, decideInboundRequest,
+  routeCustomerOrderToPartner, routeTreatmentRequestToPartner, listRoutingQueue
 } from './service.js';
 import { OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 
@@ -60,6 +63,41 @@ export function createPartnerHttpHandlers(db, {
     const nowIso = () => (typeof requestClock === 'function' ? requestClock() : clock()).toISOString();
     try {
       const decisionMatch = /^\/api\/v1\/partner\/inbox\/([^/]+)\/decision$/.exec(path);
+      /* Staff/admin routing dashboard: session + partner_requests.route permission. */
+      if (path === '/api/v1/partner/routing-queue' && method === 'GET') {
+        const { branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'partner_requests.route',
+          requestedBranchId: typeof query.branchId === 'string' && query.branchId ? query.branchId : null,
+          now: sessionClock().toISOString()
+        });
+        return response(200, listRoutingQueue(db, {
+          branchId: branch.id, limit: query.limit === undefined ? 50 : Number(query.limit), now: nowIso()
+        }));
+      }
+      if (path === '/api/v1/partner/route' && method === 'POST') {
+        const { identity, branch } = authorizePlatformRequest(db, {
+          method, headers, allowedOrigins, cookieName,
+          permissionCode: 'partner_requests.route',
+          requestedBranchId: typeof body.branchId === 'string' && body.branchId ? body.branchId : null,
+          now: sessionClock().toISOString()
+        });
+        const branchId = body.branchId || branch?.id;
+        if (!branchId) return response(403, { error: 'BRANCH_REQUIRED' });
+        if (body.sourceType !== 'customer_order' && body.sourceType !== 'treatment_request') {
+          return response(400, { error: 'INVALID_SOURCE_TYPE' });
+        }
+        const common = {
+          actorUserId: identity.userId, branchId,
+          sourceId: body.sourceId, partnerProfileId: body.partnerProfileId,
+          idempotencyKey: idempotency(headers), now: nowIso()
+        };
+        const routed = body.sourceType === 'customer_order'
+          ? routeCustomerOrderToPartner(db, { ...common, orderId: body.sourceId })
+          : routeTreatmentRequestToPartner(db, { ...common, requestId: body.sourceId,
+            consentGranted: body.consentGranted });
+        return response(201, { request: routed });
+      }
       if (path === '/api/v1/partner/directory' && method === 'GET') {
         const { profile } = authorize(headers, method, nowIso, sessionClock);
         return response(200, { partners: partnerDirectory(db, { profileId: profile.id }) });
@@ -118,6 +156,8 @@ export function createPartnerHttpHandlers(db, {
     } catch (error) {
       onError(error);
       if (error instanceof PartnerError) return response(error.status, { error: error.code, message: error.message });
+      if (error instanceof PlatformPolicyError) return response(error.status, { error: error.code, message: error.message });
+      if (error instanceof AuthorizationError) return response(403, { error: 'FORBIDDEN' });
       if (error instanceof OrderIdempotencyConflictError) return response(409, { error: 'IDEMPOTENCY_CONFLICT' });
       if (error instanceof OrderConflictError) return response(409, { error: 'ORDER_CONFLICT', message: error.message });
       if (error instanceof AuthenticationError || error?.status === 401) return response(401, { error: 'UNAUTHENTICATED' });
