@@ -99,6 +99,20 @@ test('sales HTTP API enforces session, CSRF and branch-scoped resources before P
   const postedRead=await handler({method:'GET',path:'/api/v1/sales/'+draft.body.sale.id,headers:{cookie:headers.cookie}});
   assert.equal(postedRead.body.sale.issue.lines[0].quantity_base,'2');
   assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
+  // A shortage is a stock conflict that names the item, not a malformed request.
+  const excess=await handler({method:'POST',path:'/api/v1/sales',headers:{...headers,'idempotency-key':'m6-http-create-excess'},
+    body:{currencyCode:'YER',lines:[{productId:p.id,productUnitId:p.baseProductUnitId,quantityNumerator:500}]}});
+  assert.equal(excess.status,201);
+  const short=await handler({method:'POST',path:'/api/v1/sales/'+excess.body.sale.id+'/post',
+    headers:{...headers,'idempotency-key':'m6-http-post-excess'},body:{}});
+  assert.equal(short.status,409);
+  assert.equal(short.body.error,'INSUFFICIENT_STOCK');
+  assert.match(short.body.message,/«دواء HTTP»: المتاح 8 .+ والمطلوب 500 /);
+  assert.equal(short.body.shortage.productId,p.id);
+  assert.equal(short.body.shortage.availableQuantity,'8');
+  assert.equal(short.body.shortage.requestedQuantity,'500');
+  assert.equal((await list({status:'draft'})).body.sales[0].id,excess.body.sale.id);
+  assert.equal(listInventoryBalances(db,{branchId:boot.branchId,productId:p.id,now})[0].on_hand_base,'8');
   const crossBranch=await handler({method:'GET',path:'/api/v1/sales/not-in-this-branch',headers:{cookie:headers.cookie}});
   assert.equal(crossBranch.status,404);
 });
