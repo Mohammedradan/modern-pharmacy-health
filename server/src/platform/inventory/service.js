@@ -386,7 +386,12 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
           expiryDate:candidate.expiry_date});
         remaining-=allocated;
       }
-      if(remaining>0n) throw new RangeError(`Insufficient eligible stock for product ${line.productId}.`);
+      if(remaining>0n) {
+        const sum=rows=>String(rows.filter(row=>row.productId===line.productId).reduce((total,row)=>total+BigInt(row.quantityBase),0n));
+        // The product is exhausted here, so what was allocated is all that was available.
+        throw Object.assign(new RangeError(`Insufficient eligible stock for product ${line.productId}.`),{shortage:{
+          productId:line.productId,requestedBase:sum(normalized),availableBase:sum(allocations)}});
+      }
     }
     appendAudit(db,actorUserId,branchId,'inventory.reservation.created','stock_reservation',reservationId,
       {sourceType,sourceId:source,expiresAt:expiry,allocations},at);

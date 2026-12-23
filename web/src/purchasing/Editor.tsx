@@ -8,6 +8,7 @@ import { isRecord } from '../lib/errors';
 import { amount } from '../directory/model';
 import {
   format,
+  isShortDated,
   message,
   post,
   sources,
@@ -131,6 +132,9 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
           lines.map((s, i) => (
             <p className="su-line" key={i}>
               {s}
+              {r.status === 'draft' && isShortDated(r.lines[i]?.expiry ?? null, stock) && (
+                <strong className="su-short">صلاحية قصيرة</strong>
+              )}
             </p>
           ))
         ) : (
@@ -245,6 +249,11 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       </div>
       {plan && (
         <>
+          {plan.warning && (
+            <p className="su-line su-short" role="alert">
+              {plan.warning.title}: {plan.warning.message}
+            </p>
+          )}
           {plan.summary.map((s, i) => (
             <p key={i} className="su-line">
               {s}

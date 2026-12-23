@@ -20,6 +20,9 @@ import {
   type Row,
 } from './model';
 import type { Product } from '../catalog/model';
+import { isNearExpiry } from '../lib/expiry';
+import { BatchLine, StockAlert, StockBadge } from './StockInfo';
+import { count, demand, fit, inUnit, issued, shortages, useStock, type Shortage } from './stock';
 import { cartKey, clearCart, markCartPending, readCart, saveCart } from './cart-storage';
 function Accounts({
   branch,
@@ -75,7 +78,16 @@ function Accounts({
     </Modal>
   );
 }
-export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => void }) {
+export function Counter({
+  ctx,
+  open,
+  viewing = '',
+}: {
+  ctx: Context;
+  open: (id: string) => void;
+  /** The open document; availability is read again once it closes. */
+  viewing?: string;
+}) {
   const { branch, permissions, viewerId } = ctx;
   const [query, set] = useState(''),
     [stack, pages] = useState<string[]>([]),
@@ -90,21 +102,31 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
     [version, reload] = useState(0),
     [restore, setRestore] = useState<'loading' | 'ready' | 'uncertain' | 'error' | 'conflict'>('loading'),
     [restoreMessage, setRestoreMessage] = useState(''),
-    [storageError, setStorageError] = useState(false);
+    [storageError, setStorageError] = useState(false),
+    [alert, warnStock] = useState<Shortage[]>(),
+    [checking, check] = useState(false);
   const input = useRef<HTMLInputElement>(null),
-    { send, busy, error, fail } = useCommand(branch);
+    { send, busy: saving, error, fail } = useCommand(branch),
+    busy = saving || checking;
+  const shown = (products ?? []).slice(0, 12);
+  const { stock, failed: stockFailed, refresh } = useStock(
+    branch,
+    permissions.includes('sales.sale.create'),
+    [...shown, ...rows.map((r) => ({ id: r.productId }))].map((p) => p.id),
+    viewing,
+  );
   useEffect(() => {
     function onShortcut(event: KeyboardEvent) {
       if (event.key !== 'F1' && event.key !== 'F2') return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (busy || lookup || restore !== 'ready' || options || accounts) return;
+      if (busy || lookup || restore !== 'ready' || options || accounts || alert) return;
       event.preventDefault();
       input.current?.focus();
       if (event.key === 'F2') input.current?.select();
     }
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [accounts, busy, lookup, options, restore]);
+  }, [accounts, alert, busy, lookup, options, restore]);
   useEffect(() => {
     let live = true;
     async function recover() {
@@ -131,16 +153,16 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
     return () => { live = false; };
   }, [viewerId, branch]);
   useEffect(() => {
-    if (restore !== 'ready' || busy) return;
+    if (restore !== 'ready' || saving) return;
     try { saveCart(viewerId, branch, rows); setStorageError(false); }
     catch { setStorageError(true); }
-  }, [viewerId, branch, rows, restore, busy]);
+  }, [viewerId, branch, rows, restore, saving]);
   useEffect(() => {
-    const check = (event: StorageEvent) => {
+    const sync = (event: StorageEvent) => {
       if (event.key === cartKey(viewerId, branch)) setRestore('conflict');
     };
-    window.addEventListener('storage', check);
-    return () => window.removeEventListener('storage', check);
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
   }, [viewerId, branch]);
   // Do not silently discard an unsubmitted basket on an in-app link, branch switch or reload.
   useUnsavedChanges(rows.length > 0 || busy, {
@@ -196,7 +218,20 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
         pages([]);
         return;
       }
-      list(await choose(branch, id ?? scan!.product.id, scan?.productUnit.id));
+      const productId = id ?? scan!.product.id;
+      const [choices, fresh] = await Promise.all([
+        choose(branch, productId, scan?.productUnit.id),
+        refresh([productId]),
+      ]);
+      const known = fresh?.get(productId),
+        first = choices[0];
+      if (known && first && !BigInt(known.availableBase)) {
+        warnStock([
+          { productId, name: first.name, unitName: first.unitName, requested: 1n, available: 0n },
+        ]);
+        return;
+      }
+      list(choices);
     } catch (e) {
       fail(message(e));
     } finally {
@@ -207,10 +242,25 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
     fail('');
     cart(rows.map((r) => (r.productUnitId === id ? { ...r, quantity: q } : r)));
   }
+  /** Refuse a basket that asks for more of this product than can be sold. */
+  function exceeds(next: Row[], productId: string) {
+    const short = shortages(next, stock).filter((s) => s.productId === productId);
+    if (short.length) warnStock(short);
+    return short.length > 0;
+  }
   function adjust(r: Row, n: number) {
     try {
-      const q = BigInt(quantity(r.quantity || '0')) + BigInt(n);
-      update(r.productUnitId, String(q < 1n ? 1n : q));
+      const q = BigInt(quantity(r.quantity || '0')) + BigInt(n),
+        next = String(q < 1n ? 1n : q);
+      if (
+        n > 0 &&
+        exceeds(
+          rows.map((x) => (x === r ? { ...r, quantity: next } : x)),
+          r.productId,
+        )
+      )
+        return;
+      update(r.productUnitId, next);
     } catch {
       fail('أدخل كمية صحيحة.');
     }
@@ -225,9 +275,43 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
       }
       adjust(old, 1);
     } else if (rows.length >= 100) fail('الحد الأقصى 100 بند.');
-    else cart([...rows, item]);
+    else if (!exceeds([...rows, item], item.productId)) cart([...rows, item]);
     input.current?.select();
   }
+  async function save() {
+    // Read stock again: another till may have sold the item since it was added.
+    check(true);
+    const fresh = await refresh(rows.map((r) => r.productId));
+    check(false);
+    const short = fresh ? shortages(rows, fresh) : [];
+    if (short.length) {
+      warnStock(short);
+      return;
+    }
+    let command;
+    try { command = draft(rows, customer); markCartPending(viewerId, branch); }
+    catch (e) { fail(message(e)); return; }
+    void send(
+      () => command,
+      'sale',
+      (id) => {
+        try { clearCart(viewerId, branch); } catch { setRestore('uncertain'); }
+        cart([]);
+        assign(null);
+        toggle(false);
+        change('');
+        open(id);
+      },
+      () => { cart([]); assign(null); setRestore('uncertain'); },
+    );
+  }
+  const short = shortages(rows, stock);
+  const expiring = rows.some((r) => {
+    const known = stock.get(r.productId);
+    return !!known && issued(known, demand(rows, r.productId) ?? 0n).some((b) =>
+      isNearExpiry(b.expiryDate, known.today, known.expiryAlertDays),
+    );
+  });
   let value = '0';
   try {
     value = cartTotal(rows);
@@ -280,7 +364,7 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
         <Notice kind="empty">لا توجد أصناف مطابقة.</Notice>
       ) : (
         <div className="till-products">
-          {products.slice(0, 12).map((p) => (
+          {shown.map((p) => (
             <button
               key={p.id}
               disabled={busy || p.requiresPrescription || !p.isActive}
@@ -293,9 +377,13 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
               </span>
               <strong>{p.name}</strong>
               <small>{p.requiresPrescription ? 'يتطلب وصفة' : p.genericName}</small>
+              <StockBadge stock={stock.get(p.id)} />
             </button>
           ))}
         </div>
+      )}
+      {stockFailed && (
+        <small role="status">تعذّرت قراءة الكميات المتاحة. سيتحقق الخادم من المخزون عند الترحيل.</small>
       )}
       <div className="ui-pages">
         <Button className="quiet" disabled={!stack.length} onClick={() => pages(stack.slice(0, -1))}>
@@ -355,7 +443,11 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
           </Button>
         ))}
       {rows.length ? (
-        rows.map((r) => (
+        rows.map((r) => {
+          const known = stock.get(r.productId),
+            most = known ? inUnit(BigInt(known.availableBase), r) : null,
+            over = short.some((s) => s.productId === r.productId);
+          return (
           <article key={r.productUnitId}>
             <div className="till-head">
               <strong>{r.name}</strong>
@@ -379,23 +471,59 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
               </Button>
               <input
                 aria-label={'كمية ' + r.name}
+                aria-invalid={over || undefined}
                 inputMode="numeric"
                 maxLength={19}
                 disabled={busy}
                 value={r.quantity}
                 onChange={(e) => update(r.productUnitId, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  // Otherwise the same key press would activate the alert it opens.
+                  e.preventDefault();
+                  exceeds(rows, r.productId);
+                }}
+                onBlur={(e) => {
+                  // Moving to this line's own buttons is already a correction.
+                  const next = e.relatedTarget;
+                  if (!(next && e.currentTarget.closest('article')?.contains(next)))
+                    exceeds(rows, r.productId);
+                }}
               />
               <Button aria-label="إنقاص" className="quiet" disabled={busy} onClick={() => adjust(r, -1)}>
                 −
               </Button>
             </div>
+            {known && most !== null && (
+              <small className={'till-stock ' + (over ? 'out' : 'ok')}>
+                {over ? 'الكمية تتجاوز المتاح: ' : 'المتاح للبيع: '}
+                {count(most, r.unitName)}
+              </small>
+            )}
+            {known &&
+              issued(known, demand(rows, r.productId) ?? 0n)
+                .slice(0, 3)
+                .map((b, i) => (
+                  <BatchLine
+                    key={i}
+                    batch={b}
+                    today={known.today}
+                    alertDays={known.expiryAlertDays}
+                  />
+                ))}
           </article>
-        ))
+          );
+        })
       ) : (
         <div className="till-empty">
           <Icon name="cart" />
           <strong>السلة فارغة</strong>
           <small>اختر صنفًا ثم وحدة البيع</small>
+        </div>
+      )}
+      {expiring && (
+        <div className="till-alert" role="status">
+          في السلة أصناف قريبة من انتهاء الصلاحية. راجع الدفعة مع العميل؛ سيُطلب منك تأكيدها قبل الصرف.
         </div>
       )}
       <div className="till-sum">
@@ -409,26 +537,9 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
       <Button
         icon="clipboard"
         disabled={busy || lookup || storageError || !rows.length || !value}
-        onClick={() => {
-          let command;
-          try { command = draft(rows, customer); markCartPending(viewerId, branch); }
-          catch (e) { fail(message(e)); return; }
-          void send(
-            () => command,
-            'sale',
-            (id) => {
-              try { clearCart(viewerId, branch); } catch { setRestore('uncertain'); }
-              cart([]);
-              assign(null);
-              toggle(false);
-              change('');
-              open(id);
-            },
-            () => { cart([]); assign(null); setRestore('uncertain'); },
-          );
-        }}
+        onClick={() => void save()}
       >
-        {busy ? 'جارٍ الحفظ…' : 'حفظ المسودة ومراجعتها'}
+        {checking ? 'جارٍ مراجعة المخزون…' : busy ? 'جارٍ الحفظ…' : 'حفظ المسودة ومراجعتها'}
       </Button>
     </div>
   );
@@ -450,11 +561,30 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
           </>
         )}
       </Button>
+      {canCredit && !mobile && (
+        <Button className="till-mobile quiet" icon="user" disabled={busy} onClick={() => pick(true)}>
+          {customer ? 'العميل: ' + customer.name : 'اختيار العميل'}
+        </Button>
+      )}
       {error && <Notice kind="error">{error}</Notice>}
       <CheckoutLayout catalog={search} basket={basket} />
       {options && (
         <Modal title={options[0]?.name ?? ''} dismissible close={() => list(undefined)}>
           <p>اختر وحدة البيع لإضافتها إلى السلة</p>
+          {(() => {
+            const known = stock.get(options[0]?.productId ?? ''),
+              next = known?.batches[0];
+            return (
+              known && (
+                <div className="till-available">
+                  <StockBadge stock={known} />
+                  {next && (
+                    <BatchLine batch={next} today={known.today} alertDays={known.expiryAlertDays} />
+                  )}
+                </div>
+              )
+            );
+          })()}
           {options.map((r) => (
             <button key={r.productUnitId} className="till-option" onClick={() => add(r)}>
               <Icon name="plus" />
@@ -463,6 +593,24 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
             </button>
           ))}
         </Modal>
+      )}
+      {alert && (
+        <StockAlert
+          items={alert}
+          close={() => warnStock(undefined)}
+          action={
+            short.length
+              ? {
+                  label: 'ضبط السلة على المتاح',
+                  run: () => {
+                    fail('');
+                    cart(fit(rows, stock));
+                    warnStock(undefined);
+                  },
+                }
+              : undefined
+          }
+        />
       )}
       {accounts && (
         <Accounts

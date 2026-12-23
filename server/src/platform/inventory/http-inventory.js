@@ -1,4 +1,5 @@
 import { receivingWorkspace } from './receiving.js';
+import { readStoreSettings } from '../services/settings.js';
 import { inventoryOverview, movementHistory } from './overview.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
@@ -63,7 +64,7 @@ export function createInventoryHttpHandlers(db,{
         if(query.workspace==='1') {
           const {identity}=authorizePlatformRequest(db,{method,headers,allowedOrigins,cookieName,
             permissionCode:'catalog.product.read',requestedBranchId:branch.id,now:clock().toISOString()});
-          return response(200,{branchId:branch.id,locations,currency,...receivingWorkspace(db,branch.id,identity.userId)});
+          return response(200,{branchId:branch.id,locations,currency,expiryAlertDays:readStoreSettings(db).expiryAlertDays,...receivingWorkspace(db,branch.id,identity.userId)});
         }
         return response(200,{branchId:branch.id,locations,currency});
       }

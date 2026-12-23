@@ -1,3 +1,4 @@
+import { describeStockShortage } from '../inventory/shortage.js';
 import { hasPermission } from '../services/authorization.js';
 import { orderQueue } from './workspace.js';
 import { randomUUID } from 'node:crypto';
@@ -17,13 +18,18 @@ function idempotency(headers) {
   if(typeof value!=='string'||value.length<8||value.length>128) throw new TypeError('An Idempotency-Key header between 8 and 128 characters is required.');
   return value;
 }
-function mapError(error,onError) {
+const orderUnits=(db,orderId,shortage)=>orderId&&shortage?db.prepare(`SELECT DISTINCT u.name,CAST(l.conversion_numerator AS TEXT) AS numerator,CAST(l.conversion_denominator AS TEXT) AS denominator
+  FROM order_lines l JOIN product_units pu ON pu.id=l.product_unit_id JOIN units u ON u.id=pu.unit_id
+  WHERE l.order_id=? AND l.product_id=?`).all(orderId,shortage.productId):[];
+function mapError(error,onError,shortageDetails=()=>({})) {
   onError(error);
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
   if(error instanceof OrderIdempotencyConflictError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error instanceof OrderConflictError) return response(409,{error:'ORDER_CONFLICT',message:error.message});
+  // Stock shortages are raised as RangeError; they must be matched before generic input errors.
+  if(/Insufficient eligible stock/.test(String(error?.message||'')))
+    return response(409,{error:'INSUFFICIENT_STOCK',...shortageDetails(error?.shortage)});
   if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_ORDER_REQUEST',message:error.message});
-  if(/Insufficient eligible stock/.test(String(error?.message||''))) return response(409,{error:'INSUFFICIENT_STOCK'});
   if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint/.test(String(error?.message||''))) return response(409,{error:'ORDER_CONFLICT'});
   return response(500,{error:'INTERNAL_ERROR'});
 }
@@ -184,6 +190,8 @@ export function createOrdersHttpHandlers(db,{
           limit:query.limit===undefined?50:Number(query.limit)})});
       }
       return response(404,{error:'NOT_FOUND'});
-    } catch(error) { return mapError(error,onError); }
+    } catch(error) {
+      return mapError(error,onError,shortage=>describeStockShortage(db,shortage,orderUnits(db,orderAction&&decodeURIComponent(orderAction[1]),shortage)));
+    }
   };
 }

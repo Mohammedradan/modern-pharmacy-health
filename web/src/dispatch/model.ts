@@ -52,7 +52,9 @@ export function message(e: unknown) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();
     if (e.status === 403) return 'ليست لديك الصلاحية في هذا الفرع.';
     if (e.status === 404) return 'لم يعد الطلب أو التكليف متاحًا. حدّث القائمة.';
-    if (e.code === 'INSUFFICIENT_STOCK') return 'لا يتوفر مخزون صالح يكفي لحجز الطلب.';
+    // The server names the item with its available and requested quantities.
+    if (e.code === 'INSUFFICIENT_STOCK')
+      return getErrorMessage(e, 'لا يتوفر مخزون صالح يكفي لحجز الطلب.');
     if (e.code === 'SALE_CONFLICT')
       return 'تعذّر تحويل الطلب إلى بيع. تأكد من أن الطلب جاهز وحجزه ساري ثم حدّث البيانات.';
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';

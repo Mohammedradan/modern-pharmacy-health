@@ -82,6 +82,7 @@ test('inventory HTTP API posts receipts and exposes balances without direct bala
   const drafts=await handler({method:'GET',path:'/api/v1/inventory/receiving-context',headers,query:{workspace:'1'}});
   assert.equal(drafts.body.receipts[0].lines[0].cost,'1500000');
   assert.equal(drafts.body.receipts[0].status,'draft');
+  assert.equal(drafts.body.expiryAlertDays,90);
   const stale=await handler({method:'POST',path:`/api/v1/inventory/receipts/${receipt.body.receipt.id}/post`,
     headers,body:{expectedLineIds:[]}});
   assert.equal(stale.status,409);

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { DialogFrame } from '../ui/dialog';
 import { writer, type Change } from '../command';
-import { isRecord } from '../lib/errors';
+import { isApiError, isRecord } from '../lib/errors';
 import { message } from './model';
 export function Modal({
   title,
@@ -35,7 +35,12 @@ export function Modal({
 export function useCommand(branch: string) {
   const [write] = useState(() => writer(branch)),
     [busy, wait] = useState(false),
-    [error, fail] = useState('');
+    [error, say] = useState(''),
+    [shortage, short] = useState(false);
+  function fail(text: string) {
+    short(false);
+    say(text);
+  }
   const pending = useRef(false);
   async function send(build: () => Change, key: string, done: (id: string) => void, failed?: () => void) {
     if (pending.current) return;
@@ -50,11 +55,12 @@ export function useCommand(branch: string) {
       done(z.string().min(1).parse(entry.id));
     } catch (e) {
       fail(message(e));
+      short(isApiError(e) && e.code === 'INSUFFICIENT_STOCK');
       failed?.();
     } finally {
       pending.current = false;
       wait(false);
     }
   }
-  return { send, busy, error, fail };
+  return { send, busy, error, fail, /** The last failure was a stock conflict. */ shortage };
 }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Notice, SelectField } from '../ui/controls';
+import { isNearExpiry } from '../lib/expiry';
 import { Modal, useCommand } from './shared';
+import { BatchLine, StockAlert } from './StockInfo';
+import { count } from './stock';
 import {
   choices,
   date,
@@ -14,6 +17,7 @@ import {
   readDoc,
   readOptions,
   type Context,
+  type Dispense,
   type Sale,
   type Invoice,
   type Choice,
@@ -173,13 +177,44 @@ function Payment({
     </fieldset>
   );
 }
+/** Batches this draft will take from stock, before the cashier confirms it. */
+function Dispensing({ plan }: { plan: Dispense }) {
+  return (
+    <section className="till-dispense" aria-label="الدفعات التي ستُصرف">
+      <h3>الدفعات التي ستُصرف</h3>
+      {plan.items.map((item) => (
+        <div key={item.productId}>
+          <strong>{item.productName}</strong>
+          {item.batches.map((b, i) => (
+            <BatchLine
+              key={i}
+              batch={b}
+              today={plan.today}
+              alertDays={plan.expiryAlertDays}
+              quantity={count(b.quantityBase, item.unitName)}
+            />
+          ))}
+          {BigInt(item.requestedBase) > BigInt(item.availableBase) && (
+            <small className="till-stock out">
+              غير كافٍ: المتاح {count(item.availableBase, item.unitName)} والمطلوب{' '}
+              {count(item.requestedBase, item.unitName)}
+            </small>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
 export function Document({ id, ctx, close }: { id: string; ctx: Context; close: () => void }) {
   const [data, show] = useState<Awaited<ReturnType<typeof readDoc>>>(),
     [version, reload] = useState(0),
     [step, select] = useState<'cancel' | 'post' | ''>(''),
     [reason, explain] = useState(''),
-    [problem, warn] = useState('');
-  const { busy, send, error, fail } = useCommand(ctx.branch);
+    [problem, warn] = useState(''),
+    [reviewed, accept] = useState(false),
+    [short, explainShort] = useState(false);
+  const { busy, send, error, fail, shortage } = useCommand(ctx.branch);
+  useEffect(() => explainShort(!!shortage), [shortage]);
   useEffect(() => {
     let live = true;
     readDoc(ctx.branch, id)
@@ -196,6 +231,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
   function refresh() {
     show(undefined);
     select('');
+    accept(false);
     warn('');
     fail('');
     reload((v) => v + 1);
@@ -206,6 +242,19 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     payable =
       !!sale && sale.status === 'posted' && sale.invoiceId === null && can('finance.invoice.issue'),
     path = '/sales/' + encodeURIComponent(id);
+  const plan = sale?.dispense,
+    lacking = (plan?.items ?? [])
+      .filter((i) => BigInt(i.requestedBase) > BigInt(i.availableBase))
+      .map((i) => ({
+        productId: i.productId,
+        name: i.productName,
+        unitName: i.unitName,
+        requested: BigInt(i.requestedBase),
+        available: BigInt(i.availableBase),
+      })),
+    expiring = !!plan?.items.some((i) =>
+      i.batches.some((b) => isNearExpiry(b.expiryDate, plan.today, plan.expiryAlertDays)),
+    );
   const snapshot = data && <Snapshot {...data} branch={ctx.name} />;
   return (
     <Modal title={invoice ? 'فاتورة صادرة' : 'تفاصيل البيع'} busy={busy} close={close} resetKey={version}>
@@ -231,6 +280,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
           ) : sale.status === 'draft' ? (
             <>
               <p>راجع أسعار الخادم. ترحيل البيع يخصم المخزون ولا يسجّل تحصيلًا.</p>
+              {plan && step !== 'cancel' && <Dispensing plan={plan} />}
               {step ? (
                 <>
                   {step === 'cancel' ? (
@@ -244,13 +294,32 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
                       />
                     </label>
                   ) : (
-                    <p className="till-alert">
-                      هل تؤكد صرف بنود البيع من المخزون؟ لا يمكن إلغاء المسودة بعد الترحيل.
-                    </p>
+                    <>
+                      {expiring && (
+                        <div className="till-alert" role="alert">
+                          <strong>تنبيه: أصناف قريبة من انتهاء الصلاحية</strong>
+                          <p>تحقق من التاريخ المطبوع على العبوة وأبلغ العميل قبل التسليم.</p>
+                          <label className="till-check">
+                            <input
+                              type="checkbox"
+                              checked={reviewed}
+                              disabled={busy}
+                              onChange={(e) => accept(e.target.checked)}
+                            />
+                            راجعت الدفعات القريبة من الانتهاء وأؤكد صرفها
+                          </label>
+                        </div>
+                      )}
+                      <p className={expiring ? undefined : 'till-alert'}>
+                        هل تؤكد صرف بنود البيع من المخزون؟ لا يمكن إلغاء المسودة بعد الترحيل.
+                      </p>
+                    </>
                   )}
                   <div className="till-actions">
                     <Button
-                      disabled={busy || (step === 'cancel' && !reason.trim())}
+                      disabled={
+                        busy || (step === 'cancel' ? !reason.trim() : expiring && !reviewed)
+                      }
                       onClick={() =>
                         send(
                           () =>
@@ -267,6 +336,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
                       disabled={busy}
                       onClick={() => {
                         select('');
+                        accept(false);
                         fail('');
                       }}
                     >
@@ -277,7 +347,9 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
               ) : (
                 <div className="till-actions">
                   {can('sales.sale.post') && (
-                    <Button onClick={() => select('post')}>ترحيل البيع وخصم المخزون</Button>
+                    <Button onClick={() => (lacking.length ? explainShort(true) : select('post'))}>
+                      ترحيل البيع وخصم المخزون
+                    </Button>
                   )}
                   {can('sales.sale.create') && (
                     <Button className="quiet" onClick={() => select('cancel')}>
@@ -305,6 +377,19 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}
+      {short && (
+        <StockAlert
+          {...(shortage ? { text: error } : { items: lacking })}
+          close={() => explainShort(false)}
+          action={{
+            label: 'تحديث المستند',
+            run: () => {
+              explainShort(false);
+              refresh();
+            },
+          }}
+        />
+      )}
       {busy && <Notice kind="loading">جارٍ التنفيذ…</Notice>}
       {(problem || error) && (
         <Button disabled={busy} className="quiet" onClick={refresh}>

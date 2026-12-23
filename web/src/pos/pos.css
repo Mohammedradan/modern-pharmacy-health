@@ -285,6 +285,177 @@
   height: 22px;
   accent-color: var(--brand);
 }
+/* Stock and expiry: orange for low or near expiry, red for unavailable. */
+.till .till-stock,
+.till-modal .till-stock {
+  width: fit-content;
+  padding: 1px 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.8;
+}
+.till .till-stock.ok,
+.till-modal .till-stock.ok {
+  color: var(--brand-hover);
+  background: var(--brand-soft);
+}
+.till .till-stock.low,
+.till-modal .till-stock.low {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.till .till-stock.out,
+.till-modal .till-stock.out {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.till-basket .till-stock {
+  margin-top: 8px;
+}
+.till .till-batch,
+.till-modal .till-batch {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  margin-top: 6px;
+  line-height: 1.8;
+}
+.till .till-batch svg,
+.till-modal .till-batch svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+.till .till-batch.near,
+.till-modal .till-batch.near {
+  color: var(--warning);
+  font-weight: 600;
+}
+.till-qty input[aria-invalid='true'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.till-available {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-xs);
+  margin-bottom: 4px;
+}
+.till-available .till-batch {
+  width: 100%;
+  margin: 0;
+}
+.till-short {
+  padding: 12px 14px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-panel);
+  color: var(--danger);
+  background: var(--danger-soft);
+  font-size: var(--text-sm);
+}
+.till-modal .till-short p {
+  margin: 0;
+}
+.till-modal .till-short p + p {
+  margin-top: 10px;
+}
+.till-short strong,
+.till-short p > span {
+  display: block;
+}
+.till-short + small {
+  margin-top: 10px;
+}
+.till-dispense {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  font-size: var(--text-sm);
+}
+.till-dispense h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.till-dispense > div {
+  margin-top: 10px;
+}
+.till-modal .till-alert p {
+  margin: 4px 0;
+}
+.till-alert .till-check {
+  color: var(--ink);
+}
+.till .till-blind {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.till .till-blind svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.till-count {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 6px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.till-count legend {
+  padding-inline: 6px;
+  font-weight: 600;
+}
+.till-modal .till-count .till-count-row {
+  display: grid;
+  grid-template-columns: 56px 12px minmax(70px, 110px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-xs);
+  margin: 6px 0;
+  font-size: var(--text-sm);
+}
+.till-count-row > bdi:first-child {
+  font-weight: 700;
+}
+.till-count-row > bdi:last-child {
+  color: var(--muted);
+  text-align: end;
+}
+.till-count .till-count-row input {
+  text-align: center;
+}
+.till-modal .till-count .till-count-other {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.till-variance {
+  margin: 0;
+}
+.till-variance dd {
+  margin: 0;
+  font-weight: 600;
+}
+.till-modal .till-difference {
+  padding: 12px 14px;
+  border-radius: var(--radius-panel);
+}
+.till-difference.match {
+  color: var(--brand-hover);
+  background: var(--success-soft);
+}
+.till-difference.over {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.till-difference.short {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
 @media (max-width: 1050px) {
   .till-search,
   .till-basket {

@@ -276,3 +276,17 @@
 .su-dialog .su-fields small {
   align-self: center;
 }
+.su-dialog .su-line.su-short {
+  color: var(--warning);
+  background: var(--warning-soft);
+  font-weight: 600;
+}
+.su-line strong.su-short {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--warning);
+  background: var(--warning-soft);
+  font-size: var(--text-2xs);
+}

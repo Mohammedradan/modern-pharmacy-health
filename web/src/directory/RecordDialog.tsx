@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import { invalidateSummaryCache } from '../summary-cache';
@@ -9,6 +9,7 @@ import type { PlatformRequestOptions } from '../lib/api-client';
 import { Button, Notice } from '../ui/controls';
 import { confirmAction } from '../ui/confirm';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { confirmDiscard, useUnsavedChanges, type UnsavedGuard } from '../ui/unsaved';
 import { statusLabel } from '../orders';
 import {
   customerPath,
@@ -164,6 +165,9 @@ export function RecordDialog({
   const [unknown, uncertain] = useState(false);
   const [activation, setActivation] = useState<z.infer<typeof issued>>();
   const [activationPurpose, setActivationPurpose] = useState<'create' | 'reset' | 'reissue'>('create');
+  const [copied, markCopied] = useState(false),
+    [manual, copyFailed] = useState(false),
+    linkField = useRef<HTMLInputElement>(null);
   const [write] = useState(() => writer(branchId));
   useEffect(() => {
     let live = true;
@@ -193,6 +197,55 @@ export function RecordDialog({
         ? action
         : (row ? 'تعديل ' : 'إضافة ') + (client ? 'عميل' : 'مورد');
   const current = data?.customer ?? row;
+  const link =
+    activation &&
+    location.origin +
+      '/app/enroll#' +
+      new URLSearchParams({
+        ...(activation.userId ? { userId: activation.userId } : { identifier: activation.identifier ?? '' }),
+        enrollmentToken: activation.enrollmentToken,
+      });
+  // The link cannot be shown again, so every way out of this step asks first.
+  const leaving = copied
+    ? {
+        title: 'إغلاق نافذة الرابط؟',
+        message: 'نُسخ الرابط إلى الحافظة. تأكد من تسليمه للعميل أو حفظه في مكان آمن؛ لن يظهر مجددًا بعد الإغلاق.',
+        confirmLabel: 'إغلاق النافذة',
+        cancelLabel: 'العودة للرابط',
+      }
+    : {
+        title: 'لم تنسخ الرابط بعد',
+        message: 'يظهر هذا الرابط مرة واحدة فقط ولا يمكن استرجاعه. إذا أغلقت النافذة الآن فستحتاج إلى إصدار رابط جديد.',
+        confirmLabel: 'إغلاق دون نسخ',
+        cancelLabel: 'العودة للرابط',
+      };
+  useUnsavedChanges(!!activation, {
+    title: 'مغادرة قبل تسليم الرابط؟',
+    message: 'رابط العميل يظهر مرة واحدة فقط. انسخه وسلّمه قبل مغادرة الصفحة.',
+    confirmLabel: 'مغادرة',
+    cancelLabel: 'العودة للرابط',
+  });
+  const linkGuard: UnsavedGuard = {
+    isDirty: () => true,
+    mark: () => {},
+    reset: () => {},
+    leave: () => confirmDiscard(leaving),
+  };
+  async function copyLink() {
+    if (!link) return;
+    let done = false;
+    try {
+      await navigator.clipboard.writeText(link);
+      done = true;
+    } catch {
+      // Plain HTTP and denied permissions have no clipboard API; copy the selection.
+      linkField.current?.focus();
+      linkField.current?.select();
+      done = document.execCommand?.('copy') === true;
+    }
+    markCopied(done);
+    copyFailed(!done);
+  }
   function dismiss() {
     if (activation)
       refresh(
@@ -333,6 +386,7 @@ export function RecordDialog({
       busy={busy}
       dismissible={view === 'detail' && !activation}
       resetKey={activation}
+      {...(activation ? { guard: linkGuard } : {})}
       scrollKey={activation ?? view}
       onClose={dismiss}
     >
@@ -345,20 +399,23 @@ export function RecordDialog({
             <input
               dir="ltr"
               readOnly
+              ref={linkField}
               onFocus={(e) => e.target.select()}
-              value={
-                location.origin +
-                '/app/enroll#' +
-                new URLSearchParams({
-                  ...(activation.userId ? { userId: activation.userId } : { identifier: activation.identifier ?? '' }),
-                  enrollmentToken: activation.enrollmentToken,
-                })
-              }
+              value={link}
             />
           </label>
+          <Button
+            className={'dir-copy' + (copied ? ' quiet' : '')}
+            icon={copied ? 'check' : 'clipboard'}
+            onClick={() => void copyLink()}
+          >
+            {copied ? 'نسخ الرابط مرة أخرى' : 'نسخ الرابط'}
+          </Button>
+          {copied && <Notice kind="success">نُسخ الرابط. سلّمه للعميل قبل إغلاق النافذة.</Notice>}
+          {manual && <Notice kind="error">تعذّر النسخ التلقائي. حدّد الرابط أعلاه وانسخه يدويًا.</Notice>}
           <small>ينتهي في {formatDateTime(activation.expiresAt)}</small>
           <DialogActions>
-            <Button onClick={dismiss}>تم</Button>
+            <DialogCancel>تم</DialogCancel>
           </DialogActions>
         </>
       ) : view === 'detail' && row && current ? (
