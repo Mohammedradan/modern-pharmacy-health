@@ -30,10 +30,11 @@ let actionDialogSequence = 0;
  * Reusable in-app confirmation / reason dialog. Uses the native dialog element
  * for focus management and Escape handling, while keeping all text as text nodes.
  */
-function actionDialog({ mode, title, message, confirmLabel, cancelLabel, placeholder, minLength = 0, maxLength = 1000 }) {
+function actionDialog({ mode, title, message, confirmLabel, cancelLabel, placeholder, minLength = 0, maxLength = 1000, destructive = false }) {
   return new Promise(resolve => {
     const previousFocus = document.activeElement;
     const dialog = element('dialog', 'form-dialog action-dialog');
+    if (destructive) dialog.setAttribute('role', 'alertdialog');
     const form = element('form');
     form.noValidate = true;
     const titleId = 'action-dialog-title-' + (++actionDialogSequence);
@@ -60,7 +61,7 @@ function actionDialog({ mode, title, message, confirmLabel, cancelLabel, placeho
     const actions = element('div', 'dialog-actions');
     const cancel = element('button', 'secondary', cancelLabel || 'إلغاء');
     cancel.type = 'button';
-    const submit = element('button', 'primary', confirmLabel || (mode === 'prompt' ? 'حفظ' : 'متابعة'));
+    const submit = element('button', destructive ? 'danger' : 'primary', confirmLabel || (mode === 'prompt' ? 'حفظ' : 'متابعة'));
     submit.type = 'submit';
     actions.append(submit, cancel);
     form.append(actions);
@@ -102,7 +103,8 @@ function actionDialog({ mode, title, message, confirmLabel, cancelLabel, placeho
     });
 
     dialog.showModal();
-    (field || submit).focus();
+    // An accidental Enter must never run a destructive action.
+    (field || (destructive ? cancel : submit)).focus();
   });
 }
 
@@ -112,7 +114,8 @@ export function confirmDialog(message, options = {}) {
     title: options.title || 'تأكيد الإجراء',
     message,
     confirmLabel: options.confirmLabel || 'متابعة',
-    cancelLabel: options.cancelLabel || 'إلغاء'
+    cancelLabel: options.cancelLabel || 'إلغاء',
+    destructive: options.destructive === true
   });
 }
 
