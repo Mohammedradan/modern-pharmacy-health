@@ -324,13 +324,22 @@ export function addProductBarcode(db, {
 
 function setPrice(db, {
   actorUserId, branchId = null, productId, productUnitId, currencyCode,
-  amountMinor, effectiveAt, requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString(), branchScoped
+  amountMinor, effectiveAt, requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString(),
+  kind = 'global'
 }) {
   const effective = timestamp(effectiveAt);
   const amount = typeof amountMinor === 'bigint' ? amountMinor :
     (typeof amountMinor === 'string' && /^\d+$/.test(amountMinor) ? BigInt(amountMinor) :
       (typeof amountMinor === 'number' && Number.isSafeInteger(amountMinor) ? BigInt(amountMinor) : -1n));
   if (amount < 0n || amount > 9_223_372_036_854_775_807n) throw new RangeError('amountMinor must be a non-negative SQLite integer.');
+  const branchScoped = kind === 'branch';
+  const table = kind === 'wholesale' ? 'wholesale_prices' : branchScoped ? 'branch_prices' : 'product_prices';
+  const action = kind === 'wholesale' ? 'catalog.wholesale_price.created'
+    : branchScoped ? 'catalog.branch_price.created' : 'catalog.product_price.created';
+  const entityType = kind === 'wholesale' ? 'wholesale_price'
+    : branchScoped ? 'branch_price' : 'product_price';
+  const operation = kind === 'wholesale' ? 'catalog.wholesale_price.set'
+    : branchScoped ? 'catalog.branch_price.set' : 'catalog.product_price.set';
   return transaction(db, () => {
     assertPermission(db, { userId: actorUserId, permissionCode: 'catalog.price.change', branchId });
     const valid = db.prepare(`SELECT 1 FROM products p JOIN product_units pu ON pu.product_id=p.id
@@ -338,7 +347,6 @@ function setPrice(db, {
       WHERE p.id=? AND p.is_active=1 AND pu.id=? AND pu.valid_to IS NULL`)
       .get(currencyCode, productId, productUnitId);
     if (!valid) throw new Error('Active product, unit and currency are required.');
-    const table = branchScoped ? 'branch_prices' : 'product_prices';
     const scopeSql = branchScoped ? 'branch_id=? AND ' : '';
     const scopeArgs = branchScoped ? [branchId] : [];
     const current = db.prepare(`SELECT id,valid_from FROM ${table}
@@ -353,33 +361,58 @@ function setPrice(db, {
       db.prepare(`INSERT INTO branch_prices(
         id,branch_id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
       ) VALUES(?,?,?,?,?,?,?,?,?)`).run(id, branchId, productId, productUnitId, currencyCode,
-        amount, effective, actorUserId, now);
+        Number(amount), effective, actorUserId, now);
     } else {
-      db.prepare(`INSERT INTO product_prices(
+      db.prepare(`INSERT INTO ${table}(
         id,product_id,product_unit_id,currency_code,amount_minor,valid_from,created_by,created_at
       ) VALUES(?,?,?,?,?,?,?,?)`).run(id, productId, productUnitId, currencyCode,
-        amount, effective, actorUserId, now);
+        Number(amount), effective, actorUserId, now);
     }
     appendAuditEvent(db, {
-      actorUserId, branchId, action: branchScoped ? 'catalog.branch_price.created' : 'catalog.product_price.created',
-      entityType: branchScoped ? 'branch_price' : 'product_price', entityId: id,
+      actorUserId, branchId, action, entityType, entityId: id,
       before: current ? { priceId: current.id } : null,
       after: { productId, productUnitId, currencyCode, amountMinor: amount.toString(), effectiveAt: effective },
       requestId, occurredAt: now
     });
     return { id, amountMinor: amount.toString(), currencyCode, effectiveAt: effective };
-  }, { actorUserId, branchId, operation:branchScoped ? 'catalog.branch_price.set' : 'catalog.product_price.set',
+  }, { actorUserId, branchId, operation,
     key:idempotencyKey, request:{ productId, productUnitId, currencyCode, amountMinor:amount.toString(), effectiveAt:effective },
-    resourceType:branchScoped ? 'branch_price' : 'product_price', now });
+    resourceType: entityType, now });
 }
 
 export function setGlobalProductPrice(db, input) {
-  return setPrice(db, { ...input, branchId: input.branchId, branchScoped: false });
+  return setPrice(db, { ...input, branchId: input.branchId, kind: 'global' });
 }
 
 export function setBranchProductPrice(db, input) {
   if (!input.branchId) throw new TypeError('branchId is required for branch price overrides.');
-  return setPrice(db, { ...input, branchScoped: true });
+  return setPrice(db, { ...input, kind: 'branch' });
+}
+
+export function setWholesaleProductPrice(db, input) {
+  return setPrice(db, { ...input, branchId: input.branchId ?? null, kind: 'wholesale' });
+}
+
+export function resolveWholesalePrice(db, { productId, productUnitId, currencyCode, at = new Date().toISOString() }) {
+  const when = timestamp(at, 'at');
+  const row = db.prepare(`SELECT CAST(amount_minor AS TEXT) AS amount_minor FROM wholesale_prices
+    WHERE product_id=? AND product_unit_id=? AND currency_code=?
+      AND valid_from<=? AND (valid_to IS NULL OR valid_to>?)`)
+    .get(productId, productUnitId, currencyCode, when, when);
+  return row ? { amountMinor: row.amount_minor, source: 'wholesale' } : null;
+}
+
+export function listWholesalePrices(db, productId, at = new Date().toISOString()) {
+  const when = timestamp(at, 'at');
+  return db.prepare(`SELECT pu.id AS productUnitId,u.name AS unitName,c.code AS currencyCode,
+      c.minor_unit_scale AS minorUnitScale,CAST(wp.amount_minor AS TEXT) AS amountMinor
+    FROM wholesale_prices wp
+    JOIN product_units pu ON pu.id=wp.product_unit_id AND pu.product_id=wp.product_id
+    JOIN units u ON u.id=pu.unit_id
+    JOIN currencies c ON c.code=wp.currency_code
+    WHERE wp.product_id=? AND wp.valid_from<=? AND (wp.valid_to IS NULL OR wp.valid_to>?)
+      AND pu.valid_to IS NULL AND u.is_active=1
+    ORDER BY u.code,c.code`).all(productId, when, when);
 }
 
 export function resolveProductPrice(db, {

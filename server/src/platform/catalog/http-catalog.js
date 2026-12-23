@@ -7,7 +7,7 @@ import { IdempotencyConflictError } from './service.js';
 import {
   createCatalogUnit, createCatalogCategory, createCatalogProduct,
   addProductUnitVersion, addProductBarcode, setGlobalProductPrice,
-  setBranchProductPrice, listCatalogProducts, setCatalogProductStatus,
+  setBranchProductPrice, setWholesaleProductPrice, listWholesalePrices, listCatalogProducts, setCatalogProductStatus,
   updateCatalogProduct, updateCatalogCategory, updateCatalogUnit, deactivateCatalogCategory, deactivateCatalogUnit,
   reactivateCatalogCategory, reactivateCatalogUnit, hasInventoryHistory, lookupCatalogBarcode
 } from './service.js';
@@ -74,6 +74,7 @@ export function createCatalogHttpHandlers(db, {
     const unitMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/units$/.exec(path);
     const barcodeMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/barcodes$/.exec(path);
     const priceMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/prices$/.exec(path);
+    const wholesalePriceMatch = /^\/api\/v1\/catalog\/products\/([^/]+)\/wholesale-prices$/.exec(path);
     const categoryMatch = /^\/api\/v1\/catalog\/categories\/([^/]+)$/.exec(path);
     const unitIdMatch = /^\/api\/v1\/catalog\/units\/([^/]+)$/.exec(path);
     const productMatch = /^\/api\/v1\/catalog\/products\/([^/]+)$/.exec(path);
@@ -194,8 +195,9 @@ export function createCatalogHttpHandlers(db, {
             AND pp.currency_code=c.code AND pp.valid_from<=? AND (pp.valid_to IS NULL OR pp.valid_to>?)
           WHERE pu.product_id=? AND pu.valid_to IS NULL AND (bp.id IS NOT NULL OR pp.id IS NOT NULL)
           ORDER BY u.code,c.code`).all(branch.id,at,at,at,at,productId);
+        const wholesalePrices = listWholesalePrices(db, productId, at);
         const currencies=db.prepare('SELECT code,name,minor_unit_scale AS minorUnitScale FROM currencies WHERE is_active=1 ORDER BY code').all();
-        return response(200,{branchId:branch.id,product,units,barcodes,prices,currencies});
+        return response(200,{branchId:branch.id,product,units,barcodes,prices,wholesalePrices,currencies});
       }
       if (unitMatch && method === 'GET') {
         authorizePlatformRequest(db, {
@@ -234,6 +236,14 @@ export function createCatalogHttpHandlers(db, {
         const { identity, branch } = authorizeWrite('catalog.price.change');
         return response(201, { price:setGlobalProductPrice(db, {
           ...body, productId:decodeURIComponent(priceMatch[1]),
+          actorUserId:identity.userId, branchId:branch.id,
+          requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
+        }) });
+      }
+      if (wholesalePriceMatch && method === 'POST') {
+        const { identity, branch } = authorizeWrite('catalog.price.change');
+        return response(201, { price: setWholesaleProductPrice(db, {
+          ...body, productId:decodeURIComponent(wholesalePriceMatch[1]),
           actorUserId:identity.userId, branchId:branch.id,
           requestId:requestId(), idempotencyKey:requireIdempotencyKey(headers), now:clock().toISOString()
         }) });

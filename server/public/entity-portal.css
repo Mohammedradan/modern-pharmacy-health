@@ -67,6 +67,29 @@
   .offer-row-actions { grid-column:1/-1 }
 }
 
+/* === Partner pharmacist workspace (three sections only) === */
+.partner-workspace { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap: var(--s4) }
+.partner-card { border:1px solid var(--line); border-radius:var(--radius-panel); background:var(--surface); padding:16px }
+.partner-card h3 { margin:0 0 6px; font-size:var(--text-base); color:var(--ink) }
+.partner-card p { margin:0 0 12px }
+.partner-list { display:grid; gap: var(--s2) }
+.partner-item { border:1px solid var(--line); border-radius:var(--radius-control); padding:10px 12px; background:var(--surface-muted); display:grid; gap:var(--s-xs) }
+.partner-item-head { display:flex; align-items:center; justify-content:space-between; gap: var(--s2); flex-wrap:wrap }
+.partner-origin { margin:0; font-weight:650; color:var(--ink-2) }
+.partner-items { margin:6px 0 0; padding-inline-start:20px; font-size:var(--text-sm); color:var(--ink-2) }
+.partner-form { display:grid; gap: var(--s3) }
+.partner-form label, .partner-line label { display:grid; gap:var(--s-xs); font-size:var(--text-sm); font-weight:650; color:var(--ink-2) }
+.partner-form input, .partner-form select { width:100%; min-height:44px; border:1px solid var(--line-strong); border-radius:var(--radius-control); padding:8px 12px; background:var(--surface); color:var(--ink) }
+.partner-lines { display:grid; gap: var(--s2); max-height:280px; overflow:auto }
+.partner-actions { display:flex; gap: var(--s2); flex-wrap:wrap; margin-top:8px }
+.entity-portal .badge-status[data-status="pending"] { background:var(--warning-soft); color:var(--warning) }
+.entity-portal .badge-status[data-status="accepted"],
+.entity-portal .badge-status[data-status="approved"] { background:var(--success-soft); color:var(--success) }
+.entity-portal .badge-status[data-status="expired"] { background:var(--surface-muted); color:var(--muted) }
+#partner-message:not(:empty), #partner-inbox-message:not(:empty) { padding:10px 14px; border-radius:var(--radius-control); color:var(--success); background:var(--success-soft); font-size:var(--text-md) }
+#partner-message.error:not(:empty), #partner-inbox-message.error:not(:empty) { color:var(--danger); background:var(--danger-soft) }
+#partner-message:empty, #partner-inbox-message:empty { display:none }
+
 /* Quiet institutional finish */
 :where(.toolbar,.stat-card,.form-dialog,.kpi-card){box-shadow:0 1px 3px rgb(15 35 58 / 5%)}
 :where(.data-table th,thead th){background:var(--surface-muted);color:var(--muted)}

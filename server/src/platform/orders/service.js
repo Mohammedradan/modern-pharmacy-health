@@ -226,9 +226,16 @@ export function listCustomerAddresses(db,{branchId,customerId}) {
 
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
   currencyCode='YER',contactName,contactPhone,deliveryAddress=null,deliveryNotes=null,externalReference=null,lines,
-  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false,expectedReview}) {
+  idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false,expectedReview,
+  partnerProfileId=null,frozenLinePrices=null}) {
   const selfService = customerSelfService === true;
   if (customerSelfService !== false && typeof customerSelfService !== 'boolean') throw new TypeError('customerSelfService must be a boolean.');
+  const partnerPurchase = partnerProfileId !== null && partnerProfileId !== undefined;
+  if (partnerPurchase && (typeof partnerProfileId !== 'string' || !(frozenLinePrices instanceof Map))) {
+    throw new TypeError('partnerProfileId and frozenLinePrices are required for partner wholesale orders.');
+  }
+  if (partnerPurchase && selfService) throw new TypeError('An order cannot be both customer self-service and partner wholesale.');
+  if (partnerPurchase) channel = 'api';
   if (selfService) {
     const linked = getLinkedCustomerForUser(db, { userId: actorUserId });
     const settings = getEnabledStorefrontSettings(db, branchId);
@@ -258,6 +265,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
   return commandTx(db,{actorUserId,branchId,operation:'order.create',idempotencyKey,
     request:{channel,customerId,deliveryMethod,currencyCode,contactName:name,contactPhone:phone.normalized,
       deliveryAddress:address,deliveryNotes,externalReference,lines:normalizedLines,
+      ...(partnerPurchase ? {partnerProfileId,frozenLinePrices:[...frozenLinePrices.entries()]} : {}),
       ...(selfService && expectedReview!==undefined ? {expectedReview} : {})},now:at},()=>{
     if (selfService) {
       assertPermission(db,{userId:actorUserId,permissionCode:'customer.self.order'});
@@ -285,6 +293,13 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
         audit(db,{actorUserId,branchId,action:'customer.branch.accessed',type:'customer',id:customerId,
           after:{branchId,source:'storefront'},now:at});
       }
+    } else if (partnerPurchase) {
+      // Partner identity was verified by the partner service immediately before
+      // this call; partners never hold branch staff permissions.
+      const partner=db.prepare(`SELECT 1 FROM entity_profiles
+        WHERE id=? AND category_code='partner_pharmacist' AND status='approved'`).get(partnerProfileId);
+      if(!partner) throw new OrderConflictError('Partner pharmacist is unavailable or not approved.');
+      if(!customerId) throw new OrderConflictError('A dedicated partner customer record is required.');
     } else {
       assertPermission(db,{userId:actorUserId,permissionCode:'orders.create',branchId});
     }
@@ -303,8 +318,9 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     const deliveryFeeMinor = storeCheckout && deliveryMethod==='delivery'
       ? BigInt(storeCheckout.deliveryFeeMinor) : 0n;
     if (deliveryFeeMinor > MAX) throw new RangeError('Delivery fee exceeds SQLite integer range.');
-    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,'submitted',deliveryMethod,
+    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,partner_profile_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,
+        partnerPurchase?partnerProfileId:null,'submitted',deliveryMethod,
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),
         deliveryFeeMinor,0n,at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,requires_prescription,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -323,7 +339,10 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       const base=convertToBase({quantityNumerator:line.quantityNumerator,quantityDenominator:line.quantityDenominator,
         conversionNumerator:product.to_base_numerator,conversionDenominator:product.to_base_denominator,precisionPolicy:product.precision_policy});
       if (selfService) requestedBaseByProduct.set(line.productId,(requestedBaseByProduct.get(line.productId)??0n)+base);
-      const price=resolveProductPrice(db,{branchId,productId:line.productId,productUnitId:line.productUnitId,currencyCode,at});
+      const price=partnerPurchase
+        ? frozenLinePrices.get(line.productId+':'+line.productUnitId) ?? null
+        : resolveProductPrice(db,{branchId,productId:line.productId,productUnitId:line.productUnitId,currencyCode,at});
+      if (partnerPurchase && !price) throw new OrderConflictError('A requested product has no frozen wholesale price.');
       if (selfService && !price) throw new OrderConflictError('A requested product has no current storefront price.');
       const amount=price?BigInt(price.amountMinor):null;
       if(amount!==null&&amount>MAX) throw new RangeError('Quoted price exceeds SQLite integer range.');
@@ -363,11 +382,14 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       }
     }
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'submitted',toStatus:'submitted',
-      event:{channel,deliveryMethod,lineCount:savedLines.length},now:at});
+      event:{channel,deliveryMethod,lineCount:savedLines.length,
+        ...(partnerPurchase ? {partnerProfileId,pricing:'wholesale'} : {})},now:at});
     audit(db,{actorUserId,branchId,action:'order.submitted',type:'order',id:orderId,
-      after:{orderNumber,status:'submitted',lineCount:savedLines.length},now:at});
+      after:{orderNumber,status:'submitted',lineCount:savedLines.length,
+        ...(partnerPurchase ? {partnerProfileId,pricing:'wholesale'} : {})},now:at});
     return {id:orderId,branchId,orderNumber,status:'submitted',deliveryMethod,currencyCode,lines:savedLines,
-      submittedAt:at,deliveryFeeMinor:String(deliveryFeeMinor),taxMinor:String(taxMinor)};
+      submittedAt:at,deliveryFeeMinor:String(deliveryFeeMinor),taxMinor:String(taxMinor),
+      ...(partnerPurchase ? {partnerProfileId} : {})};
   });
 }
 

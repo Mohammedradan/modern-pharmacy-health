@@ -157,6 +157,23 @@
               </div>
               <button class="primary" type="submit">حفظ سعر الفرع</button>
             </form>
+            <h3>تحديد سعر الجملة للصيادلة الشركاء (اختياري)</h3>
+            <p class="muted">الأصناف التي لا يوجد لها سعر جملة سارٍ لا تظهر في بوابة الشريك، ولا يُعرض لها سعر التجزئة.</p>
+            <form id="wholesale-price-form" class="catalog-form">
+              <div class="field">
+                <label for="wholesale-unit">وحدة السعر</label>
+                <select id="wholesale-unit" required></select>
+              </div>
+              <div class="field">
+                <label for="wholesale-currency">العملة</label>
+                <select id="wholesale-currency" required></select>
+              </div>
+              <div class="field">
+                <label for="wholesale-amount">سعر الجملة بوحدات العملة الصغرى</label>
+                <input id="wholesale-amount" type="number" min="0" step="1" inputmode="numeric" required>
+              </div>
+              <button class="primary" type="submit">حفظ سعر الجملة</button>
+            </form>
           </div>
         </section>
       </section>

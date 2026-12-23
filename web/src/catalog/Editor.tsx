@@ -212,6 +212,16 @@ function Summary({ detail: d, tax }: { detail: Detail; tax: Taxonomy }) {
           </bdi>
         </div>
       ))}
+      <h3>سعر الجملة للصيادلة الشركاء</h3>
+      {!d.wholesalePrices.length && <small>لا يوجد سعر جملة سارٍ؛ لا يظهر الصنف لدى الشركاء.</small>}
+      {d.wholesalePrices.map((r, i) => (
+        <div key={i}>
+          <span>{r.unitName} · جملة</span>
+          <bdi>
+            {formatCurrency(r.amountMinor, r.minorUnitScale, r.currencyCode)}
+          </bdi>
+        </div>
+      ))}
     </div>
   );
 }
@@ -275,7 +285,20 @@ export function Editor({ access, tax, target, close, saved }: Props) {
       const currencyCode = get('currencyCode');
       const currency = detail?.currencies.find((c) => c.code === currencyCode);
       if (!currency) throw new Error('اختر العملة.');
-      const prefix = get('scope') === 'branch' ? '/branches/' + encodeURIComponent(access.branchId) : '';
+      const scope = get('scope');
+      if (scope === 'wholesale') {
+        return {
+          path: path + '/wholesale-prices',
+          method: 'POST',
+          timed: true,
+          body: {
+            productUnitId,
+            currencyCode,
+            amountMinor: toMinor(get('amount'), currency.minorUnitScale),
+          },
+        };
+      }
+      const prefix = scope === 'branch' ? '/branches/' + encodeURIComponent(access.branchId) : '';
       return {
         path: prefix + path + '/prices',
         method: 'POST',
@@ -452,6 +475,7 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                       <select name="scope">
                         <option value="branch">{access.branchName}</option>
                         <option value="global">سعر عام لجميع الفروع</option>
+                        <option value="wholesale">سعر الجملة للصيادلة الشركاء</option>
                       </select>
                     </label>
                     <label>
@@ -474,7 +498,10 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                         placeholder="125.50"
                       />
                     </label>
-                    <small>يسري السعر عند الحفظ. سعر الفرع له الأولوية على السعر العام.</small>
+                    <small>
+                      يسري السعر عند الحفظ. سعر الفرع له الأولوية على السعر العام، وسعر الجملة منفصل
+                      عن أسعار التجزئة ولا يظهر إلا للصيادلة الشركاء المعتمدين.
+                    </small>
                   </>
                 )}
                 {tab === 'status' && (

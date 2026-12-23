@@ -56,6 +56,14 @@ const detail = z.object({
       source: z.enum(['branch', 'global']),
     }),
   ),
+  wholesalePrices: z.array(
+    z.object({
+      unitName: text,
+      currencyCode: text,
+      minorUnitScale: z.int(),
+      amountMinor: text,
+    }),
+  ).default([]),
   currencies: z.array(z.object({ code: text, name: text, minorUnitScale: z.int() })),
 });
 export type Detail = z.infer<typeof detail>;
