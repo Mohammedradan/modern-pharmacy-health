@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice } from '../ui/controls';
+import { DialogActions, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { writer } from '../command';
 import { amount } from '../directory/model';
 import { statusLabel } from '../orders';
@@ -299,8 +301,8 @@ export function OrderDialog({
   close,
   refresh,
 }: Props) {
-  const ref = useRef<HTMLDialogElement>(null),
-    [write] = useState(() => writer(branchId));
+  const [write] = useState(() => writer(branchId)),
+    guard = useUnsavedGuard();
   const [action, choose] = useState<Action | undefined>(outcome),
     [order, show] = useState<Order>(),
     [roster, list] = useState<Courier[]>(),
@@ -310,11 +312,6 @@ export function OrderDialog({
     [busy, wait] = useState(false),
     [version, reload] = useState(0),
     [note, say] = useState('');
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
   useEffect(() => {
     let current = true;
     if (!outcome)
@@ -331,7 +328,6 @@ export function OrderDialog({
   }, [version, branchId, row.id, outcome]);
   useEffect(() => {
     let current = true;
-    ref.current?.scrollTo?.(0, 0);
     if (action === 'assign-courier')
       readRoster(branchId)
         .then((data) => {
@@ -345,6 +341,7 @@ export function OrderDialog({
     };
   }, [action, branchId, order]);
   function reset() {
+    guard.reset();
     choose(undefined);
     setCourier('');
     list(undefined);
@@ -381,27 +378,74 @@ export function OrderDialog({
     }
   }
   const negative = action === 'fail' || action === 'reject';
+  const cancel = useRef<HTMLButtonElement>(null);
+  // An accidental Enter must not reject or fail an order.
+  useEffect(() => {
+    if (negative) cancel.current?.focus();
+  }, [negative]);
   const viewActions = order && !action ? available(order, rights) : [];
+  const footer = (
+    <DialogActions className={'dispatch-actions' + (!action && viewActions.length === 0 ? ' is-refresh-only' : '')}>
+      {action ? (
+        <>
+          <Button
+            disabled={busy || (action === 'assign-courier' && !courier)}
+            className={negative ? 'negative' : ''}
+            onClick={submit}
+          >
+            {busy ? 'جارٍ الحفظ…' : 'تأكيد العملية'}
+          </Button>
+          <Button
+            ref={cancel}
+            disabled={busy}
+            className="quiet"
+            onClick={async () => {
+              if (await guard.leave()) outcome ? close() : reset();
+            }}
+          >
+            إلغاء
+          </Button>
+        </>
+      ) : (
+        <>
+          {viewActions.map((a, index) => (
+            <Button
+              key={a}
+              className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
+              onClick={() => {
+                reset();
+                choose(a);
+              }}
+            >
+              {a === 'assign-courier' && order?.fulfillment?.courierUserId
+                ? 'تغيير المندوب'
+                : actions[a]}
+            </Button>
+          ))}
+          <Button className="quiet dispatch-refresh-btn" icon="refresh" onClick={update}>
+            تحديث الطلب
+          </Button>
+        </>
+      )}
+    </DialogActions>
+  );
   return (
-    <dialog
-      className="ui-dialog dispatch-dialog"
-      ref={ref}
-      aria-labelledby="dispatch-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
+    <DialogFrame
+      className="dispatch-dialog"
+      bodyClassName="dispatch-body"
+      icon="orders"
+      title={
+        <span>
+          طلب <bdi dir="ltr">{row.orderNumber}</bdi>
+        </span>
+      }
+      busy={busy}
+      dismissible={!action}
+      guard={guard}
+      scrollKey={action}
+      onClose={close}
+      footer={footer}
     >
-      <div className="ui-title">
-        <h2 id="dispatch-title">
-          <Icon name="orders" />
-          <span>
-            طلب <bdi dir="ltr">{row.orderNumber}</bdi>
-          </span>
-        </h2>
-        <Button icon="close" disabled={busy} aria-label="إغلاق" onClick={close} />
-      </div>
-      <div className="ui-dialog-body dispatch-body">
         {note && <Notice kind="success">{note}</Notice>}
         {action ? (
           <div className="dispatch-action-body">
@@ -470,43 +514,6 @@ export function OrderDialog({
           !error && <Notice kind="loading">تحميل الطلب…</Notice>
         )}
         {error && <Notice kind="error">{error}</Notice>}
-      </div>
-      <div className={'ui-actions dispatch-actions' + (!action && viewActions.length === 0 ? ' is-refresh-only' : '')}>
-        {action ? (
-          <>
-            <Button
-              disabled={busy || (action === 'assign-courier' && !courier)}
-              className={negative ? 'negative' : ''}
-              onClick={submit}
-            >
-              {busy ? 'جارٍ الحفظ…' : 'تأكيد العملية'}
-            </Button>
-            <Button disabled={busy} className="quiet" onClick={outcome ? close : reset}>
-              إلغاء
-            </Button>
-          </>
-        ) : (
-          <>
-            {viewActions.map((a, index) => (
-              <Button
-                key={a}
-                className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
-                onClick={() => {
-                  reset();
-                  choose(a);
-                }}
-              >
-                {a === 'assign-courier' && order?.fulfillment?.courierUserId
-                  ? 'تغيير المندوب'
-                  : actions[a]}
-              </Button>
-            ))}
-            <Button className="quiet dispatch-refresh-btn" icon="refresh" onClick={update}>
-              تحديث الطلب
-            </Button>
-          </>
-        )}
-      </div>
-    </dialog>
+    </DialogFrame>
   );
 }

@@ -1,22 +1,19 @@
-import { useId, useRef, useState } from 'react';
+import { useState } from 'react';
 import { logout } from '../dashboard';
 import { Button, Icon, Notice } from '../ui/controls';
+import { DialogActions, DialogFrame } from '../ui/dialog';
 import './care.css';
 
 export function PatientMenu({ name, triggerLabel = 'القائمة', triggerClass = 'care-menu-trigger' }: { name: string; triggerLabel?: string; triggerClass?: string }) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   function showMenu() {
-    if (dialog.current?.open) return;
     setError('');
     setConfirming(false);
     setOpen(true);
-    dialog.current?.showModal();
   }
 
   async function confirmLogout() {
@@ -44,36 +41,27 @@ export function PatientMenu({ name, triggerLabel = 'القائمة', triggerClas
         <Icon name={triggerLabel === 'حسابي' ? 'user' : 'menu'} />
         {triggerLabel}
       </button>
-      <dialog
-        role="dialog"
-        aria-modal="true"
-        ref={dialog}
-        className="ui-dialog care-account-dialog"
-        aria-labelledby={titleId}
-        onCancel={(event) => {
-          if (busy) event.preventDefault();
-        }}
-        onClick={(event) => { if ((event.target as Element).closest('a')) dialog.current?.close(); }}
+      {open && (
+      <DialogFrame
+        className="care-account-dialog"
+        title={confirming ? 'تأكيد تسجيل الخروج' : 'حسابي'}
+        busy={busy}
+        dismissible
+        scrollKey={confirming}
         onClose={() => {
           setOpen(false);
           setConfirming(false);
           setError('');
         }}
       >
-        <div className="ui-title">
-          <h2 id={titleId}>{confirming ? 'تأكيد تسجيل الخروج' : 'حسابي'}</h2>
-          <Button
-            aria-label="إغلاق"
-            icon="close"
-            disabled={busy}
-            onClick={() => dialog.current?.close()}
-          />
-        </div>
         {confirming ? (
           <>
             <p>هل تريد تسجيل الخروج من هذا الجهاز؟</p>
             {error && <Notice kind="error">{error}</Notice>}
-            <div className="ui-actions">
+            <DialogActions>
+              <Button disabled={busy} onClick={() => void confirmLogout()}>
+                {busy ? 'جارٍ تسجيل الخروج…' : 'تأكيد تسجيل الخروج'}
+              </Button>
               <Button
                 className="quiet"
                 disabled={busy}
@@ -84,13 +72,10 @@ export function PatientMenu({ name, triggerLabel = 'القائمة', triggerClas
               >
                 إلغاء
               </Button>
-              <Button disabled={busy} onClick={() => void confirmLogout()}>
-                {busy ? 'جارٍ تسجيل الخروج…' : 'تأكيد تسجيل الخروج'}
-              </Button>
-            </div>
+            </DialogActions>
           </>
         ) : (
-          <>
+          <div onClick={(event) => { if ((event.target as Element).closest('a')) setOpen(false); }}>
             <div className="care-account-identity">
               <Icon name="user" />
               <div>
@@ -120,9 +105,10 @@ export function PatientMenu({ name, triggerLabel = 'القائمة', triggerClas
               <Icon name="logout" />
               تسجيل الخروج
             </button>
-          </>
+          </div>
         )}
-      </dialog>
+      </DialogFrame>
+      )}
     </>
   );
 }

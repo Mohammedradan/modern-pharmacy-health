@@ -47,7 +47,7 @@
 }
 /* Destructive actions retain their meaning on hover and in dark mode. */
 .ui-button.negative {
-  background: var(--danger);
+  background: var(--danger-action-bg);
   color: #ffffff;
 }
 .ui-button.negative:hover:not(:disabled) {
@@ -122,26 +122,10 @@
   text-underline-offset: 4px;
   font: inherit;
 }
-.ui-dialog {
-  width: min(92vw, 420px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
-  padding: 20px;
-  background: var(--surface);
-  color: var(--ink);
-  max-height: 90vh;
-  overflow: auto;
-  text-align: start;
-  font-weight: 400;
-  font-size: var(--text-md);
-}
 .ui-select option,
 .ui-select optgroup {
   background-color: var(--surface);
   color: var(--ink);
-}
-.ui-dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
 }
 .ui-dialog dl {
   margin-bottom: 0;
@@ -301,20 +285,31 @@
 .orders-skeleton span:nth-child(2) { width: 93%; }
 .orders-skeleton span:nth-child(3) { width: 86%; }
 
-/* Dialogs use a clear title/body/action hierarchy, with adaptive surfaces. */
+/*
+ * The only dialog definition of the app. Feature styles may set a width and lay
+ * out their own content, never padding, title bar, backdrop or action order.
+ */
 .ui-dialog {
-  width: min(92vw, 500px);
+  --dialog-x: 22px;
+  --dialog-y: 20px;
+  max-width: calc(100vw - 20px);
+  max-height: min(90vh, 820px);
+  max-height: min(90dvh, 820px);
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 24px 72px rgb(8 34 29 / 26%), 0 3px 12px rgb(8 34 29 / 12%);
-  max-height: min(88vh, 820px);
-  max-height: min(88dvh, 820px);
   overflow: auto;
+  overflow-wrap: anywhere;
   overscroll-behavior: contain;
+  text-align: start;
+  font-size: var(--text-md);
+  font-weight: 400;
 }
+/* Default column only; a feature class may set its own width in any load order. */
+:where(.ui-dialog) { width: min(92vw, 500px); }
 .ui-dialog[open] { animation: ui-dialog-in 180ms cubic-bezier(.2, .75, .25, 1) both; }
 @keyframes ui-dialog-in {
   from { opacity: 0; transform: translateY(8px) scale(.985); }
@@ -328,76 +323,83 @@
 .ui-dialog > .ui-title {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 5;
   margin: 0;
-  padding: 16px 20px;
+  min-height: 68px;
+  padding: 11px var(--dialog-x);
   border-bottom: 1px solid var(--brand-line);
   background: linear-gradient(120deg, var(--brand-soft), var(--surface) 76%);
 }
 .ui-dialog > .ui-title h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
   color: var(--brand-hover);
   font-size: var(--text-lg);
   font-weight: 800;
+  line-height: 1.5;
 }
-.ui-dialog > .ui-title button {
+.ui-dialog > .ui-title h2 svg {
   flex: none;
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 21px;
+  height: 21px;
+}
+.ui-title-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s-xs);
+}
+.ui-dialog .ui-title .ui-dialog-close {
+  flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
+  box-shadow: none;
 }
 .ui-dialog-body { padding: 20px 22px; }
+.ui-dialog-body > .ui-notice:not(:last-child) { margin: 0 0 var(--s-md); }
+/* Confirm sits first (rightmost in RTL), then cancel. */
 .ui-dialog .ui-actions {
   position: sticky;
   bottom: 0;
+  z-index: 4;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   margin: 0;
-  padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 14px var(--dialog-x) calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
+/* Actions that live inside a form reach the edges of the padded body. */
+.ui-dialog-body .ui-actions {
+  margin: var(--dialog-y) calc(-1 * var(--dialog-x)) calc(-1 * var(--dialog-y));
+}
+.ui-dialog .ui-actions > button {
+  width: auto;
+  min-width: 112px;
+  min-height: 44px;
+  margin: 0;
+}
 @media (max-width: 740px) {
-  .ui-dialog {
-    width: calc(100vw - 20px);
-    max-width: calc(100vw - 20px);
-    max-height: min(88vh, 820px);
-    max-height: min(88dvh, 820px);
-  }
-  .ui-dialog-body { padding: 16px; }
-  .ui-dialog .ui-actions {
-    padding-inline: 16px;
-    flex-wrap: wrap;
-  }
+  .ui-dialog { --dialog-x: 20px; }
+  .ui-dialog.ui-dialog.ui-dialog { width: calc(100vw - 20px); }
+  .ui-dialog-body { padding: 20px; }
   .ui-dialog .ui-actions > button { flex: 1 1 120px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-dialog[open] { animation: none; }
 }
 
-.ui-confirm-dialog {
-  width: min(92vw, 460px);
-  padding: 0;
-}
-.ui-confirm-dialog > .ui-title {
-  position: static;
-}
+.ui-confirm-dialog { width: min(92vw, 460px); }
 .ui-confirm-dialog .ui-dialog-body {
   margin: 0;
-  padding: 20px 22px;
   color: var(--text-secondary, var(--muted));
   line-height: 1.85;
-  overflow-wrap: anywhere;
-}
-.ui-confirm-dialog .ui-actions {
-  position: static;
-  justify-content: flex-start;
-  padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
-}
-.ui-confirm-dialog .ui-actions button { min-width: 112px; }
-@media (max-width: 740px) {
-  .ui-confirm-dialog { width: calc(100vw - 20px); }
-  .ui-confirm-dialog .ui-dialog-body { padding: 16px; }
-  .ui-confirm-dialog .ui-actions { padding-inline: 16px; }
-  .ui-confirm-dialog .ui-actions button { flex: 1 1 120px; }
 }

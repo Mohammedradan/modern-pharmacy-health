@@ -314,15 +314,11 @@
 }
 .market .shop-detail {
   width: min(94vw, 460px);
-  max-height: 90dvh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  color: inherit;
 }
-.shop-detail > .shop-between:first-child {
+.shop-detail .ui-dialog-body > .shop-between:first-child {
   flex-wrap: nowrap;
 }
-.shop-detail > img {
+.shop-detail .ui-dialog-body > img {
   max-width: 190px;
   max-height: 180px;
   border-radius: var(--radius-panel);
@@ -330,11 +326,11 @@
   margin: 10px auto;
 }
 .shop-detail p,
-.shop-detail > .shop-between,
+.shop-detail .ui-dialog-body > .shop-between,
 .shop-cards p {
   margin: 12px 0;
 }
-.shop-detail > .ui-button {
+.shop-detail .ui-dialog-body > .ui-button {
   width: 100%;
   margin-top: 8px;
 }
@@ -693,9 +689,6 @@
   }
   .shop-foot {
     gap: var(--s3);
-  }
-  .market .shop-detail {
-    padding: 14px;
   }
   .shop-cart {
     gap: var(--s-md);

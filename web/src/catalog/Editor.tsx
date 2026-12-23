@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
-import { Button, Icon, Notice } from '../ui/controls';
+import { Button, Notice } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { isRecord } from '../lib/errors';
 import { formatCurrency } from '../lib/formatters';
 import {
@@ -214,7 +216,6 @@ function Summary({ detail: d, tax }: { detail: Detail; tax: Taxonomy }) {
   );
 }
 export function Editor({ access, tax, target, close, saved }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [id, setId] = useState(target.kind === 'products' ? target.id : target.row?.id);
   const [tab, setTab] = useState<Tab>(
     id && target.kind === 'products'
@@ -229,9 +230,7 @@ export function Editor({ access, tax, target, close, saved }: Props) {
   const [success, setSuccess] = useState(false);
   const [version, reload] = useState(0);
   const [write] = useState(() => writer(access.branchId));
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+  const guard = useUnsavedGuard();
   useEffect(() => {
     if (target.kind !== 'products' || !id) return;
     let current = true;
@@ -318,18 +317,15 @@ export function Editor({ access, tax, target, close, saved }: Props) {
     try {
       const payload = await write(build(new FormData(e.currentTarget)));
       const result = isRecord(payload) ? payload : {};
+      guard.reset();
       saved();
-      if (target.kind !== 'products') {
-        ref.current?.close();
-        return;
-      }
+      if (target.kind !== 'products') return close();
       const created = isRecord(result.product) ? result.product : {};
       setId(id ?? z.string().parse(created.id));
       setTab('view');
       setSuccess(true);
       setDetail(undefined);
       reload((n) => n + 1);
-      ref.current?.scrollTo(0, 0);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -337,22 +333,16 @@ export function Editor({ access, tax, target, close, saved }: Props) {
     }
   }
   return (
-    <dialog
-      className="ui-dialog cat-dialog"
-      ref={ref}
-      aria-labelledby="edit-title"
+    <DialogFrame
+      className="cat-dialog"
+      title={row?.name ?? (id ? 'بيانات الصنف' : 'إضافة ' + name)}
+      icon="catalog"
+      busy={busy}
+      dismissible={tab === 'view'}
+      guard={guard}
+      scrollKey={version}
       onClose={close}
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
     >
-      <div className="ui-title">
-        <h2 id="edit-title">
-          <Icon name="catalog" />
-          {row?.name ?? (id ? 'بيانات الصنف' : 'إضافة ' + name)}
-        </h2>
-        <Button disabled={busy} icon="close" aria-label="إغلاق" onClick={() => ref.current?.close()} />
-      </div>
       {success && <Notice kind="success">تم الحفظ بنجاح.</Notice>}
       {loading ? (
         error ? (
@@ -365,20 +355,21 @@ export function Editor({ access, tax, target, close, saved }: Props) {
           {allowed.length > 1 && (
             <div className="cat-dialog-tabs">
               <div className="cat-tabs" role="group" aria-label="أقسام الصنف">
-              {allowed.map((key) => (
-                <button
-                  disabled={busy}
-                  aria-pressed={tab === key}
-                  key={key}
-                  onClick={() => {
-                    setTab(key);
-                    setError('');
-                    setSuccess(false);
-                  }}
-                >
-                  {tabs[key]}
-                </button>
-              ))}
+                {allowed.map((key) => (
+                  <button
+                    disabled={busy}
+                    aria-pressed={tab === key}
+                    key={key}
+                    onClick={async () => {
+                      if (key === tab || !(await guard.leave())) return;
+                      setTab(key);
+                      setError('');
+                      setSuccess(false);
+                    }}
+                  >
+                    {tabs[key]}
+                  </button>
+                ))}
               </div>
               <p className="cat-tabs-hint">اسحب لعرض بقية الأقسام ←</p>
             </div>
@@ -495,21 +486,29 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                 )}
               </fieldset>
               {error && <Notice kind="error">{error}</Notice>}
-              <Button type="submit" disabled={busy} icon="check">
-                {busy
-                  ? 'جارٍ الحفظ…'
-                  : tab === 'status'
-                    ? row?.isActive
-                      ? p
-                        ? 'أرشفة الصنف'
-                        : 'إيقاف'
-                      : 'إعادة تفعيل'
-                    : 'حفظ'}
-              </Button>
+              <DialogActions>
+                <Button
+                  type="submit"
+                  className={tab === 'status' && row?.isActive ? 'negative' : ''}
+                  disabled={busy}
+                  icon="check"
+                >
+                  {busy
+                    ? 'جارٍ الحفظ…'
+                    : tab === 'status'
+                      ? row?.isActive
+                        ? p
+                          ? 'أرشفة الصنف'
+                          : 'إيقاف'
+                        : 'إعادة تفعيل'
+                      : 'حفظ'}
+                </Button>
+                <DialogCancel disabled={busy} initialFocus={tab === 'status' && !!row?.isActive} />
+              </DialogActions>
             </form>
           )}
         </>
       )}
-    </dialog>
+    </DialogFrame>
   );
 }

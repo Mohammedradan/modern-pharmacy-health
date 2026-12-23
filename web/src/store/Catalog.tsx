@@ -1,5 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
+import { DialogFrame } from '../ui/dialog';
 import { catalog, money, problem, type Branch, type Product, type Unit, type Item } from './model';
 // Illustrative, unbranded category images, not a source for identifying medication.
 export function picture(name: string, category = '') {
@@ -13,7 +14,7 @@ export function picture(name: string, category = '') {
 type Props = { branch: Branch; items: Item[]; add: (p: Product, u: Unit) => void; search: string };
 function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product }) {
   const [choice, set] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [detail, setDetail] = useState(false);
   const picked =
     p.units.find((v) => v.productUnitId === choice) ?? p.units.find((v) => v.isAvailable) ?? p.units[0];
   if (!picked) return null;
@@ -37,19 +38,19 @@ function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product })
       {money(u.price.amountMinor, branch.minorUnitScale, branch.currencyCode)}
     </bdi>
   );
-  const buy = (detail: boolean) => (
+  const buy = (inDialog: boolean) => (
     <Button
       disabled={!u.isAvailable}
       icon={inCart ? 'check' : 'plus'}
       aria-label={'إضافة ' + p.name}
       onClick={() => {
         add(p, u);
-        dialog.current?.close();
+        setDetail(false);
       }}
     >
       {!u.isAvailable
         ? 'غير متوفر'
-        : detail
+        : inDialog
           ? 'إضافة إلى السلة'
           : inCart
             ? 'بالسلة · ' + inCart.quantity
@@ -60,7 +61,8 @@ function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product })
     <article className="shop-product">
       <button
         className="shop-info"
-        onClick={() => dialog.current?.showModal()}
+        aria-haspopup="dialog"
+        onClick={() => setDetail(true)}
         aria-label={'تفاصيل ' + p.name}
       >
         <div className="shop-photo">
@@ -75,16 +77,8 @@ function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product })
         {options}
       </div>
       {buy(false)}
-      <dialog className="ui-dialog shop-detail" ref={dialog} aria-label={p.name}>
-        <div className="shop-between">
-          <h2>{p.name}</h2>
-          <Button
-            className="quiet"
-            icon="close"
-            aria-label="إغلاق"
-            onClick={() => dialog.current?.close()}
-          />
-        </div>
+      {detail && (
+      <DialogFrame className="shop-detail" title={p.name} dismissible onClose={() => setDetail(false)}>
         <img src={src} alt="" />
         <small>صورة توضيحية · {p.categoryName}</small>
         <p dir="auto">{p.genericName}</p>
@@ -94,13 +88,14 @@ function Card({ p, branch, add, items }: Omit<Props, 'search'> & { p: Product })
             الطلب.
           </p>
         )}
-        <div className="shop-between">
+        <div className="shop-between" data-unguarded>
           {options}
           {price}
         </div>
         <p>{u.isAvailable ? 'متوفر حاليًا · تؤكَّد الكمية عند مراجعة السلة' : 'غير متوفر حاليًا'}</p>
         {buy(true)}
-      </dialog>
+      </DialogFrame>
+      )}
     </article>
   );
 }

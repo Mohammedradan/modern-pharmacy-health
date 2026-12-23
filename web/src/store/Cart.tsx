@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { Guest } from './Customer';
 import { picture } from './Catalog';
 import {
@@ -46,7 +47,6 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
   const [review, show] = useState<ReturnType<typeof orderBody>>(),
     [busy, wait] = useState(false),
     [error, fail] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!c || !items.length) return;
     let live = true;
@@ -121,7 +121,6 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
     fail('');
     try {
       const number = await submit(review);
-      dialog.current?.close();
       complete(number, rx);
     } catch (e) {
       fail(problem(e) + ' راجع طلباتك قبل بدء طلب جديد.');
@@ -206,7 +205,6 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
               try {
                 show(orderBody(b, c, q, delivery, addressParts, notes));
                 fail('');
-                dialog.current?.showModal();
               } catch {
                 fail('تحقق من اكتمال العنوان وطوله.');
               }
@@ -297,22 +295,17 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
           </form>
         )}
       </div>
-      <dialog
-        className="ui-dialog shop-detail"
-        ref={dialog}
-        aria-label="تأكيد الطلب"
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
-        onClose={() => {
-          show(undefined);
-          fail('');
-          retry((n) => n + 1);
-        }}
-      >
-        {review && q && (
-          <>
-            <h2>تأكيد الطلب</h2>
+      {review && q && (
+        <DialogFrame
+          className="shop-detail"
+          title="تأكيد الطلب"
+          busy={busy}
+          onClose={() => {
+            show(undefined);
+            fail('');
+            retry((n) => n + 1);
+          }}
+        >
             <p>
               {c?.displayName} · {b.name}
             </p>
@@ -333,15 +326,14 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
             <p>يُرسل الطلب للمراجعة فقط، دون دفع أو حجز للمخزون.</p>
             {rx && <p className="shop-warning">يلزم إرفاق الوصفة بعد إرسال الطلب.</p>}
             {error && <Notice kind="error">{error}</Notice>}
-            <Button disabled={busy} onClick={send}>
-              إرسال الطلب للصيدلية
-            </Button>
-            <Button className="quiet" disabled={busy} onClick={() => dialog.current?.close()}>
-              العودة للسلة
-            </Button>
-          </>
-        )}
-      </dialog>
+            <DialogActions>
+              <Button disabled={busy} onClick={send}>
+                إرسال الطلب للصيدلية
+              </Button>
+              <DialogCancel disabled={busy}>العودة للسلة</DialogCancel>
+            </DialogActions>
+        </DialogFrame>
+      )}
     </>
   );
 }

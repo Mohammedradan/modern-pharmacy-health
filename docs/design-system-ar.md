@@ -83,7 +83,7 @@
 | `divider` | `#EFF2F2` | `--line` | `#e5ebea` | الويب يعتمد `--line` مصدرًا واحدًا للفصل |
 | `available` / `availableBg` | `#2E7D32` / `#E8F5E9` | `--success` / `--success-soft` | `#2e7d32` / `#e8f5e9` | متطابق |
 | `occupied` / `occupiedBg` | `#C62828` / `#FFEBEE` | `--danger` / `--danger-soft` | `#c62828` / `#ffebee` | متطابق |
-| `cleaning` / `cleaningBg` | `#EF6C00` / `#FFF3E0` | `--warning` / `--warning-soft` | `#c2410c` / `#fff3e0` | تحسين تباين: البرتقالي الأصلي 2.81:1 على الخلفية |
+| `cleaning` / `cleaningBg` | `#EF6C00` / `#FFF3E0` | `--warning` / `--warning-soft` | `#a85b00` / `#fff3e0` | تحسين تباين: البرتقالي الأصلي 2.81:1 على الخلفية |
 | `maintenance` / `maintenanceBg` | `#455A64` / `#ECEFF1` | `--ink-2` / `--surface-muted` | `#455a64` / `#f9fbfb` | الرمز الكانوني أسطح المحايد |
 | `textPrimary` | `#004D40` | `--ink` | `#14332e` | الويب يعتمد `--ink` للنص الأساسي |
 | `textSecondary` | `#546E7A` | `--muted` | `#546e7a` | متطابق |

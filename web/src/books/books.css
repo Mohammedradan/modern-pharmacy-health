@@ -76,7 +76,7 @@
 }
 .books input:not([type='search']) {
   border: 1px solid var(--line-control);
-  background: white;
+  background: var(--surface);
   border-radius: var(--radius-control);
   color: inherit;
   font: inherit;

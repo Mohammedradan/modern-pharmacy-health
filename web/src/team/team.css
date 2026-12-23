@@ -47,9 +47,6 @@
   font-weight: 600;
   padding: 0 6px;
 }
-.team-buttons button.danger {
-  color: var(--danger);
-}
 .team-stats,
 .team-grid {
   display: grid;
@@ -257,8 +254,6 @@ button.team-role-chip .team-chip-icon,
 /* Staff details dialog and member forms. Padding lives on ui-dialog-body. */
 .ui-dialog.team-dialog {
   width: min(94vw, 490px);
-  max-width: calc(100vw - 24px);
-  padding: 0;
   font-size: var(--text-sm);
 }
 .ui-dialog.team-dialog form {
@@ -277,10 +272,6 @@ button.team-role-chip .team-chip-icon,
 }
 .team-back-btn svg {
   transform: rotate(180deg);
-}
-.ui-dialog.team-dialog > .ui-title button,
-.ui-dialog.team-matrix-dialog > .ui-title button {
-  box-shadow: none;
 }
 .team-detail-list {
   margin: 0;
@@ -429,17 +420,7 @@ button.team-role-chip .team-chip-icon,
 /* Role × permission matrix dialog. */
 .ui-dialog.team-matrix-dialog {
   width: min(94vw, 680px);
-  max-width: calc(100vw - 24px);
-  padding: 0;
   font-size: var(--text-sm);
-}
-.ui-dialog.team-matrix-dialog > .ui-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.ui-dialog.team-matrix-dialog .ui-actions {
-  margin-top: 0;
 }
 .team-matrix-top {
   display: grid;
@@ -712,19 +693,6 @@ button.team-role-chip .team-chip-icon,
     min-height: var(--touch);
   }
 
-  .ui-dialog.team-dialog {
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    padding: 0;
-  }
-  .ui-dialog.team-matrix-dialog {
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    padding: 0;
-  }
-  .team-matrix-list {
-    padding: 0 var(--s4) var(--s4);
-  }
   .team-permissions {
     max-height: none;
   }

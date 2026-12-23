@@ -1,42 +1,35 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { Button } from '../ui/controls';
+import { DialogFrame } from '../ui/dialog';
 import { writer, type Change } from '../command';
 import { isRecord } from '../lib/errors';
 import { message } from './model';
 export function Modal({
   title,
   busy,
+  dismissible,
+  resetKey,
   close,
   children,
 }: {
   title: string;
   busy?: boolean;
+  dismissible?: boolean;
+  resetKey?: unknown;
   close: () => void;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="ui-dialog till-modal"
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
+    <DialogFrame
+      title={title}
+      className="till-modal"
+      busy={busy === true}
+      dismissible={dismissible === true}
+      resetKey={resetKey}
+      onClose={close}
     >
-      <div className="till-head">
-        <h2>{title}</h2>
-        <Button disabled={busy} className="quiet" icon="close" aria-label="إغلاق" onClick={close} />
-      </div>
       {children}
-    </dialog>
+    </DialogFrame>
   );
 }
 export function useCommand(branch: string) {

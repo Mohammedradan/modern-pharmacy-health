@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField } from '../ui/controls';
+import { confirmDiscard, useUnsavedChanges } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
 import { categoryList, pageCount, pageSize, problem, type Category } from './model';
 
@@ -21,6 +22,13 @@ export function Categories({ workspace }: { workspace: Workspace }) {
   const [edit, setEdit] = useState<Category | null>(null);
   const [create, setCreate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
+  /** Close the form or swap it for another record. */
+  async function show(next: Category | null, creating = false) {
+    if (dirty && !(await confirmDiscard())) return;
+    setDirty(false); setError(''); setCreate(creating); setEdit(next);
+  }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const canManage = workspace.permissions?.includes('categories.manage') === true;
@@ -57,16 +65,16 @@ export function Categories({ workspace }: { workspace: Workspace }) {
     try {
       if (edit) await api.request('/admin/categories/' + encodeURIComponent(edit.code), { method: 'PATCH', body });
       else await api.request('/admin/categories', { method: 'POST', body });
-      setNotice('تم حفظ الفئة بنجاح.'); setCreate(false); setEdit(null); await load();
+      setNotice('تم حفظ الفئة بنجاح.'); setDirty(false); setCreate(false); setEdit(null); await load();
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
   }
   return <section className="management-page">
     <header className="management-heading"><div><span>إدارة التسجيل والجهات</span><h1>الفئات والجهات</h1><p>إعداد أنواع الحسابات ومتطلبات التسجيل الذاتي واعتماد الجهات.</p></div>
-      <div className="management-actions"><Button icon="refresh" onClick={() => void load()}>تحديث</Button>{canManage && <Button icon="plus" onClick={() => { setEdit(null); setCreate(true); }}>فئة جديدة</Button>}</div>
+      <div className="management-actions"><Button icon="refresh" onClick={() => void load()}>تحديث</Button>{canManage && <Button icon="plus" onClick={() => void show(null, true)}>فئة جديدة</Button>}</div>
     </header>
     {notice && <Notice kind="success">{notice}</Notice>}{error && <Notice kind="error">{error}</Notice>}
-    {(create || edit) && <form className="management-form" onSubmit={(event) => { event.preventDefault(); void save(new FormData(event.currentTarget)); }}>
+    {(create || edit) && <form key={edit?.code ?? 'new'} className="management-form" onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void save(new FormData(event.currentTarget)); }}>
       <h2>{edit ? 'تعديل الفئة' : 'إنشاء فئة'}</h2>
       <div className="management-fields">
         <label>رمز الفئة<input name="code" required minLength={2} maxLength={32} pattern="[a-z0-9_-]+" defaultValue={edit?.code ?? ''} disabled={Boolean(edit)} /></label>
@@ -80,7 +88,7 @@ export function Categories({ workspace }: { workspace: Workspace }) {
         <label><input type="checkbox" name="autoPublishOffers" defaultChecked={edit?.autoPublishOffers ?? false} /> النشر التلقائي للعروض</label>
         <label><input type="checkbox" name="isActive" defaultChecked={edit?.isActive ?? true} /> الفئة نشطة</label>
       </div>
-      <div className="management-actions"><Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</Button><Button className="quiet" onClick={() => { setCreate(false); setEdit(null); }}>إلغاء</Button></div>
+      <div className="management-actions"><Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ'}</Button><Button className="quiet" onClick={() => void show(null)}>إلغاء</Button></div>
     </form>}
     <div className="management-filters"><SearchField label="بحث في الفئات" value={query} onChange={(value) => { setQuery(value); setPage(1); }} /><span className="tabular-nums">{filtered.length} فئة</span></div>
     <DataTable label="الفئات والجهات" rows={visible} rowKey={(row) => row.code} empty="لا توجد فئات مطابقة."
@@ -89,7 +97,7 @@ export function Categories({ workspace }: { workspace: Workspace }) {
         { label: 'التسجيل الذاتي', cell: (row) => row.allowSelfRegistration ? 'متاح' : 'متوقف' },
         { label: 'الاعتماد', cell: (row) => row.requiresAdminApproval ? 'مطلوب' : 'غير مطلوب' },
         { label: 'الحالة', cell: (row) => row.isActive === false ? 'متوقفة' : 'نشطة' },
-        { label: 'الإجراء', cell: (row) => canManage ? <Button className="quiet" onClick={() => { setCreate(false); setEdit(row); }}>تعديل</Button> : '—' },
+        { label: 'الإجراء', cell: (row) => canManage ? <Button className="quiet" onClick={() => void show(row)}>تعديل</Button> : '—' },
       ]} />
     <Pagination page={page} pages={pageCount(filtered.length, page, visible.length)} onChange={setPage} />
   </section>;

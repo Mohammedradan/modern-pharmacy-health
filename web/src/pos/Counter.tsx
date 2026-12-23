@@ -2,6 +2,7 @@ import { confirmAction } from '../ui/confirm';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField } from '../ui/controls';
 import { CheckoutLayout } from '../ui/layouts';
+import { useUnsavedChanges } from '../ui/unsaved';
 import { Modal, useCommand } from './shared';
 import {
   barcode,
@@ -54,7 +55,7 @@ function Accounts({
     };
   }, [branch, q]);
   return (
-    <Modal title="حساب العميل" close={close}>
+    <Modal title="حساب العميل" dismissible close={close}>
       <SearchField label="اسم العميل" value={q} onChange={set} />
       <small>اكتب حرفين على الأقل. تظهر أول 20 مطابقة لحسابات الائتمان النشطة.</small>
       {error ? (
@@ -141,31 +142,13 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
     window.addEventListener('storage', check);
     return () => window.removeEventListener('storage', check);
   }, [viewerId, branch]);
-  // Do not silently discard an unsubmitted basket on an in-app link or reload.
-  useEffect(() => {
-    if (!rows.length && !busy) return;
-    let navigationPending = false;
-    const warn = (event: Event) => {
-      const resume = (event as CustomEvent<{ resume?: () => void }>).detail?.resume;
-      event.preventDefault();
-      if (!resume || navigationPending) return;
-      navigationPending = true;
-      void confirmAction('توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟', {
-        title: 'مغادرة الكاشير',
-        confirmLabel: 'مغادرة',
-      }).then((accepted) => {
-        navigationPending = false;
-        if (accepted) resume();
-      });
-    };
-    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('pharmacy:before-navigate', warn);
-    window.addEventListener('beforeunload', unload);
-    return () => {
-      window.removeEventListener('pharmacy:before-navigate', warn);
-      window.removeEventListener('beforeunload', unload);
-    };
-  }, [rows.length, busy]);
+  // Do not silently discard an unsubmitted basket on an in-app link, branch switch or reload.
+  useUnsavedChanges(rows.length > 0 || busy, {
+    title: 'مغادرة الكاشير',
+    message: 'توجد سلة غير محفوظة أو عملية جارية. هل تريد مغادرة الكاشير؟',
+    confirmLabel: 'مغادرة',
+    cancelLabel: 'البقاء في الكاشير',
+  });
   const canCredit = ['customer.account.read', 'finance.invoice.read', 'finance.invoice.issue'].every(
     (p) => permissions.includes(p),
   );
@@ -470,7 +453,7 @@ export function Counter({ ctx, open }: { ctx: Context; open: (id: string) => voi
       {error && <Notice kind="error">{error}</Notice>}
       <CheckoutLayout catalog={search} basket={basket} />
       {options && (
-        <Modal title={options[0]?.name ?? ''} close={() => list(undefined)}>
+        <Modal title={options[0]?.name ?? ''} dismissible close={() => list(undefined)}>
           <p>اختر وحدة البيع لإضافتها إلى السلة</p>
           {options.map((r) => (
             <button key={r.productUnitId} className="till-option" onClick={() => add(r)}>

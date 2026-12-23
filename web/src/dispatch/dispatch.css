@@ -295,49 +295,13 @@
   }
 }
 
-/* Order details & workflow dialog: sticky title/body/actions shell. */
+/* Order details & workflow dialog: the shared frame with a wider column. */
 .ui-dialog.dispatch-dialog {
   width: min(92vw, 560px);
-  max-width: min(92vw, 560px);
-  max-height: min(90vh, 860px);
-  max-height: min(90dvh, 860px);
-  padding: 0;
-  font-size: var(--text-md);
   line-height: 1.6;
-  text-align: start;
-}
-.ui-dialog.dispatch-dialog > .ui-title {
-  z-index: 5;
-  padding: var(--s3) var(--s4);
-}
-.ui-dialog.dispatch-dialog > .ui-title h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--s-xs);
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 800;
-  line-height: 1.4;
-}
-.ui-dialog.dispatch-dialog > .ui-title h2 > span {
-  min-width: 0;
 }
 .ui-dialog.dispatch-dialog > .ui-title h2 bdi {
   font-variant-numeric: tabular-nums;
-}
-.ui-dialog.dispatch-dialog > .ui-title h2 svg {
-  width: 21px;
-  height: 21px;
-  flex: none;
-  color: var(--brand-hover);
-}
-.ui-dialog.dispatch-dialog > .ui-title > button {
-  width: var(--touch);
-  min-width: var(--touch);
-  min-height: var(--touch);
-  box-shadow: none;
-  border-radius: var(--radius-control);
 }
 .ui-dialog.dispatch-dialog .ui-button.quiet {
   box-shadow: none;
@@ -350,20 +314,12 @@
 .dispatch-body.ui-dialog-body {
   display: grid;
   gap: var(--s-md);
-  padding: var(--s4);
-  background: var(--surface);
 }
 .dispatch-body > .ui-notice {
   margin: 0;
 }
 .ui-dialog.dispatch-dialog .ui-actions {
-  z-index: 5;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--s-xs) var(--s-sm);
-  padding-block: var(--s3);
-  padding-inline: var(--s4);
-  background: var(--surface);
 }
 .ui-dialog.dispatch-dialog .ui-actions > .ui-button {
   flex: 1 1 120px;
@@ -1161,13 +1117,4 @@
   font-weight: 400;
   line-height: 1.6;
   resize: vertical;
-}
-
-@media (max-width: 740px) {
-  .ui-dialog.dispatch-dialog {
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: min(90vh, 860px);
-    max-height: min(90dvh, 860px);
-  }
 }

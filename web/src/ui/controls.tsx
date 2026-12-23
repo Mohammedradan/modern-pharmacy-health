@@ -1,4 +1,4 @@
-import { useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, type ComponentPropsWithRef, type ReactNode } from 'react';
 
 export function Icon({ name }: { name: string }) {
   return (
@@ -14,7 +14,7 @@ export function Button({
   className = '',
   type = 'button',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string }) {
+}: ComponentPropsWithRef<'button'> & { icon?: string }) {
   return (
     <button {...props} type={type} className={'ui-button ' + className}>
       {icon && <Icon name={icon} />}
@@ -35,7 +35,10 @@ export function SearchField({ label, value, onChange, placeholder }: Field & { p
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onChange('');
+          if (e.key !== 'Escape' || !value) return;
+          // The first Escape clears the search; the next one reaches the dialog.
+          e.preventDefault();
+          onChange('');
         }}
       />
     </label>
@@ -105,14 +108,11 @@ export function Dialog({
       <dialog className="ui-dialog" ref={ref} aria-labelledby={id}>
         <div className="ui-title">
           <h2 id={id}>{title}</h2>
-          <Button aria-label="إغلاق" icon="close" onClick={() => ref.current?.close()} />
+          <Button className="ui-dialog-close" aria-label="إغلاق" icon="close" onClick={() => ref.current?.close()} />
         </div>
         <div className="ui-dialog-body">{children}</div>
         {confirm && (
           <div className="ui-actions">
-            <Button className="quiet" onClick={() => ref.current?.close()}>
-              إلغاء
-            </Button>
             <Button
               onClick={() => {
                 ref.current?.close();
@@ -120,6 +120,9 @@ export function Dialog({
               }}
             >
               {confirm.label}
+            </Button>
+            <Button className="quiet" onClick={() => ref.current?.close()}>
+              إلغاء
             </Button>
           </div>
         )}

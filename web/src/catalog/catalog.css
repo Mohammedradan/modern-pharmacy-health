@@ -104,15 +104,6 @@
 }
 .cat-dialog {
   width: min(680px, 94vw);
-  padding: 0;
-}
-.cat-dialog .ui-title {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--line);
-  z-index: 1;
 }
 .cat-dialog .cat-tabs {
   flex-wrap: nowrap;
@@ -128,10 +119,6 @@
   scroll-snap-align: start;
   padding: 7px 10px;
   font-size: var(--text-xs);
-}
-.cat-dialog form,
-.cat-summary {
-  padding: 18px 22px;
 }
 .cat-dialog fieldset {
   border: 0;
@@ -305,18 +292,11 @@
     color: var(--muted);
     font-size: var(--text-2xs);
   }
-  .cat-dialog form,
-  .cat-summary {
-    padding: 14px;
-  }
   .cat-dialog form > .ui-button {
     width: 100%;
   }
   .cat-dialog .cat-tabs button {
     font-size: var(--text-2xs);
     padding: 7px;
-  }
-  .cat-dialog .ui-title {
-    padding: 10px 14px;
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
 import { Icon } from '../ui/controls';
@@ -115,17 +115,51 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
       else start();
     };
     start();
+    const mutated = () => void poll();
     document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pharmacy:summary-context-changed', mutated);
     return () => {
       live = false;
       stop();
       document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pharmacy:summary-context-changed', mutated);
     };
   }, [enabled, permitted, canOrders, canPrescriptions, branch, workspace.viewerId]);
 
+  const panel = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !panel.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setOpen(false);
+      panel.current?.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
   if (!enabled || (!permitted && !canOrders && !canPrescriptions) || !branch) return null;
   return (
-    <details className="notification-center">
+    <details
+      className="notification-center"
+      ref={panel}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('a')) setOpen(false);
+      }}
+    >
       <summary
         aria-label={
           attentionCount

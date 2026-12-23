@@ -158,4 +158,24 @@ describe('React dark-theme contrast', () => {
       expect(contrast(dark[foreground]!, dark[background]!)).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it('keeps feature surfaces adaptive and separates warning from destructive colours', () => {
+    const files = ['books/books', 'care/care', 'directory/directory', 'inventory/inventory', 'management/management',
+      'pos/pos', 'purchasing/supply', 'settings/settings', 'support/support', 'ui/customer-dock'];
+    for (const file of files) {
+      const screenRules = read('src/' + file + '.css').replace(/@media print\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+      expect(screenRules, file).not.toMatch(/background(?:-color)?:\s*(?:white|#fff(?:fff)?)\b/);
+    }
+    expect(dark['--danger-action-bg']).toBe('#c62828');
+    expect(contrast('#ffffff', dark['--danger-action-bg']!)).toBeGreaterThanOrEqual(4.5);
+    expect(rule(style, '.staff-layout .staff-navigation > a.current')).toMatch(/background:\s*var\(--brand-action-bg\)/);
+    const shared = declarations(read('../server/public/design-tokens.css'));
+    for (const surface of ['#ffffff', shared['--warning-soft']!]) {
+      expect(contrast(shared['--warning']!, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(rule(style, '.lowStock')).toMatch(/color:\s*var\(--warning\)/);
+    expect(rule(style, '.outOfStock')).toMatch(/color:\s*var\(--danger\)/);
+    // One dialog definition: feature styles never bring their own backdrop.
+    expect(read('src/ui/components.css').match(/^\.ui-dialog \{/gm)).toHaveLength(1);
+  });
 });

@@ -1,10 +1,12 @@
 import { confirmAction } from '../ui/confirm';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { actionError, api, changePassword, logout } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
 import { Button, Icon, Notice } from '../ui/controls';
+import { DialogActions, DialogFrame } from '../ui/dialog';
+import { confirmDiscard, useUnsavedChanges, useUnsavedGuard } from '../ui/unsaved';
 import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
 import { formatDateTime } from '../lib/formatters';
 import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
@@ -63,7 +65,11 @@ export function EntityPortal() {
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState('');
   const [accountSuccess, setAccountSuccess] = useState('');
-  const accountDialog = useRef<HTMLDialogElement>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountGuard = useUnsavedGuard(accountView);
+  // Which inline form holds typed data; opening, saving or cancelling one clears it.
+  const [dirtyForm, setDirtyForm] = useState<'offer' | 'edit' | 'profile'>();
+  useUnsavedChanges(dirtyForm !== undefined);
 
   async function load() {
     setError('');
@@ -101,12 +107,15 @@ export function EntityPortal() {
     setAccountView('menu');
     setAccountError('');
     setAccountSuccess('');
-    if (!accountDialog.current?.open) accountDialog.current?.showModal();
+    setAccountOpen(true);
   }
 
   function closeAccount() {
     if (accountBusy) return;
-    accountDialog.current?.close();
+    setAccountOpen(false);
+    setAccountView('menu');
+    setAccountError('');
+    setAccountSuccess('');
   }
 
   async function confirmLogout() {
@@ -148,6 +157,7 @@ export function EntityPortal() {
       await changePassword(currentPassword, password);
       setAccountSuccess('تم تحديث كلمة المرور. سيتم إنهاء الجلسة؛ سجّل الدخول مجدداً.');
       form.reset();
+      accountGuard.reset();
       window.setTimeout(() => location.replace('/app/login'), 1200);
     } catch (cause) {
       setAccountError(actionError(cause));
@@ -198,6 +208,7 @@ export function EntityPortal() {
         },
       });
       setCreating(false);
+      setDirtyForm(undefined);
       setNotice(profile?.autoPublishOffers
         ? 'تم نشر العرض مباشرة حسب سياسة فئة شركتك.'
         : 'تم إرسال العرض إلى إدارة المنصة للمراجعة قبل ظهوره للعملاء.');
@@ -209,7 +220,21 @@ export function EntityPortal() {
     }
   }
 
+  /** Close or swap an inline form; ask first when one holds typed data. */
+  async function leaveForm() {
+    if (dirtyForm && !(await confirmDiscard())) return false;
+    setDirtyForm(undefined);
+    return true;
+  }
+
   async function offerAction(offer: Offer, action: 'pause' | 'resume') {
+    const pausing = action === 'pause';
+    if (!(await confirmAction(
+      pausing
+        ? `سيختفي العرض «${offer.title}» عن العملاء فورًا حتى تطلب إعادة نشره.`
+        : `سيُطلب إعادة نشر العرض «${offer.title}» ليظهر للعملاء بعد اعتماده أو خلال فترة صلاحيته.`,
+      { title: pausing ? 'إيقاف العرض مؤقتًا' : 'طلب إعادة النشر', confirmLabel: pausing ? 'إيقاف العرض' : 'إعادة النشر', destructive: pausing },
+    ))) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -242,7 +267,7 @@ export function EntityPortal() {
         addressText: String(values.get('addressText') ?? '').trim(),
         contactPhone: String(values.get('contactPhone') ?? '').trim(),
       } });
-      setProfileEditing(false); setNotice('تم تحديث بيانات الجهة.'); await load();
+      setProfileEditing(false); setDirtyForm(undefined); setNotice('تم تحديث بيانات الجهة.'); await load();
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
   }
@@ -256,7 +281,7 @@ export function EntityPortal() {
       await api.request('/entity/offers/' + encodeURIComponent(editing.offerId), { method: 'PATCH', body: {
         title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim(),
       } });
-      setEditing(undefined); setNotice('تم تحديث العرض؛ قد يتطلب مراجعة قبل نشره.'); await load();
+      setEditing(undefined); setDirtyForm(undefined); setNotice('تم تحديث العرض؛ قد يتطلب مراجعة قبل نشره.'); await load();
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
   }
@@ -306,7 +331,7 @@ export function EntityPortal() {
         </button>
       </header>
 
-      {accountError && !accountDialog.current?.open && <p role="alert">{accountError}</p>}
+      {accountError && !accountOpen && <p role="alert">{accountError}</p>}
       <main className="entity-portal">
         <section id="entity-overview" className="entity-welcome">
           <div className="entity-welcome-copy">
@@ -377,8 +402,8 @@ export function EntityPortal() {
                 {profile.createdAt && <div><dt>تاريخ التسجيل</dt><dd>{formatDate(profile.createdAt)}</dd></div>}
               </dl>
               {profile.status === 'approved' && <>
-                <Button className="quiet" disabled={busy} onClick={() => setProfileEditing(value => !value)}>{profileEditing ? 'إغلاق التعديل' : 'تعديل ملف الجهة'}</Button>
-                {profileEditing && <form className="management-form" onSubmit={event => void updateProfile(event)}>
+                <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) { setCreating(false); setEditing(undefined); setProfileEditing(!profileEditing); } }}>{profileEditing ? 'إغلاق التعديل' : 'تعديل ملف الجهة'}</Button>
+                {profileEditing && <form className="management-form" onChange={() => setDirtyForm('profile')} onSubmit={event => void updateProfile(event)}>
                   <label>اسم الجهة<input name="businessName" required defaultValue={profile.businessName} /></label>
                   <label>رقم الترخيص<input name="licenseNumber" defaultValue={profile.licenseNumber ?? ''} /></label>
                   <label>عنوان الجهة<input name="addressText" defaultValue={profile.addressText ?? ''} /></label>
@@ -398,7 +423,7 @@ export function EntityPortal() {
                     <h2 id="entity-offers-title">العروض والخدمات</h2>
                     <p>تابع حالة كل عرض واعرف هل ظهر للعملاء أم ما زال تحت المراجعة.</p>
                   </div>
-                  <Button icon="plus" disabled={busy} onClick={() => setCreating((value) => !value)}>
+                  <Button icon="plus" disabled={busy} onClick={async () => { if (await leaveForm()) { setProfileEditing(false); setEditing(undefined); setCreating(!creating); } }}>
                     {creating ? 'إغلاق النموذج' : 'إضافة عرض جديد'}
                   </Button>
                 </div>
@@ -409,7 +434,7 @@ export function EntityPortal() {
                   <div><span>موقوفة</span><strong>{numberText(offerCounts.paused ?? offers.filter((offer) => offer.status === 'paused').length)}</strong></div>
                 </div>
                 {creating && (
-                  <form className="management-form entity-create-form" onSubmit={(event) => {
+                  <form className="management-form entity-create-form" onChange={() => setDirtyForm('offer')} onSubmit={(event) => {
                     event.preventDefault();
                     void createOffer(new FormData(event.currentTarget));
                   }}>
@@ -427,7 +452,7 @@ export function EntityPortal() {
                     </div>
                     <div className="management-actions">
                       <Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}</Button>
-                      <Button className="quiet" disabled={busy} onClick={() => setCreating(false)}>إلغاء</Button>
+                      <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) setCreating(false); }}>إلغاء</Button>
                     </div>
                   </form>
                 )}
@@ -449,16 +474,16 @@ export function EntityPortal() {
                           {offer.description && <p>{offer.description}</p>}
                           <p className="entity-offer-guidance">{offerStatusHelp[offer.status]}</p>
                         </div>
-                        {editing?.offerId === offer.offerId && <form className="management-form" onSubmit={event => void updateOffer(event)}>
+                        {editing?.offerId === offer.offerId && <form className="management-form" onChange={() => setDirtyForm('edit')} onSubmit={event => void updateOffer(event)}>
                           <label>عنوان العرض<input name="title" defaultValue={offer.title} required minLength={2} maxLength={160} /></label>
                           <label>تفاصيل العرض<textarea name="description" defaultValue={offer.description ?? ''} maxLength={1000} /></label>
                           <Button type="submit" disabled={busy}>حفظ التعديل</Button>
-                          <Button className="quiet" disabled={busy} onClick={() => setEditing(undefined)}>إلغاء التعديل</Button>
+                          <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) setEditing(undefined); }}>إلغاء التعديل</Button>
                         </form>}
                         <div className="management-actions entity-offer-actions">
-                          {offer.status !== 'rejected' && <Button className="quiet" disabled={busy} onClick={() => setEditing(offer)}>تعديل</Button>}
-                          {offer.status === 'draft' && <Button className="quiet" disabled={busy} onClick={() => void deleteDraft(offer)}>حذف المسودة</Button>}
-                          {offer.status === 'published' && <Button className="quiet" disabled={busy} onClick={() => void offerAction(offer, 'pause')}>إيقاف مؤقت</Button>}
+                          {offer.status !== 'rejected' && <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) { setProfileEditing(false); setCreating(false); setEditing(offer); } }}>تعديل</Button>}
+                          {offer.status === 'draft' && <Button className="negative" disabled={busy} onClick={() => void deleteDraft(offer)}>حذف المسودة</Button>}
+                          {offer.status === 'published' && <Button className="negative" disabled={busy} onClick={() => void offerAction(offer, 'pause')}>إيقاف مؤقت</Button>}
                           {offer.status === 'paused' && <Button disabled={busy} onClick={() => void offerAction(offer, 'resume')}>طلب إعادة النشر</Button>}
                         </div>
                       </article>
@@ -483,23 +508,15 @@ export function EntityPortal() {
         </nav>
       </main>
 
-      <dialog
-        ref={accountDialog}
+      {accountOpen && <DialogFrame
         className="entity-account-dialog"
-        aria-labelledby="entity-account-title"
-        onCancel={(event) => { if (accountBusy) event.preventDefault(); }}
-        onClose={() => {
-          if (!accountBusy) {
-            setAccountView('menu');
-            setAccountError('');
-            setAccountSuccess('');
-          }
-        }}
+        title="حساب الشركة"
+        busy={accountBusy}
+        dismissible={accountView === 'menu'}
+        guard={accountGuard}
+        scrollKey={accountView}
+        onClose={closeAccount}
       >
-        <div className="entity-account-dialog-heading">
-          <div><span>إدارة الحساب</span><h2 id="entity-account-title">حساب الشركة</h2></div>
-          <button type="button" aria-label="إغلاق" disabled={accountBusy} onClick={closeAccount}><Icon name="close" /></button>
-        </div>
         <div className="entity-account-identity">
           <span className="entity-account-avatar"><Icon name="building" /></span>
           <div><strong>{profile?.businessName ?? user?.display_name ?? 'حساب الشركة'}</strong><small>{user?.display_name ?? 'مستخدم الشركة'} · {profile?.categoryName ?? 'جهة'}</small></div>
@@ -517,10 +534,10 @@ export function EntityPortal() {
           <section className="entity-logout-confirm">
             <h3>تأكيد تسجيل الخروج</h3>
             <p>هل تريد إنهاء جلسة حساب الشركة على هذا الجهاز؟</p>
-            <div className="management-actions">
-              <Button className="quiet" disabled={accountBusy} onClick={() => setAccountView('menu')}>رجوع</Button>
+            <DialogActions>
               <Button disabled={accountBusy} onClick={() => void confirmLogout()}>{accountBusy ? 'جارٍ تسجيل الخروج…' : 'تأكيد تسجيل الخروج'}</Button>
-            </div>
+              <Button className="quiet" disabled={accountBusy} onClick={() => setAccountView('menu')}>رجوع</Button>
+            </DialogActions>
           </section>
         )}
         {!accountSuccess && accountView === 'password' && (
@@ -529,13 +546,13 @@ export function EntityPortal() {
             <label>كلمة المرور الجديدة<input type="password" name="password" required minLength={12} maxLength={1024} autoComplete="new-password" disabled={accountBusy} /></label>
             <label>تأكيد كلمة المرور الجديدة<input type="password" name="confirmPassword" required minLength={12} maxLength={1024} autoComplete="new-password" disabled={accountBusy} /></label>
             <p>استخدم 12 حرفاً على الأقل، ثم سجّل الدخول مجدداً.</p>
-            <div className="management-actions">
-              <Button className="quiet" disabled={accountBusy} onClick={() => setAccountView('menu')}>إلغاء</Button>
+            <DialogActions>
               <Button type="submit" disabled={accountBusy}>{accountBusy ? 'جارٍ الحفظ…' : 'حفظ كلمة المرور'}</Button>
-            </div>
+              <Button className="quiet" disabled={accountBusy} onClick={async () => { if (await accountGuard.leave()) setAccountView('menu'); }}>إلغاء</Button>
+            </DialogActions>
           </form>
         )}
-      </dialog>
+      </DialogFrame>}
     </div>
   );
 }

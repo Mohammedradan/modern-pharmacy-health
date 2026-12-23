@@ -1,7 +1,8 @@
-import { confirmAction } from '../ui/confirm';
 import { permissionNames } from './permissions';
-import { useEffect, useRef, useState } from 'react';
-import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
+import { useEffect, useState } from 'react';
+import { Button, Notice, SearchField, SelectField } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { roleName, write, enc, message, type MatrixData } from './model';
 const label = (code: string) => permissionNames[code] ?? code;
 export function MatrixDialog({
@@ -27,15 +28,16 @@ export function MatrixDialog({
   const [review, setReview] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal?.();
-  }, []);
+  const guard = useUnsavedGuard();
   const before = data.grants[code] ?? [];
   const selected = draft ?? before;
   const added = selected.filter((v) => !before.includes(v));
   const removed = before.filter((v) => !selected.includes(v));
   const changed = added.length + removed.length;
+  useEffect(() => {
+    if (changed) guard.mark();
+    else guard.reset();
+  }, [changed, guard]);
   const editable = data.canManage && code !== 'owner' && !!data.grants[code];
   const rows = data.permissions.filter(
     (p) =>
@@ -64,25 +66,43 @@ export function MatrixDialog({
     }
   }
   return (
-    <dialog
-      ref={ref}
-      className="ui-dialog team-matrix-dialog"
-      aria-labelledby="matrix-title"
+    <DialogFrame
+      className="team-matrix-dialog"
+      bodyClassName="team-matrix-body"
+      icon="lock"
+      title={review ? 'مراجعة تغييرات الصلاحيات' : 'ضبط وتخصيص الصلاحيات'}
+      busy={busy}
+      dismissible={!editable}
+      guard={guard}
+      scrollKey={review}
       onClose={onClose}
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-      }}
+      footer={
+        <DialogActions>
+          {review ? (
+            <>
+              <Button disabled={busy} onClick={save}>
+                {busy ? 'جارٍ الحفظ…' : 'تأكيد الحفظ'}
+              </Button>
+              <Button className="quiet" disabled={busy} onClick={() => setReview(false)}>
+                رجوع للتعديل
+              </Button>
+            </>
+          ) : (
+            <>
+              {editable && (
+                <Button disabled={!changed || busy} onClick={() => setReview(true)}>
+                  حفظ الصلاحيات
+                </Button>
+              )}
+              <DialogCancel disabled={busy}>{editable ? 'إلغاء' : 'إغلاق'}</DialogCancel>
+            </>
+          )}
+        </DialogActions>
+      }
     >
-      <div className="ui-title">
-        <h2 id="matrix-title">
-          <Icon name="lock" />
-          {review ? 'مراجعة تغييرات الصلاحيات' : 'ضبط وتخصيص الصلاحيات'}
-        </h2>
-        <Button disabled={busy} icon="close" aria-label="إغلاق" onClick={() => ref.current?.close()} />
-      </div>
       {review ? (
         <>
-          <div className="ui-dialog-body team-matrix-review">
+          <div className="team-matrix-review">
             <div className="team-review">
               <p>
                 أنت على وشك حفظ {changed} تغيير على دور {roleName(code)}. سيُطبَّق على جميع
@@ -113,27 +133,19 @@ export function MatrixDialog({
             </div>
             {error && <Notice kind="error">{error}</Notice>}
           </div>
-          <div className="ui-actions">
-            <Button className="quiet" disabled={busy} onClick={() => setReview(false)}>
-              رجوع للتعديل
-            </Button>
-            <Button disabled={busy} onClick={save}>
-              {busy ? 'جارٍ الحفظ…' : 'تأكيد الحفظ'}
-            </Button>
-          </div>
         </>
       ) : (
         <>
-          <div className="ui-dialog-body team-matrix-top">
+          <div className="team-matrix-top">
             <div className="team-matrix-filters">
-              <div className="team-matrix-filter">
+              <div className="team-matrix-filter" data-unguarded>
                 <span className="team-filter-caption">الدور</span>
                 <SelectField
                   label="الدور"
                   value={code}
                   options={data.roles.map((r) => ({ value: r.code, label: roleName(r.code) }))}
                   onChange={async (next) => {
-                    if (!changed || await confirmAction('تجاهل تعديلات الدور غير المحفوظة؟', { title: 'تجاهل التعديلات' })) {
+                    if (await guard.leave()) {
                       reset();
                       role(next);
                     }
@@ -144,7 +156,7 @@ export function MatrixDialog({
                 <span className="team-filter-caption">بحث في الصلاحيات</span>
                 <SearchField label="بحث في الصلاحيات" value={query} onChange={search} />
               </div>
-              <div className="team-matrix-filter">
+              <div className="team-matrix-filter" data-unguarded>
                 <span className="team-filter-caption">النطاق</span>
                 <SelectField
                   label="النطاق"
@@ -208,18 +220,8 @@ export function MatrixDialog({
               </div>
             )}
           </div>
-          <div className="ui-actions">
-            <Button className="quiet" disabled={busy} onClick={() => ref.current?.close()}>
-              إلغاء
-            </Button>
-            {editable && (
-              <Button disabled={!changed || busy} onClick={() => setReview(true)}>
-                حفظ الصلاحيات
-              </Button>
-            )}
-          </div>
         </>
       )}
-    </dialog>
+    </DialogFrame>
   );
 }
