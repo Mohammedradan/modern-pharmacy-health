@@ -149,7 +149,7 @@ export function Audit({ service }: { service: Service }) {
       <div className="pref-top">
         <h2>نشاط الفرع والأحداث العامة</h2>
         <span>للقراءة فقط</span>
-        <Button className="quiet" icon="refresh" disabled={busy} onClick={() => apply({ ...filters })}>
+        <Button className="quiet refresh-control" icon="refresh" disabled={busy} onClick={() => apply({ ...filters })}>
           تحديث السجل
         </Button>
       </div>

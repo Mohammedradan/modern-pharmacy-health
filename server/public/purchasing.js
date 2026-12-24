@@ -1,6 +1,7 @@
 import { api, confirmDialog, startWorkspace } from './platform-shell.js';
 
 const $=s=>document.querySelector(s);
+const currencyLabel=c=>c==='YER'?'ر.ي':(c||'ر.ي');
 const state={suppliers:[],receipts:[],invoices:[],methods:[],payments:[],returns:[],returnableLines:[],currency:'YER',loading:false};
 const makeKey=()=>globalThis.crypto?.randomUUID?.()||('purch-'+Date.now()+'-'+Math.random().toString(36).slice(2,12));
 function commandKey(form){if(!form.dataset.idempotencyKey)form.dataset.idempotencyKey=makeKey();return form.dataset.idempotencyKey;}
@@ -31,23 +32,23 @@ async function load(){
  option(ss,'','اختر المورد');for(const x of state.suppliers)option(ss,x.id,x.code+' — '+x.name);
  option(rs,'','اختر سند الاستلام');for(const x of state.receipts)option(rs,x.id,x.receiptNumber+' — '+new Date(x.receivedAt).toLocaleDateString('ar'));
  const invoiceSelect=$('#payment-invoice');invoiceSelect.replaceChildren();option(invoiceSelect,'','اختر الفاتورة المستحقة');
- for(const x of state.invoices.filter(x=>BigInt(x.outstanding_minor)>0n))option(invoiceSelect,x.id,x.invoice_number+' — '+x.supplier_name+' — متبقي '+x.outstanding_minor+' '+x.currency_code);
+ for(const x of state.invoices.filter(x=>BigInt(x.outstanding_minor)>0n))option(invoiceSelect,x.id,x.invoice_number+' — '+x.supplier_name+' — متبقي '+x.outstanding_minor+' '+currencyLabel(x.currency_code));
  const returnInvoice=$('#return-invoice');returnInvoice.replaceChildren();option(returnInvoice,'','اختر فاتورة المورد');
- for(const x of state.invoices.filter(x=>BigInt(x.outstanding_minor)>0n))option(returnInvoice,x.id,x.invoice_number+' — '+x.supplier_name+' — متبقي '+x.outstanding_minor+' '+x.currency_code);
+ for(const x of state.invoices.filter(x=>BigInt(x.outstanding_minor)>0n))option(returnInvoice,x.id,x.invoice_number+' — '+x.supplier_name+' — متبقي '+x.outstanding_minor+' '+currencyLabel(x.currency_code));
  const returnLine=$('#return-line');returnLine.replaceChildren();option(returnLine,'','اختر الفاتورة أولاً');
  const methodSelect=$('#payment-method');methodSelect.replaceChildren();option(methodSelect,'','اختر طريقة الدفع');
  for(const x of state.methods)option(methodSelect,x.id,(x.method_type==='cash'?'نقدي':'تحويل بنكي')+' — '+x.name);
  const body=$('#invoice-rows');body.replaceChildren();
  if(!state.invoices.length){const tr=el('tr','');const td=el('td','لا توجد فواتير موردين بعد.');td.colSpan=9;tr.append(td);body.append(tr);}
- else for(const x of state.invoices){const tr=document.createElement('tr');for(const v of [x.invoice_number,x.supplier_name,x.goods_receipt_id,x.invoice_date,x.total_minor+' '+x.currency_code,x.paid_minor+' '+x.currency_code,x.returned_minor+' '+x.currency_code,x.outstanding_minor+' '+x.currency_code,x.status==='posted'?'مرحّلة':'مسودة'])tr.append(el('td',v));body.append(tr);}
+ else for(const x of state.invoices){const tr=document.createElement('tr');for(const v of [x.invoice_number,x.supplier_name,x.goods_receipt_id,x.invoice_date,x.total_minor+' '+currencyLabel(x.currency_code),x.paid_minor+' '+currencyLabel(x.currency_code),x.returned_minor+' '+currencyLabel(x.currency_code),x.outstanding_minor+' '+currencyLabel(x.currency_code),x.status==='posted'?'مرحّلة':'مسودة'])tr.append(el('td',v));body.append(tr);}
  const paymentBody=$('#payment-rows');paymentBody.replaceChildren();
  if(!state.payments.length){const tr=el('tr','');const td=el('td','لا توجد دفعات موردين بعد.');td.colSpan=6;tr.append(td);paymentBody.append(tr);}
- else for(const x of state.payments){const tr=document.createElement('tr');for(const v of [x.supplier_name,new Date(x.paid_at).toLocaleString('ar'),x.payment_method==='cash'?'نقدي':'تحويل بنكي',x.amount_minor+' '+x.currency_code,x.external_reference||'—',x.status==='posted'?'مرحّلة':'قيد المعالجة'])tr.append(el('td',v));paymentBody.append(tr);}
+ else for(const x of state.payments){const tr=document.createElement('tr');for(const v of [x.supplier_name,new Date(x.paid_at).toLocaleString('ar'),x.payment_method==='cash'?'نقدي':'تحويل بنكي',x.amount_minor+' '+currencyLabel(x.currency_code),x.external_reference||'—',x.status==='posted'?'مرحّلة':'قيد المعالجة'])tr.append(el('td',v));paymentBody.append(tr);}
  syncPaymentFields();
 
  const returnBody=$('#return-rows');returnBody.replaceChildren();
  if(!state.returns.length){const tr=el('tr','');const td=el('td','لا توجد مردودات موردين بعد.');td.colSpan=7;tr.append(td);returnBody.append(tr);}
- else for(const x of state.returns){const tr=document.createElement('tr');for(const v of [x.return_number,x.supplier_name,x.invoice_number,x.return_date,x.total_minor+' '+x.currency_code,x.reason,x.status==='posted'?'مرحّل':'قيد المعالجة'])tr.append(el('td',v));returnBody.append(tr);}
+ else for(const x of state.returns){const tr=document.createElement('tr');for(const v of [x.return_number,x.supplier_name,x.invoice_number,x.return_date,x.total_minor+' '+currencyLabel(x.currency_code),x.reason,x.status==='posted'?'مرحّل':'قيد المعالجة'])tr.append(el('td',v));returnBody.append(tr);}
 
 }
 $('#supplier-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
@@ -59,8 +60,8 @@ $('#supplier-form').addEventListener('submit',async e=>{e.preventDefault();const
 $('#invoice-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;b.setAttribute('aria-busy','true');
  try{const result=await api.request('/purchase-invoices',{method:'POST',idempotencyKey:commandKey(form),body:{
  supplierId:$('#supplier').value,goodsReceiptId:$('#receipt').value,invoiceNumber:$('#invoice-number').value.trim(),
- invoiceDate:$('#invoice-date').value,dueDate:$('#due-date').value||null,currencyCode:$('#currency').value}});
- resetCommandKey(form);form.reset();$('#currency').value=state.currency;await load();msg('تم ترحيل فاتورة المورد. القيمة: '+result.invoice.totalMinor+' '+result.invoice.currencyCode+'. تم تسجيلها في ذمم الموردين.');}
+ invoiceDate:$('#invoice-date').value,dueDate:$('#due-date').value||null,currencyCode:$('#currency').dataset.code||state.currency}});
+ resetCommandKey(form);form.reset();$('#currency').value=currencyLabel(state.currency);await load();msg('تم ترحيل فاتورة المورد. القيمة: '+result.invoice.totalMinor+' '+currencyLabel(result.invoice.currencyCode)+'. تم تسجيلها في ذمم الموردين.');}
  catch(err){msg(err.message||'تعذر ترحيل الفاتورة.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
 
 function syncPaymentFields(){
@@ -76,7 +77,7 @@ $('#supplier-payment-form').addEventListener('submit',async e=>{e.preventDefault
  if(method?.requiresCashShift)body.cashShiftId=$('#cash-shift-id').value.trim();
  if(method?.requiresExternalReference)body.externalReference=$('#payment-reference').value.trim();
  const result=await api.request('/supplier-payments',{method:'POST',idempotencyKey:commandKey(form),body});
- resetCommandKey(form);form.reset();syncPaymentFields();msg('تم ترحيل دفعة المورد بقيمة '+result.payment.amountMinor+' '+result.payment.currencyCode+'.');
+ resetCommandKey(form);form.reset();syncPaymentFields();msg('تم ترحيل دفعة المورد بقيمة '+result.payment.amountMinor+' '+currencyLabel(result.payment.currencyCode)+'.');
  try{await load();}catch{msg('تم ترحيل دفعة المورد بنجاح، لكن تعذر تحديث السجل. استخدم زر التحديث لمراجعة الحالة.',true);}
  }catch(err){msg(err.message||'تعذر ترحيل دفعة المورد.',true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}});
 

@@ -62,7 +62,7 @@ export function Entities({ workspace }: { workspace: Workspace }) {
   }
   const pages = pageCount(total, page, rows.length);
   return <section className="management-page">
-    <header className="management-heading"><div><span>اعتماد وإدارة الحسابات</span><h1>طلبات الجهات</h1><p>مراجعة طلبات الجهات ومتابعة حالة الحساب والعروض التابعة لها.</p></div><Button icon="refresh" onClick={() => void load()}>تحديث</Button></header>
+    <header className="management-heading"><div><span>اعتماد وإدارة الحسابات</span><h1>طلبات الجهات</h1><p>مراجعة طلبات الجهات ومتابعة حالة الحساب والعروض التابعة لها.</p></div><Button className="quiet management-refresh" icon="refresh" onClick={() => void load()}>تحديث</Button></header>
     <div className="management-metrics" aria-label="ملخص الجهات">{[
       ['الإجمالي', total], ['بانتظار الاعتماد', counts.pending ?? 0], ['معتمدة', counts.approved ?? 0], ['موقوفة', counts.suspended ?? 0], ['مرفوضة', counts.rejected ?? 0],
     ].map(([label, value]) => <div key={label}><span>{label}</span><strong className="tabular-nums">{numberText(Number(value))}</strong></div>)}</div>
@@ -75,7 +75,7 @@ export function Entities({ workspace }: { workspace: Workspace }) {
       columns={[
         { label: 'الجهة', cell: (row) => <><strong>{row.businessName}</strong><small>{row.categoryName}</small></> },
         { label: 'المالك والهاتف', cell: (row) => <>{row.ownerName || '—'}<small dir="ltr" className="tabular-nums">{row.phone || ''}</small></> },
-        { label: 'الحالة', cell: (row) => <span className={'management-status ' + row.status}>{statusLabel[row.status]}</span> },
+        { label: 'الحالة', cell: (row) => <span className={'management-status status-badge ' + row.status}>{statusLabel[row.status]}</span> },
         { label: 'العروض', cell: (row) => <span className="tabular-nums">{numberText(row.offersCount ?? 0)} ({numberText(row.publishedOffersCount ?? 0)} منشورة)</span> },
         { label: 'الإجراء', cell: (row) => canManage ? <span className="management-row-actions">{action(row)}</span> : '—' },
       ]} />

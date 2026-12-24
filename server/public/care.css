@@ -67,7 +67,7 @@
   .store-header #product-search { background:var(--page); border-radius:var(--radius-pill); padding-inline-start:42px; margin:0; width:100% }
   .store-header label .icon { position:absolute; inset-inline-start:14px; top:50%; transform:translateY(-50%); color:var(--muted) }
   .store-header .cart-link { position:relative }
-  #cart-count:not(:empty) { position:absolute; top:-6px; left:-5px; border-radius:var(--radius-dialog); min-width:20px; color:white; background:var(--danger); font-size:var(--text-xs) }
+  #cart-count:not(:empty) { position:absolute; top:-6px; inset-inline-start:-5px; border-radius:var(--radius-pill); min-width:20px; color:var(--on-solid); background:var(--danger); font-size:var(--text-xs) }
   .shop .shop-hero { background:var(--brand-soft) url('/care.jpg') left 35% / cover no-repeat; padding:26px 8%; margin-bottom:var(--gap) }
   .shop .shop-hero h1 { font-size:clamp(1.8rem,2.6vw,3rem); color:var(--brand-hover); margin:0 }
   .shop-hero p { margin:0 0 14px; font-size:var(--text-lg) }
@@ -170,7 +170,7 @@
 /* Workflow-specific refinements */
 @media screen {
   .shop .store-filters .branch-field { width:100%; display:block }
-  .shop .shop-hero { background-position:left 17% }
+  .shop .shop-hero { background-position:17% center }
   .shop .searching :is(.shop-hero,.shop-services) { display:none }
   .shop .unit-price { color:var(--brand); font-size:var(--text-base); font-variant-numeric:tabular-nums }
   .shop .store-filters :is(#category-filter,#branch-select) { padding-inline-start:36px }
@@ -204,7 +204,7 @@
   .admin-topbar .topbar-actions { flex-basis:100% }
   .admin-topbar .topbar-actions:empty { display:none }
   .care-dock [data-count] { position:relative }
-  .care-dock [data-count]:not([data-count=""])::after { content:attr(data-count); position:absolute; top:0; left:18%; color:white; background:var(--danger); border-radius:var(--radius-dialog); min-width:18px; line-height:18px }
+  .care-dock [data-count]:not([data-count=""])::after { content:attr(data-count); position:absolute; top:0; inset-inline-start:18%; color:var(--on-solid); background:var(--danger); border-radius:var(--radius-pill); min-width:18px; line-height:18px }
   .shell .shop .view-tabs:not([hidden]) { display:none }
   .shop .view-group { scroll-margin-top:80px }
   .shell .shop .store-header { justify-content:center }

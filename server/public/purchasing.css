@@ -35,7 +35,7 @@
 #payment-rows td:nth-child(4),
 #return-rows td:nth-child(5) {
   direction: ltr;
-  text-align: right;
+  text-align: start;
 }
 @media (max-width: 960px) {
   .purchasing-page form {

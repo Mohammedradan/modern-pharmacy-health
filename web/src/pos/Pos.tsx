@@ -116,7 +116,7 @@ function Journal({
             ...Object.entries(labels).map(([value, label]) => ({ value, label })),
           ]}
         />
-        <Button className="quiet" icon="refresh" onClick={() => reload((v) => v + 1)}>
+        <Button className="quiet refresh-control" icon="refresh" onClick={() => reload((v) => v + 1)}>
           تحديث
         </Button>
       </div>

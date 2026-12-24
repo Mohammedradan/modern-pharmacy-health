@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatArabicCount, formatCurrency, formatDateTime } from '../src/lib/formatters';
+import { currencyDisplay, formatArabicCount, formatCurrency, formatDateTime } from '../src/lib/formatters';
 
 describe('shared formatting', () => {
   it('formats minor-unit currency with exact scale, Western digits and the Yemeni symbol', () => {
+    expect(currencyDisplay('YER')).toBe('ر.ي');
+    expect(currencyDisplay('SAR')).toBe('SAR');
     expect(formatCurrency('86282000', 2, 'YER')).toBe('862,820.00 ر.ي');
     expect(formatCurrency('7', 2, 'YER')).toBe('0.07 ر.ي');
     expect(formatCurrency('-1234567', 3, 'USD')).toBe('-1,234.567 USD');

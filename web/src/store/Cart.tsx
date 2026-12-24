@@ -46,7 +46,8 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
     [notes, note] = useState('');
   const [review, show] = useState<ReturnType<typeof orderBody>>(),
     [busy, wait] = useState(false),
-    [error, fail] = useState('');
+    [error, fail] = useState(''),
+    [lastRemoved, setLastRemoved] = useState<{ item: Item; index: number } | null>(null);
   useEffect(() => {
     if (!c || !items.length) return;
     let live = true;
@@ -104,6 +105,7 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
           ? blocked(q)
           : '';
   function change(i: number, quantity: string) {
+    setLastRemoved(null);
     update(items.map((item, n) => (n === i ? { ...item, quantity } : item)));
   }
   function adjust(i: number, n: number) {
@@ -115,12 +117,27 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
       change(i, '1');
     }
   }
+  function removeItem(index: number) {
+    const removed = items[index];
+    if (!removed) return;
+    setLastRemoved({ item: removed, index });
+    update(items.filter((_, n) => n !== index));
+  }
+  function undoRemove() {
+    if (!lastRemoved) return;
+    const next = [...items];
+    const target = Math.min(lastRemoved.index, next.length);
+    next.splice(target, 0, lastRemoved.item);
+    setLastRemoved(null);
+    update(next);
+  }
   async function send() {
     if (!review || busy) return;
     wait(true);
     fail('');
     try {
       const number = await submit(review);
+      setLastRemoved(null);
       complete(number, rx);
     } catch (e) {
       fail(problem(e) + ' راجع طلباتك قبل بدء طلب جديد.');
@@ -129,13 +146,23 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
   }
   if (!items.length)
     return (
-      <div className="panel shop-guest">
-        <Icon name="cart" />
-        <h2>سلتك فارغة</h2>
-        <a className="ui-button" href="#shop">
-          تسوّق المنتجات
-        </a>
-      </div>
+      <>
+        {lastRemoved && (
+          <div className="shop-undo" role="status" aria-live="polite">
+            <span>تمت إزالة «{lastRemoved.item.productName}» من السلة.</span>
+            <Button className="quiet shop-undo-btn" icon="refresh" onClick={undoRemove}>
+              تراجع
+            </Button>
+          </div>
+        )}
+        <div className="panel shop-guest">
+          <Icon name="cart" />
+          <h2>سلتك فارغة</h2>
+          <a className="ui-button" href="#shop">
+            تسوّق المنتجات
+          </a>
+        </div>
+      </>
     );
   return (
     <>
@@ -143,6 +170,14 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
         <h2>سلة الطلب ({items.length})</h2>
         <a href="#shop">متابعة التسوق</a>
       </div>
+      {lastRemoved && (
+        <div className="shop-undo" role="status" aria-live="polite">
+          <span>تمت إزالة «{lastRemoved.item.productName}» من السلة.</span>
+          <Button className="quiet shop-undo-btn" icon="refresh" onClick={undoRemove}>
+            تراجع
+          </Button>
+        </div>
+      )}
       <div className="shop-cart">
         <div>
           <div className="panel">
@@ -179,7 +214,7 @@ export function Cart({ branch: b, shop, items, update, submit, complete }: Props
                       icon="close"
                       className="quiet"
                       aria-label={'حذف ' + item.productName}
-                      onClick={() => update(items.filter((_, n) => n !== i))}
+                      onClick={() => removeItem(i)}
                     />
                     {l && <strong>{fmt(l.lineTotalMinor)}</strong>}
                   </div>

@@ -22,7 +22,7 @@ import { useSearchIntent } from '../search/intent';
 const sections = { products: 'الأصناف', categories: 'التصنيفات', units: 'الوحدات' };
 const actions = { products: 'إضافة صنف', categories: 'إضافة تصنيف', units: 'إضافة وحدة' };
 const badge = (active: boolean) => (
-  <span className={'cat-badge ' + (active ? 'live' : 'paused')}>{active ? 'نشط' : 'موقوف'}</span>
+  <span className={'status-badge cat-badge ' + (active ? 'active' : 'inactive')}>{active ? 'نشط' : 'موقوف'}</span>
 );
 const pageSize = 12;
 export function Catalog({ workspace, branchId }: { workspace: Workspace; branchId: string }) {
@@ -283,7 +283,7 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
                 {
                   label: 'الإجراء',
                   cell: (r) => (
-                    <Button className="quiet" onClick={() => setTarget({ kind: 'products', id: r.id })}>
+                    <Button className="quiet cat-details-btn" onClick={() => setTarget({ kind: 'products', id: r.id })}>
                       التفاصيل
                     </Button>
                   ),

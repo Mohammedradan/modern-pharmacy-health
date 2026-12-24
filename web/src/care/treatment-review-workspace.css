@@ -2226,7 +2226,7 @@
 }
 
 /* ----------------------------------------------------------- breakpoints */
-@media (min-width: 768px) {
+@media (min-width: 741px) {
   .care .treatment-review-workspace .tr-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--s3);
@@ -2273,7 +2273,7 @@
   }
 }
 
-@media (min-width: 1061px) {
+@media (min-width: 1220px) {
   :is(.treatment-review-board, #treatment-board) .tr-workspace {
     grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
     align-items: start;

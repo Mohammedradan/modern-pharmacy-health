@@ -5,6 +5,7 @@ import {
   accounting,
   chart,
   csv,
+  currencyLabel,
   dated,
   labels,
   problem,
@@ -181,7 +182,7 @@ function View({
     labels[tab],
     account && account.account_code + ' ' + account.account_name,
     withDates ? 'من ' + range.from + ' إلى ' + range.to : 'بتاريخ ' + day(),
-    visible?.currency,
+    visible?.currency ? currencyLabel(visible.currency) : '',
     visible?.more !== undefined ? 'صفحة ' + page : '',
     term ? 'بحث: ' + term : '',
   ]

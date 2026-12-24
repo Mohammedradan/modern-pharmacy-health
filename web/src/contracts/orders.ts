@@ -48,7 +48,7 @@ export const orderQueueRowSchema = z.object({
   approvalRequired: z.boolean().optional(),
   canDecide: z.boolean().optional(),
   waitingSince: optional.optional(),
-  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
+  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
   address: optional.optional(),
   notes: optional.optional(),
 }) satisfies z.ZodType<OrderQueueRow>;
@@ -133,7 +133,7 @@ export const orderDetailSchema = z.object({
   approval_required: z.int().min(0).max(1).optional(),
   approvalRequired: z.boolean().optional(),
   canDecide: z.boolean().optional(),
-  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
+  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
 }) satisfies z.ZodType<OrderDetail>;
 type _detailExact = Expect<Equals<z.infer<typeof orderDetailSchema>, OrderDetail>>;
 

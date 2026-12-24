@@ -19,29 +19,9 @@ const styleRoots = [
 // Existing exceptions are frozen by file + property + value. Counts allow the
 // old declarations to be removed, but any new occurrence requires an explicit
 // review and a reason before the baseline can be updated.
-const PHYSICAL_DECLARATION_ALLOWLIST = {
-  'server/public/admin-shell.css': ['left: 0', 'right: 0'],
-  'server/public/care.css': ['left: -5px', 'left: 18%'],
-  'server/public/catalog-browser.css': ['text-align: right', 'text-align: right'],
-  'server/public/design.css': ['text-align: right'],
-  'server/public/entity-portal.css': ['text-align: right'],
-  'server/public/inventory.css': ['text-align: right'],
-  'server/public/platform-shell.css': ['right: 0', 'left: auto'],
-  'server/public/purchasing.css': ['text-align: right'],
-  'server/public/storefront.css': ['text-align: left'],
-  'server/public/treatment-review.css': ['text-align: right'],
-  'web/src/access/access.css': ['padding-left: 48px', 'text-align: right', 'left: 1px'],
-  'web/src/catalog/catalog.css': ['text-align: right', 'text-align: left'],
-  'web/src/inventory/inventory.css': ['text-align: right'],
-  'web/src/pos/pos.css': ['margin-right: auto'],
-  'web/src/store/store.css': [
-    'text-align: right',
-    'text-align: right',
-    'left: 50%',
-    'margin-right: 4px'
-  ],
-  'web/src/style.css': ['text-align: right'],
-};
+// Phase 5 eliminated all legacy physical-direction CSS declarations across both
+// server/public and web/src. Keep the allowlist empty so future styles stay strictly logical.
+const PHYSICAL_DECLARATION_ALLOWLIST = {};
 
 const DECLARATION_PATTERN =
   /(?:^|[;{])\s*(left|right|inset-left|inset-right|margin-left|margin-right|padding-left|padding-right|border-left(?:-[\w-]+)?|border-right(?:-[\w-]+)?|scroll-margin-left|scroll-margin-right|scroll-padding-left|scroll-padding-right|float|clear|text-align)\s*:\s*([^;{}]+)/gi;
@@ -110,6 +90,11 @@ test('CSS adds no new physical-direction declarations in platform or React style
     }
   }
 
+  assert.equal(
+    observed.size,
+    0,
+    'Expected zero physical-direction CSS declarations across server/public and web/src, found: ' + [...observed.keys()].join(', ')
+  );
   assert.deepEqual(
     violations,
     [],
@@ -160,5 +145,5 @@ test('React dashboard uses logical search and text alignment', () => {
   assert.match(shellStyles, /\.search\s*\{[^}]*margin-inline-end:\s*auto;/s);
   assert.match(shellStyles, /^table\s*\{[^}]*text-align:\s*start;/m);
   assert.match(shellStyles, /\.staff-navigation \.nav-group-toggle\s*\{[^}]*text-align:\s*start;/s);
-  assert.match(shellStyles, /\.metrics strong\s*\{[^}]*direction:\s*ltr;[^}]*text-align:\s*right;/s);
+  assert.match(shellStyles, /\.metrics strong\s*\{[^}]*direction:\s*ltr;[^}]*text-align:\s*end;/s);
 });

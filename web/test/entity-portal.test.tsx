@@ -154,11 +154,37 @@ it('requests review after creating an offer when the category does not auto-publ
   await actor.type(screen.getByLabelText('عنوان العرض'), 'عرض تجريبي');
   await actor.selectOptions(screen.getByLabelText('نوع المحتوى'), 'offer');
   fireEvent.change(screen.getByLabelText('تاريخ بداية العرض'), { target: { value: '2026-12-20T10:00' } });
-  await actor.type(screen.getByLabelText(/السعر بوحدة العملة الصغرى · YER/), '25');
+  await actor.type(screen.getByLabelText(/السعر بوحدة العملة الصغرى · ر\.ي/), '25');
   await actor.click(screen.getByRole('button', { name: 'حفظ وإرسال العرض' }));
   expect(await screen.findByText(/تم إرسال العرض إلى إدارة المنصة للمراجعة/)).toBeTruthy();
   expect(mocks.request).toHaveBeenCalledWith('/entity/offers', expect.objectContaining({
     method: 'POST',
     body: expect.objectContaining({ title: 'عرض تجريبي', priceMinor: '25' }),
   }));
+});
+
+it('asks for confirmation before pausing or deleting an offer and aborts cleanly on cancel', async () => {
+  const actor = userEvent.setup();
+  const draftOffer = { ...offer, offerId: 'offer-2', title: 'مسودة عرض', status: 'draft' };
+  mocks.request.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (path === '/entity/profile') return { profile };
+    if (path === '/entity/offers?limit=100&workspace=1') {
+      return { total: 2, byStatus: { draft: 1, pending_review: 0, published: 1, paused: 0, rejected: 0 }, offers: [offer, draftOffer] };
+    }
+    if (path === '/entity/offers/offer-2' && options?.method === 'DELETE') return { deleted: true };
+    throw new Error('Unexpected request: ' + path);
+  });
+  render(<EntityPortal />);
+  await screen.findByText('عرض السنة');
+
+  await actor.click(screen.getByRole('button', { name: 'إيقاف مؤقت' }));
+  const pauseDialog = screen.getByRole('alertdialog', { name: 'إيقاف العرض مؤقتًا' });
+  expect(within(pauseDialog).getByRole('button', { name: 'إلغاء' })).toBeTruthy();
+  await actor.click(within(pauseDialog).getByRole('button', { name: 'إلغاء' }));
+  expect(mocks.request.mock.calls.some((call) => call[1]?.method === 'PATCH')).toBe(false);
+
+  await actor.click(screen.getByRole('button', { name: 'حذف المسودة' }));
+  const deleteDialog = screen.getByRole('alertdialog', { name: 'حذف مسودة العرض' });
+  await actor.click(within(deleteDialog).getByRole('button', { name: 'إلغاء' }));
+  expect(mocks.request.mock.calls.some((call) => call[1]?.method === 'DELETE')).toBe(false);
 });

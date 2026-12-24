@@ -298,7 +298,7 @@
   min-height: 46px;
 }
 #password-help { margin: 0; font-size: var(--text-sm); color: var(--muted); }
-.back-link { width: 100%; margin-bottom: 6px; border-radius: var(--radius-control); min-height: 42px; }
+.back-link { width: 100%; margin-bottom: 6px; border-radius: var(--radius-control); min-height: var(--control-h); }
 @media (max-width: 600px) { #dynamic-fields { grid-template-columns: 1fr; } }
 
 /* ---- Responsive ---- */

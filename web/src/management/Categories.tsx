@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
+import { activeStatuses, statusLabel } from '../lib/statuses';
 import { Button, Notice, SearchField } from '../ui/controls';
 import { confirmDiscard, useUnsavedChanges } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
@@ -71,7 +72,7 @@ export function Categories({ workspace }: { workspace: Workspace }) {
   }
   return <section className="management-page">
     <header className="management-heading"><div><span>إدارة التسجيل والجهات</span><h1>الفئات والجهات</h1><p>إعداد أنواع الحسابات ومتطلبات التسجيل الذاتي واعتماد الجهات.</p></div>
-      <div className="management-actions"><Button icon="refresh" onClick={() => void load()}>تحديث</Button>{canManage && <Button icon="plus" onClick={() => void show(null, true)}>فئة جديدة</Button>}</div>
+      <div className="management-actions"><Button className="quiet management-refresh" icon="refresh" onClick={() => void load()}>تحديث</Button>{canManage && <Button icon="plus" onClick={() => void show(null, true)}>فئة جديدة</Button>}</div>
     </header>
     {notice && <Notice kind="success">{notice}</Notice>}{error && <Notice kind="error">{error}</Notice>}
     {(create || edit) && <form key={edit?.code ?? 'new'} className="management-form" onChange={() => setDirty(true)} onSubmit={(event) => { event.preventDefault(); void save(new FormData(event.currentTarget)); }}>
@@ -96,7 +97,7 @@ export function Categories({ workspace }: { workspace: Workspace }) {
         { label: 'الفئة', cell: (row) => <><strong>{row.nameAr}</strong><small dir="ltr">{row.code}</small></> },
         { label: 'التسجيل الذاتي', cell: (row) => row.allowSelfRegistration ? 'متاح' : 'متوقف' },
         { label: 'الاعتماد', cell: (row) => row.requiresAdminApproval ? 'مطلوب' : 'غير مطلوب' },
-        { label: 'الحالة', cell: (row) => row.isActive === false ? 'متوقفة' : 'نشطة' },
+        { label: 'الحالة', cell: (row) => <span className={'management-status status-badge ' + (row.isActive === false ? 'inactive' : 'active')}>{statusLabel(activeStatuses, row.isActive === false ? 'inactive' : 'active')}</span> },
         { label: 'الإجراء', cell: (row) => canManage ? <Button className="quiet" onClick={() => void show(row)}>تعديل</Button> : '—' },
       ]} />
     <Pagination page={page} pages={pageCount(filtered.length, page, visible.length)} onChange={setPage} />

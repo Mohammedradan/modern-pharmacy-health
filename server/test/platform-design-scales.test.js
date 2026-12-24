@@ -100,8 +100,8 @@ test('storefront imports the canonical token source for every public entry point
 
 test('storefront RTL accents and English product labels use explicit logical direction', () => {
   const storefront = read('storefront.css');
-  assert.match(storefront, /\.product-english\s*\{[^}]*direction:ltr;[^}]*text-align:left/s,
-    'English product labels remain intentionally LTR and left aligned');
+  assert.match(storefront, /\.product-english\s*\{[^}]*direction:ltr;[^}]*text-align:(?:start|left)/s,
+    'English product labels remain intentionally LTR and inline-start aligned');
   assert.match(storefront, /\.notice\{[^}]*border-inline-start:4px solid var\(--accent\)/);
   assert.doesNotMatch(storefront, /border-right(?:-color)?\s*:/,
     'storefront notice accent edge must use logical inline positioning');

@@ -24,6 +24,7 @@ import {
 import './style.css';
 import './management/management.css';
 
+import { confirmAction } from './ui/confirm';
 import { Button, Icon, Notice } from './ui/controls';
 import { canLeave, hasUnsavedChanges } from './ui/unsaved';
 import { Metric, Panel } from './ui/data';
@@ -309,7 +310,7 @@ function Dashboard({
       value: data.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
       path: '/app/review',
-      tone: 'violet',
+      tone: 'purple',
     },
     {
       title: 'العملاء النشطون',
@@ -364,7 +365,7 @@ function Dashboard({
           <p>
             نظرة على نشاط {data.branchName}
           </p>
-          <Button icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
+          <Button className="quiet refresh-control" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
           <small>آخر تحديث {time(data.asOf)}</small>
         </section>
         {!!metrics.length && (
@@ -463,6 +464,15 @@ function DrawerAccount({ name, role }: { name: string; role: string }) {
   const [error, setError] = useState('');
   async function signOut() {
     if (busy) return;
+    if (
+      !(await confirmAction('هل تريد تسجيل الخروج من هذا الجهاز؟', {
+        title: 'تأكيد تسجيل الخروج',
+        confirmLabel: 'تسجيل الخروج',
+        cancelLabel: 'إلغاء',
+        destructive: true,
+      }))
+    )
+      return;
     setBusy(true);
     setError('');
     try { await logout(); location.replace('/app/login'); }

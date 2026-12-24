@@ -435,7 +435,7 @@ export function Team({
           </small>
         </div>
         <div className="team-buttons">
-          <Button className="quiet" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
+          <Button className="quiet refresh-control" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
           {ready && staff && matrix && (
             <Button
               icon="lock"

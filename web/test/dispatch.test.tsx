@@ -250,3 +250,26 @@ it('shows which item is short when an order cannot be reserved', () => {
   expect(message(conflict('المخزون غير كافٍ من «دواء»: المتاح 2 علبة والمطلوب 5 علبة.'))).toMatch(/«دواء»: المتاح 2/);
   expect(message(conflict('Insufficient eligible stock'))).toBe('لا يتوفر مخزون صالح يكفي لحجز الطلب.');
 });
+
+it('highlights waiting orders exceeding two hours with the overdue badge class', async () => {
+  const overdueRow = {
+    ...row,
+    id: 'o-late',
+    status: 'submitted',
+    waitingSince: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+  };
+  request.mockResolvedValueOnce({
+    ...queue,
+    rows: [overdueRow],
+    total: 1,
+    counts: { submitted: 1 },
+    review: true,
+    approve: false,
+    dispatch: false,
+  });
+  render(<Dispatch viewerId="u" mode="orders" branchId="B" branchName="الفرع" permissions={[]} />);
+  await screen.findByText('ORD-001');
+  const badge = document.querySelector('.dispatch-waiting-badge.is-overdue');
+  expect(badge).toBeTruthy();
+  expect(badge?.textContent).toMatch(/منذ/);
+});

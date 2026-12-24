@@ -33,7 +33,8 @@
   gap: var(--s1);
 }
 .till h1 {
-  font-size: 24px;
+  font-size: var(--text-display);
+  font-weight: 800;
 }
 .till small,
 .till-modal small,
@@ -112,7 +113,7 @@
   border-radius: var(--radius-control);
 }
 .till-products span svg:last-child {
-  margin-right: auto;
+  margin-inline-end: auto;
   color: var(--brand);
 }
 .till-products strong {
@@ -474,7 +475,7 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
-@media (max-width: 1050px) {
+@media (max-width: 1220px) {
   .till-search,
   .till-basket {
     padding: 12px;
@@ -494,7 +495,7 @@
     gap: var(--s3);
   }
   .till h1 {
-    font-size: 20px;
+    font-size: var(--text-display);
   }
   .till > .till-head > div:first-child {
     width: 100%;

@@ -21,7 +21,8 @@
   flex-wrap: wrap;
 }
 .team-head h1 {
-  font-size: 26px;
+  font-size: var(--text-display);
+  font-weight: 800;
 }
 .team-head small {
   font-size: var(--text-xs);
@@ -35,6 +36,8 @@
 .team-head .quiet {
   background: var(--surface);
   border: 1px solid var(--line-control);
+  min-height: var(--touch);
+  min-width: var(--touch);
 }
 .team-buttons {
   flex-wrap: wrap;
@@ -116,8 +119,8 @@
   font-size: var(--text-lg);
 }
 .team-page tr:nth-child(3n + 2) .team-symbol {
-  color: var(--violet);
-  background: var(--violet-soft);
+  color: var(--purple);
+  background: var(--purple-soft);
 }
 .team-page tr:nth-child(3n) .team-symbol {
   color: var(--warning);
@@ -558,7 +561,7 @@ button.team-role-chip .team-chip-icon,
   overflow: auto;
 }
 
-@media (min-width: 601px) {
+@media (min-width: 741px) {
   .team-matrix-filters {
     grid-template-columns: minmax(130px, 0.9fr) minmax(170px, 1.4fr) minmax(130px, 0.9fr);
     align-items: end;
@@ -567,7 +570,7 @@ button.team-role-chip .team-chip-icon,
 
 @media (max-width: 740px) {
   .team-head h1 {
-    font-size: 19px;
+    font-size: var(--text-display);
   }
   .team-head .ui-button {
     font-size: var(--text-xs);

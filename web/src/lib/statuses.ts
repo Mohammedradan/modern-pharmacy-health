@@ -14,8 +14,12 @@ export const offerStatuses = {
 } satisfies Record<Offer['status'], StatusPresentation>;
 export const entityStatuses = {
   pending: warning('بانتظار الاعتماد'), approved: success('حساب معتمد'),
-  suspended: warning('حساب موقوف'), rejected: danger('مرفوض'),
+  suspended: danger('حساب موقوف'), rejected: danger('مرفوض'),
 } satisfies Record<EntityProfile['status'], StatusPresentation>;
+export const activeStatuses = {
+  active: success('نشط'),
+  inactive: danger('موقوف'),
+} satisfies Record<'active' | 'inactive', StatusPresentation>;
 export const orderStatuses = {
   submitted: neutral('جديد'), under_review: warning('قيد المراجعة'), accepted: success('مقبول'),
   preparing: warning('قيد التجهيز'), ready: success('جاهز'), dispatched: warning('خرج للتوصيل'),

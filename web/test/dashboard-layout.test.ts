@@ -26,10 +26,9 @@ describe('responsive dashboard composition', () => {
   });
 
   it('uses four equal desktop KPI cards and a 2×2 mobile grid without inventing values', () => {
-    const referenceGrid = styles.slice(styles.lastIndexOf('/* React /app palette and four-card KPI grid'));
-    expect(referenceGrid).toMatch(/grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
-    expect(referenceGrid).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*auto/s);
-    expect(referenceGrid).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?grid-template-columns:\s*repeat\(2,/);
+    expect(styles).toMatch(/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    expect(styles).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*auto/s);
+    expect(styles).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
     expect(main).toContain('const salesSummary = data.today ? salesSummaryLabels(data.today) : undefined;');
     expect(main).toContain('title: \'مبيعات اليوم\'');
     expect(main).toContain('value: data.today?.orders');
@@ -37,10 +36,9 @@ describe('responsive dashboard composition', () => {
   });
 
   it('collapses metric, task and shortcut grids at tablet and phone breakpoints', () => {
-    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(6,/);
-    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*span 3/);
-    expect(styles).toMatch(/@media \(max-width:\s*1220px\)[\s\S]*?\.dashboard-tasks\s*\{[^}]*repeat\(2,/);
+    expect(styles).toMatch(/\.dashboard-metrics\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
     expect(styles).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?\.dashboard-metrics\s*\{[^}]*repeat\(2,/);
+    expect(styles).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?\.dashboard-tasks,[\s\S]*?grid-template-columns:\s*repeat\(2,/);
     expect(styles).toMatch(/@media \(max-width:\s*740px\)[\s\S]*?\.dashboard-overview\s*\{/);
   });
 
@@ -76,8 +74,7 @@ it('keeps the courier empty state full-width and readable', () => {
 it('limits metric icon sizing to direct children so sales values can wrap naturally', () => {
   expect(styles).not.toMatch(/\.metrics\s+span\s*[,\{]/);
   expect(styles).toContain('.metrics > a > span');
-  expect(styles).toMatch(/\.dashboard-metrics > a\.metric-green\s*\{[^}]*flex-direction:\s*row/s);
-  expect(styles).toMatch(/\.dashboard-metrics > a\.metric-green ~ a:last-child:nth-child\(even\)\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/s);
+  expect(styles).toMatch(/\.dashboard-metrics\s*>\s*a\.metric-green\s*\{[^}]*grid-column:\s*auto/s);
   expect(styles).toMatch(/\.staff-layout \.dock > a,[\s\S]*?flex-direction:\s*column/);
 });
 

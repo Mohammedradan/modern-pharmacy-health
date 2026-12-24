@@ -15,7 +15,7 @@
 }
 .product-card:hover { border-color: var(--brand-line); box-shadow: var(--shadow-md); transform: translateY(-2px); }
 .product-card > h2 { font-size: 1.05rem; font-weight: 750; margin: 0; line-height: 1.5; }
-.product-card .sku { font-size: var(--text-sm); color: var(--muted); direction: ltr; text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.product-card .sku { font-size: var(--text-sm); color: var(--muted); direction: ltr; text-align: end; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .product-meta { display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: var(--s-xs) var(--s3); font-size: var(--text-base); padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-top: 2px; }
 .product-meta span:nth-child(odd) { color: var(--muted); }
 .product-meta span:nth-child(even) { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
@@ -46,7 +46,7 @@
 .detail-summary strong, .detail-list-item strong { font-size: var(--text-base); color: var(--ink); line-height: 1.5; overflow-wrap: anywhere; }
 .detail-list { display: flex; flex-wrap: wrap; gap: var(--s-sm); }
 .detail-list-item { flex: 1 1 160px; align-items: flex-start; }
-.price-value { font-variant-numeric: tabular-nums; direction: ltr; text-align: right; }
+.price-value { font-variant-numeric: tabular-nums; direction: ltr; text-align: end; }
 .product-detail h3 { margin: 22px 0 10px; font-size: var(--text-lg); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .detail-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .detail-actions button:disabled { opacity: .6; cursor: wait; }

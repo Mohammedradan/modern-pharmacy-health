@@ -97,7 +97,7 @@
     margin: 0;
     padding: var(--s3) 6px calc(var(--s3) + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--rail-line);
-    background: #0a1a17;
+    background: var(--dark-page);
     box-sizing: border-box;
   }
   .admin-shell .nav-drawer .sidebar-account .profile {
@@ -117,14 +117,14 @@
     min-height: 44px;
     margin: 0;
     padding: 9px 12px;
-    color: #ffb4ab;
+    color: var(--rail-danger);
     background: transparent;
     box-sizing: border-box;
   }
   .admin-shell .nav-drawer .sidebar-account .logout:hover,
   .admin-shell .nav-drawer .sidebar-account .logout:focus-visible {
-    color: #ffd0d0;
-    background: #4a1d1d;
+    color: var(--rail-danger-hover);
+    background: var(--rail-danger-bg);
   }
   .admin-shell .nav-drawer .sidebar-account .logout .icon {
     flex: 0 0 19px;
@@ -252,7 +252,7 @@
 }
 .topbar-action:hover { background: var(--brand-soft); border-color: var(--brand-line); }
 .topbar-actions .topbar-action:first-of-type {
-  background: var(--brand); color: #fff; border-color: var(--brand);
+  background: var(--brand); color: var(--on-solid); border-color: var(--brand);
 }
 .topbar-actions .topbar-action:first-of-type:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
 .topbar-action .icon { width: 17px; height: 17px; }
@@ -313,10 +313,10 @@
 
 /* ---------- Toast fired by shell events ---------- */
 .admin-shell-message {
-  position: fixed; bottom: 24px; left: 0; right: 0; margin-inline: auto;
+  position: fixed; bottom: 24px; inset-inline: 0; margin-inline: auto;
   width: max-content; max-width: min(92vw, 560px);
   z-index: var(--z-toast);
-  background: var(--ink); color: #fff;
+  background: var(--ink); color: var(--on-solid);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: var(--radius-control); padding: 12px 18px; font-size: var(--text-base); font-weight: 600;
   line-height: 1.6;

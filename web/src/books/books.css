@@ -22,7 +22,8 @@
   justify-content: space-between;
 }
 .books h1 {
-  font-size: 24px;
+  font-size: var(--text-display);
+  font-weight: 800;
   margin: 0 0 6px;
 }
 .books-head a,
@@ -99,7 +100,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s-md);
 }
-@media (max-width: 1100px) {
+@media (max-width: 1220px) {
   .books-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .books-stats .panel {
@@ -154,9 +155,9 @@
   font-size: var(--text-xs);
 }
 .books .books-dialog {
-  max-width: min(94vw, 510px);
+  max-width: min(94vw, 660px);
   width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .books-dialog p {
   margin: 14px 0;
@@ -172,7 +173,77 @@
   border-top: 1px solid var(--line);
   padding: 14px 0;
 }
-@media (max-width: 800px) {
+.books-journal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+.books-journal-desc {
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.books-journal-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.books-journal-table {
+  width: 100%;
+  min-width: 340px;
+  border-collapse: collapse;
+  text-align: start;
+  background: var(--surface);
+}
+.books-journal-table th,
+.books-journal-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+  vertical-align: top;
+}
+.books-journal-table thead th {
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.books-journal-table td strong {
+  display: block;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.books-journal-table td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+.books-journal-table .num-col {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  min-width: 96px;
+}
+.books-journal-table tfoot .books-journal-totals {
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  font-weight: 800;
+}
+.books-journal-table tfoot th,
+.books-journal-table tfoot td {
+  border-bottom: 0;
+  border-top: 2px solid var(--brand-line);
+}
+@media (max-width: 991px) {
   .books-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-sm);
@@ -199,7 +270,7 @@
     flex-basis: 42%;
   }
   .books h1 {
-    font-size: 20px;
+    font-size: var(--text-display);
   }
   .books-tools label:not(.ui-search) {
     flex: 1 0 45%;
@@ -346,7 +417,7 @@
   border-radius: inherit;
   background: var(--brand-primary, var(--brand));
 }
-@media (max-width: 900px) {
+@media (max-width: 991px) {
   .books-report-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {

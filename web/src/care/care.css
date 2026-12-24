@@ -23,7 +23,8 @@
   margin-inline-end: auto;
 }
 .care h1 {
-  font-size: clamp(21px, 3vw, 30px);
+  font-size: var(--text-display);
+  font-weight: 800;
 }
 .care h2 {
   font-size: 18px;
@@ -34,6 +35,9 @@
 }
 .care a {
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
 }
 .care-nav {
   display: grid;
@@ -76,7 +80,7 @@
   background: var(--surface);
   padding: clamp(14px, 2vw, 26px);
   border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
+  border-radius: var(--radius-card);
   box-shadow: 0 6px 18px rgb(16 42 38 / 3%);
 }
 .care-panel:focus {
@@ -175,7 +179,7 @@
 .care details form {
   margin-top: 14px;
 }
-@media (max-width: 940px) {
+@media (max-width: 991px) {
   .care-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -277,7 +281,7 @@
   background: var(--danger-soft);
 }
 
-@media (max-width: 940px) {
+@media (max-width: 991px) {
   .care-head-actions {
     width: 100%;
     justify-content: space-between;

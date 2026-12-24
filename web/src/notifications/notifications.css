@@ -36,7 +36,7 @@
   border: 2px solid var(--surface);
   border-radius: var(--radius-pill);
   background: var(--danger-hover);
-  color: #fff;
+  color: var(--on-solid);
   font-size: var(--text-2xs);
   font-weight: 700;
   line-height: 1;

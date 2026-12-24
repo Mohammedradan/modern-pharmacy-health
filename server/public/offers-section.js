@@ -9,7 +9,7 @@ const api = createPlatformApi();
 const KIND_LABELS = { offer: 'عرض', service: 'خدمة', package: 'باقة' };
 
 function fmtPrice(offer) {
-  const currency = offer.currencyCode || 'YER';
+  const currency = (!offer.currencyCode || offer.currencyCode === 'YER') ? 'ر.ي' : offer.currencyCode;
   try {
     const amount = Number(offer.priceMinor) / 100;
     return new Intl.NumberFormat('ar-YE-u-nu-latn', { maximumFractionDigits: 2 }).format(amount) + ' ' + currency;

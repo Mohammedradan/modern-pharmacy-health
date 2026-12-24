@@ -20,7 +20,8 @@
 .supply h1,
 .su-head h2 {
   margin: 0 0 6px;
-  font-size: 23px;
+  font-size: var(--text-display);
+  font-weight: 800;
 }
 .su-head h2 {
   font-size: 18px;
@@ -63,8 +64,8 @@
   background: var(--brand-soft);
 }
 .su-metrics div:nth-child(3) span {
-  color: var(--violet);
-  background: var(--violet-soft);
+  color: var(--purple);
+  background: var(--purple-soft);
 }
 .su-metrics div:last-child span {
   color: var(--warning);
@@ -180,7 +181,7 @@
 .su-dialog .ui-notice {
   margin-top: 10px;
 }
-@media (max-width: 1050px) {
+@media (max-width: 1220px) {
   .su-metrics {
     grid-template-columns: 1fr 1fr;
     gap: var(--s2);
@@ -192,7 +193,7 @@
     padding-inline: 7px;
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 740px) {
   .supply {
     gap: var(--s3);
   }
@@ -223,7 +224,7 @@
     padding: 2px 4px;
   }
   .supply h1 {
-    font-size: 19px;
+    font-size: var(--text-display);
   }
   .su-head .ui-button,
   .su-actions .ui-button {

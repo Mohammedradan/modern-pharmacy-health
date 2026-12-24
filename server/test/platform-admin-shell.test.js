@@ -57,7 +57,7 @@ test('all public HTML stylesheets carry the current WebView cache version', () =
 
 test('mobile RTL drawer anchors to the right and closes on backdrop or link selection', () => {
   const styles = read('platform-shell.css');
-  assert.match(styles, /\.nav-drawer\s*\{[^}]*right:\s*0;[^}]*left:\s*auto;[^}]*transform:\s*translateX\(100%\);/s);
+  assert.match(styles, /\.nav-drawer\s*\{[^}]*inset-inline-end:\s*0;[^}]*inset-inline-start:\s*auto;[^}]*transform:\s*translateX\(100%\);/s);
   assert.match(styles, /\.nav-drawer::backdrop\s*\{[^}]*background:/s);
   assert.match(styles, /\.nav-drawer \.sidebar-links a \{ min-height: 44px; \}/);
   for (const script of ['platform-shell.js', 'admin-shell.js']) {
@@ -213,7 +213,7 @@ test('admin drawer stacks full-width touch rows and pins its account footer abov
   assert.match(admin, /\.admin-shell \.nav-drawer\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*height:\s*100dvh;[^}]*overflow:\s*hidden;/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*width:\s*100%/s);
   assert.match(admin, /\.admin-shell \.nav-drawer \.nav-group a\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px/s);
-  assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*#ffb4ab/i);
+  assert.match(admin, /\.admin-shell \.nav-drawer \.sidebar-account \.logout\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*44px;[^}]*color:\s*(?:var\(--rail-danger\)|#ffb4ab)/i);
 });
 
 

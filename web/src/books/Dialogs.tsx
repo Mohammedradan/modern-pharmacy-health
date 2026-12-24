@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { writer, type Change } from '../command';
 import { Button, Notice } from '../ui/controls';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
-import { details, formatter, problem, type Period } from './model';
+import { currencyLabel, details, formatter, localizeJournalDescription, problem, type Period } from './model';
 export function Journal({ branch, id, close }: { branch: string; id: string; close: () => void }) {
   const [data, set] = useState<Awaited<ReturnType<typeof details>>>(),
     [error, fail] = useState('');
@@ -22,25 +22,76 @@ export function Journal({ branch, id, close }: { branch: string; id: string; clo
     };
   }, [branch, id]);
   const j = data?.journal;
+  const fmt = data ? formatter(data.base) : (v: string) => v;
+  const totalDebit = j ? j.lines.reduce((sum, l) => sum + BigInt(l.debit_base_minor), 0n) : 0n;
+  const totalCredit = j ? j.lines.reduce((sum, l) => sum + BigInt(l.credit_base_minor), 0n) : 0n;
   return (
-    <DialogFrame className="books-dialog" title="تفاصيل القيد" dismissible onClose={close}>
+    <DialogFrame className="books-dialog books-journal-dialog" title="تفاصيل القيد" dismissible onClose={close}>
       {error ? (
         <Notice kind="error">{error}</Notice>
       ) : data && j ? (
         <>
-          <p>
-            {j.journal_number} · {j.posting_date} · {data.base.code}
-          </p>
-          <p>{j.description}</p>
-          {j.lines.map((l, i) => (
-            <div key={i} className="books-line">
-              <strong>
-                {l.account_code} · {l.account_name}
-              </strong>
-              <p>{l.memo}</p>مدين <bdi>{formatter(data.base)(l.debit_base_minor)}</bdi> · دائن{' '}
-              <bdi>{formatter(data.base)(l.credit_base_minor)}</bdi>
-            </div>
-          ))}
+          <div className="books-journal-meta">
+            <span>
+              رقم القيد: <bdi dir="ltr" className="tabular-nums">{j.journal_number}</bdi>
+            </span>
+            <span>
+              التاريخ: <bdi dir="ltr" className="tabular-nums">{j.posting_date}</bdi>
+            </span>
+            <span>
+              العملة: <strong>{currencyLabel(data.base.code)}</strong>
+            </span>
+          </div>
+          <p className="books-journal-desc">{localizeJournalDescription(j.description)}</p>
+          <div className="books-journal-table-wrap">
+            <table className="books-journal-table">
+              <caption className="sr-only">سطور القيد المحاسبي مدين ودائن</caption>
+              <thead>
+                <tr>
+                  <th scope="col">الحساب والبيان</th>
+                  <th scope="col" className="num-col">مدين</th>
+                  <th scope="col" className="num-col">دائن</th>
+                </tr>
+              </thead>
+              <tbody>
+                {j.lines.map((l, i) => (
+                  <tr key={i}>
+                    <td>
+                      <strong>
+                        <bdi dir="ltr" className="tabular-nums">{l.account_code}</bdi> · {l.account_name}
+                      </strong>
+                      {l.memo && <small>{localizeJournalDescription(l.memo)}</small>}
+                    </td>
+                    <td className="num-col">
+                      {l.debit_base_minor !== '0' ? (
+                        <bdi dir="ltr" className="tabular-nums">{fmt(l.debit_base_minor)}</bdi>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num-col">
+                      {l.credit_base_minor !== '0' ? (
+                        <bdi dir="ltr" className="tabular-nums">{fmt(l.credit_base_minor)}</bdi>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="books-journal-totals">
+                  <th scope="row">الإجمالي</th>
+                  <td className="num-col">
+                    <bdi dir="ltr" className="tabular-nums">{fmt(String(totalDebit))}</bdi>
+                  </td>
+                  <td className="num-col">
+                    <bdi dir="ltr" className="tabular-nums">{fmt(String(totalCredit))}</bdi>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </>
       ) : (
         <Notice kind="loading">تحميل القيد…</Notice>

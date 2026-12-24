@@ -62,7 +62,7 @@ export const treatment = common.extend({
   rejectionReason: optional,
   partnerShareConsent: z.boolean().optional(),
   partnerShareConsentAt: optional,
-  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
+  partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
   unreadCount: z.int().optional(),
   unreadStaffMessages: z.int().optional(),
   quotedTotalMinor: integer.nullish(),

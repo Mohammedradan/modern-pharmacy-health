@@ -5,7 +5,7 @@ import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { useUnsavedGuard } from '../ui/unsaved';
 import { confirmAction } from '../ui/confirm';
 import { isRecord } from '../lib/errors';
-import { formatCurrency } from '../lib/formatters';
+import { currencyDisplay, formatCurrency } from '../lib/formatters';
 import {
   type Access,
   type Change,
@@ -358,7 +358,7 @@ export function Editor({ access, tax, target, close, saved }: Props) {
       percent = before ? Number(((after - before) * 10000n) / before) / 100 : 0;
     const label = (v: string) => formatCurrency(v, currency.minorUnitScale, currency.code);
     return (
-      `سيتغيّر سعر «${unit.name}» بالعملة ${currency.code} من ${label(old.amountMinor)} إلى ${label(amount)} ` +
+      `سيتغيّر سعر «${unit.name}» بالعملة ${currencyDisplay(currency.code)} من ${label(old.amountMinor)} إلى ${label(amount)} ` +
       `(${percent > 0 ? '+' : ''}${percent.toFixed(1)}%). ` +
       (scope === 'global'
         ? 'السعر العام يطبق على كل الفروع التي لا تضع سعرًا خاصًا بها.'
@@ -565,7 +565,7 @@ export function Editor({ access, tax, target, close, saved }: Props) {
                       <select required name="currencyCode" defaultValue="YER">
                         {detail?.currencies.map((c) => (
                           <option key={c.code} value={c.code}>
-                            {c.name} ({c.code}) · {c.minorUnitScale} منازل
+                            {c.name} ({currencyDisplay(c.code)}) · {c.minorUnitScale} منازل
                           </option>
                         ))}
                       </select>

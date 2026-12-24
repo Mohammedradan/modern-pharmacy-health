@@ -53,6 +53,11 @@ export function formatArabicCount(count: number, forms: ArabicCountForms) {
 
 const currencyLabels: Record<string, string> = { YER: 'ر.ي' };
 
+/** Display a currency code in Arabic without exposing raw ISO 'YER' in the UI. */
+export function currencyDisplay(code: string) {
+  return currencyLabels[code] ?? code;
+}
+
 /** Format an integer amount in minor units without floating-point conversion. */
 export function formatCurrency(minor: string | number | bigint, scale: number, currencyCode: string) {
   if (!Number.isInteger(scale) || scale < 0 || scale > 6) {

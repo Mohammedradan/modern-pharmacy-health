@@ -409,7 +409,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         <div className="stock-tools">
           <Button
             icon="refresh"
-            className="quiet"
+            className="quiet refresh-control"
             aria-label="تحديث المخزون"
             onClick={() => refresh('')}
           />
