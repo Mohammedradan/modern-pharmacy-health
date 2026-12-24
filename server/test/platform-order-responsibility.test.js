@@ -37,6 +37,7 @@ import { convertOrderToSale } from '../src/platform/sales/service.js';
 import { createPaymentMethod, issueInvoiceForSale } from '../src/platform/finance/service.js';
 import { createPrescriptionRecord, startPrescriptionReview, decidePrescriptionReview } from '../src/platform/prescriptions/service.js';
 import { updateStoreSettings } from '../src/platform/services/settings.js';
+import { activateOrderPlan, readActiveOrderPlan } from '../src/platform/orders/plan.js';
 
 const NOW = '2026-12-24T10:00:00.000Z';
 const ORIGIN = 'https://pharmacy.example.test';
@@ -290,7 +291,10 @@ test('Rx order tracks sequential pharmacist prescription approval then managemen
   const beforeRx = getOrder(f.db, { branchId: f.branchId, orderId: order.id, workspace: true, viewerUserId: f.manager.userId, now: NOW });
   assert.equal(beforeRx.responsibility.rxPending, true);
   assert.equal(beforeRx.responsibility.next.stepCode, 'prescription_review');
-  assert.deepEqual(beforeRx.responsibility.next.people.map(p => p.displayName), ['خالد صالح', 'أحمد محمد']);
+  // Prescription approval also needs the pharmacist role on the server, so the
+  // branch manager (permission only) must never be advertised here.
+  assert.deepEqual(beforeRx.responsibility.next.people.map(p => p.displayName), ['خالد صالح']);
+  assert.equal(beforeRx.responsibility.next.roleLabel, 'صيدلي');
   assert.equal(beforeRx.responsibility.next.followUp.actionLabel, 'الموافقة على الطلب وقبوله');
   assert.deepEqual(beforeRx.responsibility.next.followUp.people.map(p => p.displayName), ['أحمد محمد', 'مالك الصيدلية']);
 
@@ -381,7 +385,12 @@ test('enforces branch isolation, excludes deactivated staff, protects couriers, 
   assert.equal(forbidden, 403);
 
   // auto_standard auto-accepted order records autoAccepted=true and next responsible staff.
-  updateStoreSettings(f.db, { actorUserId: f.ownerId, patch: { orderApprovalPolicy: 'auto_standard' }, now: NOW });
+  const activePlan = readActiveOrderPlan(f.db);
+  activateOrderPlan(f.db, {
+    actorUserId: f.ownerId,
+    plan: { ...activePlan.plan, orderApprovalPolicy: 'auto_standard' },
+    expectedVersion: activePlan.version, confirm: true, now: NOW,
+  });
   const autoOrder = createOrder(f.db, {
     actorUserId: f.ownerId, branchId: f.branchId, channel: 'manual', customerId: customer.id,
     deliveryMethod: 'pickup', currencyCode: 'YER', contactName: 'عميل آلي', contactPhone: '777200111',

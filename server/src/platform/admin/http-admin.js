@@ -10,6 +10,7 @@ import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from 
 import { listAuditLogs, AuditViewError } from './audit-view.js';
 import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from '../services/reports.js';
 import { readStoreSettings, updateStoreSettings, SettingsError } from '../services/settings.js';
+import { activateOrderPlan, previewOrderPlan, readActiveOrderPlan, readOrderPlanState, OrderPlanError } from '../orders/plan.js';
 import { listPartnerItemMaps, createPartnerItemMap, deletePartnerItemMap } from '../partner/item-map.js';
 import { PartnerError } from '../partner/errors.js';
 
@@ -30,7 +31,8 @@ const STATUS_BY_CODE = Object.freeze({
   BRANCH_CODE_TAKEN: 409, DEFAULT_BRANCH_REQUIRED: 409, LAST_ACTIVE_BRANCH: 409,
   INVALID_BRANCH_REQUEST: 400, INVALID_STAFF_REQUEST: 400, INVALID_PASSWORD: 400,
   CONTACT_REQUIRED: 400, STAFF_NOT_IN_BRANCH: 404, BRANCH_UNAVAILABLE: 404,
-  CURRENCY_UNAVAILABLE: 409, INVALID_FILTER: 400, MIXED_CURRENCY: 409, UNKNOWN_TAB: 400, INVALID_RANGE: 400
+  CURRENCY_UNAVAILABLE: 409, INVALID_FILTER: 400, MIXED_CURRENCY: 409, UNKNOWN_TAB: 400, INVALID_RANGE: 400,
+  PLAN_CHANGED: 409, PLAN_UNCHANGED: 409, PLAN_CONFIRM_REQUIRED: 400, PLAN_INVALID: 400
 });
 
 function mapAdminError(error, onError) {
@@ -45,7 +47,8 @@ function mapAdminError(error, onError) {
       ...(error.rawCode ? { rawCode: error.rawCode } : {}) });
   }
   if (error instanceof StaffAdminError || error instanceof BranchAdminError ||
-      error instanceof AuditViewError || error instanceof ReportError || error instanceof SettingsError) {
+      error instanceof AuditViewError || error instanceof ReportError || error instanceof SettingsError ||
+      error instanceof OrderPlanError) {
     const status = STATUS_BY_CODE[error.code] ?? 400;
     const message = error.code === 'OWNER_ROLE_PROTECTED'
       ? 'صلاحيات دور المالك محمية ولا يمكن تعديلها.'
@@ -107,6 +110,17 @@ export function createAdminHttpHandlers(db, {
       ...(requestedBranchId ? { requestedBranchId } : {}),
       now: clock().toISOString()
     });
+  }
+
+  /**
+   * The order plan is one platform-wide document with no branch context, while
+   * `orders_plan.manage` is a global permission. The branch precondition would
+   * therefore always mismatch a browser that sends its active branch, so it is
+   * dropped here; identity, origin, CSRF and the viewer precondition all stay.
+   */
+  function authorizePlan(method, headers, permissionCode) {
+    const { 'x-expected-branch': _branch, ...rest } = headers;
+    return authorize(method, rest, permissionCode);
   }
 
   function branchIdFrom(query, headers, method, permissionCode) {
@@ -324,6 +338,41 @@ export function createAdminHttpHandlers(db, {
           };
         }
         return response(200, { report });
+      }
+
+      if (path === '/api/v1/admin/orders-plan') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity } = authorizePlan(method, headers, 'settings.manage');
+        return response(200, readOrderPlanState(db, { actorUserId: identity.userId }));
+      }
+
+      if (path === '/api/v1/admin/orders-plan/preview') {
+        if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        authorizePlan(method, headers, 'settings.manage');
+        // The diff is computed against the active plan, so the confirmation the
+        // owner sees is exactly what activation will audit.
+        return response(200, previewOrderPlan({
+          plan: body.plan, baseline: readActiveOrderPlan(db).plan
+        }));
+      }
+
+      if (path === '/api/v1/admin/orders-plan/activate') {
+        if (method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        // Platform-owner only: the plan is one global document, so a branch
+        // manager must never be able to change it.
+        const { identity } = authorizePlan(method, headers, 'orders_plan.manage');
+        const result = activateOrderPlan(db, {
+          actorUserId: identity.userId,
+          plan: body.plan,
+          expectedVersion: body.expectedVersion,
+          confirm: body.confirm === true,
+          requestId: requestId(),
+          now: clock().toISOString()
+        });
+        return response(200, {
+          result,
+          state: readOrderPlanState(db, { actorUserId: identity.userId })
+        });
       }
 
       if (path === '/api/v1/settings') {

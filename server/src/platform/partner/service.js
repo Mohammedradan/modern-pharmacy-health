@@ -5,10 +5,8 @@ import { lookupCatalogBarcode, resolveWholesalePrice } from '../catalog/service.
 import { createOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 import { PARTNER_RETURN_BADGES, PARTNER_SOURCE_LABELS, partnerReturnBadgeLabel } from './badges.js';
 import { assertApiKeyScope } from './keys.js';
+import { exchangeWindowMsFor, partnerResponseWindowMsFor, readActiveOrderPlan } from '../orders/plan.js';
 
-const EXCHANGE_TTL_MS = 24 * 60 * 60 * 1000;
-// Fixed internal 4-hour response window for requests routed to an external partner.
-const INTERNAL_RESPONSE_TIMEOUT_MS = 4 * 60 * 60 * 1000;
 const ROUTABLE_ORDER_STATUSES = new Set(['submitted', 'under_review', 'needs_revalidation']);
 const ROUTABLE_TREATMENT_STATUSES = new Set(['submitted', 'under_review', 'needs_info', 'quoted']);
 const MAX = 9_223_372_036_854_775_807n;
@@ -273,9 +271,9 @@ export function createExchangeRequest(db, {
     idempotencyKey, request, now: at
   }, () => {
     const id = randomUUID();
-    // Expiry is 24h from real reception time so a future-dated catalog price
-    // cannot extend the response window while requests are still fresh.
-    const expiresAt = new Date(Date.now() + EXCHANGE_TTL_MS).toISOString();
+    // Expiry comes from the approved order plan and counts from real reception
+    // time, so a future-dated catalog price cannot extend the response window.
+    const expiresAt = new Date(Date.now() + exchangeWindowMsFor(readActiveOrderPlan(db).plan)).toISOString();
     db.prepare(`INSERT INTO partner_inbound_requests
       (id,partner_profile_id,sender_partner_profile_id,source_type,items_json,currency_code,
        status,created_at,expires_at)
@@ -502,6 +500,13 @@ function routeInternalRequest(db, {
 }) {
   const at = iso(now);
   assertPermission(db, { userId: actorUserId, permissionCode: 'partner_requests.route', branchId: sourceBranchId });
+  const plan = readActiveOrderPlan(db).plan;
+  // The plan may pause external routing entirely; the server refuses to route
+  // even when a client still shows the action.
+  if (plan.partnerRoutingEnabled !== true) {
+    throw new PartnerError('PARTNER_ROUTING_DISABLED', 409,
+      'توجيه الطلبات إلى الصيادلة الشركاء متوقف في خطة الطلبات المعتمدة.');
+  }
   const target = assertApprovedRoutingPartner(db, partnerProfileId);
   const source = assertRoutable(db, { sourceType, sourceId, sourceBranchId });
   const sourceRef = sourceType === 'customer_order'
@@ -511,7 +516,7 @@ function routeInternalRequest(db, {
     throw new PartnerError('MINIMAL_DISCLOSURE_REQUIRED', 409,
       'لا توجد بيانات دواء أو خطوط تسعير كافية للمشاركة مع الشريك دون كشف بيانات طبية.');
   }
-  const expiresAt = new Date(Date.parse(at) + INTERNAL_RESPONSE_TIMEOUT_MS).toISOString();
+  const expiresAt = new Date(Date.parse(at) + partnerResponseWindowMsFor(plan)).toISOString();
   return partnerCommandTx(db, {
     partnerProfileId: target.id, actorUserId, operation: 'partner.route.' + sourceType,
     idempotencyKey, request: { sourceType, sourceId, sourceBranchId, partnerProfileId: target.id }, now: at

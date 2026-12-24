@@ -9,13 +9,14 @@ import {
   connect,
   problem,
   modes,
-  orderApprovalPolicies,
   readPatch,
   type Values,
   type Service,
   type Section,
+  type Tab,
   type Config,
 } from './model';
+import { OrderPlanPanel } from './OrderPlan';
 import { Audit } from './Audit';
 import './settings.css';
 import { formatNumber } from '../lib/formatters';
@@ -81,7 +82,7 @@ function Editor({
   branch: string;
 }) {
   const tabs = available(permissions);
-  const [tab, choose] = useState(tabs[0]),
+  const [tab, choose] = useState<Tab>(tabs[0]),
     [version, bump] = useState(0),
     [dirty, edit] = useState(false),
     [busy, wait] = useState(false),
@@ -92,10 +93,19 @@ function Editor({
     [patch, review] = useState<Values>();
   useUnsavedChanges(dirty);
   useEffect(() => {
+    const current = tab;
+    // The plan tab loads its own state through the plan endpoints.
+    if (current.scope === 'plan') {
+      set(undefined);
+      load(undefined);
+      review(undefined);
+      return;
+    }
+    const scope = current.scope;
     let live = true;
     async function read() {
       const config = await service.load();
-      const values = tab.scope === 'global' ? config.settings : await service.extra(tab.scope);
+      const values = scope === 'global' ? config.settings : await service.extra(scope);
       if (live) {
         set(config);
         load(values);
@@ -108,7 +118,7 @@ function Editor({
       live = false;
     };
   }, [tab, version, service]);
-  async function move(next: Section) {
+  async function move(next: Tab) {
     if (dirty && !(await confirmDiscard())) return;
     edit(false);
     load(undefined);
@@ -120,7 +130,7 @@ function Editor({
     bump((v) => v + 1);
   }
   async function save() {
-    if (!before || !patch || busy) return;
+    if (tab.scope === 'plan' || !before || !patch || busy) return;
     wait(true);
     try {
       const saved = await service.save(tab.scope, before, patch);
@@ -135,22 +145,32 @@ function Editor({
     }
   }
   const scope = tab.scope === 'store' ? branch : 'جميع الفروع';
+  const tabBar = (
+    <div className="pref-tabs" aria-label="أقسام الإعدادات">
+      {tabs.map((s) => (
+        <button
+          key={s.name}
+          type="button"
+          disabled={busy}
+          aria-pressed={s === tab}
+          onClick={() => s !== tab && move(s)}
+        >
+          <Icon name={s.icon} />
+          {s.name}
+        </button>
+      ))}
+    </div>
+  );
+  if (tab.scope === 'plan')
+    return (
+      <div className="pref-grid">
+        {tabBar}
+        <OrderPlanPanel service={service} />
+      </div>
+    );
   return (
     <div className="pref-grid">
-      <div className="pref-tabs" aria-label="أقسام الإعدادات">
-        {tabs.map((s) => (
-          <button
-            key={s.name}
-            type="button"
-            disabled={busy}
-            aria-pressed={s === tab}
-            onClick={() => s !== tab && move(s)}
-          >
-            <Icon name={s.icon} />
-            {s.name}
-          </button>
-        ))}
-      </div>
+      {tabBar}
       <div className="pref-card">
         <div className="pref-top">
           <h2>{tab.name}</h2>
@@ -195,27 +215,6 @@ function Editor({
             <fieldset disabled={busy} className="pref-fields">
               {tab.fields.map((f) => {
                 const v = before[f.key];
-                if (f.key === 'orderApprovalPolicy') {
-                  return (
-                    <fieldset key={f.key} className="pref-radio-group" aria-label={f.label}>
-                      <legend>{f.label}</legend>
-                      {orderApprovalPolicies.map((option) => (
-                        <label key={option.value} className="pref-radio-option">
-                          <input
-                            type="radio"
-                            name={f.key}
-                            value={option.value}
-                            defaultChecked={v === option.value}
-                          />
-                          <span>
-                            <strong>{option.label}</strong>
-                            <small>{option.description}</small>
-                          </span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  );
-                }
                 return typeof v === 'boolean' ? (
                   <label key={f.key} className="pref-toggle">
                     <input type="checkbox" name={f.key} defaultChecked={v} />

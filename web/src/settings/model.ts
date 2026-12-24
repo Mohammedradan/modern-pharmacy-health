@@ -24,6 +24,131 @@ export const orderApprovalPolicies = [
     description: 'تمرّ الطلبات العادية مباشرة للتجهيز، وتبقى طلبات الوصفة بانتظار اعتماد الصيدلي.',
   },
 ] as const;
+/**
+ * «خطة الطلبات» contract. The closed option lists here mirror the server's
+ * `validateOrderPlan`; the server is authoritative and rejects anything else.
+ */
+export const orderPlanWindowOptions = {
+  partnerResponseWindowHours: [2, 4, 8],
+  exchangeWindowHours: [12, 24, 48],
+  reservationTtlHours: [1, 4, 12, 24],
+} as const;
+export const orderPlanFields: { key: keyof OrderPlan; label: string; hint: string }[] = [
+  {
+    key: 'orderApprovalPolicy',
+    label: 'موافقة الإدارة على الطلبات العادية',
+    hint: 'طلبات الوصفة وطلبات الجملة تبقى بموافقة الإدارة مهما كان الاختيار.',
+  },
+  {
+    key: 'partnerRoutingEnabled',
+    label: 'توجيه الطلبات إلى الصيدلي الشريك',
+    hint: 'عند الإيقاف يرفض الخادم أي تحويل ويبقى الطلب في الطابور الداخلي.',
+  },
+  {
+    key: 'partnerResponseWindowHours',
+    label: 'مهلة رد الشريك',
+    hint: 'بعد انتهاء المهلة يُغلق الطلب الموجّه تلقائيًا ويعود للطابور.',
+  },
+  {
+    key: 'exchangeWindowHours',
+    label: 'مهلة التبادل بين صيدليتين شريكتين',
+    hint: 'سجل اتفاق بين الشريكين فقط، ولا يمس مخزوننا.',
+  },
+  {
+    key: 'reservationTtlHours',
+    label: 'مدة حجز المخزون',
+    hint: 'ينتهي الحجز تلقائيًا بعد هذه المدة إن لم يُقبل الطلب.',
+  },
+];
+const hoursWindow = <T extends readonly number[]>(values: T) =>
+  z.union(values.map((value) => z.literal(value)) as unknown as [
+    z.ZodLiteral<T[number]>,
+    z.ZodLiteral<T[number]>,
+    ...z.ZodLiteral<T[number]>[],
+  ]);
+export const orderPlan = z.object({
+  orderApprovalPolicy,
+  partnerRoutingEnabled: flag,
+  partnerResponseWindowHours: hoursWindow(orderPlanWindowOptions.partnerResponseWindowHours),
+  exchangeWindowHours: hoursWindow(orderPlanWindowOptions.exchangeWindowHours),
+  reservationTtlHours: hoursWindow(orderPlanWindowOptions.reservationTtlHours),
+});
+export type OrderPlan = z.infer<typeof orderPlan>;
+export const planStep = z.object({
+  title: text,
+  status: text,
+  role: text,
+  permission: text,
+  decision: text,
+  constraint: text.nullable(),
+});
+export const planTrack = z.object({
+  key: id,
+  title: text,
+  audience: text,
+  note: text,
+  steps: z.array(planStep),
+});
+export const planChange = z.object({
+  key: id,
+  label: text,
+  before: z.unknown(),
+  beforeLabel: text,
+  after: z.unknown(),
+  afterLabel: text,
+});
+export const planRule = z.object({ key: id, label: text, detail: text });
+const planDocument = {
+  plan: orderPlan,
+  tracks: z.array(planTrack),
+  fixedRules: z.array(planRule),
+  changes: z.array(planChange),
+};
+export const planPreview = z.object({
+  ...planDocument,
+  options: z.record(z.string(), z.unknown()).optional(),
+});
+export const planHistoryEntry = z.object({
+  version: z.int().min(0),
+  summary: text,
+  approvedAt: text.nullable(),
+  approvedBy: text.nullable(),
+  approvedByName: text,
+});
+export const planState = z.object({
+  ...planDocument,
+  version: z.int().min(0),
+  approvedAt: text.nullable(),
+  approvedBy: text.nullable(),
+  canApprove: flag,
+  history: z.array(planHistoryEntry),
+  options: z.record(z.string(), z.unknown()).optional(),
+});
+export type PlanState = z.infer<typeof planState>;
+export type PlanTrack = z.infer<typeof planTrack>;
+export type PlanChange = z.infer<typeof planChange>;
+export const planActivation = z.object({
+  result: z.object({ version: z.int(), summary: text, changes: z.array(planChange) }),
+  state: planState,
+});
+/** Only the fields the owner actually moved, in the order the screen shows them. */
+export function planEdits(active: OrderPlan, draft: OrderPlan) {
+  const patch: Partial<OrderPlan> = {};
+  for (const { key } of orderPlanFields) {
+    if (active[key] !== draft[key]) Object.assign(patch, { [key]: draft[key] });
+  }
+  return patch;
+}
+export function planProblem(e: unknown) {
+  if (isApiError(e)) {
+    if (e.code === 'PLAN_CHANGED') return 'اعتُمدت نسخة أحدث من الخطة. حدّث الشاشة وراجع الفروق قبل الاعتماد.';
+    if (e.code === 'PLAN_UNCHANGED') return 'لا توجد تغييرات لاعتمادها.';
+    if (e.code === 'PLAN_CONFIRM_REQUIRED') return 'اعتماد الخطة يتطلب تأكيدًا صريحًا من المالك.';
+    if (e.code === 'PLAN_INVALID') return 'قيمة خارج الخيارات المسموحة. اختر أحد الخيارات المعروضة.';
+    if (e.status === 403) return 'اعتماد خطة الطلبات من صلاحية المالك فقط.';
+  }
+  return problem(e);
+}
 export const globalSettings = z.object({
   pharmacyName: text.max(120),
   contactPhone: text.max(32),
@@ -34,6 +159,9 @@ export const globalSettings = z.object({
   deliveryFeeMinor: amount,
   minimumOrderMinor: amount,
   ordersEnabled: flag,
+  // Read-only mirror of the active order plan. It is never edited here: the
+  // «خطة الطلبات» screen is the single place that owns it, and the server
+  // overwrites this value on every read.
   orderApprovalPolicy: orderApprovalPolicy.default('manual_approval'),
   maintenanceMode: flag,
   announcement: text.max(300),
@@ -93,7 +221,6 @@ export const sections: Section[] = [
       { key: 'minimumOrderMinor', label: 'الحد الأدنى للطلب', max: 10000000000 },
       { key: 'announcement', label: 'إعلان العملاء', limit: 300 },
       { key: 'ordersEnabled', label: 'استقبال طلبات المتجر' },
-      { key: 'orderApprovalPolicy', label: 'سياسة قبول الطلبات' },
     ],
   },
   {
@@ -143,16 +270,29 @@ export const sections: Section[] = [
     fields: [{ key: 'mode', label: 'سياسة التسجيل' }],
   },
 ];
-/** Always returns at least the global section — the settings editor anchors on the first tab. */
-export function available(permissions: string[]): [Section, ...Section[]] {
+/** The plan tab has no plain fields: it renders the dedicated «خطة الطلبات» screen. */
+export type PlanTab = { name: string; icon: string; scope: 'plan'; fields: []; hint: string };
+export const planTab: PlanTab = {
+  name: 'خطة الطلبات',
+  icon: 'orders',
+  scope: 'plan',
+  fields: [],
+  hint: 'وثيقة واحدة معتمدة تحدد كيف يمرّ الطلب من الإرسال إلى الإغلاق. القواعد الأمنية التسع ثابتة في الخادم ولا تُعدّل من هنا.',
+};
+export type Tab = Section | PlanTab;
+/** Always returns at least the first visible section — the editor anchors on the first tab. */
+export function available(permissions: string[]): [Tab, ...Tab[]] {
   const visible = sections.filter((s) =>
     s.scope === 'global'
       ? permissions.includes('settings.manage')
       : permissions.includes(s.scope === 'store' ? 'storefront.manage' : 'branches.manage'),
   );
-  const first = visible[0];
+  const [first, ...rest] = visible;
   if (!first) throw new Error('لا تتوفر أقسام إعدادات لهذا الحساب.');
-  return [first, ...visible.slice(1)];
+  // The plan sits right after the identity tab, where the orders policy used to be.
+  return permissions.includes('settings.manage')
+    ? [first, planTab, ...rest]
+    : [first, ...rest];
 }
 export function readPatch(section: Section, before: Values, form: FormData) {
   const patch: Values = {};
@@ -240,9 +380,9 @@ export function connect(workspace: Workspace) {
     store: '/branches/' + encodeURIComponent(branch) + '/storefront',
     registration: '/identity/customer-registration-settings',
   };
-  async function request(path: string, body?: object) {
+  async function request(path: string, body?: object, method?: 'GET' | 'PATCH' | 'POST') {
     const opts: PlatformRequestOptions = {
-      method: body ? 'PATCH' : 'GET',
+      method: method ?? (body ? 'PATCH' : 'GET'),
       body,
       expectedViewer: workspace.viewerId,
       expectedBranch: path === paths.registration ? undefined : branch,
@@ -272,6 +412,19 @@ export function connect(workspace: Workspace) {
         : scope === 'store'
           ? storefront.parse(isRecord(result) ? result.settings : undefined)
           : globalSettings.parse(isRecord(result) ? result.settings : undefined);
+    },
+    /** The active plan, its recent approved versions and the locked safety rules. */
+    async plan() {
+      return planState.parse(await request('/admin/orders-plan'));
+    },
+    /** The one preview function the server also uses; never a stored draft. */
+    async previewPlan(candidate: OrderPlan) {
+      return planPreview.parse(await request('/admin/orders-plan/preview', { plan: candidate }, 'POST'));
+    },
+    async activatePlan(candidate: OrderPlan, expectedVersion: number) {
+      return planActivation.parse(
+        await request('/admin/orders-plan/activate', { plan: candidate, expectedVersion, confirm: true }, 'POST'),
+      );
     },
     async logs(filters: Record<string, string>, cursor?: string) {
       const q = new URLSearchParams({ limit: '25' });

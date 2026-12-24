@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customers/accounts.js';
 import {
-  DEFAULT_RESERVATION_TTL_MS,assertOrderDecisionPermission,
+  assertOrderDecisionPermission,
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
   prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,completePickup,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
@@ -45,7 +45,7 @@ function mapError(error,onError,shortageDetails=()=>({})) {
   return response(500,{error:'INTERNAL_ERROR'});
 }
 export function createOrdersHttpHandlers(db,{
-  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=DEFAULT_RESERVATION_TTL_MS,
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=null,
   defaultCountryCode='+967'
 }={}) {
   if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');

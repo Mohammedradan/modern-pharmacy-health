@@ -9,6 +9,7 @@ import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../sto
 import { readStoreSettings } from '../services/settings.js';
 import { reserveStockFefoWithinTransaction, releaseStockReservation, releaseStockReservationWithinTransaction } from '../inventory/service.js';
 import { getOrderResponsibility, roleLabelFor } from './responsibility.js';
+import { readActiveOrderPlan, reservationTtlMsFor } from './plan.js';
 
 export const DEFAULT_RESERVATION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX = 9_223_372_036_854_775_807n;
@@ -257,8 +258,11 @@ export function listCustomerAddresses(db,{branchId,customerId}) {
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
   currencyCode='YER',contactName,contactPhone,deliveryAddress=null,deliveryNotes=null,externalReference=null,lines,
   idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false,expectedReview,
-  partnerProfileId=null,frozenLinePrices=null,reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
-  const ttl=Number(reservationTtlMs);
+  partnerProfileId=null,frozenLinePrices=null,reservationTtlMs=null}) {
+  // The reservation window comes from the approved order plan unless a caller
+  // (demo/seed scripts) passes an explicit value.
+  const planState=readActiveOrderPlan(db);
+  const ttl=Number(reservationTtlMs ?? reservationTtlMsFor(planState.plan));
   if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const selfService = customerSelfService === true;
   if (customerSelfService !== false && typeof customerSelfService !== 'boolean') throw new TypeError('customerSelfService must be a boolean.');
@@ -348,16 +352,18 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     // finalized once the line subtotal is known (see below).
     // Partner wholesale orders always require management approval regardless of policy.
     const storePolicySettings = readStoreSettings(db);
+    // Same snapshot decides the requirement and is frozen on the order, so an
+    // open order always reports the plan version that actually decided it.
     const approvalRequired = partnerPurchase
       ? 1
-      : (storePolicySettings.orderApprovalPolicy === 'auto_standard' ? 0 : 1);
+      : (planState.plan.orderApprovalPolicy === 'auto_standard' ? 0 : 1);
     const storeCheckout = selfService ? storePolicySettings : null;
     const deliveryFeeMinor = storeCheckout && deliveryMethod==='delivery'
       ? BigInt(storeCheckout.deliveryFeeMinor) : 0n;
     if (deliveryFeeMinor > MAX) throw new RangeError('Delivery fee exceeds SQLite integer range.');
-    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,partner_profile_id,status,approval_required,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,partner_profile_id,status,approval_required,plan_version,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,
-        partnerPurchase?partnerProfileId:null,'submitted',approvalRequired,deliveryMethod,
+        partnerPurchase?partnerProfileId:null,'submitted',approvalRequired,planState.version,deliveryMethod,
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),
         deliveryFeeMinor,0n,at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,requires_prescription,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -424,7 +430,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     const hasPrescriptionLine = savedLines.some(line => line.requiresPrescription);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'submitted',toStatus:'submitted',
       event:{channel,deliveryMethod,lineCount:savedLines.length,approvalRequired:approvalRequired===1,
-        requiresPrescription:hasPrescriptionLine,
+        requiresPrescription:hasPrescriptionLine,planVersion:planState.version,
         ...(partnerPurchase ? {partnerProfileId,pricing:'wholesale'} : {})},now:at});
     audit(db,{actorUserId,branchId,action:'order.submitted',type:'order',id:orderId,
       after:{orderNumber,status:'submitted',approvalRequired:approvalRequired===1,
@@ -471,7 +477,7 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
 export function createStorefrontOrder(db, {
   actorUserId, branchId, deliveryMethod, deliveryAddress = null,
   deliveryNotes = null, lines, expectedReview, idempotencyKey, now = new Date().toISOString(),
-  reservationTtlMs = DEFAULT_RESERVATION_TTL_MS
+  reservationTtlMs = null
 }) {
   return createOrder(db, {
     actorUserId, branchId, channel: 'storefront', deliveryMethod,
@@ -483,7 +489,7 @@ export function createStorefrontOrder(db, {
 export function listOrders(db,{branchId,limit=50,status=null}={}) {
   if(!Number.isSafeInteger(limit)||limit<1||limit>100) throw new RangeError('limit must be between 1 and 100.');
   if(status!==null&&!['submitted','under_review','accepted','preparing','ready','dispatched','delivered','rejected','cancelled','delivery_failed','needs_revalidation'].includes(status)) throw new TypeError('Invalid order status filter.');
-  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,approval_required AS approvalRequiredRaw,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,partner_return_badge AS returnBadgeCode,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
+  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,approval_required AS approvalRequiredRaw,plan_version AS planVersion,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,partner_return_badge AS returnBadgeCode,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
     .all(branchId,status,status,limit)
     .map(({returnBadgeCode,approvalRequiredRaw,...row})=>({...row,approvalRequired:approvalRequiredRaw===1,partnerReturnBadge:partnerReturnBadgeLabel(returnBadgeCode)}));
 }
@@ -533,7 +539,7 @@ export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,
     const handoverReady=Boolean(settledSale(db,branchId,orderId));
     const responsibility=getOrderResponsibility(db,{branchId,orderId,order,fulfillment,sale,handoverReady});
     const canDecide=viewerUserId?canDecideOrder(db,{userId:viewerUserId,branchId,order}):undefined;
-    return {...order,approvalRequired:order.approval_required===1,
+    return {...order,approvalRequired:order.approval_required===1,planVersion:order.plan_version,
       ...(canDecide===undefined?{}:{canDecide}),
       partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
       responsibility,
@@ -541,7 +547,8 @@ export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,
       handoverReady};
   }
   const responsibility=getOrderResponsibility(db,{branchId,orderId,order,fulfillment,sale:null,handoverReady:undefined});
-  return {...order,approvalRequired:order.approval_required===1,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),responsibility,lines,events,fulfillment};
+  return {...order,approvalRequired:order.approval_required===1,planVersion:order.plan_version,
+    partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),responsibility,lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {
   const at=iso(now);
@@ -639,8 +646,8 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
   });
 }
 
-export function acceptOrder(db,{actorUserId,branchId,orderId,note=null,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
-  const at=iso(now),ttl=Number(reservationTtlMs);
+export function acceptOrder(db,{actorUserId,branchId,orderId,note=null,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=null}) {
+  const at=iso(now),ttl=Number(reservationTtlMs ?? reservationTtlMsFor(readActiveOrderPlan(db).plan));
   const acceptedNote=optionalText(note,'note',500);
   if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const request=acceptedNote?{orderId,reservationTtlMs:ttl,note:acceptedNote}:{orderId,reservationTtlMs:ttl};

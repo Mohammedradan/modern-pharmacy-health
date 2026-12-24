@@ -125,7 +125,9 @@ test('no page shell regresses its cache-busted stylesheet set', () => {
               ? /\?v=20261220c$/
               : /^\/auth\.css/.test(href)
                 ? /\?v=20261220a$/
-                : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
+                : /^\/admin-pages\.css/.test(href)
+                  ? /\?v=20261224a$/
+                  : page === 'entity-portal.html' && href.startsWith('/entity-portal.css')
                   ? /\?v=20261217b$/
                   : page === 'customer-prescriptions.html' && href.startsWith('/prescription-upload.css')
                     ? /\?v=20261217c$/
