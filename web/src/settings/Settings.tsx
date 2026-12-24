@@ -155,7 +155,7 @@ function Editor({
         <div className="pref-top">
           <h2>{tab.name}</h2>
           <span>{scope}</span>
-          <Button className="quiet" icon="refresh" disabled={busy} onClick={() => move(tab)}>
+          <Button className="quiet refresh-control" icon="refresh" disabled={busy} onClick={() => move(tab)}>
             تحديث البيانات
           </Button>
         </div>

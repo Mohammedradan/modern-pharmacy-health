@@ -164,7 +164,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
         </div>
         <div className="su-actions">
           <Button
-            className="quiet"
+            className="quiet refresh-control"
             icon="refresh"
             onClick={() => {
               say('');

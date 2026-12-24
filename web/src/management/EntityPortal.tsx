@@ -8,7 +8,7 @@ import { Button, Icon, Notice } from '../ui/controls';
 import { DialogActions, DialogFrame } from '../ui/dialog';
 import { confirmDiscard, useUnsavedChanges, useUnsavedGuard } from '../ui/unsaved';
 import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
-import { formatDateTime } from '../lib/formatters';
+import { currencyDisplay, formatDateTime } from '../lib/formatters';
 import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
 import { PartnerIntegrationPanel } from './PartnerIntegrationPanel';
 
@@ -504,11 +504,11 @@ export function EntityPortal() {
             <span className="entity-eyebrow">{profile?.categoryName ?? 'بوابة الشركة / المورد'}</span>
             <h1>{profile?.businessName ?? 'بوابة شركتك'}</h1>
             <p>من هنا تدير بيانات شركتك والعروض أو الخدمات التي تقدمها لعملاء الصيدلية الحديثة.</p>
-            {profile && <span className={'entity-account-status ' + profile.status}>{status}</span>}
+            {profile && <span className={'entity-account-status status-badge ' + profile.status}>{status}</span>}
           </div>
           <div className="entity-welcome-actions">
-            <Button icon="refresh" disabled={loading} onClick={() => void load()}>
-              {loading ? 'جارٍ التحديث…' : 'تحديث البيانات'}
+            <Button className="quiet management-refresh" icon="refresh" disabled={loading} onClick={() => void load()}>
+              {loading ? 'جارٍ التحديث…' : 'تحديث'}
             </Button>
           </div>
         </section>
@@ -557,7 +557,7 @@ export function EntityPortal() {
                   <h2 id="entity-profile-title">بيانات الشركة</h2>
                   <p>هذه هي البيانات المرتبطة بحساب الجهة الحالي.</p>
                 </div>
-                <span className={'entity-account-status ' + profile.status}>{status}</span>
+                <span className={'entity-account-status status-badge ' + profile.status}>{status}</span>
               </div>
               <dl className="entity-profile-details">
                 <div><dt>اسم الشركة</dt><dd>{profile.businessName}</dd></div>
@@ -614,7 +614,7 @@ export function EntityPortal() {
                       <label>نوع المحتوى<select name="kind"><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
                       <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
                       <label>تاريخ بداية العرض<input type="datetime-local" name="startsAt" required /></label>
-                      <label>السعر بوحدة العملة الصغرى · YER (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
+                      <label>السعر بوحدة العملة الصغرى · ر.ي (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
                       <label>نسبة الخصم % (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
                     </div>
                     <div className="management-actions">
@@ -630,7 +630,7 @@ export function EntityPortal() {
                         <div className="entity-offer-main">
                           <div className="entity-offer-title-row">
                             <strong>{offer.title}</strong>
-                            <span className={'entity-offer-status ' + offer.status}>{statusLabel(offerStatuses, offer.status)}</span>
+                            <span className={'entity-offer-status status-badge ' + offer.status}>{statusLabel(offerStatuses, offer.status)}</span>
                           </div>
                           <div className="entity-offer-meta">
                             <span>{offerKindLabels[offer.kind]}</span>
@@ -761,7 +761,7 @@ export function EntityPortal() {
                         {partnerActivity.purchases.map((row) => (
                           <div className="partner-item" key={row.id}>
                             <div className="partner-item-head"><strong>طلب #{row.orderNumber}</strong><span>{row.status}</span></div>
-                            <small className="muted">{formatDate(row.submittedAt)} · {row.currencyCode}</small>
+                            <small className="muted">{formatDate(row.submittedAt)} · {currencyDisplay(row.currencyCode)}</small>
                           </div>
                         ))}
                       </div>

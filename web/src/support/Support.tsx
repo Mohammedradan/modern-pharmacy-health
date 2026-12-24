@@ -56,7 +56,7 @@ export default function Support({ staff }: { staff?: Workspace }) {
           </small>
           <h1>{staff ? 'صندوق الدعم' : 'الدعم والمحادثات'}</h1>
         </div>
-        {!staff && <a href="/app/store">العودة للمتجر ←</a>}
+        {!staff && <a href="/app/store">العودة للمتجر →</a>}
       </div>
       {error ? (
         <Notice kind="error">

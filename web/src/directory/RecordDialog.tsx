@@ -466,12 +466,12 @@ export function RecordDialog({
                 {action}
               </Button>
               {manage && customer && data?.customer.status === 'pending' && (
-                <Button className="quiet" disabled={busy} onClick={() => void reissueEnrollment()}>
+                <Button className="quiet dir-action-wide" disabled={busy} onClick={() => void reissueEnrollment()}>
                   إعادة إصدار رابط التفعيل
                 </Button>
               )}
               {canResetPassword && customer && data?.customer.status === 'active' && (
-                <Button className="quiet" disabled={busy} onClick={() => void issuePasswordReset()}>
+                <Button className="quiet dir-action-wide" disabled={busy} onClick={() => void issuePasswordReset()}>
                   إصدار رابط إعادة تعيين كلمة المرور
                 </Button>
               )}

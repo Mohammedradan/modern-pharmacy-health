@@ -67,7 +67,8 @@ main.access {
   text-decoration: underline;
 }
 .access h1 {
-  font-size: 26px;
+  font-size: var(--text-display);
+  font-weight: 800;
   margin: 30px 0 4px;
 }
 .ac-intro,
@@ -110,12 +111,12 @@ main.access {
   position: relative;
 }
 .ac-secret input {
-  padding-left: 48px;
-  text-align: right;
+  padding-inline-end: 48px;
+  text-align: start;
 }
 .ac-secret button {
   position: absolute;
-  left: 1px;
+  inset-inline-end: 1px;
   top: 2px;
   color: var(--muted);
 }
@@ -162,7 +163,7 @@ main.access {
   background: var(--danger-soft);
   color: var(--danger);
 }
-@media (max-width: 900px) {
+@media (max-width: 991px) {
   .ac-frame {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   }
@@ -174,14 +175,14 @@ main.access {
     background-position: 18% bottom;
   }
 }
-@media (max-width: 720px), (max-height: 500px) {
+@media (max-width: 740px), (max-height: 500px) {
   main.access {
     padding: 16px 12px;
   }
   .ac-frame {
     grid-template-columns: minmax(0, 1fr);
     max-width: 510px;
-    border-radius: var(--radius-dialog);
+    border-radius: var(--radius-card);
   }
   .ac-art {
     display: none;
@@ -193,7 +194,7 @@ main.access {
     font-size: var(--text-md);
   }
   .access h1 {
-    font-size: 23px;
+    font-size: var(--text-display);
     margin-top: 22px;
   }
   .access a {

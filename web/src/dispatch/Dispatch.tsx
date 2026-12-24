@@ -10,6 +10,7 @@ import {
   readQueue,
   resultCount,
   tasks,
+  waitingInfo,
   type Filter,
   type Queue,
   type Row,
@@ -115,7 +116,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
             {courier && scope === 'mine' ? (scope === 'mine' ? ' · المهام المسندة إليك' : ' · طلبات الفرع') : ''}
           </small>
         </div>
-        <Button className="quiet" icon="refresh" onClick={() => refresh()}>
+        <Button className="quiet dispatch-refresh" icon="refresh" onClick={() => refresh()}>
           تحديث
         </Button>
       </div>
@@ -198,7 +199,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                       <div className="dispatch-head">
                         <h2>
                           <Icon name="orders" />
-                          <bdi>{row.orderNumber}</bdi>
+                          <bdi className="dispatch-ltr-id" dir="ltr">{row.orderNumber}</bdi>
                         </h2>
                         <span className={'status ' + row.status}>{tasks[row.status]}</span>
                       </div>
@@ -240,8 +241,8 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                   {
                     label: 'رقم الطلب',
                     cell: (r) => (
-                      <button className="dispatch-number" onClick={() => details(r)}>
-                        <bdi>{r.orderNumber}</bdi>
+                      <button className="dispatch-number" dir="ltr" onClick={() => details(r)}>
+                        <bdi className="dispatch-ltr-id" dir="ltr">{r.orderNumber}</bdi>
                       </button>
                     ),
                   },
@@ -250,9 +251,11 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                     cell: (r) => (
                       <div>
                         {r.contactName}
-                        <small>
-                          <bdi dir="ltr">{r.contactPhone}</bdi>
-                        </small>
+                        {r.contactPhone && (
+                          <small className="dispatch-phone-cell">
+                            <bdi className="dispatch-ltr-id" dir="ltr">{r.contactPhone}</bdi>
+                          </small>
+                        )}
                       </div>
                     ),
                   },
@@ -267,19 +270,38 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                   },
                   {
                     label: 'الحالة',
+                    cell: (r) => {
+                      const waiting = waitingInfo(r.waitingSince);
+                      return (
+                        <div className="dispatch-status-stack">
+                          <span className={'status status-badge ' + r.status}>{statusLabel(r.status)}</span>
+                          {waiting && (
+                            <span
+                              className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
+                              data-overdue={waiting.overdue ? 'true' : undefined}
+                            >
+                              <Icon name={waiting.overdue ? 'warning' : 'calendar'} />
+                              <span>{waiting.text}</span>
+                            </span>
+                          )}
+                          {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
+                            <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
+                          )}
+                          {r.partnerReturnBadge && (
+                            <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
+                          )}
+                        </div>
+                      );
+                    },
+                  },
+                  {
+                    label: 'وقت الطلب',
                     cell: (r) => (
-                      <div>
-                        <span className={'status ' + r.status}>{statusLabel(r.status)}</span>
-                        {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
-                          <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
-                        )}
-                        {r.partnerReturnBadge && (
-                          <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
-                        )}
-                      </div>
+                      <time dateTime={r.sortAt} className="dispatch-order-time">
+                        {date(r.sortAt)}
+                      </time>
                     ),
                   },
-                  { label: 'وقت الطلب', cell: (r) => date(r.sortAt) },
                   {
                     label: 'الإجراء',
                     cell: (r) => {

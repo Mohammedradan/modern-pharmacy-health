@@ -20,7 +20,8 @@
   flex-wrap: wrap;
 }
 .dir-head h1 {
-  font-size: 26px;
+  font-size: var(--text-display);
+  font-weight: 800;
 }
 .dir-head small {
   gap: var(--s-xs);
@@ -35,6 +36,8 @@
 .dir-tools .quiet {
   background: var(--surface);
   border: 1px solid var(--line-control);
+  min-height: var(--touch);
+  min-width: var(--touch);
 }
 .dir-metrics {
   display: grid;
@@ -87,9 +90,11 @@
   color: var(--warning);
 }
 .dir-metrics button:last-child span,
-.dir-tag.suspended {
+.dir-tag.suspended,
+.dir-tag.inactive {
   background: var(--danger-soft);
   color: var(--danger);
+  border: 1px solid var(--danger-line);
 }
 .dir-tools {
   padding: 18px;
@@ -102,12 +107,23 @@
   padding: 0 18px 14px;
 }
 .dir-tag {
-  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 700;
   font-size: var(--text-2xs);
   border-radius: var(--radius-pill);
-  color: var(--brand-hover);
-  background: var(--brand-soft);
+  color: var(--success);
+  background: var(--success-soft);
+  border: 1px solid var(--success-line);
   padding: 5px 10px;
+  white-space: nowrap;
+}
+.dir-tag.active,
+.dir-tag.approved,
+.dir-tag.published {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success-line);
 }
 .dir-person {
   font-weight: 600;
@@ -120,8 +136,8 @@
   font-size: var(--text-lg);
 }
 .directory tr:nth-child(3n + 2) .dir-person span {
-  background: var(--violet-soft);
-  color: var(--violet);
+  background: var(--purple-soft);
+  color: var(--purple);
 }
 .directory tr:nth-child(3n) .dir-person span {
   background: var(--info-soft);
@@ -173,7 +189,7 @@
   padding-top: 12px;
 }
 .dir-dialog {
-  width: min(94vw, 520px);
+  width: min(94vw, 560px);
   font-size: var(--text-sm);
 }
 .dir-dialog h3 {
@@ -182,6 +198,19 @@
 }
 .dir-dialog .dir-actions {
   flex-wrap: wrap;
+  gap: var(--s2);
+}
+.dir-dialog .dir-actions .ui-button {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+  min-height: var(--touch);
+  padding-inline: var(--s3);
+}
+.dir-dialog .dir-actions .dir-action-wide {
+  flex: 1 1 100%;
+  justify-content: center;
+  text-align: center;
 }
 .dir-dialog p,
 .dir-dialog .dir-actions,
@@ -244,7 +273,7 @@
   justify-content: space-between;
   font-weight: 600;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1220px) {
   .dir-metrics button {
     padding: 12px;
     gap: var(--s-xs);
@@ -257,18 +286,15 @@
 }
 @media (max-width: 740px) {
   .dir-head h1 {
-    font-size: 21px;
+    font-size: var(--text-display);
   }
   .dir-actions {
     width: 100%;
     gap: var(--s-xs);
   }
-  .dir-actions .ui-button {
+  .dir-dialog .dir-actions .ui-button {
     font-size: var(--text-xs);
-    padding: 0 10px;
-  }
-  .dir-actions button:not(:first-child) {
-    flex: 1;
+    padding-inline: var(--s3);
   }
   .dir-metrics {
     grid-template-columns: 1fr 1fr;

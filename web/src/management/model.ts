@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { currencyDisplay } from '../lib/formatters';
 import { api } from '../dashboard';
 import type { PlatformRequestOptions } from '../lib/api-client';
 import { formatCurrency, formatNumber } from '../lib/formatters';
@@ -83,7 +84,7 @@ export function formatOfferPrice(offer: Offer) {
   const code = offer.currencyCode ?? '';
   if (offer.minorUnitScale != null) return formatCurrency(value, offer.minorUnitScale, code);
   const amount = formatNumber(BigInt(value));
-  return `${amount}${code ? ' ' + code : ''} · بوحدة صغرى؛ مقياس العملة غير متاح`;
+  return `${amount}${code ? ' ' + currencyDisplay(code) : ''} · بوحدة صغرى؛ مقياس العملة غير متاح`;
 }
 export const pageSize = 25;
 export const pageCount = (total: number | undefined, current: number, loaded: number) =>

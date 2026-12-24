@@ -41,10 +41,16 @@
   --purple-soft: #f3e5f5;
   --purple-line: #e1bee7;
 
-  /* Rail accent (sidebar highlight) */
+  /* Rail accent (sidebar highlight) and high-contrast solid/on-dark surfaces */
   --rail-accent: #80cbc4;
+  --rail-danger: #fca5a5;
+  --rail-danger-hover: #ffd0d0;
+  --rail-danger-bg: #4a1d1d;
+  --rail-danger-soft: #3a1f1d;
+  --on-solid: #ffffff;
+  --dark-page: #0a1a17;
 
-  /* Radius ladder: 3 (decorative) → 8 (sm) → 10 (control/panel) → 12 (card) → 14 (dialog) → pill */
+  /* Radius ladder: 3 (decorative) → 8 (sm) → 10 (control/panel) → 16 (card) → 14 (dialog) → pill */
   --radius-sm: 8px;
   --radius-pill: 999px;
 

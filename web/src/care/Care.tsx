@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { api, type Workspace } from '../dashboard';
-import { Icon } from '../ui/controls';
+import { Button, Icon } from '../ui/controls';
 import { isRecord } from '../lib/errors';
 import { sessionUser, authPath } from '../lib/session';
 import {
@@ -69,7 +69,7 @@ export default function Care({ staff }: { staff?: Workspace }) {
         </div>
         {!staff && (
         <div className="care-head-actions">
-          <a href="/app/store">العودة للمتجر ←</a>
+          <a href="/app/store">العودة للمتجر →</a>
           <PatientMenu name={profileName} />
         </div>
       )}
@@ -203,7 +203,7 @@ function Board({ staff, viewer, rx }: { staff?: Workspace | undefined; viewer: s
             ))}
           </select>
         )}
-        <button onClick={() => refresh()}>تحديث السجل</button>
+        <Button className="quiet care-refresh" icon="refresh" onClick={() => refresh()}>تحديث السجل</Button>
         {selected && (
           <button onClick={() => refresh('')}>
             {staff ? 'إغلاق التفاصيل' : rx ? 'رفع وصفة جديدة' : 'طلب جديد'}

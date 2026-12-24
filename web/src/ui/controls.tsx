@@ -15,8 +15,13 @@ export function Button({
   type = 'button',
   ...props
 }: ComponentPropsWithRef<'button'> & { icon?: string }) {
+  const normalizedClass = className
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => (token === 'danger' ? 'negative' : token))
+    .join(' ');
   return (
-    <button {...props} type={type} className={'ui-button ' + className}>
+    <button {...props} type={type} className={('ui-button ' + normalizedClass).trim()}>
       {icon && <Icon name={icon} />}
       {children}
     </button>

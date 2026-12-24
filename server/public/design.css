@@ -74,7 +74,7 @@ button {
   transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 .primary, .btn-primary {
-  background: var(--brand); color: #fff; border: 1px solid var(--brand);
+  background: var(--brand); color: var(--on-solid); border: 1px solid var(--brand);
   min-height: var(--control-h);
 }
 .primary:hover:not(:disabled), .btn-primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
@@ -89,19 +89,19 @@ button {
 }
 .ghost:hover:not(:disabled), .btn-ghost:hover:not(:disabled),
 .text-button:hover:not(:disabled) { background: var(--brand-soft); border-color: var(--brand-line); }
-.danger, .danger-button, .btn-danger, .remove {
+.danger, .negative, .danger-button, .btn-danger, .remove {
   color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); min-height: var(--control-h);
 }
-.danger:hover:not(:disabled), .danger-button:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
+.danger:hover:not(:disabled), .negative:hover:not(:disabled), .danger-button:hover:not(:disabled), .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
 button:enabled:active { transform: scale(0.985); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 /* A busy button stays readable: full opacity and a progress cursor, with the
    spinner injected by the aria-busy rule in section 5. */
 button[aria-busy='true'] { opacity: 1; cursor: progress; }
-button:not(.primary):not(.secondary):not(.ghost):not(.danger):not(.danger-button):not(.remove) {
+button:not(.primary):not(.secondary):not(.ghost):not(.danger):not(.negative):not(.danger-button):not(.remove) {
   padding: 9px 16px;
 }
-.primary:not(.ghost), .secondary, .ghost, .danger, .danger-button, .remove { padding: 9px 16px; }
+.primary:not(.ghost), .secondary, .ghost, .danger, .negative, .danger-button, .remove { padding: 9px 16px; }
 .text-link {
   color: var(--brand); font-weight: 700; text-decoration: none; cursor: pointer;
   background: none; border: 0; padding: 0; font-size: var(--text-md);
@@ -166,7 +166,7 @@ input:is([type='email'], [type='date'], [type='number'], [type='tel'],
   [inputmode='numeric'], [inputmode='decimal'], [inputmode='tel'],
   [id$='phone'], [id$='code'], [id$='sku'], [id$='number'], [id$='reference'],
   #currency, #supplier-tax, #batch) {
-  direction: ltr; text-align: right;
+  direction: ltr; text-align: end;
 }
 input:is([type='checkbox'], [type='radio']) {
   width: 18px; height: 18px; min-height: 0;
@@ -191,7 +191,7 @@ input:is([type='checkbox'], [type='radio']) {
 }
 .switch-row input[type='checkbox']::after {
   content: ''; position: absolute; inset-inline-start: 3px; top: 3px;
-  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  width: 18px; height: 18px; border-radius: 50%; background: var(--on-solid);
   box-shadow: 0 1px 3px rgb(0 0 0 / 30%); transition: transform var(--motion-fast);
 }
 .switch-row input[type='checkbox']:checked { background: var(--brand); }
@@ -368,7 +368,7 @@ td.cell-numeric, .cell-money { font-variant-numeric: tabular-nums; text-align: e
    -------------------------------------------------------------------------- */
 .message {
   position: fixed; inset-inline: 16px; bottom: 20px; max-width: 640px; margin-inline: auto;
-  background: var(--ink); color: #fff; border-radius: var(--radius-control);
+  background: var(--ink); color: var(--on-solid); border-radius: var(--radius-control);
   padding: 12px 18px; font-size: var(--text-base); font-weight: 600; line-height: 1.6;
   box-shadow: var(--shadow-lg);
   display: none; z-index: 100; text-align: center;
@@ -492,12 +492,12 @@ body { background: var(--page); color: var(--ink); }
 .sidebar-links a { color: var(--rail-text); }
 .sidebar-links .icon { color: var(--rail-muted); }
 .sidebar-links a[aria-current] {
-  color: #fff; background: var(--rail-active);
+  color: var(--on-solid); background: var(--rail-active);
   box-shadow: inset -3px 0 0 var(--rail-accent), 0 6px 16px rgb(0 0 0 / 22%);
 }
-.sidebar-links a[aria-current] .icon { color: #ffffff; }
-.sidebar-links a:hover { background: rgb(255 255 255 / 8%); color: #fff; }
-.sidebar-top .app-brand { color: #fff; }
+.sidebar-links a[aria-current] .icon { color: var(--on-solid); }
+.sidebar-links a:hover { background: rgb(255 255 255 / 8%); color: var(--on-solid); }
+.sidebar-top .app-brand { color: var(--on-solid); }
 .profile { color: var(--rail-text); }
 .profile small { color: var(--rail-muted); }
 

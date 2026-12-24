@@ -24,9 +24,11 @@ import {
   type Unit,
 } from '../src/store/model';
 import { Cart } from '../src/store/Cart';
+import { Profile } from '../src/store/Customer';
 const request = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => vi.fn());
-vi.mock('../src/dashboard', () => ({ api: { request, session } }));
+const logout = vi.hoisted(() => vi.fn());
+vi.mock('../src/dashboard', () => ({ api: { request, session, logout } }));
 afterEach(() => {
   cleanup();
   request.mockReset();
@@ -281,4 +283,55 @@ it('formats customer order dates in Arabic with Western digits and rejects inval
   expect(formatted).toMatch(/[0-9]/);
   expect(formatted).not.toMatch(/[٠-٩]/);
   expect(formatDate('not-a-date')).toBe('—');
+});
+
+it('offers an undo banner that restores a removed cart line at its original position', async () => {
+  const user = userEvent.setup();
+  const secondUnit: Unit = { ...unit, productUnitId: 'u2', name: 'شريط' };
+  const secondProduct: Product = { ...product, id: 'p2', name: 'مسكن', requiresPrescription: false, units: [secondUnit] };
+  const initialItems = add(add([], product, unit), secondProduct, secondUnit);
+  let currentItems = initialItems;
+  const update = vi.fn((next: typeof initialItems) => {
+    currentItems = next;
+  });
+  request.mockResolvedValue({ viewerId: 'v', quote });
+  const renderCart = () => (
+    <Cart
+      shop={{ ...shop, customer: null }}
+      items={currentItems}
+      update={update}
+      complete={vi.fn()}
+      submit={checkout()}
+      branch={branch}
+    />
+  );
+  const view = render(renderCart());
+  await user.click(screen.getByRole('button', { name: 'حذف صنف' }));
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update.mock.calls[0][0]).toHaveLength(1);
+  expect(update.mock.calls[0][0][0].productId).toBe('p2');
+  view.rerender(renderCart());
+  const undoButton = screen.getByRole('button', { name: 'تراجع' });
+  expect(screen.getByRole('status').textContent).toContain('تمت إزالة');
+  await user.click(undoButton);
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(update.mock.calls[1][0]).toHaveLength(2);
+  expect(update.mock.calls[1][0][0].productId).toBe('p');
+  expect(update.mock.calls[1][0][1].productId).toBe('p2');
+  view.rerender(renderCart());
+  expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+});
+
+it('asks for confirmation before logging out a storefront customer account', async () => {
+  const user = userEvent.setup();
+  logout.mockResolvedValue(undefined);
+  request.mockResolvedValueOnce({ viewerId: 'v', addresses: [] });
+  render(<Profile customer={customer} />);
+  await screen.findByText('عناوين التوصيل المحفوظة');
+  await user.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
+  const confirmDialog = screen.getByRole('alertdialog', { name: 'تأكيد تسجيل الخروج' });
+  expect(logout).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'إلغاء' }));
+  expect(logout).not.toHaveBeenCalled();
+  expect(confirmDialog).toBeTruthy();
 });

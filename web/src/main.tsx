@@ -309,7 +309,7 @@ function Dashboard({
       value: data.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
       path: '/app/review',
-      tone: 'violet',
+      tone: 'purple',
     },
     {
       title: 'العملاء النشطون',
@@ -364,7 +364,7 @@ function Dashboard({
           <p>
             نظرة على نشاط {data.branchName}
           </p>
-          <Button icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
+          <Button className="quiet refresh-control" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
           <small>آخر تحديث {time(data.asOf)}</small>
         </section>
         {!!metrics.length && (

@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Books from '../src/books/Books';
 import { ChangePeriod, periodCommand } from '../src/books/Dialogs';
-import { accounting, csv, formatter, tabs, type Context, type Period } from '../src/books/model';
+import { accounting, csv, currencyLabel, formatter, localizeJournalDescription, tabs, type Context, type Period } from '../src/books/model';
 import { operational } from '../src/books/reports';
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../src/dashboard', () => ({ api: { request }, login: vi.fn() }));
@@ -186,4 +186,13 @@ it('renders a distribution chart beside the order-status table using the real re
   expect(chart.textContent).toContain('4');
   expect(chart.textContent).toContain('3');
   expect(chart.querySelectorAll('.books-report-bar-track > span')).toHaveLength(2);
+});
+
+it('localizes server journal descriptions and displays Yemeni currency as ر.ي', () => {
+  expect(localizeJournalDescription('Cash POS sale at pharmacy counter')).toBe('بيع نقدي من نقطة البيع');
+  expect(localizeJournalDescription('Supplier payment settlement')).toBe('تسوية دفعة مورد');
+  expect(localizeJournalDescription('Reversal: تصحيح قيد')).toBe('عكس قيد: تصحيح قيد');
+  expect(localizeJournalDescription('وصف عربي جاهز')).toBe('وصف عربي جاهز');
+  expect(currencyLabel('YER')).toBe('ر.ي');
+  expect(currencyLabel('USD')).toBe('USD');
 });

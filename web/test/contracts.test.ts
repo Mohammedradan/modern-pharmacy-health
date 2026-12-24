@@ -153,6 +153,32 @@ describe('order contracts', () => {
     expect(detail.lines).toEqual([]);
   });
 
+  it('accepts null partnerReturnBadge from live workspace and detail responses', () => {
+    expect(orderQueueRowSchema.parse({ ...row, partnerReturnBadge: null }).partnerReturnBadge).toBeNull();
+    expect(
+      orderDetailSchema.parse({
+        id: UUID,
+        order_number: '123',
+        status: 'submitted',
+        branch_id: UUID,
+        contact_name: 'عميل',
+        contact_phone: null,
+        delivery_method: 'pickup',
+        submitted_at: '2026-12-01T08:00:00.000Z',
+        delivery_address: null,
+        delivery_notes: null,
+        scale: 0,
+        handoverReady: false,
+        hold: null,
+        sale: null,
+        lines: [],
+        events: [],
+        fulfillment: null,
+        partnerReturnBadge: null,
+      }).partnerReturnBadge,
+    ).toBeNull();
+  });
+
   it('rejects corrupt orders: bad statuses, missing fields, malformed scales', () => {
     expect(() => orderQueueRowSchema.parse({ ...row, status: 'teleported' })).toThrow();
     expect(() => orderQueueRowSchema.parse({ ...row, deliveryMethod: 'carrier_pigeon' })).toThrow();

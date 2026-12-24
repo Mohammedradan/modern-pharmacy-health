@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
 import { isRecord } from '../lib/errors';
+import { confirmAction } from '../ui/confirm';
 import { Button, Icon, Notice, SelectField } from '../ui/controls';
 import { clear, formatDate, login, money, problem, register, type Customer } from './model';
 import { OrderStepper } from '../orders/OrderStepper';
@@ -237,6 +238,18 @@ export function Profile({ customer }: { customer: Customer | null }) {
       fail(problem(e));
     }
   }
+  async function requestLogout() {
+    if (
+      !(await confirmAction('هل تريد تسجيل الخروج من حساب العميل على هذا الجهاز؟', {
+        title: 'تأكيد تسجيل الخروج',
+        confirmLabel: 'تسجيل الخروج',
+        cancelLabel: 'إلغاء',
+        destructive: true,
+      }))
+    )
+      return;
+    await logout();
+  }
   return (
     <div className="panel shop-profile">
       {customer ? <h2>{customer.displayName}</h2> : <Guest />}
@@ -273,7 +286,7 @@ export function Profile({ customer }: { customer: Customer | null }) {
               اختيار المنتجات ثم تحديد عنوان التوصيل
             </a>
           </section>
-          <Button className="quiet" icon="logout" onClick={logout}>
+          <Button className="quiet negative" icon="logout" onClick={() => void requestLogout()}>
             تسجيل الخروج
           </Button>
         </>

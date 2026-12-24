@@ -1,25 +1,6 @@
 @import '../../server/public/design-tokens.css';
 
 @font-face {
-  font-family: Tajawal;
-  src: url('/Tajawal-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: Tajawal;
-  src: url('/Tajawal-Medium.ttf') format('truetype');
-  font-weight: 500 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: Tajawal;
-  src: url('/Tajawal-Bold.ttf') format('truetype');
-  font-weight: 700 900;
-  font-display: swap;
-}
-
-@font-face {
   font-family: Alexandria;
   src: url('/alexandria-arabic.woff2') format('woff2');
   font-weight: 100 900;
@@ -30,16 +11,12 @@
 }
 :root {
   --app-ink: var(--brand-hover);
-  --app-radius-card: 12px;
-  --violet: #6d28d9;
-  --violet-soft: #f5f3ff;
   --rail: 275px; /* sidebar width — the rail color is --rail-color */
   --gap: var(--s-lg);
   --touch: 44px;
   --mobile-dock-clearance: 110px;
   --z-mobile-dock: 20;
   font: 16px/1.6 var(--font-sans);
-  font-family: 'Tajawal', var(--font-sans);
   color: var(--app-ink);
   background: var(--page);
   overflow-wrap: anywhere;
@@ -156,7 +133,7 @@ nav a:hover {
   color: var(--rail-text);
 }
 nav a.current {
-  color: #ffffff;
+  color: var(--on-solid);
   background: var(--rail-active);
   font-weight: 700;
   box-shadow: 0 6px 16px rgb(0 0 0 / 22%), inset -3px 0 0 var(--rail-accent);
@@ -296,7 +273,7 @@ main {
   font-weight: 650;
 }
 .hero h1 {
-  font-size: 30px;
+  font-size: var(--text-display);
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.45;
@@ -336,9 +313,10 @@ main {
   transform: translateY(0);
 }
 .metrics,
+.dashboard-metrics,
 .shortcuts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s-md);
 }
 .metrics a,
@@ -375,16 +353,17 @@ main {
 }
 .metrics strong {
   display: block;
-  font: 800 28px/1.35 var(--font-sans);
+  font: 800 1.5rem/1.35 var(--font-sans);
   letter-spacing: -0.01em;
   color: var(--ink);
   direction: ltr;
-  text-align: right;
+  text-align: end;
 }
 /* Hotel StatCard pattern: the value takes the same accent as its icon tile. */
 .metrics a > span.green + div strong { color: var(--brand); }
 .metrics a > span.blue + div strong { color: var(--info); }
-.metrics a > span.violet + div strong { color: var(--violet); }
+.metrics a > span.violet + div strong,
+.metrics a > span.purple + div strong { color: var(--purple); }
 .metrics a > span.orange + div strong,
 .metrics a > span.nearExpiry + div strong { color: var(--warning); }
 .metrics a > span.lowStock + div strong { color: var(--warning); }
@@ -392,9 +371,10 @@ main {
   color: var(--info);
   background: var(--info-soft);
 }
-.violet {
-  color: var(--violet);
-  background: var(--violet-soft);
+.violet,
+.purple {
+  color: var(--purple);
+  background: var(--purple-soft);
 }
 .orange,
 .nearExpiry {
@@ -463,6 +443,15 @@ footer a,
   color: var(--brand);
   font-weight: 600;
 }
+.heading a {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-xs);
+  padding-inline: var(--s2);
+}
 .heading a svg {
   width: 15px;
 }
@@ -505,14 +494,16 @@ td:first-child {
   font-weight: 650;
 }
 .status {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   border-radius: var(--radius-pill);
   font-size: var(--text-2xs);
   font-weight: 650;
   padding: 4px 10px;
   background: var(--surface-muted);
-  color: var(--muted);
+  color: var(--ink-2);
   border: 1px solid var(--line);
+  white-space: nowrap;
 }
 .submitted,
 .dispatched {
@@ -520,15 +511,30 @@ td:first-child {
   color: var(--info);
 }
 .under_review,
-.preparing {
+.preparing,
+.paused {
   background: var(--warning-soft);
   color: var(--warning);
 }
 .delivered,
 .accepted,
-.ready {
-  color: var(--brand-hover);
+.ready,
+.approved,
+.published,
+.active,
+.live {
+  color: var(--success);
   background: var(--success-soft);
+  border-color: var(--success-line);
+}
+.rejected,
+.cancelled,
+.delivery_failed,
+.suspended,
+.inactive {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
 }
 .totals {
   padding: 0 16px 8px;
@@ -585,12 +591,13 @@ footer {
     --rail: 218px;
     --gap: var(--s-md);
   }
-  .metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .metrics,
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-sm);
   }
   .metrics a {
-    padding: 14px 10px;
+    padding: 14px 12px;
     gap: var(--s2);
   }
   .metrics > a > span {
@@ -598,13 +605,17 @@ footer {
     height: 40px;
   }
   .metrics strong {
-    font-size: 22px;
+    font-size: 1.35rem;
   }
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
   .brand {
     font-size: var(--text-base);
+  }
+  .dashboard-tasks,
+  .dashboard-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 991px) {
@@ -647,17 +658,55 @@ footer {
     padding-inline-start: 12px;
   }
   .branch {
-    display: none;
+    display: inline-flex;
+    min-width: 0;
+    max-width: 38%;
+  }
+  .branch span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .staff-layout main {
+    padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom));
+  }
+  html {
+    scroll-padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom));
+  }
+  .metrics,
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s3);
+  }
+  .dock {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    inset-inline: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 24px rgb(16 42 38 / 10%);
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+    z-index: var(--z-mobile-dock);
+  }
+  .dock > * {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    text-align: center;
+  }
+  .dock a[aria-current='page'] {
+    color: var(--brand);
   }
 }
-@media (min-width: 741px) and (max-width: 1220px) {
-  .metrics a {
-    flex-direction: column;
-    align-items: start;
-    padding: 12px;
+@media (min-width: 741px) and (max-width: 991px) {
+  .account div,
+  .hero small {
+    display: none;
   }
-  .metrics strong {
-    font-size: 21px;
+  .account {
+    padding: 0;
+    border: none;
   }
 }
 @media (max-width: 740px) {
@@ -665,6 +714,7 @@ footer {
     --gap: var(--s3);
   }
   .metrics,
+  .dashboard-metrics,
   .shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s-sm);
@@ -707,7 +757,7 @@ footer {
     border-radius: var(--radius-dialog);
   }
   .hero h1 {
-    font-size: 24px;
+    font-size: var(--text-display);
   }
   .hero p {
     font-size: var(--text-xs);
@@ -722,11 +772,11 @@ footer {
     padding: 0 12px;
     margin-top: 10px;
   }
-  .metrics a {
+  .metrics a,
+  .dashboard-metrics > a {
     font-size: var(--text-2xs);
-    align-items: start;
-    flex-direction: column;
     padding: 12px;
+    min-height: 112px;
   }
   .metrics > a > span {
     width: 35px;
@@ -757,16 +807,6 @@ footer {
   .heading a {
     font-size: var(--text-2xs);
   }
-  .dock {
-    display: flex;
-    position: fixed;
-    bottom: 0;
-    inset-inline: 0;
-    background: var(--surface);
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -8px 24px rgb(16 42 38 / 10%);
-    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
-  }
   .dock > * {
     display: grid;
     justify-items: center;
@@ -776,9 +816,6 @@ footer {
     text-align: center;
     font-size: var(--text-2xs);
     padding: 2px;
-  }
-  .dock a[aria-current='page'] {
-    color: var(--brand);
   }
   .shortcuts a {
     padding: 10px;
@@ -790,28 +827,10 @@ footer {
 .hero p { max-width: none; }
 .dock { z-index: var(--z-mobile-dock); }
 .dock > * { min-width: 0; min-height: 48px; }
-@media (max-width: 991px) {
-  .staff-layout main { padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
-  html { scroll-padding-bottom: calc(var(--mobile-dock-clearance) + env(safe-area-inset-bottom)); }
-}
 
-@media (min-width: 741px) and (max-width: 991px) {
-  .dock { display: flex; position: fixed; bottom: 0; inset-inline: 0; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(16 42 38 / 10%); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); }
-  .dock > * { display: grid; place-items: center; flex: 1; text-align: center; }
-  .dock a[aria-current='page'] { color: var(--brand); }
-}
-
-/* The sales figure is the lead operational indicator, without fabricated trends. */
+/* Equal four-card KPI grid; the featured sales card stays aligned with its siblings. */
 .metrics a.metric-green {
-  grid-column: span 2;
-  min-height: 120px;
-}
-@media (max-width: 991px) {
-  .branch { display: inline-flex; min-width: 0; max-width: 38%; }
-  .branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-@media (max-width: 740px) {
-  .metrics a.metric-green { grid-column: 1 / -1; }
+  grid-column: auto;
 }
 .matches small { display: block; color: var(--muted); font-size: var(--text-xs); }
 .matches p { margin: var(--s2); color: var(--muted); }
@@ -909,7 +928,7 @@ footer {
 }
 .dashboard-hero h1 {
   align-self: end;
-  font-size: clamp(var(--text-lg), 2vw, 30px);
+  font-size: var(--text-display);
   font-weight: 800;
   color: var(--ink);
 }
@@ -943,12 +962,14 @@ footer {
   color: var(--muted);
 }
 .dashboard-metrics {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--s-md);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .dashboard-metrics > a {
-  border-radius: var(--app-radius-card);
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: var(--s2);
+  border-radius: var(--radius-card);
   min-width: 0;
   min-height: 116px;
   padding: var(--s-md);
@@ -963,19 +984,12 @@ footer {
 .dashboard-metrics > a > div {
   min-width: 0;
 }
-.dashboard-metrics > a:not(.metric-green) {
-  display: grid;
-  align-content: space-between;
-  justify-items: start;
-}
-.dashboard-metrics > a:not(.metric-green) strong {
-  margin-top: var(--s2);
+.dashboard-metrics > a strong {
+  margin-top: var(--s1);
+  max-width: 100%;
 }
 .dashboard-metrics > a.metric-green {
-  grid-column: span 2;
-  display: flex;
-  align-items: center;
-  gap: var(--s-md);
+  grid-column: auto;
 }
 .dashboard-tasks {
   display: grid;
@@ -1019,30 +1033,17 @@ footer {
   min-width: 0;
   min-height: 54px;
 }
-@media (max-width: 1220px) {
-  .dashboard-metrics {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .dashboard-metrics > a.metric-green {
-    grid-column: span 3;
-  }
-  .dashboard-tasks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dashboard-shortcuts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 991px) {
   .dashboard-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .dashboard-metrics > a,
   .dashboard-metrics > a.metric-green {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
-  /* Fill the final row when the featured card is followed by an odd number of cards. */
-  .dashboard-metrics > a.metric-green ~ a:last-child:nth-child(even) {
-    grid-column: 1 / -1;
+  .dashboard-tasks,
+  .dashboard-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dashboard-hero {
     min-height: 0;
@@ -1059,7 +1060,7 @@ footer {
     padding: 0;
   }
   .dashboard-hero h1 {
-    font-size: var(--text-lg);
+    font-size: var(--text-display);
   }
   .dashboard-hero p {
     max-width: none;
@@ -1076,13 +1077,10 @@ footer {
     grid-row: 4;
     text-align: start;
   }
+  .dashboard-metrics > a,
   .dashboard-metrics > a.metric-green {
-    flex-direction: row;
-    align-items: center;
-  }
-  .dashboard-metrics > a.metric-green > div {
-    flex: 1 1 0;
-    min-width: 0;
+    grid-column: auto;
+    min-height: 112px;
   }
   .dashboard-tasks {
     gap: var(--s1);
@@ -1275,9 +1273,9 @@ footer {
   width: 100%;
   gap: 0.75rem;
   text-align: start;
-  color: #fca5a5;
+  color: var(--rail-danger);
 }
-.drawer-account p { color: #fca5a5; }
+.drawer-account p { color: var(--rail-danger); }
 
 
 /* Semantic UI foundation: components consume roles, never literal palette values. */
@@ -1356,8 +1354,9 @@ footer {
   --warning-soft: #443a2a;
   --info: #a6c9f0;
   --info-soft: #243a56;
-  --violet: #c3b0ff;
-  --violet-soft: #352e50;
+  --purple: #c3b0ff;
+  --purple-soft: #352e50;
+  --purple-line: #564775;
   --status-whatsapp: #8de0c1;
   --status-available: #8fe0b0;
   --status-available-bg: #14332c;
@@ -1394,16 +1393,18 @@ footer {
   background: var(--info-soft);
   color: var(--status-info);
 }
-:where(.status.under_review, .status.preparing, .status.pending, .status.pending_review) {
+:where(.status.under_review, .status.preparing, .status.pending, .status.pending_review,
+  .status.paused, .status.needs_revalidation, .entity-offer-status.paused) {
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
 }
-:where(.status.delivered, .status.accepted, .status.ready, .entity-account-status.approved, .entity-offer-status.published) {
+:where(.status.delivered, .status.accepted, .status.ready, .status.active,
+  .entity-account-status.approved, .entity-offer-status.published) {
   background: var(--status-success-bg);
   color: var(--status-success-text);
 }
-:where(.status.rejected, .status.cancelled, .status.delivery_failed, .status.needs_revalidation,
-  .entity-account-status.suspended, .entity-account-status.rejected, .entity-offer-status.paused,
+:where(.status.rejected, .status.cancelled, .status.delivery_failed,
+  .entity-account-status.suspended, .entity-account-status.rejected,
   .entity-offer-status.rejected) {
   background: var(--status-danger-bg);
   color: var(--status-danger-text);
@@ -1476,37 +1477,6 @@ footer {
   .staff-layout .dock > button > span {
     max-width: 100%;
     overflow-wrap: anywhere;
-  }
-}
-
-
-/* React /app palette and four-card KPI grid; legacy server pages keep their tokens. */
-.dashboard-metrics {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.dashboard-metrics > a.metric-green {
-  grid-column: auto;
-  min-height: 116px;
-  display: grid;
-  align-content: space-between;
-  justify-items: start;
-}
-@media (max-width: 1220px) {
-  .dashboard-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dashboard-metrics > a.metric-green {
-    grid-column: auto;
-  }
-}
-@media (max-width: 740px) {
-  .dashboard-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .dashboard-metrics > a,
-  .dashboard-metrics > a.metric-green {
-    grid-column: auto;
-    min-height: 112px;
   }
 }
 
@@ -1594,7 +1564,8 @@ footer {
   align-items: center;
   justify-self: end;
   gap: var(--s-xs);
-  min-height: 40px;
+  min-height: var(--touch);
+  min-width: var(--touch);
   padding: 0 var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);

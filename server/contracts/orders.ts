@@ -49,7 +49,7 @@ export interface OrderQueueRow {
   /** Staff queue only: ISO timestamp since the order has been waiting for a decision. */
   waitingSince?: string | null | undefined;
   /** Exact badge when a request returns from a partner who rejected or did not respond. */
-  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
+  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
   address?: string | null | undefined;
   notes?: string | null | undefined;
 }
@@ -130,7 +130,7 @@ export interface OrderDetail {
   approval_required?: number | undefined;
   approvalRequired?: boolean | undefined;
   canDecide?: boolean | undefined;
-  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
+  partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
 }
 
 /** GET /api/v1/couriers?workspace=1 */

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { offerStatuses, statusLabel, statusLabels as labelsFor } from '../lib/statuses';
+import { currencyDisplay } from '../lib/formatters';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
@@ -111,7 +112,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
     </span>;
   }
   return <section className="management-page">
-    <header className="management-heading"><div><span>مراجعة ظهور المحتوى</span><h1>العروض والنشر</h1><p>اعتماد العروض وتنظيم ترتيبها وظهورها في المتجر.</p></div><Button icon="refresh" onClick={() => void load()}>تحديث</Button></header>
+    <header className="management-heading"><div><span>مراجعة ظهور المحتوى</span><h1>العروض والنشر</h1><p>اعتماد العروض وتنظيم ترتيبها وظهورها في المتجر.</p></div><Button className="quiet management-refresh" icon="refresh" onClick={() => void load()}>تحديث</Button></header>
     <div className="management-metrics">{[['كل العروض', total], ['بانتظار المراجعة', counts.pending_review ?? 0], ['منشورة', counts.published ?? 0], ['مميزة', featured], ['موقوفة', counts.paused ?? 0]].map(([label, value]) => <div key={label}><span>{label}</span><strong className="tabular-nums">{numberText(Number(value))}</strong></div>)}</div>
     {notice && <Notice kind="success">{notice}</Notice>}{error && <Notice kind="error">{error}</Notice>}
     <div className="management-filters"><SearchField label="بحث في العروض" value={query} onChange={(value) => { setQuery(value); setPage(1); }} />
@@ -123,7 +124,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
         { label: 'العرض', cell: (row) => <><strong>{row.title}</strong><small>{row.kind === 'service' ? 'خدمة' : row.kind === 'package' ? 'باقة' : 'عرض'}</small></> },
         { label: 'الجهة', cell: (row) => <>{row.entity?.businessName ?? '—'}<small>{row.entity?.categoryName ?? ''}</small></> },
         { label: 'السعر / الخصم', cell: (row) => <span className="tabular-nums">{amount(row)}</span> },
-        { label: 'الحالة', cell: (row) => <span className={'management-status ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
+        { label: 'الحالة', cell: (row) => <span className={'management-status status-badge ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
         { label: 'ترتيب الظهور', cell: (row) => <span className="tabular-nums">{row.isFeatured ? 'مميزة · ' : ''}{numberText(row.displayOrder ?? 0)}</span> },
         { label: 'الإجراء', cell: (row) => actions(row) },
       ]} />
@@ -132,7 +133,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
       <div className="management-fields">
         <label className="wide">العنوان<input name="title" required minLength={2} maxLength={160} defaultValue={editing.title} /></label>
         <label>النوع<select name="kind" defaultValue={editing.kind}><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
-        <label>السعر بوحدة العملة الصغرى ({editing.currencyCode ?? 'العملة غير محددة'})<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
+        <label>السعر بوحدة العملة الصغرى ({editing.currencyCode ? currencyDisplay(editing.currencyCode) : 'العملة غير محددة'})<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
         <label>نسبة الخصم %<input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></label>
         <label>يبدأ في<input name="startsAt" type="datetime-local" required defaultValue={localDateTime(editing.startsAt)} /></label>
         <label>ينتهي في<input name="endsAt" type="datetime-local" defaultValue={localDateTime(editing.endsAt)} /></label>

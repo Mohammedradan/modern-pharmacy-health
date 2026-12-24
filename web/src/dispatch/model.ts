@@ -1,6 +1,6 @@
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
-import { formatArabicCount, formatDateTime } from '../lib/formatters';
+import { formatArabicCount, formatDateTime, formatNumber } from '../lib/formatters';
 import {
   courierRosterSchema,
   orderDetailSchema,
@@ -46,6 +46,44 @@ export const resultCount = (value: number) => formatArabicCount(value, {
 });
 export const methodName = (v: string) => (v === 'delivery' ? 'توصيل' : 'استلام من الفرع');
 export const quantity = (n: string, d: string) => (d === '1' ? n : n + '/' + d);
+export const WAITING_OVERDUE_MINUTES = 120;
+
+export type WaitingInfo = {
+  minutes: number;
+  label: string;
+  text: string;
+  overdue: boolean;
+};
+
+export function waitingInfo(
+  waitingSince: string | null | undefined,
+  nowMs: number = Date.now(),
+): WaitingInfo | null {
+  if (!waitingSince) return null;
+  const sinceMs = Date.parse(waitingSince);
+  if (!Number.isFinite(sinceMs)) return null;
+  const minutes = Math.max(0, Math.floor((nowMs - sinceMs) / 60_000));
+  let label: string;
+  if (minutes < 1) {
+    label = 'الآن';
+  } else if (minutes < 60) {
+    label = `منذ ${formatNumber(minutes)} د`;
+  } else if (minutes < 1440) {
+    const hours = Math.floor(minutes / 60);
+    const rem = minutes % 60;
+    label = rem >= 5 ? `منذ ${formatNumber(hours)} س و${formatNumber(rem)} د` : `منذ ${formatNumber(hours)} س`;
+  } else {
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor((minutes % 1440) / 60);
+    label = hours > 0 ? `منذ ${formatNumber(days)} ي و${formatNumber(hours)} س` : `منذ ${formatNumber(days)} ي`;
+  }
+  return {
+    minutes,
+    label,
+    text: minutes < 1 ? 'معلّق للتو' : `معلّق ${label}`,
+    overdue: minutes >= WAITING_OVERDUE_MINUTES,
+  };
+}
 export function message(e: unknown) {
   if (isApiError(e)) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING') login();

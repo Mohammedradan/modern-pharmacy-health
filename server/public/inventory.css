@@ -45,7 +45,7 @@ thead th:first-child { background: var(--surface-muted); }
 thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-muted); color: var(--muted); font-weight: 700; font-size: var(--text-sm); }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: var(--surface-muted); }
-.quantity { font-variant-numeric: tabular-nums; direction: ltr; text-align: right; white-space: nowrap; }
+.quantity { font-variant-numeric: tabular-nums; direction: ltr; text-align: end; white-space: nowrap; }
 .pill { display: inline-flex; border-radius: var(--radius-pill); padding: 4px 11px; background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal-line); font-size: var(--text-xs); font-weight: 650; }
 .pill.warning { background: var(--warning-soft); color: var(--warning); border-color: var(--warning-line); }
 .pill.danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }

@@ -45,12 +45,20 @@
 .ui-title button:hover:not(:disabled) {
   background: var(--brand-line);
 }
-/* Destructive actions retain their meaning on hover and in dark mode. */
-.ui-button.negative {
-  background: var(--danger-action-bg);
-  color: #ffffff;
+.refresh-control {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  white-space: nowrap;
 }
-.ui-button.negative:hover:not(:disabled) {
+
+/* Destructive actions share one red semantic style across .negative and .danger. */
+.ui-button.negative,
+.ui-button.danger {
+  background: var(--danger-action-bg);
+  color: var(--on-solid);
+}
+.ui-button.negative:hover:not(:disabled),
+.ui-button.danger:hover:not(:disabled) {
   background: var(--danger-hover);
 }
 .ui-button:disabled {
@@ -117,7 +125,12 @@
   display: none;
 }
 .ui-trigger {
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 var(--s2);
   text-decoration: underline;
   text-underline-offset: 4px;
   font: inherit;

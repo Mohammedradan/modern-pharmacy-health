@@ -15,6 +15,7 @@ import {
   quantity,
   readOrder,
   readRoster,
+  waitingInfo,
   type Action,
   type Courier,
   type Order,
@@ -88,10 +89,12 @@ function Details({
   order: o,
   canOpenPos,
   branchName,
+  waitingSince,
 }: {
   order: Order;
   canOpenPos: boolean;
   branchName: string;
+  waitingSince?: string | null | undefined;
 }) {
   const hold = o.hold;
   const holdText = hold
@@ -99,11 +102,23 @@ function Details({
       ? 'نشط'
       : { expired: 'منتهي الصلاحية', released: 'تم تحريره', consumed: 'تم صرفه' }[hold.status]
     : 'لا يوجد';
+  const waiting = waitingInfo(
+    waitingSince ?? (o.status === 'submitted' || o.status === 'under_review' ? o.submitted_at : null),
+  );
   return (
     <div className="dispatch-details">
       <div className="dispatch-summary">
         <div className="dispatch-summary-top">
-          <span className={'status ' + o.status}>{statusLabel(o.status)}</span>
+          <span className={'status status-badge ' + o.status}>{statusLabel(o.status)}</span>
+          {waiting && (
+            <span
+              className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
+              data-overdue={waiting.overdue ? 'true' : undefined}
+            >
+              <Icon name={waiting.overdue ? 'warning' : 'calendar'} />
+              <span>{waiting.text}</span>
+            </span>
+          )}
           <span className="dispatch-method-tag">
             <Icon name={o.delivery_method === 'delivery' ? 'courier' : 'building'} />
             {methodName(o.delivery_method)}
@@ -171,7 +186,7 @@ function Details({
                   </span>
                   <span className="dispatch-item-price">
                     <span className="dispatch-meta-label">سعر الوحدة</span>
-                    <bdi className="dispatch-price-value">
+                    <bdi className="dispatch-price-value" dir={l.quotedUnitPriceMinor === null ? undefined : 'ltr'}>
                       {l.quotedUnitPriceMinor === null
                         ? 'غير محدد'
                         : amount(l.quotedUnitPriceMinor, o.scale, l.currencyCode)}
@@ -390,8 +405,8 @@ export function OrderDialog({
     if (negative) cancel.current?.focus();
   }, [negative]);
   const viewActions = order && !action ? available(order, rights) : [];
-  const footer = (
-    <DialogActions className={'dispatch-actions' + (!action && viewActions.length === 0 ? ' is-refresh-only' : '')}>
+  const footer = action || viewActions.length > 0 ? (
+    <DialogActions className="dispatch-actions">
       {action ? (
         <>
           <Button
@@ -413,37 +428,44 @@ export function OrderDialog({
           </Button>
         </>
       ) : (
-        <>
-          {viewActions.map((a, index) => (
-            <Button
-              key={a}
-              className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
-              onClick={() => {
-                reset();
-                choose(a);
-              }}
-            >
-              {a === 'assign-courier' && order?.fulfillment?.courierUserId
-                ? 'تغيير المندوب'
-                : actions[a]}
-            </Button>
-          ))}
-          <Button className="quiet dispatch-refresh-btn" icon="refresh" onClick={update}>
-            تحديث الطلب
+        viewActions.map((a, index) => (
+          <Button
+            key={a}
+            className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
+            onClick={() => {
+              reset();
+              choose(a);
+            }}
+          >
+            {a === 'assign-courier' && order?.fulfillment?.courierUserId
+              ? 'تغيير المندوب'
+              : actions[a]}
           </Button>
-        </>
+        ))
       )}
     </DialogActions>
-  );
+  ) : undefined;
   return (
     <DialogFrame
       className="dispatch-dialog"
       bodyClassName="dispatch-body"
       icon="orders"
       title={
-        <span>
-          طلب <bdi dir="ltr">{row.orderNumber}</bdi>
+        <span className="dispatch-dialog-title">
+          طلب <bdi className="dispatch-ltr-id" dir="ltr">{row.orderNumber}</bdi>
         </span>
+      }
+      headerAction={
+        !action ? (
+          <Button
+            className="quiet dispatch-refresh-btn dispatch-header-refresh"
+            icon="refresh"
+            aria-label="تحديث الطلب"
+            onClick={update}
+          >
+            تحديث الطلب
+          </Button>
+        ) : undefined
       }
       busy={busy}
       dismissible={!action}
@@ -515,7 +537,7 @@ export function OrderDialog({
             )}
           </div>
         ) : order ? (
-          <Details order={order} canOpenPos={canOpenPos} branchName={branchName} />
+          <Details order={order} canOpenPos={canOpenPos} branchName={branchName} waitingSince={row.waitingSince} />
         ) : (
           !error && <Notice kind="loading">تحميل الطلب…</Notice>
         )}

@@ -49,7 +49,7 @@ export function Shifts({ ctx }: { ctx: Context }) {
       <div className="till-head">
         <h2>وردياتي النقدية · {ctx.name}</h2>
         <Button
-          className="quiet"
+          className="quiet refresh-control"
           icon="refresh"
           onClick={() => {
             say('');

@@ -76,7 +76,7 @@ test('WebView shares the right-aligned drawer header without changing regular An
  assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 10; Device Build/A; wv) Chrome/120'),true);
  assert.equal(inAndroidApp('Mozilla/5.0 (Linux; Android 14; Device) Chrome/120 Mobile Safari/537.36'),false);
  assert.match(styles,/\.mobile-bar \{\s*justify-content: flex-start;/);
- assert.match(styles,/right: 0;/);
+ assert.match(styles,/(?:inset-inline-end|right):\s*0;/);
  assert.doesNotMatch(styles,/\.in-app \.mobile-bar \{ display: contents;/);
  assert.doesNotMatch(styles,/\.in-app \.open-nav \{\s*position: fixed;/);
 });

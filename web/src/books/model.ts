@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { csvCell } from '../directory/model';
 import { isApiError } from '../lib/errors';
-import { formatCurrency } from '../lib/formatters';
+import { currencyDisplay, formatCurrency } from '../lib/formatters';
 export const labels = {
   sales: 'المبيعات',
   purchasing: 'المشتريات',
@@ -44,6 +44,39 @@ export const text = z.string(),
 export const base = z.object({ code: text.min(1), scale: count.max(6) });
 export function formatter({ scale }: z.infer<typeof base>) {
   return (value: string) => formatCurrency(value, scale, '');
+}
+
+const journalDescriptionAr: Record<string, string> = {
+  'Invoice issue': 'إصدار فاتورة مبيعات',
+  'Invoice payment settlement': 'تسوية سداد فاتورة',
+  'Invoice balance payment': 'سداد رصيد فاتورة',
+  'Cash shift over/short variance': 'فروقات الصندوق النقدي',
+  'Inventory receipt valuation': 'تقييم استلام المخزون',
+  'Cost of goods sold': 'تكلفة البضاعة المباعة',
+  'Inventory quantity adjustment': 'تسوية كمية المخزون',
+  'Supplier return credit note': 'إشعار دائن لمرتجع مورد',
+  'Cash POS sale at pharmacy counter': 'بيع نقدي من نقطة البيع',
+  'Supplier payment settlement': 'تسوية دفعة مورد',
+};
+
+export function localizeJournalDescription(description: string | null | undefined): string {
+  if (!description) return '—';
+  const trimmed = description.trim();
+  if (!trimmed) return '—';
+  if (journalDescriptionAr[trimmed]) return journalDescriptionAr[trimmed];
+  const supplierInvoice = /^Supplier invoice\s+(.+)$/i.exec(trimmed);
+  if (supplierInvoice?.[1]) return `فاتورة مورد · ${supplierInvoice[1]}`;
+  const supplierPayment = /^Supplier payment\s+(.+)$/i.exec(trimmed);
+  if (supplierPayment?.[1]) return `سداد دفعة مورد · ${supplierPayment[1]}`;
+  const reversal = /^Reversal of\s+([^:]+):\s*(.+)$/i.exec(trimmed);
+  if (reversal?.[1] && reversal?.[2]) return `عكس قيد ${reversal[1]}: ${reversal[2]}`;
+  const reversalMemo = /^Reversal:\s*(.+)$/i.exec(trimmed);
+  if (reversalMemo?.[1]) return `عكس قيد: ${reversalMemo[1]}`;
+  return trimmed;
+}
+
+export function currencyLabel(code: string): string {
+  return currencyDisplay(code);
 }
 export const period = z.object({
   id: text,
@@ -237,7 +270,7 @@ export async function accounting(
               cells: [
                 j.journal_number,
                 j.posting_date,
-                j.description ?? '—',
+                localizeJournalDescription(j.description),
                 fmt(j.debit_base_minor),
                 fmt(j.credit_base_minor),
               ],
