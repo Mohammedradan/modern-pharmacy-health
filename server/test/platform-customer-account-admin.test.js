@@ -87,6 +87,38 @@ test('customer detail endpoint returns only selected-branch addresses and orders
   assert.equal(anonymous.status, 401);
 });
 
+test('customer details expose recent invoices only with both directory and invoice permissions', async t => {
+  const { db, userId, branchId, identity, headers } = fixture(t);
+  const customer = createCustomer(db, {
+    actorUserId: userId, branchId, displayName: 'عميل فواتير', phone: '777123903',
+    idempotencyKey: 'customer-admin-invoice-1', now
+  });
+  const saleId = 'sale-detail-invoice', invoiceId = 'invoice-detail-invoice';
+  db.prepare(`INSERT INTO sales(id,branch_id,sale_number,source_type,customer_id,currency_code,
+    currency_minor_scale,status,subtotal_minor,total_minor,created_by,created_at,updated_at,posted_by,posted_at)
+    VALUES(?,?,?, 'pos', ?, 'YER',2,'posted',15000,15000,?,?,?,?,?)`)
+    .run(saleId, branchId, 'SAL-DETAIL-1', customer.id, userId, now, now, userId, now);
+  db.prepare(`INSERT INTO invoices(id,branch_id,invoice_number,sale_id,customer_id,currency_code,
+    currency_minor_scale,status,settlement_status,subtotal_minor,discount_minor,tax_minor,total_minor,
+    paid_minor,credit_minor,created_at,updated_at)
+    VALUES(?,?,?,?,?, 'YER',2,'draft','unsettled',15000,0,0,15000,0,0,?,?)`)
+    .run(invoiceId, branchId, 'INV-DETAIL-1', saleId, customer.id, now, now);
+  const path = `/api/v1/branches/${branchId}/customers/${customer.id}/details`;
+  const result = await identity({ method: 'GET', path, headers, query: { finance: '1' } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.invoices.length, 1);
+  assert.deepEqual({ ...result.body.invoices[0] }, {
+    id: invoiceId, invoiceNumber: 'INV-DETAIL-1', saleId, saleNumber: 'SAL-DETAIL-1',
+    status: 'draft', settlementStatus: 'unsettled', issuedAt: now,
+    totalMinor: '15000', paidMinor: '0', creditMinor: '0',
+    currencyCode: 'YER', scale: 2
+  });
+  db.prepare("DELETE FROM role_permissions WHERE permission_id=(SELECT id FROM permissions WHERE code='finance.invoice.read')").run();
+  const limited = await identity({ method: 'GET', path, headers, query: { finance: '1' } });
+  assert.equal(limited.status, 200);
+  assert.equal('invoices' in limited.body, false);
+});
+
 test('customer registration settings use the identity namespace instead of the storefront dispatcher path', async () => {
   const calls = [];
   const handler = createPlatformApiHandler({

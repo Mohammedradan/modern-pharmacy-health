@@ -146,3 +146,27 @@ it('quotes exported text and neutralizes spreadsheet formulas', () => {
   expect(csvCell('a,"b"')).toBe('"a,""b"""');
   for (const v of ['+967', ' =1', '@A', '-9', '\ttext']) expect(csvCell(v)).toBe(`"'${v}"`);
 });
+
+it('lists the customer invoices inside the directory record, not only orders', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const customer: Customer = {
+    id: 'customer-b', displayName: 'عميل فواتير', phone: '+967770000000', email: null,
+    createdAt: '2026-01-01T00:00:00.000Z', orderCount: 0, lastOrderAt: null,
+    lastLoginAt: null, status: 'active',
+  };
+  request.mockResolvedValueOnce({
+    customer, addresses: [], orders: [],
+    invoices: [{
+      id: 'inv', invoiceNumber: 'INV-9', saleId: 'sale-9', saleNumber: 'SAL-9',
+      status: 'issued', settlementStatus: 'paid', issuedAt: '2026-12-20T10:00:00.000Z',
+      totalMinor: '12500', paidMinor: '12500', creditMinor: '0', currencyCode: 'YER', scale: 2,
+    }],
+  });
+  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword={false} invoices={false} close={vi.fn()} refresh={vi.fn()} />);
+  expect(await screen.findByText(/آخر الفواتير/)).toBeTruthy();
+  expect(screen.getByText('INV-9')).toBeTruthy();
+  expect(screen.getByText('SAL-9')).toBeTruthy();
+  expect(screen.getAllByText(/125\.00/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/صادرة/)).toBeTruthy();
+  expect(screen.getByText(/مسدّدة/)).toBeTruthy();
+});

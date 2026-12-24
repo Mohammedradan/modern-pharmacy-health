@@ -163,12 +163,41 @@ async function read<T extends { branchId: string }>(branch: string, path: string
 export const readShifts = (branch: string) => read(branch, '/cash-shifts', shifts);
 export const readOptions = (branch: string) =>
   read(branch, '/sales/checkout-options?workspace=1', options);
-export const readCustomers = (branch: string, q: string) =>
+export const readCustomers = (branch: string, q: string, customerId = '') =>
   read(
     branch,
-    '/sales/credit-customers?search=' + encodeURIComponent(q.trim()),
+    '/sales/credit-customers?' +
+      new URLSearchParams({
+        search: customerId ? '' : q.trim(),
+        ...(customerId ? { customerId } : {}),
+      }),
     z.object({ branchId: text, customers: z.array(credit) }),
   );
+export async function createCustomer(
+  branch: string,
+  displayName: string,
+  phone: string,
+  verificationNote: string,
+) {
+  if (!displayName.trim() || !phone.trim())
+    throw new Error('أدخل اسم العميل ورقم هاتفه.');
+  if (verificationNote.trim().length < 8)
+    throw new Error('اكتب ملاحظة تحقق حضور واضحة (8 أحرف على الأقل).');
+  const result = z
+    .object({ result: z.object({ customerId: text }) })
+    .parse(
+      await api.request('/branches/' + encodeURIComponent(branch) + '/customers', {
+        method: 'POST',
+        body: {
+          displayName: displayName.trim(),
+          phone: phone.trim(),
+          verificationNote: verificationNote.trim(),
+          expectedBranchId: branch,
+        },
+      }),
+    );
+  return result.result.customerId;
+}
 export const history = (branch: string, search: string, status: string, page: number) =>
   read(
     branch,
@@ -297,8 +326,21 @@ export function choices(s: Sale, o: Options): Choice[] {
       : [item];
   });
 }
-export function issue(s: Sale, choice: Choice | null, reference: string, confirmed: boolean) {
+export function issue(
+  s: Sale,
+  choice: Choice | null,
+  reference: string,
+  confirmed: boolean,
+  received?: string,
+) {
   if (!confirmed) throw new Error('أكد التحصيل أو البيع الآجل أولًا.');
+  // The API never accepts more than the total, so cash received is checked
+  // here and the change is handed back at the till.
+  if (choice?.shift && received !== undefined) {
+    if (!received.trim()) throw new Error('أدخل المبلغ النقدي المستلم.');
+    if (BigInt(toMinor(received, s.currency_minor_scale)) < BigInt(s.total_minor))
+      throw new Error('المبلغ المستلم أقل من إجمالي البيع.');
+  }
   if (
     !choice &&
     (!s.creditCustomer ||

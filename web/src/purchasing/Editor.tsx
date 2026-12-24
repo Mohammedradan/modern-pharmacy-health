@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button, Notice } from '../ui/controls';
 import { DialogActions, DialogFrame } from '../ui/dialog';
@@ -13,6 +13,9 @@ import {
   post,
   sources,
   today,
+  billLines,
+  baseCost,
+  type InvoiceLine,
   type Plan,
   type Bill,
   type Receipt,
@@ -65,10 +68,30 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
     [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [write] = useState(() => writer(branch)),
+    [lines, setLines] = useState<InvoiceLine[]>(),
+    [linesError, failLines] = useState(''),
     guard = useUnsavedGuard();
   const kind = step.kind,
     b = 'bill' in step ? step.bill : null,
     r = 'receipt' in step ? step.receipt : null;
+  useEffect(() => {
+    if (kind !== 'bill' || !b) return;
+    let live = true;
+    setLines(undefined);
+    failLines('');
+    billLines(branch, b.id)
+      .then((result) => {
+        if (live) setLines(result);
+      })
+      .catch((e) => {
+        if (live) failLines(message(e));
+      });
+    return () => {
+      live = false;
+    };
+    // `b` is replaced only when another bill is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, b?.id, branch]);
   async function submit() {
     if (!plan || busy) return;
     wait(true);
@@ -142,7 +165,10 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
         )}
         {r.status === 'draft' && (
           <>
-            <small>راجع البنود قبل إضافتها؛ لا يمكن تعديل بند محفوظ هنا.</small>
+            <small>
+              راجع البنود قبل إضافتها؛ لا يمكن تعديل بند محفوظ هنا. لا يدعم الخادم حاليًا إلغاء
+              مسودة السند أو حذف بنودها، لذا تحقق جيدًا قبل الحفظ.
+            </small>
             <div className="su-actions">
               <Button className="quiet" icon="plus" onClick={() => choose({ kind: 'line', receipt: r })}>
                 إضافة بند
@@ -168,7 +194,7 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       </>
     );
   } else if (kind === 'line' && stock && r)
-    content = <LineForm branch={branch} stock={stock} receipt={r} review={review} />;
+    content = <LineForm branch={branch} stock={stock} receipt={r} review={review} can={can} />;
   else if (kind === 'bill' && b)
     content = (
       <>
@@ -192,6 +218,25 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
             </div>
           ))}
         </dl>
+        <h3>بنود الفاتورة</h3>
+        {linesError ? (
+          <Notice kind="error">{linesError}</Notice>
+        ) : !lines ? (
+          <Notice kind="loading">تحميل البنود…</Notice>
+        ) : !lines.length ? (
+          <Notice kind="empty">لا توجد بنود مرتبطة بالسند.</Notice>
+        ) : (
+          lines.map((l) => (
+            <div className="su-line" key={l.id}>
+              <strong>{l.product_name}</strong> · <bdi>{l.sku}</bdi> · {l.location_code} · دفعة{' '}
+              <bdi>{l.batch_number || '—'}</bdi> · صلاحية {l.expiry_date || '—'} · مقبول{' '}
+              <bdi>{String(BigInt(l.quantity_base) - BigInt(l.rejected_base))}</bdi> أساس ·{' '}
+              {l.rejected_base !== '0' && <>مرفوض <bdi>{l.rejected_base}</bdi> · </>}
+              تكلفة الأساس {format(b, baseCost(l.unit_cost_scaled, b.currency_minor_scale))}
+            </div>
+          ))
+        )}
+        <small>البنود موروثة من سند الاستلام للعرض فقط ولا تُعدّل من الفاتورة.</small>
         {b.status === 'posted' && BigInt(b.outstanding_minor) > 0n && (
           <div className="su-actions">
             {can('purchasing.payment.post') && (
@@ -209,7 +254,7 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       </>
     );
   else if (kind === 'invoice' || kind === 'payment' || kind === 'return')
-    content = <FinanceForm branch={branch} kind={kind} bill={b} review={review} />;
+    content = <FinanceForm branch={branch} kind={kind} bill={b} review={review} can={can} />;
   return (
     <DialogFrame
       title={plan ? 'مراجعة العملية' : titles[kind]}

@@ -125,6 +125,13 @@ test('credit selection requires account read in addition to invoice and sales ac
  assert.equal((await read('')).status,400);
  const result=await read('عميل');
  assert.deepEqual({...result.body.customers[0]},{id:customer.id,name:'عميل تجريبي',lastFour:'3456',available:'10000',currency:'YER',scale:2});
+ const byId=await sales({method:'GET',path:'/api/v1/sales/credit-customers',
+   query:{search:'',customerId:customer.id},headers:{cookie:'__Host-pharmacy_session='+session.token}});
+ assert.equal(byId.status,200);
+ assert.equal(byId.body.customers.length,1);
+ assert.equal(byId.body.customers[0].id,customer.id);
+ assert.equal((await sales({method:'GET',path:'/api/v1/sales/credit-customers',
+   query:{search:'',customerId:'x'.repeat(81)},headers:{cookie:'__Host-pharmacy_session='+session.token}})).status,400);
  db.prepare("UPDATE customer_accounts SET is_active=0 WHERE customer_id=?").run(customer.id);
  assert.deepEqual((await read('عميل')).body.customers,[]);
  db.prepare("DELETE FROM role_permissions WHERE permission_id=(SELECT id FROM permissions WHERE code='customer.account.read')").run();

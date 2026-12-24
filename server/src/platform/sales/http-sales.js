@@ -69,8 +69,13 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         const {identity,branch}=authorize(method,headers,'sales.sale.read');
         if(!canUseCredit(db,branch.id,identity.userId)) return response(403,{error:'FORBIDDEN'});
         const search=String(query.search??'').trim();
-        if(search.length<2||search.length>80) throw new TypeError('Invalid customer search.');
-        return response(200,{branchId:branch.id,customers:creditCustomers(db,branch.id,{search})});
+        // A cashier may need to reload the account just created at the till, when
+        // its display name alone would be ambiguous. Search still needs 2 letters.
+        const customerId=typeof query.customerId==='string'&&query.customerId?query.customerId:null;
+        if(customerId!==null&&customerId.length>80) throw new TypeError('Invalid customer id.');
+        if(search.length>80) throw new TypeError('Invalid customer search.');
+        if(customerId===null&&search.length<2) throw new TypeError('Invalid customer search.');
+        return response(200,{branchId:branch.id,customers:creditCustomers(db,branch.id,{search,customerId})});
       }
       if (path === '/api/v1/sales/checkout-options' && method === 'GET') {
         const {identity, branch} = authorize(method, headers, 'finance.invoice.issue');

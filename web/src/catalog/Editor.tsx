@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Button, Notice } from '../ui/controls';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { useUnsavedGuard } from '../ui/unsaved';
+import { confirmAction } from '../ui/confirm';
 import { isRecord } from '../lib/errors';
 import { formatCurrency } from '../lib/formatters';
 import {
@@ -332,13 +333,94 @@ export function Editor({ access, tax, target, close, saved }: Props) {
       },
     };
   }
+  /** Old and new price for the same unit and scope, with the percentage gap. */
+  function priceChange(form: FormData): string | undefined {
+    const get = (key: string) => String(form.get(key) ?? '').trim();
+    const unit = detail?.units.find((u) => u.id === get('productUnitId'));
+    const currency = detail?.currencies.find((c) => c.code === get('currencyCode'));
+    if (!unit || !currency) return undefined;
+    const amount = toMinor(get('amount'), currency.minorUnitScale);
+    const scope = get('scope');
+    const old =
+      scope === 'wholesale'
+        ? detail?.wholesalePrices.find(
+            (p) => p.unitName === unit.name && p.currencyCode === currency.code,
+          )
+        : detail?.prices.find(
+            (p) =>
+              p.unitName === unit.name &&
+              p.currencyCode === currency.code &&
+              p.source === (scope === 'branch' ? 'branch' : 'global'),
+          );
+    if (!old || old.amountMinor === amount) return undefined;
+    const before = BigInt(old.amountMinor),
+      after = BigInt(amount),
+      percent = before ? Number(((after - before) * 10000n) / before) / 100 : 0;
+    const label = (v: string) => formatCurrency(v, currency.minorUnitScale, currency.code);
+    return (
+      `سيتغيّر سعر «${unit.name}» بالعملة ${currency.code} من ${label(old.amountMinor)} إلى ${label(amount)} ` +
+      `(${percent > 0 ? '+' : ''}${percent.toFixed(1)}%). ` +
+      (scope === 'global'
+        ? 'السعر العام يطبق على كل الفروع التي لا تضع سعرًا خاصًا بها.'
+        : scope === 'wholesale'
+          ? 'هذا سعر الجملة للصيادلة الشركاء.'
+          : 'هذا سعر الفرع الحالي.')
+    );
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !allowed.includes(tab)) return;
-    setBusy(true);
     setError('');
+    const form = new FormData(e.currentTarget);
     try {
-      const payload = await write(build(new FormData(e.currentTarget)));
+      if (tab === 'price') {
+        const change = priceChange(form);
+        if (
+          change &&
+          !(await confirmAction(change, {
+            title: 'مقارنة السعر القديم بالجديد',
+            confirmLabel: 'تأكيد السعر الجديد',
+            cancelLabel: 'مراجعة السعر',
+            tone: 'warning',
+          }))
+        )
+          return;
+      }
+      if (tab === 'status' && row?.isActive) {
+        const product = target.kind === 'products' ? 'الصنف' : target.kind === 'units' ? 'الوحدة' : 'التصنيف';
+        if (
+          !(await confirmAction(
+            `ستُؤرشف «${row.name}» (${product}) ولن تظهر في المتاجر أو تُستخدم في عمليات جديدة. تبقى المستندات السابقة محفوظة.`,
+            {
+              title: 'أرشفة ' + product,
+              confirmLabel: 'أرشفة ' + product,
+              cancelLabel: 'الإبقاء نشطًا',
+              destructive: true,
+            },
+          ))
+        )
+          return;
+      }
+      if (tab === 'barcode') {
+        const code = String(form.get('code') ?? '').trim();
+        const previous = detail?.barcodes.find((b) => b.code === code);
+        if (
+          previous &&
+          !(await confirmAction(
+            `الباركود ${code} مرتبط حاليًا بـ «${detail?.units.find((u) => u.id === previous.productUnitId)?.name ?? 'وحدة أخرى'}». ` +
+              'سيُنقل الربط إلى الوحدة المختارة، وسيتوقف البحث بالباركود عن الوحدة السابقة.',
+            {
+              title: 'استبدال ربط الباركود',
+              confirmLabel: 'نقل الربط',
+              cancelLabel: 'إلغاء',
+              tone: 'warning',
+            },
+          ))
+        )
+          return;
+      }
+      setBusy(true);
+      const payload = await write(build(form));
       const result = isRecord(payload) ? payload : {};
       guard.reset();
       saved();

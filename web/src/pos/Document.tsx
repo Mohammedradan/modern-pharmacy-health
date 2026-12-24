@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Notice, SelectField } from '../ui/controls';
 import { isNearExpiry } from '../lib/expiry';
+import { toMinor } from '../catalog/model';
 import { Modal, useCommand } from './shared';
 import { BatchLine, StockAlert } from './StockInfo';
 import { count } from './stock';
@@ -92,12 +93,13 @@ function Payment({
 }: {
   sale: Sale;
   busy: boolean;
-  submit: (c: Choice | null, ref: string, confirmed: boolean) => void;
+  submit: (c: Choice | null, ref: string, confirmed: boolean, received?: string) => void;
 }) {
   const [items, show] = useState<Choice[]>(),
     [error, fail] = useState(''),
     [key, set] = useState(''),
     [ref, reference] = useState(''),
+    [received, setReceived] = useState(''),
     [confirmed, check] = useState(false);
   useEffect(() => {
     let live = true;
@@ -118,6 +120,18 @@ function Payment({
       credit.currency === sale.currency_code &&
       BigInt(credit.available) >= BigInt(sale.total_minor);
   const item = key && key !== 'credit' ? items?.[Number(key)] : null;
+  const cash = !!item?.shift,
+    total = BigInt(sale.total_minor);
+  let change: bigint | null = null;
+  if (cash && received.trim()) {
+    try {
+      const paid = BigInt(toMinor(received, sale.currency_minor_scale));
+      if (paid >= total) change = paid - total;
+    } catch {
+      // The field stays marked invalid until a readable amount is typed.
+    }
+  }
+  const render = (n: bigint) => money(String(n), sale.currency_minor_scale, sale.currency_code);
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!items) return <Notice kind="loading">تحميل وسائل التحصيل…</Notice>;
   return (
@@ -138,6 +152,7 @@ function Payment({
         onChange={(v) => {
           set(v);
           reference('');
+          setReceived('');
           check(false);
         }}
         options={[
@@ -146,6 +161,32 @@ function Payment({
           ...(eligible ? [{ value: 'credit', label: 'آجل · على حساب العميل' }] : []),
         ]}
       />
+      {cash && (
+        <>
+          <label>
+            المبلغ النقدي المستلم
+            <input
+              inputMode="decimal"
+              dir="ltr"
+              maxLength={30}
+              value={received}
+              onChange={(e) => {
+                setReceived(e.target.value);
+                check(false);
+              }}
+            />
+          </label>
+          <div className={change === null ? 'till-sum till-charge' : 'till-sum'}>
+            الباقي للعميل
+            <strong>
+              <bdi>{change === null ? 'أدخل مبلغًا يغطي الإجمالي' : render(change)}</bdi>
+            </strong>
+          </div>
+          <small>
+            الإجمالي <bdi>{render(total)}</bdi> · يُسجَّل في الفاتورة المبلغ المستحق فقط.
+          </small>
+        </>
+      )}
       {item?.reference && (
         <label>
           مرجع العملية
@@ -169,8 +210,8 @@ function Payment({
         </label>
       )}
       <Button
-        disabled={!confirmed || (!item && key !== 'credit')}
-        onClick={() => submit(item ?? null, ref, confirmed)}
+        disabled={!confirmed || (!item && key !== 'credit') || (cash && change === null)}
+        onClick={() => submit(item ?? null, ref, confirmed, cash ? received : undefined)}
       >
         {key === 'credit' ? 'إصدار فاتورة آجلة' : 'تسجيل التحصيل وإصدار الفاتورة'}
       </Button>
@@ -370,7 +411,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
               <Payment
                 sale={sale}
                 busy={busy}
-                submit={(c, r, ok) => send(() => issue(sale, c, r, ok), 'invoice', refresh)}
+                submit={(c, r, ok, cash) => send(() => issue(sale, c, r, ok, cash), 'invoice', refresh)}
               />
             </>
           ) : null}

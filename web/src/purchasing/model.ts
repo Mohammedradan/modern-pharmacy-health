@@ -117,6 +117,27 @@ const unit = named.extend({
   toBaseDenominator: digits,
   precisionPolicy: z.enum(['integer', 'decimal']),
 });
+const invoiceLine = z.object({
+  id: text,
+  product_name: text,
+  sku: text,
+  location_code: text,
+  quantity_base: digits,
+  rejected_base: digits,
+  unit_cost_scaled: digits,
+  batch_number: optional,
+  expiry_date: optional,
+});
+const invoiceDetail = z.object({
+  invoice: z.object({
+    id: text,
+    branch_id: text,
+    currency_code: text,
+    currency_minor_scale: scale,
+    lines: z.array(invoiceLine),
+  }),
+});
+export type InvoiceLine = z.infer<typeof invoiceLine>;
 export type Unit = z.infer<typeof unit>;
 export type Bill = z.infer<typeof bills>['invoices'][number];
 export type Receipt = z.infer<typeof receipt>;
@@ -188,6 +209,20 @@ export async function invoiceOptions(branch: string) {
   return { ...result, suppliers: directory.suppliers.filter((s) => s.isActive) };
 }
 export const paymentOptions = (branch: string) => read(branch, '/payment-methods', methods);
+/** Six-decimal scaled unit cost expressed in the currency's minor units. */
+export function baseCost(scaled: string, scale: number) {
+  const divisor = 10n ** BigInt(6 - scale);
+  return String((BigInt(scaled) + divisor / 2n) / divisor);
+}
+/** Read-only lines inherited from the posted goods receipt. */
+export async function billLines(branch: string, id: string) {
+  const result = invoiceDetail.parse(
+    await api.request('/purchase-invoices/' + encodeURIComponent(id)),
+  );
+  if (result.invoice.id !== id || result.invoice.branch_id !== branch)
+    throw new Error('تغيّر الفرع أو الفاتورة. أعد تحميل الصفحة.');
+  return result.invoice.lines;
+}
 export const returnOptions = (branch: string, id: string) =>
   read(branch, '/purchase-invoices/' + encodeURIComponent(id) + '/returnable-lines', returnable);
 export async function products(branch: string, search: string) {

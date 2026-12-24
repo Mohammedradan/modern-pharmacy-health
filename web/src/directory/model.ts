@@ -68,6 +68,25 @@ const details = z.object({
       }),
     )
     .optional(),
+  /** Issued sales invoices for this customer, only with the invoice permission. */
+  invoices: z
+    .array(
+      z.object({
+        id: text,
+        invoiceNumber: text,
+        saleId: text,
+        saleNumber: text,
+        status: text,
+        settlementStatus: text,
+        issuedAt: text,
+        totalMinor: money,
+        paidMinor: money,
+        creditMinor: money,
+        currencyCode: text,
+        scale,
+      }),
+    )
+    .optional(),
 });
 const supplier = z.object({
   id: text,

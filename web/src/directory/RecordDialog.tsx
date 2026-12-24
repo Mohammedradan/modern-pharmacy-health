@@ -59,6 +59,38 @@ function ClientInfo({ data }: { data: Details }) {
           ))}
         </>
       )}
+      {data.invoices && (
+        <>
+          <h3>آخر الفواتير · {data.invoices.length}</h3>
+          {!data.invoices.length && <small>لا توجد فواتير صادرة لهذا العميل في الفرع.</small>}
+          {data.invoices.map((i) => (
+            <article key={i.id}>
+              <strong>
+                <bdi>{i.invoiceNumber}</bdi>
+              </strong>{' '}
+              · <bdi>{i.saleNumber}</bdi> · {date(i.issuedAt)}
+              <div>
+                الإجمالي <bdi>{amount(i.totalMinor, i.scale, i.currencyCode)}</bdi> · المدفوع{' '}
+                <bdi>{amount(i.paidMinor, i.scale, i.currencyCode)}</bdi>
+                {BigInt(i.creditMinor) > 0n && (
+                  <>
+                    {' '}· الآجل <bdi>{amount(i.creditMinor, i.scale, i.currencyCode)}</bdi>
+                  </>
+                )}
+              </div>
+              <small>
+                {i.status === 'issued' ? 'صادرة' : 'مسودة'} ·{' '}
+                {{
+                  paid: 'مسدّدة',
+                  partial: 'مسدّدة جزئيًا',
+                  credit: 'آجلة على الحساب',
+                  unsettled: 'غير مسدّدة',
+                }[i.settlementStatus] ?? i.settlementStatus}
+              </small>
+            </article>
+          ))}
+        </>
+      )}
       <h3>أحدث الطلبات · {c.orderCount} إجمالًا</h3>
       {!data.orders.length && <small>لا توجد طلبات في هذا الفرع.</small>}
       {data.orders.map((o) => (
