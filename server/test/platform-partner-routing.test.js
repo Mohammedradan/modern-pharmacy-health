@@ -10,7 +10,7 @@ import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createPartnerHttpHandlers } from '../src/platform/partner/http-partner.js';
 import { createTreatmentRequestsHttpHandlers } from '../src/platform/treatment-requests/http-treatment-requests.js';
-import { createOrder, createCustomer } from '../src/platform/orders/service.js';
+import { createOrder, createCustomer, acceptOrder, rejectOrder } from '../src/platform/orders/service.js';
 import { linkCustomerAccount } from '../src/platform/customers/accounts.js';
 import { createCatalogProduct, setGlobalProductPrice } from '../src/platform/catalog/service.js';
 import { createTreatmentRequest } from '../src/platform/treatment-requests/service.js';
@@ -513,4 +513,79 @@ test('staff dashboards expose the partner routing action, permission gate and re
   assert.match(entityPortal, /entity-partner-purchasing/);
   assert.match(entityPortal, /useUnsavedGuard/);
   assert.match(entityPortal, /ui\/dialog/);
+});
+
+test('internal accept and reject wait for a pending partner decision before proceeding', async t => {
+  const f = fixture(t);
+  const { db, branchId, ownerId } = f;
+  const order = f.order();
+  const routed = (await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+    partnerProfileId: f.partnerProfileId })).body.request;
+  assert.equal(routed.status, 'pending');
+  const pendingDecision = err => err && err.code === 'PARTNER_DECISION_PENDING';
+  assert.throws(() => acceptOrder(db, { actorUserId: ownerId, branchId, orderId: order.id,
+    idempotencyKey: key(), now: NOW }), pendingDecision, 'accept waits for the partner');
+  assert.throws(() => rejectOrder(db, { actorUserId: ownerId, branchId, orderId: order.id,
+    reason: 'رفض داخلي أثناء انتظار الشريك', idempotencyKey: key(), now: NOW }),
+    pendingDecision, 'reject waits for the partner too');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(order.id).status, 'under_review');
+  assert.equal(db.prepare(`SELECT count(*) n FROM order_events
+    WHERE order_id=? AND event_type IN ('accepted','rejected')`).get(order.id).n, 0,
+    'no internal decision leaked into the order timeline');
+
+  // The partner answers (reject) — the routing guard lifts immediately.
+  const decision = await f.partnerHandler({ method: 'POST',
+    path: '/api/v1/partner/inbox/' + routed.id + '/decision',
+    headers: headers(f.partner.token, f.partner.csrfToken),
+    body: { decision: 'reject', reason: 'الصنف غير متوفر لدينا' } });
+  assert.equal(decision.status, 200, JSON.stringify(decision.body));
+  let acceptError = null;
+  try {
+    acceptOrder(db, { actorUserId: ownerId, branchId, orderId: order.id, idempotencyKey: key(), now: NOW });
+  } catch (err) { acceptError = err; }
+  assert.ok(acceptError, 'accept proceeds past the routing guard (the fixture has no stock to reserve)');
+  assert.notEqual(acceptError.code, 'PARTNER_DECISION_PENDING');
+  const rejected = rejectOrder(db, { actorUserId: ownerId, branchId, orderId: order.id,
+    reason: 'تم الرفض بعد رد الشريك', idempotencyKey: key(), now: NOW });
+  assert.equal(rejected.status, 'rejected');
+});
+
+test('expiry never stamps a return badge on a closed order while open orders keep theirs', async t => {
+  const f = fixture(t);
+  const { db } = f;
+  const openOrder = f.order();
+  const closedOrder = f.order();
+  await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: openOrder.id,
+    partnerProfileId: f.partnerProfileId });
+  await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: closedOrder.id,
+    partnerProfileId: f.partnerProfileId });
+  // Walk the second order to a closed state through legal transitions only
+  // (the guard rejects same-status updates, so start at `accepted`).
+  for (const status of ['accepted', 'preparing', 'ready', 'dispatched', 'delivered'])
+    db.prepare('UPDATE orders SET status=? WHERE id=?').run(status, closedOrder.id);
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(closedOrder.id).status, 'delivered');
+
+  const late = '2026-12-23T16:00:00.000Z';
+  const inbox = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
+    headers: headers(f.partner.token, f.partner.csrfToken), now: () => new Date(late),
+    query: { status: 'expired' } });
+  assert.equal(inbox.status, 200, JSON.stringify(inbox.body));
+  assert.equal(inbox.body.rows.length, 2, 'both routes lazily expired');
+
+  assert.equal(db.prepare('SELECT partner_return_badge FROM orders WHERE id=?')
+    .get(openOrder.id).partner_return_badge, 'partner_no_response');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(openOrder.id).status,
+    'under_review', 'open order stays in the internal flow with its badge');
+  assert.equal(db.prepare('SELECT partner_return_badge FROM orders WHERE id=?')
+    .get(closedOrder.id).partner_return_badge, null, 'closed order keeps a clean badge');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(closedOrder.id).status,
+    'delivered', 'closed status untouched by the expiry');
+  assert.equal(db.prepare(`SELECT count(*) n FROM order_events
+    WHERE order_id=? AND event_type='partner_returned'`).get(closedOrder.id).n, 0,
+    'no return event on the closed order');
+  assert.equal(db.prepare(`SELECT count(*) n FROM order_events
+    WHERE order_id=? AND event_type='partner_returned'`).get(openOrder.id).n, 1);
+  assert.equal(db.prepare(`SELECT count(*) n FROM audit_logs
+    WHERE action='partner.inbound.reassigned'`).get().n, 1,
+    'only the open order produced a reassignment audit');
 });

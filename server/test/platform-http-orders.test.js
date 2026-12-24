@@ -11,7 +11,9 @@ import { createCatalogProduct } from '../src/platform/catalog/service.js';
 import { setBranchProductPrice } from '../src/platform/catalog/service.js';
 import { createStockLocation,createGoodsReceipt,addGoodsReceiptLine,postGoodsReceipt,listInventoryBalances } from '../src/platform/inventory/service.js';
 import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
+import { createSalesHttpHandlers } from '../src/platform/sales/http-sales.js';
 import { convertOrderToSale } from '../src/platform/sales/service.js';
+import { hasPermission } from '../src/platform/services/authorization.js';
 import { createPaymentMethod,issueInvoiceForSale } from '../src/platform/finance/service.js';
 
 const now='2026-06-01T00:00:00.000Z';
@@ -319,4 +321,79 @@ test('courier failure replay returns 200 for same key and reason, 409 on mismatc
   assert.equal(mismatch.body.error,'IDEMPOTENCY_CONFLICT');
   const reassigned=await handler({method:'POST',path:'/api/v1/fulfillments/'+fid+'/fail',headers:{...c1,'idempotency-key':'m5-fail-outcome-1'},body:{reason:'العميل لا يرد'}});
   assert.equal(reassigned.status,404);
+});
+
+test('queue, detail and conversion reads lazily expire stale holds for readers without the reservation permission',async t=>{
+  const {db,userId,branchId,handler,headers,errors}=setup(t);
+  const later='2026-06-02T01:00:00.000Z';
+  const lateHeaders=(token,csrf)=>({origin:headers.origin,cookie:'__Host-pharmacy_session='+token,'x-csrf-token':csrf});
+  const product=createCatalogProduct(db,{actorUserId:userId,branchId,sku:'LAZY-EXPIRE-1',name:'دواء بحجز قديم',
+    baseUnitId:'unit-tablet',trackingPolicy:'not_tracked',now});
+  addStock(db,userId,branchId,product);
+  const customer=await handler({method:'POST',path:'/api/v1/customers',headers:{...headers,'idempotency-key':'lazy-customer-01'},
+    body:{displayName:'عميل الحجز',phone:'777123471'}});
+  assert.equal(customer.status,201,errors.map(e=>e.stack||e.message).join('\n'));
+  const makeOrder=async(suffix)=>{
+    const created=await handler({method:'POST',path:'/api/v1/orders',headers:{...headers,'idempotency-key':'lazy-order-'+suffix},
+      body:{channel:'manual',customerId:customer.body.customer.id,deliveryMethod:'pickup',currencyCode:'YER',
+        contactName:'عميل الحجز',contactPhone:'777123471',
+        lines:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:1,quantityDenominator:1}]}});
+    assert.equal(created.status,201,errors.map(e=>e.stack||e.message).join('\n'));
+    const id=created.body.order.id;
+    const reviewed=await handler({method:'POST',path:'/api/v1/orders/'+id+'/review',
+      headers:{...headers,'idempotency-key':'lazy-review-'+suffix},body:{}});
+    assert.equal(reviewed.status,200,errors.map(e=>e.stack||e.message).join('\n'));
+    const accepted=await handler({method:'POST',path:'/api/v1/orders/'+id+'/accept',
+      headers:{...headers,'idempotency-key':'lazy-accept-'+suffix},body:{}});
+    assert.equal(accepted.status,200,errors.map(e=>e.stack||e.message).join('\n'));
+    return id;
+  };
+  // A pharmacist reads queues with plain orders.read but holds no
+  // orders.reservation.manage — the lazy path must not need it.
+  const pharmacistId='lazy-expiry-pharmacist';
+  db.prepare('INSERT INTO users(id,display_name,created_at,updated_at) VALUES(?,?,?,?)')
+    .run(pharmacistId,'صيدلي القراءة',now,now);
+  db.prepare('INSERT INTO branch_users(branch_id,user_id,assigned_at,assigned_by) VALUES(?,?,?,?)')
+    .run(branchId,pharmacistId,now,userId);
+  db.prepare('INSERT INTO user_roles(id,user_id,role_id,branch_id,assigned_at,assigned_by) VALUES(?,?,?,?,?,?)')
+    .run('lazy-expiry-pharmacist-role',pharmacistId,'role-pharmacist',branchId,now,userId);
+  assert.equal(hasPermission(db,{userId:pharmacistId,branchId,permissionCode:'orders.read'}),true);
+  assert.equal(hasPermission(db,{userId:pharmacistId,branchId,permissionCode:'orders.reservation.manage'}),false);
+  const pharmacistSession=createSession(db,{userId:pharmacistId,now:later});
+  const ownerLateSession=createSession(db,{userId,now:later});
+  const lateHandler=createOrdersHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],
+    clock:()=>new Date(later),onError:error=>errors.push(error)});
+  const lateSales=createSalesHttpHandlers(db,{allowedOrigins:['https://pharmacy.example.test'],
+    clock:()=>new Date(later),onError:error=>errors.push(error)});
+  const expiryAudits=()=>db.prepare("SELECT count(*) n FROM audit_logs WHERE action='order.reservation_expired'").get().n;
+
+  // 1) Queue read by the plain reader sweeps the stale hold.
+  const orderA=await makeOrder('a');
+  const queue=await lateHandler({method:'GET',path:'/api/v1/orders',
+    headers:lateHeaders(pharmacistSession.token,pharmacistSession.csrfToken),query:{workspace:'1'}});
+  assert.equal(queue.status,200,errors.map(e=>e.stack||e.message).join('\n'));
+  assert.equal(queue.body.rows.find(r=>r.id===orderA).status,'needs_revalidation');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(orderA).status,'needs_revalidation');
+  assert.equal(db.prepare("SELECT status FROM stock_reservations WHERE source_type='order' AND source_id=?")
+    .get(orderA).status,'expired');
+  assert.equal(db.prepare(`SELECT count(*) n FROM order_events WHERE order_id=?
+    AND event_type='needs_revalidation' AND reason='reservation_expired'`).get(orderA).n,1);
+  assert.equal(expiryAudits(),1);
+
+  // 2) Order detail read sweeps as well.
+  const orderB=await makeOrder('b');
+  const detail=await lateHandler({method:'GET',path:'/api/v1/orders/'+orderB,
+    headers:lateHeaders(ownerLateSession.token,ownerLateSession.csrfToken),query:{workspace:'1'}});
+  assert.equal(detail.status,200,errors.map(e=>e.stack||e.message).join('\n'));
+  assert.equal(detail.body.order.status,'needs_revalidation');
+  assert.equal(expiryAudits(),2);
+
+  // 3) Conversion sweeps first, then refuses the no-longer-ready order.
+  const orderC=await makeOrder('c');
+  const converted=await lateSales({method:'POST',path:'/api/v1/orders/'+orderC+'/convert-to-sale',
+    headers:{...lateHeaders(ownerLateSession.token,ownerLateSession.csrfToken),'idempotency-key':'lazy-convert-01'},body:{}});
+  assert.equal(converted.status,409,JSON.stringify(converted.body));
+  assert.equal(converted.body.error,'SALE_CONFLICT');
+  assert.equal(db.prepare('SELECT status FROM orders WHERE id=?').get(orderC).status,'needs_revalidation');
+  assert.equal(expiryAudits(),3);
 });

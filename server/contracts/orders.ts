@@ -50,6 +50,10 @@ export interface OrderQueueRow {
   waitingSince?: string | null | undefined;
   /** Exact badge when a request returns from a partner who rejected or did not respond. */
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
+  /** Staff queue only: the order was purchased through a partner wholesale catalog. */
+  partnerWholesale?: boolean | undefined;
+  /** Staff queue only: a partner routing marker is set on the order (open rows only carry it while the route is live). */
+  routedToPartner?: boolean | undefined;
   /** Staff queue only: computed approval & next-responsible summary. */
   responsibility?: OrderResponsibilitySummary | null | undefined;
   address?: string | null | undefined;
@@ -66,6 +70,8 @@ export interface OrderQueueResponse {
   review: boolean;
   approve?: boolean | undefined;
   dispatch: boolean;
+  /** Active plan has partner routing enabled (the «تحويل إلى شريك» action gate). */
+  partnerRoutingEnabled?: boolean | undefined;
 }
 
 export interface OrderDetailLine {
@@ -197,7 +203,17 @@ export interface OrderDetail {
   approvalRequired?: boolean | undefined;
   canDecide?: boolean | undefined;
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
+  /** Latest partner routing request for this order (staff workspace only). */
+  partnerRouting?: OrderPartnerRouting | null | undefined;
   responsibility?: OrderResponsibilitySummary | null | undefined;
+}
+
+/** The live partner routing request attached to an order in the staff dialog. */
+export interface OrderPartnerRouting {
+  status: 'pending' | 'accepted' | 'rejected' | 'expired';
+  expiresAt: string;
+  decidedAt?: string | null | undefined;
+  decisionReason?: string | null | undefined;
 }
 
 /** GET /api/v1/couriers?workspace=1 */

@@ -28,7 +28,10 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
   const [searchIntent, , searchIntentRevision] = useSearchIntent('/app/' + mode, viewerId, branchId);
   const [filters, set] = useState<Filter>(() => {
     const status = new URLSearchParams(location.search).get('status') ?? '';
-    return { method: '', status: Object.hasOwn(labels, status) ? status : '', search: searchIntent, page: 1 };
+    // `submitted` is an internal birth status that advances to under_review on
+    // read (migration 0036): never keep it as a live filter or card.
+    const live = status !== 'submitted' && Object.hasOwn(labels, status) ? status : '';
+    return { method: '', status: live, search: searchIntent, page: 1 };
   });
   const [data, show] = useState<Queue>(),
     [version, reload] = useState(0),
@@ -93,7 +96,6 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
       ]
     : [
         ['', 'كل الطلبات', 'orders'],
-        ['submitted', 'جديدة', 'inbox'],
         ['under_review', 'قيد المراجعة', 'eye'],
         ['ready', 'جاهزة', 'check'],
         ['dispatched', 'خرجت للتوصيل', 'courier'],
@@ -159,7 +161,9 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
             value={filters.status}
             options={[
               { value: '', label: 'كل الحالات' },
-              ...Object.entries(courier && scope === 'mine' ? tasks : statuses).map(([value, label]) => ({ value, label })),
+              ...Object.entries(courier && scope === 'mine' ? tasks : statuses)
+                .filter(([value]) => value !== 'submitted')
+                .map(([value, label]) => ({ value, label })),
             ]}
             onChange={(status) => change({ status })}
           />
@@ -287,6 +291,10 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                           {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
                             <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
                           )}
+                          {r.routedToPartner &&
+                            ['submitted', 'under_review', 'needs_revalidation'].includes(r.status) && (
+                              <small className="dispatch-flag dispatch-flag-partner">موجَّه لشريك</small>
+                            )}
                           {r.partnerReturnBadge && (
                             <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
                           )}
@@ -359,6 +367,8 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
             approve: data?.approve,
             dispatch: !!data?.dispatch,
             sales: permissions.includes('sales.sale.post'),
+            routePartner: permissions.includes('partner_requests.route'),
+            partnerRoutingEnabled: data?.partnerRoutingEnabled === true,
           }}
           canOpenPos={permissions.includes('sales.sale.read')}
           close={() => select(undefined)}

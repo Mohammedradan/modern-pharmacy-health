@@ -5,6 +5,7 @@ import { parseProductIds,saleAvailability,saleDispensePreview } from './availabi
 import { hasPermission } from '../services/authorization.js';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { SaleConflictError,SaleIdempotencyError,createSale,postSale,convertOrderToSale,cancelSale,getSale } from './service.js';
+import { expireOrderReservationsLazily } from '../orders/service.js';
 
 function response(status,body) {
   return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body};
@@ -130,6 +131,9 @@ export function createSalesHttpHandlers(db,{allowedOrigins,secureCookies=true,cl
         const orderId=decodeURIComponent(orderConversion[1]);
         const {identity,branch}=authorize(method,headers,'sales.sale.post',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
+        // Sweep stale holds first so a conversion can never consume an expired
+        // reservation (lazy, system-level: no orders.reservation.manage needed).
+        expireOrderReservationsLazily(db,{branchId:branch.id,actorUserId:identity.userId,now:clock().toISOString()});
         return response(200,{result:convertOrderToSale(db,{actorUserId:identity.userId,branchId:branch.id,
           orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }

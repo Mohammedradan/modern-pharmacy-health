@@ -19,6 +19,7 @@ import {
   type OrderFulfillment,
   type OrderHoldStatus,
   type OrderNextResponsibility,
+  type OrderPartnerRouting,
   type OrderQueueResponse,
   type OrderQueueRow,
   type OrderResponsibilityFollowUp,
@@ -130,6 +131,8 @@ export const orderQueueRowSchema = z.object({
   canDecide: z.boolean().optional(),
   waitingSince: optional.optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
+  partnerWholesale: z.boolean().optional(),
+  routedToPartner: z.boolean().optional(),
   responsibility: orderResponsibilitySummarySchema.nullish(),
   address: optional.optional(),
   notes: optional.optional(),
@@ -145,6 +148,7 @@ export const orderQueueSchema = z.object({
   review: z.boolean(),
   approve: z.boolean().optional(),
   dispatch: z.boolean(),
+  partnerRoutingEnabled: z.boolean().optional(),
 }) satisfies z.ZodType<OrderQueueResponse>;
 type _queueExact = Expect<Equals<z.infer<typeof orderQueueSchema>, OrderQueueResponse>>;
 
@@ -196,6 +200,14 @@ export const orderSaleLinkSchema = z.object({
 }) satisfies z.ZodType<OrderSaleLink>;
 type _saleLinkExact = Expect<Equals<z.infer<typeof orderSaleLinkSchema>, OrderSaleLink>>;
 
+export const orderPartnerRoutingSchema = z.object({
+  status: z.enum(['pending', 'accepted', 'rejected', 'expired']),
+  expiresAt: text,
+  decidedAt: optional.optional(),
+  decisionReason: optional.optional(),
+}) satisfies z.ZodType<OrderPartnerRouting>;
+type _partnerRoutingExact = Expect<Equals<z.infer<typeof orderPartnerRoutingSchema>, OrderPartnerRouting>>;
+
 export const orderDetailSchema = z.object({
   id: text,
   order_number: text,
@@ -218,6 +230,7 @@ export const orderDetailSchema = z.object({
   approvalRequired: z.boolean().optional(),
   canDecide: z.boolean().optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
+  partnerRouting: orderPartnerRoutingSchema.nullish(),
   responsibility: orderResponsibilitySummarySchema.nullish(),
 }) satisfies z.ZodType<OrderDetail>;
 type _detailExact = Expect<Equals<z.infer<typeof orderDetailSchema>, OrderDetail>>;

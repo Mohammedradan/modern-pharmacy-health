@@ -16,11 +16,13 @@ import {
   quantity,
   readOrder,
   readRoster,
+  readRoutingQueue,
   waitingInfo,
   type Action,
   type Courier,
   type Order,
   type OrderResponsibilitySummary,
+  type PartnerOption,
   type Rights,
   type Row,
 } from './model';
@@ -375,6 +377,18 @@ function Details({
       <ResponsibilityCard order={o} />
       <OrderNoteCard order={o} />
       {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
+      {o.partnerRouting?.status === 'pending' && (
+        <p className="notice partner-routing-status" data-testid="partner-routing-pending">
+          موجَّه إلى صيدلي شريك — بانتظار الرد، تنتهي المهلة في{' '}
+          <bdi dir="ltr">{formatOrderMoment(o.partnerRouting.expiresAt)}</bdi> ويعود الطلب للطابور
+          الداخلي.
+        </p>
+      )}
+      {o.partnerRouting?.status === 'accepted' && (
+        <p className="notice partner-routing-status" data-testid="partner-routing-accepted">
+          قَبِل الصيدلي الشريك الطلب الوارد؛ يستمر المسار الداخلي مع الإدارة كما هو.
+        </p>
+      )}
       <Contact
         name={o.contact_name}
         phone={o.contact_phone}
@@ -556,6 +570,8 @@ export function OrderDialog({
     [order, show] = useState<Order>(),
     [roster, list] = useState<Courier[]>(),
     [courier, setCourier] = useState(''),
+    [partners, listPartners] = useState<PartnerOption[]>(),
+    [partner, setPartner] = useState(''),
     [reason, explain] = useState(''),
     [error, fail] = useState(''),
     [busy, wait] = useState(false),
@@ -585,6 +601,14 @@ export function OrderDialog({
         .catch((e) => {
           if (current) fail(message(e));
         });
+    if (action === 'route-partner')
+      readRoutingQueue()
+        .then((data) => {
+          if (current) listPartners(data);
+        })
+        .catch((e) => {
+          if (current) fail(message(e));
+        });
     return () => {
       current = false;
     };
@@ -594,6 +618,8 @@ export function OrderDialog({
     choose(undefined);
     setCourier('');
     list(undefined);
+    setPartner('');
+    listPartners(undefined);
     explain('');
     say('');
     fail('');
@@ -608,7 +634,9 @@ export function OrderDialog({
     fail('');
     wait(true);
     try {
-      const response = (await write(command(action, row, order, reason, courier))) as {
+      const response = (await write(
+        command(action, row, order, reason, action === 'route-partner' ? partner : courier),
+      )) as {
         result?: { saleNumber?: string; responsibility?: OrderResponsibilitySummary | null };
       };
       const saleNumber =
@@ -641,7 +669,11 @@ export function OrderDialog({
       {action ? (
         <>
           <Button
-            disabled={busy || (action === 'assign-courier' && !courier)}
+            disabled={
+              busy ||
+              (action === 'assign-courier' && !courier) ||
+              (action === 'route-partner' && !partner)
+            }
             className={negative ? 'negative' : ''}
             onClick={submit}
           >
@@ -790,6 +822,42 @@ export function OrderDialog({
               ) : (
                 !error && <Notice kind="loading">تحميل المندوبين…</Notice>
               ))}
+            {action === 'route-partner' &&
+              (partners ? (
+                partners.length ? (
+                  <div className="dispatch-assignment">
+                    <label htmlFor="dispatch-partner">الصيدلية الشريكة</label>
+                    <select
+                      id="dispatch-partner"
+                      className="ui-select"
+                      value={partner}
+                      onChange={(e) => setPartner(e.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="">اختر الصيدلية الشريكة</option>
+                      {partners.map((p) => (
+                        <option key={p.profileId} value={p.profileId}>
+                          {p.businessName}
+                          {p.areaText ? ' · ' + p.areaText : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {!partner && (
+                      <small className="dispatch-field-hint">اختر صيدلية شريكة لتفعيل تأكيد العملية.</small>
+                    )}
+                  </div>
+                ) : (
+                  <Notice kind="empty">لا توجد صيدليات شريكة معتمدة للتحويل حاليًا.</Notice>
+                )
+              ) : (
+                !error && <Notice kind="loading">تحميل الشركاء…</Notice>
+              ))}
+            {action === 'route-partner' && (
+              <p className="dispatch-info-note">
+                تُرسل أسماء الأصناف والكميات فقط دون بيانات العميل أو الوصفة، ومهلة الرد من خطة
+                الطلبات. يستمر الطلب في الطابور الداخلي حتى رد الشريك أو انتهاء المهلة.
+              </p>
+            )}
             {(negative || action === 'revalidate') && (
         <label className="dispatch-field">
           <span>

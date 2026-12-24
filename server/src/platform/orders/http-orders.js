@@ -9,6 +9,7 @@ import {
   assertOrderDecisionPermission,
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
+  expireOrderReservationsLazily,
   prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,completePickup,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
 } from './service.js';
 
@@ -36,7 +37,7 @@ function mapError(error,onError,shortageDetails=()=>({})) {
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
   if(error instanceof AuthorizationError) return response(403,{error:'FORBIDDEN',message:'لا تملك صلاحية تنفيذ هذا الإجراء.'});
   if(error instanceof OrderIdempotencyConflictError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
-  if(error instanceof OrderConflictError) return response(409,{error:'ORDER_CONFLICT',message:error.message});
+  if(error instanceof OrderConflictError) return response(409,{error:error.code||'ORDER_CONFLICT',message:error.message});
   // Stock shortages are raised as RangeError; they must be matched before generic input errors.
   if(/Insufficient eligible stock/.test(String(error?.message||'')))
     return response(409,{error:'INSUFFICIENT_STOCK',...shortageDetails(error?.shortage)});
@@ -141,6 +142,10 @@ export function createOrdersHttpHandlers(db,{
         const {identity,branch}=authorize(method,headers,'orders.read');
         if(query.workspace==='1') {
           expireRoutedRequests(db,{now:clock().toISOString()});
+          // Stale reservation TTLs are swept on the same lazy read pattern so a
+          // dead hold never strands the order (system-level, no extra permission
+          // required from the reader).
+          expireOrderReservationsLazily(db,{branchId:branch.id,actorUserId:identity.userId,now:clock().toISOString()});
           return response(200,orderQueue(db,{branchId:branch.id,userId:identity.userId,courier:false,query}));
         }
         const limit=query.limit===undefined?50:Number(query.limit);
@@ -150,6 +155,7 @@ export function createOrdersHttpHandlers(db,{
         const orderId=decodeURIComponent(orderItem[1]);
         const {identity,branch}=authorize(method,headers,'orders.read',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
+        if(query.workspace==='1') expireOrderReservationsLazily(db,{branchId:branch.id,actorUserId:identity.userId,now:clock().toISOString()});
         const order=getOrder(db,{branchId:branch.id,orderId,workspace:query.workspace==='1',viewerUserId:identity.userId,now:clock().toISOString()});
         return order?response(200,{order}):response(404,{error:'ORDER_NOT_FOUND'});
       }
@@ -165,7 +171,7 @@ export function createOrdersHttpHandlers(db,{
             throw new PlatformPolicyError(403,'FORBIDDEN','لا تملك صلاحية تنفيذ هذا الإجراء.');
           }
           checkBranch(branch);
-          const target=db.prepare('SELECT id,approval_required FROM orders WHERE id=? AND branch_id=?').get(orderId,branch.id);
+          const target=db.prepare('SELECT id,approval_required,partner_profile_id FROM orders WHERE id=? AND branch_id=?').get(orderId,branch.id);
           if(!target) throw new PlatformPolicyError(404,'RESOURCE_NOT_FOUND','السجل غير موجود أو غير متاح لك.');
           assertOrderDecisionPermission(db,{userId:identity.userId,branchId:branch.id,order:target});
         } else {

@@ -84,7 +84,7 @@ it('polls new orders and pending prescriptions for staff with access', async () 
   };
   request.mockImplementation(async (path: string) => {
     if (path.startsWith('/orders'))
-      return { branchId: 'branch-a', pageSize: 12, rows: [], total: 0, counts: { submitted: 3 }, review: true, dispatch: true };
+      return { branchId: 'branch-a', pageSize: 12, rows: [], total: 0, counts: { under_review: 3 }, review: true, dispatch: true };
     if (path.startsWith('/treatment-requests'))
       return { requests: [], summary: { new: 2, awaitingPatient: 1 } };
     return { requests: [] };
@@ -94,7 +94,7 @@ it('polls new orders and pending prescriptions for staff with access', async () 
   await waitFor(() => expect(request).toHaveBeenCalled());
   await user.click(ui.container.querySelector('summary')!);
   const ordersLink = await screen.findByRole('link', { name: /طلبات جديدة بانتظار المراجعة/ });
-  expect(ordersLink.getAttribute('href')).toBe('/app/orders?status=submitted');
+  expect(ordersLink.getAttribute('href')).toBe('/app/orders?status=under_review');
   expect(screen.getByRole('link', { name: /طلبات العلاج المعلقة/ }).getAttribute('href')).toBe('/app/review#treatment');
   expect(screen.getAllByText('3 طلبات')).toHaveLength(2);
 });

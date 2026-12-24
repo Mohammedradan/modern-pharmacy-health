@@ -2,6 +2,7 @@ import { hasPermission } from '../services/authorization.js';
 import { partnerReturnBadgeLabel } from '../partner/badges.js';
 import { canDecideOrder } from './service.js';
 import { getQueueResponsibilityMap } from './responsibility.js';
+import { readActiveOrderPlan } from './plan.js';
 
 // The courier source is restricted before either counts or searches. No order
 // lines, internal notes or unrelated branch totals are sent to a courier.
@@ -35,7 +36,10 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
       order_number AS orderNumber,
       contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod,
       partner_return_badge AS returnBadgeCode,
-      CASE WHEN EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
+      partner_profile_id,
+      partner_routed_profile_id AS routedProfileId,
+      CASE WHEN partner_profile_id IS NULL
+        AND EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
         AND NOT EXISTS(SELECT 1 FROM prescriptions p WHERE p.order_id=orders.id AND p.branch_id=orders.branch_id AND p.status='approved')
        THEN 1 ELSE 0 END AS rxPending
     FROM orders WHERE branch_id=?`;
@@ -60,12 +64,15 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
         ...(courier ? {} : {
           approvalRequired: row.approvalRequiredRaw === 1,
           canDecide: canDecideOrder(db, {
-            userId, branchId, order: { id: row.id, approval_required: row.approvalRequiredRaw }
+            userId, branchId,
+            order: { id: row.id, approval_required: row.approvalRequiredRaw, partner_profile_id: row.partner_profile_id }
           }),
           partnerReturnBadge: partnerReturnBadgeLabel(row.returnBadgeCode),
+          partnerWholesale: row.partner_profile_id !== null,
+          routedToPartner: row.routedProfileId !== null,
           responsibility: respMap?.get(row.id) ?? null,
         }),
-      })).map(({ returnBadgeCode, approvalRequiredRaw, ...row }) => row);
+      })).map(({ returnBadgeCode, approvalRequiredRaw, partner_profile_id, routedProfileId, ...row }) => row);
     const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });
     return {
       branchId,
@@ -76,6 +83,7 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
       review: can('orders.review'),
       approve: can('orders.approve'),
       dispatch: can('fulfillment.dispatch'),
+      partnerRoutingEnabled: readActiveOrderPlan(db).plan.partnerRoutingEnabled === true,
     };
   } finally {
     db.exec('RELEASE order_queue');

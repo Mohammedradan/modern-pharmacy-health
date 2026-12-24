@@ -378,9 +378,16 @@ function appendPartnerEvent(db, { sourceType, sourceId, branchId, eventType, not
 function reassignToInternalQueue(db, { row, at, badgeCode, reason = null }) {
   const label = PARTNER_RETURN_BADGES[badgeCode];
   const table = row.source_type === 'customer_order' ? 'orders' : 'treatment_requests';
+  // Only records still in the internal flow may be stamped with a return badge:
+  // a badge on a closed order would send staff a false "return" signal. Closed
+  // rows keep their routing marker untouched (it records history, not state).
+  const openStatuses = row.source_type === 'customer_order'
+    ? ['submitted', 'under_review', 'needs_revalidation']
+    : ['submitted', 'needs_info', 'quoted', 'approved'];
   const updated = db.prepare(`UPDATE ${table}
-    SET partner_routed_profile_id=NULL,partner_return_badge=? WHERE id=? AND branch_id=?`)
-    .run(badgeCode, row.source_internal_id, row.source_branch_id);
+    SET partner_routed_profile_id=NULL,partner_return_badge=?
+    WHERE id=? AND branch_id=? AND status IN (${openStatuses.map(() => '?').join(',')})`)
+    .run(badgeCode, row.source_internal_id, row.source_branch_id, ...openStatuses);
   if (updated.changes) {
     const createdBy = db.prepare(`SELECT created_by AS id FROM ${table} WHERE id=?`).get(row.source_internal_id)?.id;
     appendPartnerEvent(db, { sourceType: row.source_type,
@@ -390,13 +397,13 @@ function reassignToInternalQueue(db, { row, at, badgeCode, reason = null }) {
         ? (reason ?? label) : (reason ? label + ': ' + reason : label),
       event: { inboxRequestId: row.id, partnerProfileId: row.partner_profile_id,
         returnBadge: badgeCode, returnBadgeLabel: label }, now: at });
+    audit(db, { action: 'partner.inbound.reassigned', entityType: row.source_type,
+      entityId: row.source_internal_id,
+      before: { inboxRequestId: row.id, status: row.status, partnerProfileId: row.partner_profile_id },
+      after: { status: row.status, returnBadge: badgeCode, returnBadgeLabel: label,
+        reassignedTo: 'internal_pharmacist', reassignedAt: at, inboxRequestId: row.id },
+      reason: reason ?? label, now: at });
   }
-  audit(db, { action: 'partner.inbound.reassigned', entityType: row.source_type,
-    entityId: row.source_internal_id,
-    before: { inboxRequestId: row.id, status: row.status, partnerProfileId: row.partner_profile_id },
-    after: { status: row.status, returnBadge: badgeCode, returnBadgeLabel: label,
-      reassignedTo: 'internal_pharmacist', reassignedAt: at, inboxRequestId: row.id },
-    reason: reason ?? label, now: at });
 }
 
 function expireInboxRows(db, { partnerProfileId = null, now }) {

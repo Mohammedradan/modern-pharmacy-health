@@ -92,8 +92,10 @@ export function readDashboard(db, { userId, now = new Date().toISOString() }) {
   const settings = readStoreSettings(db);
   const result = { branchId: branch.id, branchName: branch.name, asOf: now };
   if (can('orders.read')) {
-    result.orders = db.prepare(`SELECT count(*) FILTER (WHERE status='submitted') AS submitted,
-        count(*) FILTER (WHERE status='under_review') AS underReview
+    // Submitted orders advance to under_review on queue read (migration 0036),
+    // so the live workload counter reflects the review queue, never a dead
+    // submitted bucket.
+    result.orders = db.prepare(`SELECT count(*) FILTER (WHERE status='under_review') AS underReview
       FROM orders WHERE branch_id=?`).get(branchId);
     result.recentOrders = db.prepare(`SELECT o.order_number AS orderNumber, o.contact_name AS name,
         o.status, o.delivery_method AS deliveryMethod, o.submitted_at AS submittedAt,
