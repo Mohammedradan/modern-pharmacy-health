@@ -19,8 +19,13 @@ const state = {
 };
 
 function setValue(name, value) {
-  const input = document.querySelector(`[name="${name}"]`);
-  if (!input) return;
+  const inputs = [...document.querySelectorAll(`[name="${name}"]`)];
+  if (!inputs.length) return;
+  if (inputs[0].type === 'radio') {
+    for (const radio of inputs) radio.checked = radio.value === value;
+    return;
+  }
+  const input = inputs[0];
   if (input.type === 'checkbox') input.checked = Boolean(value);
   else input.value = value ?? '';
 }
@@ -36,6 +41,7 @@ function fillSettings(settings) {
   setValue('minimumOrderMinor', settings.minimumOrderMinor);
   setValue('announcement', settings.announcement);
   setValue('ordersEnabled', settings.ordersEnabled);
+  setValue('orderApprovalPolicy', settings.orderApprovalPolicy || 'manual_approval');
   setValue('expiryAlertDays', settings.expiryAlertDays);
   setValue('lowStockThreshold', settings.lowStockThreshold);
   setValue('maintenanceMode', settings.maintenanceMode);
@@ -61,6 +67,8 @@ function bindSettingsForm(formId, fields, label) {
         if (field.type === 'number') patch[field.name] = readNumber(field.name);
         else if (field.type === 'check') {
           patch[field.name] = document.querySelector(`[name="${field.name}"]`).checked;
+        } else if (field.type === 'radio') {
+          patch[field.name] = document.querySelector(`[name="${field.name}"]:checked`)?.value || '';
         } else {
           patch[field.name] = document.querySelector(`[name="${field.name}"]`).value.trim();
         }
@@ -123,7 +131,8 @@ startWorkspace(async () => {
   ], 'بيانات الهوية');
   bindSettingsForm('#store-form', [
     { name: 'deliveryFeeMinor', type: 'number' }, { name: 'minimumOrderMinor', type: 'number' },
-    { name: 'announcement' }, { name: 'ordersEnabled', type: 'check' }
+    { name: 'announcement' }, { name: 'ordersEnabled', type: 'check' },
+    { name: 'orderApprovalPolicy', type: 'radio' }
   ], 'إعدادات المتجر');
   bindSettingsForm('#inventory-form', [
     { name: 'expiryAlertDays', type: 'number' }, { name: 'lowStockThreshold', type: 'number' }

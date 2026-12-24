@@ -253,6 +253,7 @@ export const auditFieldLabels: Readonly<Record<string, string>> = {
   currencyCode: 'العملة',
   customerId: 'معرّف العميل',
   deliveryFeeMinor: 'رسوم التوصيل بالوحدة الصغرى',
+  orderApprovalPolicy: 'سياسة قبول الطلبات',
   displayName: 'الاسم الظاهر',
   entityId: 'معرّف السجل',
   entityType: 'نوع السجل',

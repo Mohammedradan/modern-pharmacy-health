@@ -56,7 +56,7 @@ test('comprehensive fixture is repeatable, operationally reconciled and uses pro
     goods_receipts: 5, orders: 11, invoices: 7, payments: 7, treatment_requests: 4, support_tickets: 4, entity_profiles: 2, entity_offers: 5 })) assert.equal(count(table), n, table);
   assert.equal(db.prepare("SELECT count(*) AS n FROM goods_receipts WHERE status='draft'").get().n, 1);
   const statuses = table => new Set(db.prepare(`SELECT DISTINCT status FROM ${table}`).all().map(row => row.status));
-  for (const status of ['submitted', 'under_review', 'preparing', 'ready', 'dispatched', 'delivered', 'delivery_failed']) assert.ok(statuses('orders').has(status), status);
+  for (const status of ['under_review', 'preparing', 'ready', 'dispatched', 'delivered', 'delivery_failed']) assert.ok(statuses('orders').has(status), status);
   for (const status of ['published', 'paused', 'pending_review']) assert.ok(statuses('entity_offers').has(status));
   assert.ok(db.prepare("SELECT count(*) AS n FROM products p WHERE (SELECT COALESCE(SUM(on_hand_base),0) FROM inventory_balances WHERE product_id=p.id)=0").get().n >= 1);
   assert.ok(db.prepare('SELECT count(*) AS n FROM (SELECT branch_id,product_id,count(*) AS n FROM batches GROUP BY branch_id,product_id HAVING n>1)').get().n >= 1);
@@ -87,7 +87,7 @@ test('comprehensive fixture is repeatable, operationally reconciled and uses pro
   assert.match(dashboard.today.salesTotalMinor, /^\d+$/);
   assert.ok(dashboard.recentOrders.every(order => typeof order.totalMinor === 'string' && order.currencyCode === 'YER' && order.minorUnitScale === 2));
   assert.ok(dashboard.inventory.nearExpiry >= 1);
-  assert.ok(dashboard.orders.submitted >= 1);
+  assert.ok(dashboard.orders.underReview >= 1);
   const report = runReport(db, { actorUserId: owner.id, branchId: dashboard.branchId, tab: 'sales' });
   assert.ok(report.orders.count >= 11);
   assert.ok(report.sales.some(row => row.status === 'posted' && row.count >= 7));

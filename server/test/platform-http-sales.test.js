@@ -203,10 +203,11 @@ test('order conversion HTTP endpoint consumes reservation before fulfillment',as
   const accepted=acceptOrder(db,{actorUserId:boot.userId,branchId:boot.branchId,orderId:order.id,idempotencyKey:'m6-http-convert-accept',now});
   prepareFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-prepare',now});
   readyFulfillment(db,{actorUserId:boot.userId,branchId:boot.branchId,fulfillmentId:accepted.fulfillmentId,idempotencyKey:'m6-http-convert-ready',now});
-  // Stock held for an order is not offered at the till until the hold expires.
+  // Stock held for an order stays reserved for the unified 24h TTL.
   const offered=at=>saleAvailability(db,boot.branchId,[p.id],at)[0].availableBase;
   assert.equal(offered(now),'8');
-  assert.equal(offered('2026-06-01T12:00:00.000Z'),'10');
+  assert.equal(offered('2026-06-01T12:00:00.000Z'),'8');
+  assert.equal(offered('2026-06-02T00:00:00.000Z'),'10');
   const result=await handler({method:'POST',path:'/api/v1/orders/'+order.id+'/convert-to-sale',
     headers:{...headers,'idempotency-key':'m6-http-convert-post'},body:{}});
   assert.equal(result.status,200);

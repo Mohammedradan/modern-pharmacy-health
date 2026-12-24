@@ -42,6 +42,12 @@ export interface OrderQueueRow {
   sortAt: string;
   /** Staff queue only: order has prescription-required lines without an approved prescription. */
   rxPending?: boolean | undefined;
+  /** True when the order requires management approval (orders.approve). */
+  approvalRequired?: boolean | undefined;
+  /** Staff queue only: whether the current viewer may accept or reject this order. */
+  canDecide?: boolean | undefined;
+  /** Staff queue only: ISO timestamp since the order has been waiting for a decision. */
+  waitingSince?: string | null | undefined;
   /** Exact badge when a request returns from a partner who rejected or did not respond. */
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
   address?: string | null | undefined;
@@ -56,6 +62,7 @@ export interface OrderQueueResponse {
   counts: Record<string, number>;
   total: number;
   review: boolean;
+  approve?: boolean | undefined;
   dispatch: boolean;
 }
 
@@ -120,6 +127,9 @@ export interface OrderDetail {
   lines: OrderDetailLine[];
   events: OrderEvent[];
   fulfillment: OrderFulfillment | null;
+  approval_required?: number | undefined;
+  approvalRequired?: boolean | undefined;
+  canDecide?: boolean | undefined;
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | undefined;
 }
 

@@ -9,6 +9,7 @@ import {
   connect,
   problem,
   modes,
+  orderApprovalPolicies,
   readPatch,
   type Values,
   type Service,
@@ -194,6 +195,27 @@ function Editor({
             <fieldset disabled={busy} className="pref-fields">
               {tab.fields.map((f) => {
                 const v = before[f.key];
+                if (f.key === 'orderApprovalPolicy') {
+                  return (
+                    <fieldset key={f.key} className="pref-radio-group" aria-label={f.label}>
+                      <legend>{f.label}</legend>
+                      {orderApprovalPolicies.map((option) => (
+                        <label key={option.value} className="pref-radio-option">
+                          <input
+                            type="radio"
+                            name={f.key}
+                            value={option.value}
+                            defaultChecked={v === option.value}
+                          />
+                          <span>
+                            <strong>{option.label}</strong>
+                            <small>{option.description}</small>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  );
+                }
                 return typeof v === 'boolean' ? (
                   <label key={f.key} className="pref-toggle">
                     <input type="checkbox" name={f.key} defaultChecked={v} />

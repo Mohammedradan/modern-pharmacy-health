@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
-import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
+import { describeStockShortage } from '../inventory/shortage.js';
+import { DEFAULT_RESERVATION_TTL_MS, createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 import {
   StorefrontError, setStorefrontSettings, setStorefrontProductVisibility, readStorefrontManagement,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
@@ -11,7 +12,16 @@ function response(status, body) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8' }, body };
 }
 
-function mapError(error, onError) {
+const requestUnits = (db, lines, shortage) => {
+  if (!Array.isArray(lines) || !shortage) return [];
+  const ids = [...new Set(lines.filter(l => l?.productId === shortage.productId && typeof l?.productUnitId === 'string').map(l => l.productUnitId))];
+  if (!ids.length) return [];
+  return db.prepare(`SELECT DISTINCT u.name,CAST(pu.to_base_numerator AS TEXT) AS numerator,CAST(pu.to_base_denominator AS TEXT) AS denominator
+    FROM product_units pu JOIN units u ON u.id=pu.unit_id
+    WHERE pu.product_id=? AND pu.id IN (${ids.map(() => '?').join(',')})`).all(shortage.productId, ...ids);
+};
+
+function mapError(error, onError, shortageDetails = () => ({})) {
   if (error instanceof OrderConflictError || error instanceof OrderIdempotencyConflictError) {
     return response(409, { error: error.code || 'ORDER_CONFLICT', message: error.message });
   }
@@ -22,6 +32,10 @@ function mapError(error, onError) {
     const status = ['STOREFRONT_UNAVAILABLE','STOREFRONT_PRODUCT_UNAVAILABLE','BRANCH_UNAVAILABLE'].includes(error.code) ? 404 : 409;
     return response(status, { error: error.code, message: error.message });
   }
+  // Stock shortages are raised as RangeError; match before generic input errors.
+  if (/Insufficient eligible stock/.test(String(error?.message || ''))) {
+    return response(409, { error: 'INSUFFICIENT_STOCK', ...shortageDetails(error?.shortage) });
+  }
   if (error instanceof TypeError || error instanceof RangeError) {
     return response(400, { error: 'INVALID_STOREFRONT_REQUEST', message: error.message });
   }
@@ -31,7 +45,8 @@ function mapError(error, onError) {
 
 export function createStorefrontHttpHandlers(db, {
   allowedOrigins, secureCookies = true, clock = () => new Date(),
-  requestId = () => randomUUID(), onError = () => {}
+  requestId = () => randomUUID(), onError = () => {},
+  reservationTtlMs = DEFAULT_RESERVATION_TTL_MS
 } = {}) {
   if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new TypeError('Database and explicit allowedOrigins are required.');
@@ -87,6 +102,7 @@ export function createStorefrontHttpHandlers(db, {
           deliveryAddress: body.deliveryAddress,
           deliveryNotes: body.deliveryNotes, expectedReview: body.expectedReview,
           lines: body.lines,
+          reservationTtlMs,
           idempotencyKey: headers['idempotency-key'],
           now: clock().toISOString()
         });
@@ -136,7 +152,7 @@ export function createStorefrontHttpHandlers(db, {
       }
       return response(404, { error: 'NOT_FOUND' });
     } catch (error) {
-      return mapError(error, onError);
+      return mapError(error, onError, shortage => describeStockShortage(db, shortage, requestUnits(db, body?.lines, shortage)));
     }
   };
 }

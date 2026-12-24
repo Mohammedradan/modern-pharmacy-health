@@ -129,6 +129,54 @@
   padding: 10px;
   cursor: pointer;
 }
+.prefs fieldset.pref-radio-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.prefs fieldset.pref-radio-group legend {
+  font-weight: 600;
+  margin-bottom: var(--s-xs);
+  color: var(--ink);
+}
+.prefs label.pref-radio-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  padding: 12px;
+  cursor: pointer;
+}
+.prefs label.pref-radio-option:has(input:checked) {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+.prefs label.pref-radio-option input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--brand);
+}
+.prefs label.pref-radio-option span {
+  display: grid;
+  gap: var(--s-2xs);
+}
+.prefs label.pref-radio-option strong {
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+@media (max-width: 660px) {
+  .prefs fieldset.pref-radio-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .prefs small {
   display: block;
   font-weight: 400;

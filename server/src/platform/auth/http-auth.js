@@ -73,7 +73,7 @@ function sessionNavigation(db, userId) {
         'purchasing.invoice.read',
         'purchasing.invoice.post', 'purchasing.payment.read', 'purchasing.payment.post',
         'purchasing.return.read', 'purchasing.return.post',
-        'orders.read', 'orders.review', 'fulfillment.dispatch', 'fulfillment.deliver.assigned',
+        'orders.read', 'orders.review', 'orders.approve', 'fulfillment.dispatch', 'fulfillment.deliver.assigned',
         'users.read', 'users.manage', 'roles.read', 'roles.assign',
         'inventory.read', 'inventory.adjust', 'purchasing.supplier.read', 'purchasing.supplier.manage',
         'catalog.product.read', 'catalog.product.manage', 'catalog.price.change',

@@ -279,7 +279,7 @@ test('orders workspace paginates after filtering and counts the whole authorized
   assert.ok(!first.rows.some(r=>r.id===second.rows[0].id));
   assert.equal((await read({search:'عميل 12'})).body.total,1);
   assert.equal((await read({search:'%'})).body.total,0);
-  assert.deepEqual((await read({status:'ready'})).body.counts,{submitted:13});
+  assert.deepEqual((await read({status:'ready'})).body.counts,{under_review:13});
   assert.equal((await read({page:'0'})).status,400);
 });
 

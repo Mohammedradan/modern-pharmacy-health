@@ -26,6 +26,8 @@ const order = z.object({
   submittedAt: text,
   deliveryMethod: text,
   status: text,
+  approvalRequired: z.boolean().optional(),
+  rejectionReason: text.nullable().optional(),
 });
 const line = z.object({ name: text, quantityNumerator: text, quantityDenominator: text });
 const savedAddress = z.object({
@@ -192,6 +194,9 @@ export function History({ customer }: { customer: Customer }) {
                 {o.branchName} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
               </p>
               <small>{formatDate(o.submittedAt)}</small>
+              {o.status === 'rejected' && o.rejectionReason && (
+                <p role="note">سبب الرفض: {o.rejectionReason}</p>
+              )}
               <Button className="quiet" onClick={() => show(o.id === open ? '' : o.id)}>
                 {o.id === open ? 'إخفاء' : 'تفاصيل الطلب'}
               </Button>
@@ -199,7 +204,7 @@ export function History({ customer }: { customer: Customer }) {
               <a href={'/app/help#order/' + encodeURIComponent(o.id)}>تواصل مع الدعم بشأن الطلب</a>
               {o.id === open && (
                 <>
-                  <OrderStepper status={o.status} method={o.deliveryMethod} />
+                  <OrderStepper status={o.status} method={o.deliveryMethod} approvalRequired={o.approvalRequired} />
                   <h3>الأصناف</h3>
                   <Lines viewer={customer.viewerId} id={o.id} />
                 </>

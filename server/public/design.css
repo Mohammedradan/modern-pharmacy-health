@@ -199,6 +199,11 @@ input:is([type='checkbox'], [type='radio']) {
 .switch-text { display: grid; gap: var(--s-2xs); min-width: 0; }
 .switch-text strong { font-size: var(--text-base); font-weight: 650; }
 .switch-text span { font-size: var(--text-sm); color: var(--muted); }
+fieldset.order-approval-policy { display: grid; gap: var(--s2); border: 0; padding: 0; margin: 0; }
+fieldset.order-approval-policy legend { font-size: var(--text-sm); font-weight: 650; color: var(--ink); margin-bottom: var(--s-2xs); }
+fieldset.order-approval-policy label.switch-row { justify-content: flex-start; align-items: flex-start; cursor: pointer; }
+fieldset.order-approval-policy label.switch-row:has(input:checked) { background: var(--brand-soft); border-color: var(--brand); }
+fieldset.order-approval-policy input[type='radio'] { width: 18px; height: 18px; min-height: 0; margin-top: 3px; flex-shrink: 0; accent-color: var(--brand); }
 
 /* --------------------------------------------------------------------------
    5 · BADGES / CHIPS / STATUS PILLS

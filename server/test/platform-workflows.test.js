@@ -229,7 +229,7 @@ test('seed CLI runs twice without duplicating records, journals or private files
     { ...customer, 'idempotency-key': randomUUID() });
   assert.equal(order.status, 201);
   const updated = await overview();
-  assert.equal(updated.orders.submitted, dashboard.orders.submitted + 1);
+  assert.equal(updated.orders.underReview, dashboard.orders.underReview + 1);
   assert.equal(updated.recentOrders[0].orderNumber, order.body.order.orderNumber);
   assert.equal((await call('GET', customers)).body.customers[0].orderCount, 5);
   await call('PATCH', store + '/products/' + product.id, { isVisible: false });
