@@ -167,8 +167,14 @@ export function createCatalogProduct(db, {
   actorUserId, branchId, sku, name, baseUnitId, categoryId = null,
   genericName = null, manufacturer = null, description = null,
   trackingPolicy = 'batch_expiry_required', isSplittable = true, requiresPrescription = false,
-  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString()
+  requestId = randomUUID(), idempotencyKey = null, now = new Date().toISOString(),
+  /** The base unit may start earlier than the row itself, for a receipt already open. */
+  effectiveAt = now
 }) {
+  const baseEffective = timestamp(effectiveAt);
+  if (Date.parse(baseEffective) > Date.parse(now)) {
+    throw new RangeError('A product unit cannot become effective in the future.');
+  }
   const displaySku = requireText(sku, 'SKU', 96);
   const normalizedSku = normalizeLookupCode(sku, 'SKU');
   const displayName = requireText(name, 'product name', 256);
@@ -202,15 +208,15 @@ export function createCatalogProduct(db, {
     db.prepare(`INSERT INTO product_units(
       id,product_id,unit_id,version_no,to_base_numerator,to_base_denominator,is_base,
       can_purchase,can_sell,valid_from,created_by,created_at
-    ) VALUES(?,?,?,1,1,1,1,1,1,?,?,?)`).run(baseProductUnitId, id, baseUnitId, now, actorUserId, now);
+    ) VALUES(?,?,?,1,1,1,1,1,1,?,?,?)`).run(baseProductUnitId, id, baseUnitId, baseEffective, actorUserId, now);
     appendAuditEvent(db, {
       actorUserId, branchId, action: 'catalog.product.created', entityType: 'product',
-      entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy, requiresPrescription },
+      entityId: id, after: { sku: displaySku, name: displayName, baseUnitId, trackingPolicy, requiresPrescription, baseEffective },
       requestId, occurredAt: now
     });
     return { id, sku: displaySku, name: displayName, baseUnitId, baseProductUnitId, requiresPrescription };
   }, { actorUserId, branchId, operation:'catalog.product.create', key:idempotencyKey,
-    request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription },
+    request:{ sku:displaySku, name:displayName, baseUnitId, categoryId, genericName, manufacturer, description, trackingPolicy, isSplittable, requiresPrescription, baseEffective },
     resourceType:'product', now });
 }
 

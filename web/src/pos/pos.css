@@ -27,6 +27,11 @@
 .till-snapshot article {
   justify-content: space-between;
 }
+.till-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
 .till h1 {
   font-size: 24px;
 }

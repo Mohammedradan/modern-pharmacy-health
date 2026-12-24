@@ -150,7 +150,15 @@ export function getSupplierInvoice(db,{branchId,invoiceId}={}){
   i.base_currency,CAST(i.total_base_minor AS TEXT) AS total_base_minor,i.status,i.posted_by,i.posted_at
   FROM supplier_invoices i JOIN suppliers s ON s.id=i.supplier_id AND s.branch_id=i.branch_id
   WHERE i.id=? AND i.branch_id=?`).get(invoiceId,branchId);
- return row??null;
+ if(!row) return null;
+ // The invoice is valued from its posted goods receipt, so its lines are read-only.
+ row.lines=db.prepare(`SELECT l.id,p.name AS product_name,p.sku,sl.code AS location_code,
+  CAST(l.base_quantity AS TEXT) AS quantity_base,CAST(l.rejected_quantity_base AS TEXT) AS rejected_base,
+  CAST(l.unit_cost_scaled AS TEXT) AS unit_cost_scaled,l.batch_number,l.expiry_date
+  FROM goods_receipt_lines l JOIN products p ON p.id=l.product_id
+  JOIN stock_locations sl ON sl.id=l.location_id AND sl.branch_id=l.branch_id
+  WHERE l.receipt_id=? AND l.branch_id=? ORDER BY l.rowid`).all(row.goods_receipt_id,branchId);
+ return row;
 }
 export function listSupplierInvoices(db,{branchId,supplierId=null}={}){
  return db.prepare(`SELECT i.id,i.supplier_id,s.name AS supplier_name,i.goods_receipt_id,i.invoice_number,i.invoice_date,i.due_date,

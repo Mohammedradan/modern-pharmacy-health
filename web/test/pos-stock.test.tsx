@@ -96,10 +96,8 @@ afterEach(() => {
 const saved = () => request.mock.calls.filter(([path]) => path === '/sales').length;
 async function addToCart(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText('المتاح 3 شريط');
+  // One active sale unit is added directly, without a unit picker.
   await user.click(screen.getByRole('button', { name: /MP-1/ }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('NEAR')).toBeTruthy();
-  await user.click(within(dialog).getByRole('button', { name: /شريط/ }));
   return screen.findByLabelText<HTMLInputElement>('كمية باراسيتامول');
 }
 
@@ -241,7 +239,7 @@ it('keeps selling when availability cannot be read; the server still decides', a
   render(<Counter ctx={ctx} open={open} />);
   await screen.findByText(/تعذّرت قراءة الكميات المتاحة/);
   await user.click(screen.getByRole('button', { name: /MP-1/ }));
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /شريط/ }));
+  await screen.findByLabelText('كمية باراسيتامول');
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة ومراجعتها' }));
   await waitFor(() => expect(open).toHaveBeenCalledWith('s'));
 });

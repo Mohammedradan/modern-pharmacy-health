@@ -1,8 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { z } from 'zod';
 import { Button, Notice, SelectField, SearchField } from '../ui/controls';
 import { confirmAction } from '../ui/confirm';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { writer } from '../command';
 import { amount } from '../directory/model';
-import { policies, type Product } from '../catalog/model';
+import { policies, taxonomy, type Product, type Taxonomy } from '../catalog/model';
 import {
   calculateLine,
   credit,
@@ -24,6 +28,224 @@ import {
   type Unit,
 } from './model';
 type Review = { review: (p: Plan) => void };
+const created = z.object({ id: z.string().min(1), code: z.string().optional(), name: z.string().min(1) });
+/** Supplier created from the invoice form, without leaving the open document. */
+function NewSupplier({
+  branch,
+  done,
+  close,
+}: {
+  branch: string;
+  done: (s: { id: string; code: string; name: string }) => void;
+  close: () => void;
+}) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState(''),
+    [write] = useState(() => writer(branch));
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const f = new FormData(e.currentTarget),
+      get = (k: string) => String(f.get(k) ?? '').trim();
+    wait(true);
+    fail('');
+    try {
+      const payload = await write({
+        path: '/suppliers',
+        method: 'POST',
+        body: {
+          code: get('code'),
+          name: get('name'),
+          phone: get('phone') || null,
+          email: get('email') || null,
+          taxNumber: get('taxNumber') || null,
+          address: get('address') || null,
+        },
+      });
+      const supplier = created.parse(
+        (payload as { supplier?: unknown } | null)?.supplier ?? payload,
+      );
+      done({ id: supplier.id, code: supplier.code ?? '', name: supplier.name });
+    } catch (cause) {
+      fail(message(cause));
+      wait(false);
+    }
+  }
+  return createPortal(
+    <DialogFrame title="مورد جديد" icon="building" busy={busy} onClose={close}>
+      <form onSubmit={save}>
+        <label>
+          رمز المورد
+          <input name="code" required maxLength={40} />
+        </label>
+        <label>
+          اسم المورد
+          <input name="name" required maxLength={160} autoFocus />
+        </label>
+        <label>
+          الهاتف
+          <input name="phone" type="tel" dir="ltr" maxLength={40} />
+        </label>
+        <label>
+          البريد الإلكتروني
+          <input name="email" type="email" maxLength={160} />
+        </label>
+        <label>
+          الرقم الضريبي
+          <input name="taxNumber" maxLength={80} />
+        </label>
+        <label>
+          العنوان
+          <input name="address" maxLength={300} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <DialogActions>
+          <Button type="submit" disabled={busy} icon="check">
+            {busy ? 'جارٍ الحفظ…' : 'حفظ واختيار المورد'}
+          </Button>
+          <DialogCancel disabled={busy} />
+        </DialogActions>
+      </form>
+    </DialogFrame>,
+    document.body,
+  );
+}
+/** Product created from the receiving line, already effective at the receipt time. */
+function NewProduct({
+  branch,
+  at,
+  done,
+  close,
+}: {
+  branch: string;
+  at: string;
+  done: (id: string) => void;
+  close: () => void;
+}) {
+  const [busy, wait] = useState(false),
+    [error, fail] = useState(''),
+    [tax, setTax] = useState<Taxonomy>(),
+    [write] = useState(() => writer(branch));
+  useEffect(() => {
+    let live = true;
+    taxonomy()
+      .then((result) => {
+        if (live) setTax(result);
+      })
+      .catch((cause) => {
+        if (live) fail(message(cause));
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy || !tax) return;
+    const f = new FormData(e.currentTarget),
+      get = (k: string) => String(f.get(k) ?? '').trim();
+    wait(true);
+    fail('');
+    try {
+      const payload = await write({
+        path: '/catalog/products',
+        method: 'POST',
+        body: {
+          sku: get('sku'),
+          name: get('name'),
+          baseUnitId: get('baseUnitId'),
+          categoryId: get('categoryId') || null,
+          trackingPolicy: get('trackingPolicy'),
+          isSplittable: f.has('isSplittable'),
+          requiresPrescription: f.has('requiresPrescription'),
+          // The base unit starts with the open receipt so the line can be added now.
+          effectiveAt: at,
+        },
+      });
+      const product = created.parse(
+        (payload as { product?: unknown } | null)?.product ?? payload,
+      );
+      done(product.id);
+    } catch (cause) {
+      fail(message(cause));
+      wait(false);
+    }
+  }
+  return createPortal(
+    <DialogFrame title="صنف جديد" icon="catalog" busy={busy} onClose={close}>
+      {!tax && !error ? (
+        <Notice kind="loading">تحميل الوحدات والتصنيفات…</Notice>
+      ) : (
+        <form onSubmit={save}>
+          <label>
+            رمز الصنف SKU
+            <input name="sku" required maxLength={96} autoFocus />
+          </label>
+          <label>
+            اسم الصنف
+            <input name="name" required maxLength={256} />
+          </label>
+          <label>
+            التصنيف
+            <select name="categoryId">
+              <option value="">دون تصنيف</option>
+              {tax?.categories
+                .filter((c) => c.isActive)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} · {c.code}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            الوحدة الأساسية
+            <select name="baseUnitId" required defaultValue="">
+              <option value="">اختر الوحدة</option>
+              {tax?.units
+                .filter((u) => u.isActive)
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} · {u.code}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            سياسة التتبع
+            <select name="trackingPolicy" defaultValue="batch_expiry_required">
+              {Object.entries(policies).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" name="isSplittable" defaultChecked />
+            قابل للتجزئة
+          </label>
+          <label className="check">
+            <input type="checkbox" name="requiresPrescription" />
+            يتطلب وصفة طبية
+          </label>
+          <small>
+            يُضاف السعر من دليل الأصناف ليظهر الصنف في الكاشير. الصنف الجديد صالح من وقت استلام
+            السند المفتوح.
+          </small>
+          {error && <Notice kind="error">{error}</Notice>}
+          <DialogActions>
+            <Button type="submit" disabled={busy || !tax} icon="check">
+              {busy ? 'جارٍ الحفظ…' : 'حفظ واختيار الصنف'}
+            </Button>
+            <DialogCancel disabled={busy} />
+          </DialogActions>
+        </form>
+      )}
+    </DialogFrame>,
+    document.body,
+  );
+}
 export function Entry({
   review,
   build,
@@ -133,13 +355,20 @@ export function LineForm({
   receipt,
   stock,
   review,
-}: Review & { branch: string; receipt: Receipt; stock: Receiving }) {
+  can = () => false,
+}: Review & {
+  branch: string;
+  receipt: Receipt;
+  stock: Receiving;
+  can?: (p: string) => boolean;
+}) {
   const [search, set] = useState(''),
     [rows, put] = useState<Product[]>(),
     [pid, select] = useState(''),
     [options, list] = useState<Unit[]>(),
     [uid, choose] = useState(''),
-    [error, fail] = useState('');
+    [error, fail] = useState(''),
+    [creating, create] = useState(false);
   useEffect(() => {
     let live = true;
     fail('');
@@ -197,6 +426,29 @@ export function LineForm({
           set(s);
         }}
       />
+      {can('catalog.product.manage') && (
+        <Button className="quiet" icon="plus" type="button" onClick={() => create(true)}>
+          صنف جديد
+        </Button>
+      )}
+      {creating && (
+        <NewProduct
+          branch={branch}
+          at={receipt.receivedAt}
+          close={() => create(false)}
+          done={(id) => {
+            create(false);
+            fail('');
+            set('');
+            products(branch, '')
+              .then((data) => {
+                put(data);
+                reset(id);
+              })
+              .catch((e) => fail(message(e)));
+          }}
+        />
+      )}
       {error ? (
         <Notice kind="error">{error}</Notice>
       ) : !rows ? (
@@ -305,11 +557,18 @@ export function FinanceForm({
   kind,
   bill: b,
   review,
-}: Review & { branch: string; kind: 'invoice' | 'payment' | 'return'; bill: Bill | null }) {
+  can = () => false,
+}: Review & {
+  branch: string;
+  kind: 'invoice' | 'payment' | 'return';
+  bill: Bill | null;
+  can?: (p: string) => boolean;
+}) {
   const [data, show] = useState<Awaited<ReturnType<typeof options>>>(),
     [error, fail] = useState(''),
     [id, pick] = useState(''),
-    [supplier, select] = useState('');
+    [supplier, select] = useState(''),
+    [creating, create] = useState(false);
   useEffect(() => {
     let live = true;
     options(branch, kind, b)
@@ -331,12 +590,36 @@ export function FinanceForm({
       r = receipts.find((x) => x.id === id),
       s = suppliers.find((x) => x.id === supplier),
       value = r && amount(r.totalMinor, currency.scale, currency.code);
-    if (!receipts.length || !suppliers.length)
+    if (!receipts.length)
       return (
-        <Notice kind="empty">تحتاج إلى مورد نشط وسند مورد مرحّل بقيمة موجبة لم تصدر له فاتورة.</Notice>
+        <Notice kind="empty">تحتاج إلى سند مورد مرحّل بقيمة موجبة لم تصدر له فاتورة.</Notice>
       );
     return (
       <>
+        {!suppliers.length && (
+          <Notice kind="empty">لا يوجد مورد نشط في الفرع. أضف موردًا للمتابعة.</Notice>
+        )}
+        {can('purchasing.supplier.manage') && (
+          <Button className="quiet" icon="plus" type="button" onClick={() => create(true)}>
+            مورد جديد
+          </Button>
+        )}
+        {creating && (
+          <NewSupplier
+            branch={branch}
+            close={() => create(false)}
+            done={async (s) => {
+              create(false);
+              fail('');
+              try {
+                show(await options(branch, kind, b));
+                select(s.id);
+              } catch (e) {
+                fail(message(e));
+              }
+            }}
+          />
+        )}
         <Pick
           label="المورد"
           items={suppliers.map((s) => ({ id: s.id, name: s.code + ' · ' + s.name }))}

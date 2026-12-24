@@ -51,6 +51,23 @@ test('creates product with exactly one immutable 1:1 base unit', t => {
   }), /cannot weaken/);
 });
 
+test('starts a new product unit at the open receipt time without backdating the product row', t => {
+  const { db, userId, branchId } = setup(t);
+  const received = '2026-05-31T10:00:00.000Z';
+  const product = createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'MED-BACK', name:'صنف بسند مفتوح',
+    baseUnitId:'unit-tablet', now, effectiveAt:received
+  });
+  const unit = db.prepare('SELECT valid_from FROM product_units WHERE product_id=?').get(product.id);
+  const row = db.prepare('SELECT created_at FROM products WHERE id=?').get(product.id);
+  assert.equal(unit.valid_from, received);
+  assert.equal(row.created_at, now);
+  assert.throws(() => createCatalogProduct(db, {
+    actorUserId:userId, branchId, sku:'MED-FUTURE', name:'صنف مستقبلي',
+    baseUnitId:'unit-tablet', now, effectiveAt:'2026-06-02T00:00:00.000Z'
+  }), /future/);
+});
+
 test('creates and versions exact product-unit conversions without rewriting history', t => {
   const { db, userId, branchId } = setup(t);
   const product = createCatalogProduct(db, {

@@ -66,6 +66,13 @@ test('supplier invoices reconcile posted supplier receipts, GRNI and accounts pa
  const detail=await handler({method:'GET',path:'/api/v1/purchase-invoices/'+posted.body.invoice.id,headers:{cookie:headers.cookie}});
  assert.equal(detail.status,200);assert.equal(detail.body.invoice.supplier_name,'المورد التجريبي');
  assert.equal(detail.body.invoice.total_minor,'1000');
+ assert.equal(detail.body.invoice.lines.length,1);
+ const [firstLine]=detail.body.invoice.lines;
+ assert.deepEqual({...firstLine,id:undefined},{
+  id:undefined,product_name:'صنف مشتريات',sku:'PUR-001',location_code:'PUR-MAIN',
+  quantity_base:'10',rejected_base:'0',unit_cost_scaled:'1000000',
+  batch_number:'PUR-LOT-1',expiry_date:'2027-01-01'
+ });
  const journal=db.prepare("SELECT id,status FROM journal_entries WHERE branch_id=? AND source_type='supplier_invoice' AND source_id=? AND posting_kind='supplier_invoice'")
   .get(boot.branchId,posted.body.invoice.id);
  assert.equal(journal.status,'posted');

@@ -208,6 +208,19 @@ export function createIdentityHttpHandlers(db, {
           const recent = db.prepare(`SELECT id,entry_type AS type,CAST(amount_minor AS TEXT) AS amount,created_at AS date
             FROM customer_ledger_entries WHERE branch_id=? AND account_id=? ORDER BY created_at DESC,id DESC LIMIT 10`);
           for (const account of result.accounts) account.entries = recent.all(branch.id, account.id);
+          // Invoice history for the same branch only; the receipt link is not exposed.
+          if (hasPermission(db, {
+            userId: identity.userId, branchId: branch.id, permissionCode: 'finance.invoice.read'
+          })) {
+            result.invoices = db.prepare(`SELECT i.id,i.invoice_number AS invoiceNumber,i.sale_id AS saleId,
+              s.sale_number AS saleNumber,i.status,i.settlement_status AS settlementStatus,
+              COALESCE(i.issued_at,i.created_at) AS issuedAt,CAST(i.total_minor AS TEXT) AS totalMinor,
+              CAST(i.paid_minor AS TEXT) AS paidMinor,CAST(i.credit_minor AS TEXT) AS creditMinor,
+              i.currency_code AS currencyCode,i.currency_minor_scale AS scale
+              FROM invoices i JOIN sales s ON s.id=i.sale_id AND s.branch_id=i.branch_id
+              WHERE i.branch_id=? AND i.customer_id=? ORDER BY i.created_at DESC,i.id DESC LIMIT 10`)
+              .all(branch.id, customerId);
+          }
         }
         return result ? response(200, result) : response(404, { error: 'CUSTOMER_NOT_FOUND', message: 'العميل غير موجود في الفرع المحدد.' });
       } catch (error) { return mapIdentityError(error, onError); }

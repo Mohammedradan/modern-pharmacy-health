@@ -1,5 +1,5 @@
 import { confirmAction } from '../ui/confirm';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, Icon, Notice, SearchField } from '../ui/controls';
 import { CheckoutLayout } from '../ui/layouts';
 import { useUnsavedChanges } from '../ui/unsaved';
@@ -15,6 +15,7 @@ import {
   money,
   quantity,
   readCustomers,
+  createCustomer,
   type Context,
   type Customer,
   type Row,
@@ -37,17 +38,22 @@ import {
 import { cartKey, clearCart, markCartPending, readCart, saveCart } from './cart-storage';
 function Accounts({
   branch,
+  canCreate,
   select,
   close,
 }: {
   branch: string;
-  select: (c: Customer) => void;
+  canCreate: boolean;
+  select: (c: Customer, created?: string) => void;
   close: () => void;
 }) {
   const [q, set] = useState(''),
     [results, show] = useState<Customer[]>(),
-    [error, fail] = useState('');
+    [error, fail] = useState(''),
+    [creating, create] = useState(false),
+    [busy, wait] = useState(false);
   useEffect(() => {
+    if (creating) return;
     let live = true;
     show(undefined);
     fail('');
@@ -67,24 +73,101 @@ function Accounts({
       live = false;
       clearTimeout(timer);
     };
-  }, [branch, q]);
+  }, [branch, q, creating]);
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const values = new FormData(e.currentTarget);
+    const name = String(values.get('displayName') ?? '').trim(),
+      phone = String(values.get('phone') ?? '').trim(),
+      note = String(values.get('verificationNote') ?? '').trim();
+    wait(true);
+    fail('');
+    try {
+      const customerId = await createCustomer(branch, name, phone, note);
+      let account: Customer | undefined;
+      try {
+        account = (await readCustomers(branch, '', customerId)).customers[0];
+      } catch {
+        // The customer is saved; selecting it must not depend on reading an account.
+      }
+      select(
+        account ?? {
+          id: customerId,
+          name,
+          lastFour: phone.replace(/\D/g, '').slice(-4) || null,
+          available: '0',
+          currency: 'YER',
+          scale: 2,
+        },
+        name,
+      );
+    } catch (cause) {
+      fail(message(cause));
+      wait(false);
+    }
+  }
   return (
-    <Modal title="حساب العميل" dismissible close={close}>
-      <SearchField label="اسم العميل" value={q} onChange={set} />
-      <small>اكتب حرفين على الأقل. تظهر أول 20 مطابقة لحسابات الائتمان النشطة.</small>
-      {error ? (
-        <Notice kind="error">{error}</Notice>
-      ) : results?.length === 0 ? (
-        <Notice kind="empty">لا يوجد حساب مطابق.</Notice>
+    <Modal title={creating ? 'عميل جديد' : 'حساب العميل'} dismissible close={close}>
+      {creating ? (
+        <form onSubmit={(e) => void save(e)}>
+          <label>
+            الاسم الكامل
+            <input name="displayName" required maxLength={160} autoFocus />
+          </label>
+          <label>
+            رقم الهاتف
+            <input name="phone" required type="tel" dir="ltr" maxLength={40} />
+          </label>
+          <label>
+            ملاحظة التحقق الحضوري
+            <input name="verificationNote" required minLength={8} maxLength={500} />
+          </label>
+          <small>
+            يُنشأ الحساب بحالة بانتظار التفعيل. لا يتوفر الآجل حتى يفتح المسؤول حساب ائتمان
+            للعميل، ويمكن إتمام البيع نقدًا الآن.
+          </small>
+          {error && <Notice kind="error">{error}</Notice>}
+          <Button type="submit" icon="user" disabled={busy}>
+            {busy ? 'جارٍ الإنشاء…' : 'إنشاء واختيار العميل'}
+          </Button>
+          {!busy && (
+            <Button
+              className="quiet"
+              type="button"
+              onClick={() => {
+                create(false);
+                fail('');
+              }}
+            >
+              رجوع للبحث
+            </Button>
+          )}
+        </form>
       ) : (
-        results?.map((c) => (
-          <button className="till-option" key={c.id} onClick={() => select(c)}>
-            <span>
-              {c.name} · {c.lastFour}
-            </span>
-            <bdi>{format(c, c.available)}</bdi>
-          </button>
-        ))
+        <>
+          <SearchField label="اسم العميل" value={q} onChange={set} />
+          <small>اكتب حرفين على الأقل. تظهر أول 20 مطابقة لحسابات الائتمان النشطة.</small>
+          {error ? (
+            <Notice kind="error">{error}</Notice>
+          ) : results?.length === 0 ? (
+            <Notice kind="empty">لا يوجد حساب مطابق.</Notice>
+          ) : (
+            results?.map((c) => (
+              <button className="till-option" key={c.id} onClick={() => select(c)}>
+                <span>
+                  {c.name} · {c.lastFour}
+                </span>
+                <bdi>{format(c, c.available)}</bdi>
+              </button>
+            ))
+          )}
+          {canCreate && (
+            <Button className="quiet" icon="plus" onClick={() => create(true)}>
+              عميل جديد
+            </Button>
+          )}
+        </>
       )}
     </Modal>
   );
@@ -108,7 +191,9 @@ export function Counter({
     [lookup, working] = useState(false),
     [rows, cart] = useState<Row[]>([]),
     [customer, assign] = useState<Customer | null>(null),
+    [customerNote, noteCustomer] = useState(''),
     [accounts, pick] = useState(false),
+    [batchesFor, inspectBatches] = useState<string>(),
     [mobile, toggle] = useState(false),
     [version, reload] = useState(0),
     [restore, setRestore] = useState<'loading' | 'ready' | 'uncertain' | 'error' | 'conflict'>('loading'),
@@ -246,7 +331,9 @@ export function Counter({
         ]);
         return;
       }
-      list(choices);
+      // A single sale unit needs no decision: add it straight to the basket.
+      if (choices.length === 1 && choices[0]) add(choices[0]);
+      else list(choices);
     } catch (e) {
       fail(message(e));
     } finally {
@@ -498,16 +585,26 @@ export function Counter({
           <article key={r.productUnitId}>
             <div className="till-head">
               <strong>{r.name}</strong>
-              <Button
-                aria-label={'حذف ' + r.name}
-                className="quiet"
-                icon="close"
-                disabled={busy}
-                onClick={() => {
-                  fail('');
-                  cart(rows.filter((x) => x !== r));
-                }}
-              />
+              <div className="till-row-actions">
+                <Button
+                  aria-label={'دفعات ' + r.name}
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => inspectBatches(r.productId)}
+                >
+                  الدفعات
+                </Button>
+                <Button
+                  aria-label={'حذف ' + r.name}
+                  className="quiet"
+                  icon="close"
+                  disabled={busy}
+                  onClick={() => {
+                    fail('');
+                    cart(rows.filter((x) => x !== r));
+                  }}
+                />
+              </div>
             </div>
             <small>
               {r.unitName} · <bdi>{money(r.amountMinor, r.minorUnitScale, r.currencyCode)}</bdi>
@@ -614,6 +711,9 @@ export function Counter({
           {customer ? 'العميل: ' + customer.name : 'اختيار العميل'}
         </Button>
       )}
+      {customerNote && !customer && (
+        <Notice kind="success">{customerNote} لم يُفتح له حساب آجل بعد؛ يمكن البيع نقدًا.</Notice>
+      )}
       {error && !serverText && <Notice kind="error">{error}</Notice>}
       <CheckoutLayout catalog={search} basket={basket} />
       {options && (
@@ -686,13 +786,52 @@ export function Counter({
       {accounts && (
         <Accounts
           branch={branch}
+          canCreate={
+            permissions.includes('customers.account.link') &&
+            permissions.includes('orders.create')
+          }
           close={() => pick(false)}
-          select={(c) => {
+          select={(c, created) => {
             assign(c);
+            noteCustomer(created ? `أُضيف العميل «${created}».` : '');
             pick(false);
           }}
         />
       )}
+      {batchesFor &&
+        (() => {
+          const row = rows.find((r) => r.productId === batchesFor),
+            known = stock.get(batchesFor);
+          return (
+            <Modal
+              title={'دفعات ' + (row?.name ?? 'الصنف')}
+              dismissible
+              close={() => inspectBatches(undefined)}
+            >
+              <p>
+                المتاح للبيع{' '}
+                {known && row ? count(BigInt(known.availableBase), row.unitName) : 'غير معروف'} ·{' '}
+                {known ? known.batches.length : 0} دفعة
+              </p>
+              {!known ? (
+                <Notice kind="empty">تعذّرت قراءة الدفعات. حدّث الصفحة ثم أعد المحاولة.</Notice>
+              ) : !known.batches.length ? (
+                <Notice kind="empty">لا توجد دفعات صالحة لهذا الصنف.</Notice>
+              ) : (
+                known.batches.map((b, i) => (
+                  <BatchLine
+                    key={i}
+                    batch={b}
+                    today={known.today}
+                    alertDays={known.expiryAlertDays}
+                    {...(row ? { quantity: count(BigInt(b.availableBase), row.unitName) } : {})}
+                  />
+                ))
+              )}
+              <small>عند الترحيل تُخصم الدفعات الأقرب انتهاءً أولًا.</small>
+            </Modal>
+          );
+        })()}
     </div>
   );
 }
