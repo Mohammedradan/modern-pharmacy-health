@@ -72,7 +72,13 @@ describe('React dark-theme contrast', () => {
     expect(rule(books, ".books-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
     expect(rule(books, ".books-tabs button[aria-pressed='true']")).toMatch(/color:\s*var\(--brand-action-text\)/);
     expect(rule(pos, ".till-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-bg\)/);
-    expect(rule(settings, ".pref-tabs button[aria-pressed='true']")).toMatch(/background:\s*var\(--brand-action-hover\)/);
+    const activeNav = rule(settings, ".pref-nav-item[aria-pressed='true']");
+    expect(activeNav).toMatch(/background:\s*var\(--brand-soft\)/);
+    expect(activeNav).toMatch(/color:\s*var\(--brand-hover\)/);
+    expect(activeNav).toMatch(/border-inline-start:\s*var\(--s-2xs\)\s*solid\s*var\(--brand\)/);
+    const light = declarations(read('../server/public/design-tokens.css'));
+    expect(contrast(light['--brand-hover']!, light['--brand-soft']!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark['--brand-hover']!, dark['--brand-soft']!)).toBeGreaterThanOrEqual(4.5);
     expect(care).toMatch(/\.care \[aria-current='true'\][\s\S]*?\.care button\.primary\s*\{[^}]*background:\s*var\(--brand-action-hover\);[^}]*color:\s*var\(--brand-action-text\)/);
     expect(rule(management, '.entity-step')).toMatch(/background:\s*var\(--brand-action-bg\)/);
     expect(rule(management, '.entity-account-avatar')).toMatch(/color:\s*var\(--brand-action-text\);\s*background:\s*var\(--brand-action-bg\)/);
@@ -85,6 +91,22 @@ describe('React dark-theme contrast', () => {
     expect(rule(style, '.ui-button')).toMatch(/color:\s*var\(--brand-action-text\)/);
     expect(rule(style, '.ui-button:hover:not(:disabled)')).toMatch(/background:\s*var\(--brand-action-hover\)/);
     expect(rule(style, '.metrics a.metric-green')).not.toMatch(/gradient|brand-action/);
+  });
+
+  it('keeps the six settings badge tones above 4.5:1 in both themes', () => {
+    const light = declarations(read('../server/public/design-tokens.css'));
+    const pairs: Array<[string, string]> = [
+      ['--teal', '--teal-soft'],
+      ['--success', '--success-soft'],
+      ['--info', '--info-soft'],
+      ['--warning', '--warning-soft'],
+      ['--purple', '--purple-soft'],
+      ['--danger', '--danger-soft'],
+    ];
+    for (const [fg, bg] of pairs) {
+      expect(contrast(light[fg]!, light[bg]!), 'light ' + fg).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(dark[fg]!, dark[bg]!), 'dark ' + fg).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('uses adaptive surfaces and high-contrast inverse labels in dark workspaces', () => {
