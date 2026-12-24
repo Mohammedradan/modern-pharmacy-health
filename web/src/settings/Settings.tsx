@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { confirmDiscard, useUnsavedChanges } from '../ui/unsaved';
 import type { Workspace } from '../dashboard';
@@ -92,6 +92,15 @@ function Editor({
     [before, load] = useState<Values>(),
     [patch, review] = useState<Values>();
   useUnsavedChanges(dirty);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // Keep the active tab visible in the horizontal scroller on small screens by
+  // centering it; on wide screens the sidebar is not scrollable, so this is a no-op.
+  useEffect(() => {
+    const container = tabsRef.current;
+    if (!container || container.scrollWidth <= container.clientWidth) return;
+    const active = container.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    active?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [tab]);
   useEffect(() => {
     const current = tab;
     // The plan tab loads its own state through the plan endpoints.
@@ -146,7 +155,7 @@ function Editor({
   }
   const scope = tab.scope === 'store' ? branch : 'جميع الفروع';
   const tabBar = (
-    <div className="pref-tabs" aria-label="أقسام الإعدادات">
+    <div className="pref-tabs" ref={tabsRef} aria-label="أقسام الإعدادات">
       {tabs.map((s) => (
         <button
           key={s.name}

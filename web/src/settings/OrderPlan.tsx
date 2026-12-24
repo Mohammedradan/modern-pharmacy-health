@@ -15,10 +15,31 @@ import {
   type Service,
 } from './model';
 
-const when = (value: string | null) =>
-  value
-    ? formatDateTime(value, { dateStyle: 'medium', timeStyle: 'short' }, 'Asia/Aden')
-    : '—';
+/**
+ * Guard against empty or invalid approval timestamps. The seeded baseline plan
+ * (version #1, «الخطة الأساسية») never had a manual approval: depending on the
+ * data path it arrives as `null`, `''`, or the epoch sentinel
+ * `1970-01-01T00:00:00.000Z` (the migration column is NOT NULL, so it stores
+ * the epoch instead). Formatting any of those would read as «01/01/1970» —
+ * reject null / undefined / '' / unparseable / pre-1970-01-02 explicitly.
+ */
+function isFilledDate(value: string | null | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  const text = String(value).trim();
+  if (text === '') return false;
+  const time = new Date(text).getTime();
+  // Anything at or before the end of the epoch day is a "never approved"
+  // sentinel, not a real approval instant (real approvals postdate 1970).
+  return Number.isFinite(time) && time >= Date.UTC(1970, 0, 2);
+}
+
+// Empty dates belong to the seeded baseline before any manual approval. Show a
+// clear Arabic note instead of a 1970 fallback. Approved versions (#2+) keep
+// their real timestamp.
+const when = (value: string | null, emptyLabel = 'الافتراضي (قبل أول اعتماد)') =>
+  isFilledDate(value)
+    ? formatDateTime(value as string, { dateStyle: 'medium', timeStyle: 'short' }, 'Asia/Aden')
+    : emptyLabel;
 
 const windowKeys = ['partnerResponseWindowHours', 'exchangeWindowHours', 'reservationTtlHours'] as const;
 const windowLabel: Record<(typeof windowKeys)[number], string> = {
@@ -372,7 +393,9 @@ export function OrderPlanPanel({ service }: { service: Service }) {
                 <strong>{entry.approvedByName}</strong>
                 <p>{entry.summary}</p>
               </div>
-              <time dateTime={entry.approvedAt ?? undefined}>{when(entry.approvedAt)}</time>
+              <time dateTime={entry.approvedAt ?? undefined}>
+                {when(entry.approvedAt, 'غير معتمد يدويًا بعد')}
+              </time>
             </li>
           ))}
         </ol>

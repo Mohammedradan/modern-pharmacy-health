@@ -236,6 +236,37 @@ it('keeps a stale plan from overwriting the newer approved version', async () =>
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
+it('never renders an epoch date (1970) when approvedAt is null', async () => {
+  route();
+  render(<OrderPlanPanel service={connect(ctx)} />);
+  await screen.findByText('النسخة المعتمدة #3');
+  const panel = document.body.textContent ?? '';
+  // The seed version #1 (الخطة الأساسية) carries approvedAt: null — it must
+  // never be formatted as 01/01/1970.
+  expect(panel).not.toMatch(/1970|١٩٧٠/);
+  expect(panel).toContain('غير معتمد يدويًا بعد');
+  // Real approved versions (#2+) keep their actual timestamp.
+  expect(panel).toMatch(/2026/);
+
+  // The «آخر اعتماد» card also explains a missing top-level approval date.
+  cleanup();
+  route({ state: { ...state, approvedAt: null } });
+  render(<OrderPlanPanel service={connect(ctx)} />);
+  await screen.findByText('النسخة المعتمدة #3');
+  const cleared = document.body.textContent ?? '';
+  expect(cleared).not.toMatch(/1970|١٩٧٠/);
+  expect(cleared).toContain('الافتراضي (قبل أول اعتماد)');
+
+  // The production seed stores an epoch sentinel (NOT NULL column), not null.
+  cleanup();
+  route({ state: { ...state, approvedAt: '1970-01-01T00:00:00.000Z' } });
+  render(<OrderPlanPanel service={connect(ctx)} />);
+  await screen.findByText('النسخة المعتمدة #3');
+  const seeded = document.body.textContent ?? '';
+  expect(seeded).not.toMatch(/1970|١٩٧٠/);
+  expect(seeded).toContain('الافتراضي (قبل أول اعتماد)');
+});
+
 it('validates the closed option lists and only sends the moved fields', () => {
   expect(orderPlan.safeParse({ ...plan, partnerResponseWindowHours: 5 }).success).toBe(false);
   expect(orderPlan.safeParse({ ...plan, exchangeWindowHours: 10 }).success).toBe(false);

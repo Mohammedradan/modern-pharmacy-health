@@ -1,6 +1,5 @@
 .prefs,
 .pref-card,
-.pref-tabs,
 .prefs form,
 .prefs label,
 .pref-fields {
@@ -44,8 +43,8 @@
 }
 .pref-grid {
   display: grid;
-  grid-template-columns: minmax(205px, 1fr) minmax(0, 3.5fr);
-  gap: var(--s-lg);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
   align-items: start;
 }
 .pref-card,
@@ -56,17 +55,33 @@
   padding: clamp(15px, 2vw, 26px);
   box-shadow: 0 6px 18px rgb(16 42 38 / 3%);
 }
+/* Mobile-first: a single compact row of tabs that scrolls horizontally with
+   scroll-snap (no tall vertical stack). Becomes a sticky vertical sidebar at
+   ≥ 992px. `min-width: 0` lets the bar shrink to its column and scroll
+   internally instead of widening the page. */
 .pref-tabs {
-  padding: 10px;
+  display: flex;
+  flex-wrap: nowrap;
   gap: var(--s-xs);
+  min-width: 0;
+  padding: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--s-xs);
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 .pref-tabs button {
-  padding: 12px;
+  flex: 0 0 auto;
+  padding: 10px 14px;
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
   min-height: 48px;
   text-align: start;
+  white-space: nowrap;
   flex-wrap: nowrap;
+  scroll-snap-align: center;
 }
 .pref-tabs button:hover {
   background: var(--brand-soft);
@@ -236,13 +251,31 @@
 .audit-data bdi {
   overflow-wrap: anywhere;
 }
-@media (max-width: 1220px) {
+/* ≥ 992px: the tab bar becomes a sticky vertical sidebar on the inline-start
+   edge and the selected section's content sits beside it, starting at the top
+   of the page (no scrolling past empty tab rows). */
+@media (min-width: 992px) {
   .pref-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(230px, 250px) minmax(0, 1fr);
+    gap: var(--s-lg);
   }
   .pref-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-xs);
+    padding: 10px;
+    position: sticky;
+    inset-block-start: var(--s4);
+    overflow: visible;
+    scroll-snap-type: none;
+    align-content: start;
   }
+  .pref-tabs button {
+    width: 100%;
+    white-space: normal;
+  }
+}
+@media (max-width: 1220px) {
   .pref-fields.audit-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -260,10 +293,6 @@
   .pref-fields,
   .pref-fields.audit-filters {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .pref-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 6px;
   }
   .pref-tabs button {
     padding: 8px;
