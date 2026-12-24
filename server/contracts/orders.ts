@@ -50,6 +50,8 @@ export interface OrderQueueRow {
   waitingSince?: string | null | undefined;
   /** Exact badge when a request returns from a partner who rejected or did not respond. */
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
+  /** Staff queue only: computed approval & next-responsible summary. */
+  responsibility?: OrderResponsibilitySummary | null | undefined;
   address?: string | null | undefined;
   notes?: string | null | undefined;
 }
@@ -83,6 +85,70 @@ export interface OrderEvent {
   toStatus: string | null;
   reason: string | null;
   occurredAt: string;
+  actorName?: string | null | undefined;
+  actorRoleLabel?: string | null | undefined;
+}
+
+export interface OrderResponsiblePerson {
+  userId: string;
+  displayName: string;
+  roleLabel: string;
+}
+
+export interface OrderDecisionActor {
+  userId: string | null;
+  displayName: string;
+  roleLabel: string;
+  occurredAt: string;
+  note: string | null;
+  autoAccepted?: boolean | undefined;
+}
+
+export type OrderResponsibilityStepCode =
+  | 'prescription_review'
+  | 'order_approval'
+  | 'order_review'
+  | 'fulfillment_prepare'
+  | 'fulfillment_ready'
+  | 'pos_convert_sale'
+  | 'pos_issue_invoice'
+  | 'assign_courier'
+  | 'dispatch_or_handover'
+  | 'courier_delivery'
+  | 'revalidation'
+  | 'completed'
+  | 'closed';
+
+export interface OrderResponsibilityFollowUp {
+  actionLabel: string;
+  roleLabel: string;
+  requiresApproval: boolean;
+  people: OrderResponsiblePerson[];
+}
+
+export interface OrderNextResponsibility extends OrderResponsibilityFollowUp {
+  stepCode: OrderResponsibilityStepCode;
+  permissionCode: string | null;
+  followUp: OrderResponsibilityFollowUp | null;
+}
+
+export interface OrderAfterAcceptResponsibility {
+  actionLabel: string;
+  roleLabel: string;
+  people: OrderResponsiblePerson[];
+}
+
+export interface OrderResponsibilitySummary {
+  accepted: boolean;
+  awaitingApproval: boolean;
+  rxPending: boolean;
+  prescriptionApprovedBy: OrderDecisionActor | null;
+  decisionBy: OrderDecisionActor | null;
+  completedBy: OrderDecisionActor | null;
+  next: OrderNextResponsibility;
+  afterAccept: OrderAfterAcceptResponsibility | null;
+  noteSummary: string;
+  queueSummary: string;
 }
 
 export interface OrderStockHold {
@@ -131,6 +197,7 @@ export interface OrderDetail {
   approvalRequired?: boolean | undefined;
   canDecide?: boolean | undefined;
   partnerReturnBadge?: 'حوّل من شريك رفض' | 'حوّل من شريك لم يرد' | null | undefined;
+  responsibility?: OrderResponsibilitySummary | null | undefined;
 }
 
 /** GET /api/v1/couriers?workspace=1 */

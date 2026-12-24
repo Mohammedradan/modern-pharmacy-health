@@ -8,6 +8,7 @@ import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
 import { readStoreSettings } from '../services/settings.js';
 import { reserveStockFefoWithinTransaction, releaseStockReservation, releaseStockReservationWithinTransaction } from '../inventory/service.js';
+import { getOrderResponsibility, roleLabelFor } from './responsibility.js';
 
 export const DEFAULT_RESERVATION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX = 9_223_372_036_854_775_807n;
@@ -133,8 +134,8 @@ function finishResumableCommand(db,{actorUserId,branchId,operation,idempotencyKe
     return result;
   } catch(error) { db.exec('ROLLBACK'); throw error; }
 }
-function audit(db,{actorUserId,branchId,action,type,id,after,now,requestId=randomUUID()}) {
-  appendAuditEvent(db,{actorUserId,branchId,action,entityType:type,entityId:id,after,requestId,occurredAt:now});
+function audit(db,{actorUserId,branchId,action,type,id,after,reason=null,now,requestId=randomUUID()}) {
+  appendAuditEvent(db,{actorUserId,branchId,action,entityType:type,entityId:id,after,reason,requestId,occurredAt:now});
 }
 function orderEvent(db,{orderId,branchId,actorUserId,eventType,fromStatus=null,toStatus=null,reason=null,event={},now}) {
   db.prepare('INSERT INTO order_events(id,order_id,branch_id,event_type,from_status,to_status,reason,event_json,actor_user_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
@@ -491,7 +492,23 @@ export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,
   if(!order) return null;
   const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,requires_prescription AS requiresPrescription,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
   const lines=lineStmt.all(orderId).map(line=>({...line,requiresPrescription:line.requiresPrescription===1}));
-  const events=db.prepare('SELECT event_type AS eventType,from_status AS fromStatus,to_status AS toStatus,reason,event_json AS event,actor_user_id AS actorUserId,occurred_at AS occurredAt FROM order_events WHERE order_id=? ORDER BY occurred_at,id').all(orderId);
+  const rawEvents=db.prepare('SELECT event_type AS eventType,from_status AS fromStatus,to_status AS toStatus,reason,event_json AS event,actor_user_id AS actorUserId,u.display_name AS actorName,occurred_at AS occurredAt FROM order_events oe LEFT JOIN users u ON u.id=oe.actor_user_id WHERE oe.order_id=? AND oe.branch_id=? ORDER BY oe.occurred_at,oe.id').all(orderId,branchId);
+  const roleByActor=new Map();
+  const events=rawEvents.map(ev=>{
+    if(!ev.actorUserId) return {...ev,actorName:ev.actorName??null,actorRoleLabel:null};
+    if(!roleByActor.has(ev.actorUserId)) {
+      const roles=db.prepare('SELECT r.code,r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.is_active=1 WHERE ur.user_id=? AND (ur.branch_id=? OR ur.branch_id IS NULL)').all(ev.actorUserId,branchId);
+      const order=['branch_manager','pharmacist','cashier','inventory_officer','accountant','courier','support_agent','owner','customer'];
+      let chosen=null;
+      for(const r of roles) {
+        const idx=order.indexOf(r.code);
+        const rank=idx===-1?50:idx;
+        if(!chosen||rank<chosen.rank) chosen={rank,label:roleLabelFor(r.code,r.name)};
+      }
+      roleByActor.set(ev.actorUserId,chosen?chosen.label:'موظف');
+    }
+    return {...ev,actorName:ev.actorName??null,actorRoleLabel:roleByActor.get(ev.actorUserId)};
+  });
   const fulfillment=db.prepare(`SELECT f.id,f.status,f.delivery_method AS deliveryMethod,
     f.dispatched_at AS dispatchedAt,f.delivered_at AS deliveredAt,
     ca.courier_user_id AS courierUserId,u.display_name AS courierName
@@ -513,14 +530,18 @@ export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,
       FROM sales s LEFT JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id
       WHERE s.branch_id=? AND s.source_order_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 1`)
       .get(branchId,orderId)??null;
+    const handoverReady=Boolean(settledSale(db,branchId,orderId));
+    const responsibility=getOrderResponsibility(db,{branchId,orderId,order,fulfillment,sale,handoverReady});
     const canDecide=viewerUserId?canDecideOrder(db,{userId:viewerUserId,branchId,order}):undefined;
     return {...order,approvalRequired:order.approval_required===1,
       ...(canDecide===undefined?{}:{canDecide}),
       partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
+      responsibility,
       lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
-      handoverReady:Boolean(settledSale(db,branchId,orderId))};
+      handoverReady};
   }
-  return {...order,approvalRequired:order.approval_required===1,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),lines,events,fulfillment};
+  const responsibility=getOrderResponsibility(db,{branchId,orderId,order,fulfillment,sale:null,handoverReady:undefined});
+  return {...order,approvalRequired:order.approval_required===1,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),responsibility,lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {
   const at=iso(now);
@@ -618,10 +639,11 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
   });
 }
 
-export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
+export function acceptOrder(db,{actorUserId,branchId,orderId,note=null,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
   const at=iso(now),ttl=Number(reservationTtlMs);
+  const acceptedNote=optionalText(note,'note',500);
   if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
-  const request={orderId,reservationTtlMs:ttl};
+  const request=acceptedNote?{orderId,reservationTtlMs:ttl,note:acceptedNote}:{orderId,reservationTtlMs:ttl};
   return commandTx(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},()=>{
     const order=db.prepare('SELECT id,status,approval_required,delivery_method FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
     if(!order) {
@@ -656,10 +678,11 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=
     db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(fulfillmentId,branchId,orderId,revisionNo,'pending',order.delivery_method,actorUserId,at,at);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'accepted',fromStatus:'under_review',toStatus:'accepted',
-      event:{reservationId:reservation.id,fulfillmentId},now:at});
+      reason:acceptedNote,event:{reservationId:reservation.id,fulfillmentId,...(acceptedNote?{note:acceptedNote}:{})},now:at});
     audit(db,{actorUserId,branchId,action:'order.accepted',type:'order',id:orderId,
-      after:{reservationId:reservation.id,fulfillmentId},now:at});
-    return {id:orderId,status:'accepted',reservation,fulfillmentId};
+      after:{reservationId:reservation.id,fulfillmentId,...(acceptedNote?{note:acceptedNote}:{})},
+      reason:acceptedNote,now:at});
+    return {id:orderId,status:'accepted',reservation,fulfillmentId,...(acceptedNote?{note:acceptedNote}:{})};
   });
 }
 

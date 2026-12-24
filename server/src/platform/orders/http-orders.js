@@ -175,7 +175,14 @@ export function createOrdersHttpHandlers(db,{
         }
         const common={actorUserId:identity.userId,branchId:branch.id,orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         if(action==='review') return response(200,{result:reviewOrder(db,common)});
-        if(action==='accept') return response(200,{result:acceptOrder(db,{...common,reservationTtlMs})});
+        if(action==='accept') {
+          const accepted=acceptOrder(db,{...common,note:body.note,reservationTtlMs});
+          if(query.workspace==='1') {
+            const order=getOrder(db,{branchId:branch.id,orderId,workspace:true,viewerUserId:identity.userId,now:clock().toISOString()});
+            if(order?.responsibility) return response(200,{result:{...accepted,responsibility:order.responsibility}});
+          }
+          return response(200,{result:accepted});
+        }
         if(action==='reject') return response(200,{result:rejectOrder(db,{...common,reason:body.reason})});
         if(action==='cancel') return response(200,{result:cancelOrder(db,{...common,reason:body.reason})});
         return response(200,{result:revalidateOrder(db,{...common,reason:body.reason})});

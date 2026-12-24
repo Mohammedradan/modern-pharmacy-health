@@ -273,3 +273,232 @@ it('highlights waiting orders exceeding two hours with the overdue badge class',
   expect(badge).toBeTruthy();
   expect(badge?.textContent).toMatch(/منذ/);
 });
+
+it('renders responsibility summary in staff queue and order details with acceptance note and actor log', async () => {
+  const { OrderDialog } = await import('../src/dispatch/OrderDialog');
+  const show = HTMLDialogElement.prototype.showModal;
+  const close = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const acceptedResponsibility = {
+    accepted: true,
+    awaitingApproval: false,
+    rxPending: false,
+    prescriptionApprovedBy: null,
+    decisionBy: {
+      userId: 'u-mgr',
+      displayName: 'أحمد محمد',
+      roleLabel: 'مدير الفرع',
+      occurredAt: '2026-12-13T11:05:00Z',
+      note: 'يرجى مراجعة الصيدلي قبل التسليم',
+      autoAccepted: false,
+    },
+    completedBy: null,
+    next: {
+      stepCode: 'fulfillment_prepare',
+      actionLabel: 'بدء تجهيز الطلب',
+      roleLabel: 'صيدلي / مدير الفرع',
+      permissionCode: 'fulfillment.dispatch',
+      requiresApproval: false,
+      people: [
+        { userId: 'u-ph', displayName: 'خالد صالح', roleLabel: 'صيدلي' },
+        { userId: 'u-mgr', displayName: 'أحمد محمد', roleLabel: 'مدير الفرع' },
+      ],
+      followUp: null,
+    },
+    afterAccept: null,
+    noteSummary:
+      'تمت الموافقة والقبول بواسطة: أحمد محمد (مدير الفرع) — المسؤول التالي عن الطلب: بدء تجهيز الطلب (خالد صالح (صيدلي)، أحمد محمد (مدير الفرع)).',
+    queueSummary: 'تم القبول: أحمد محمد ← التالي: بدء التجهيز (خالد صالح، أحمد محمد)',
+  };
+  const acceptedOrder: Order = {
+    ...order,
+    status: 'accepted',
+    delivery_notes: 'الاتصال قبل الوصول',
+    responsibility: acceptedResponsibility,
+    events: [
+      {
+        eventType: 'accepted',
+        fromStatus: 'under_review',
+        toStatus: 'accepted',
+        reason: 'يرجى مراجعة الصيدلي قبل التسليم',
+        actorName: 'أحمد محمد',
+        actorRoleLabel: 'مدير الفرع',
+        occurredAt: '2026-12-13T11:05:00Z',
+      },
+    ],
+    fulfillment: {
+      id: 'f',
+      status: 'pending',
+      deliveryMethod: 'delivery',
+      courierUserId: null,
+      courierName: null,
+    },
+  };
+  try {
+    request.mockResolvedValueOnce({
+      ...queue,
+      rows: [{ ...row, id: 'o', status: 'accepted', responsibility: acceptedResponsibility }],
+      counts: { accepted: 1 },
+      review: true,
+      dispatch: true,
+    });
+    const user = userEvent.setup();
+    const view = render(
+      <Dispatch viewerId="u" mode="orders" branchId="B" branchName="الفرع" permissions={[]} />,
+    );
+    await screen.findByText('تم القبول: أحمد محمد ← التالي: بدء التجهيز (خالد صالح، أحمد محمد)');
+
+    request.mockResolvedValueOnce({ order: acceptedOrder });
+    render(
+      <OrderDialog
+        selection={{
+          row: { ...row, id: 'o', status: 'accepted', responsibility: acceptedResponsibility },
+          action: undefined,
+        }}
+        branchId="B"
+        branchName="الفرع"
+        rights={{ review: true, dispatch: true, sales: false }}
+        canOpenPos={false}
+        close={() => {}}
+        refresh={() => {}}
+      />,
+    );
+    const respCard = await screen.findByTestId('order-responsibility');
+    expect(respCard.textContent).toContain('تمت الموافقة والقبول بواسطة');
+    expect(respCard.textContent).toContain('أحمد محمد (مدير الفرع)');
+    expect(respCard.textContent).toContain('بدء تجهيز الطلب');
+    expect(respCard.textContent).toContain('خالد صالح');
+    expect(screen.getByTestId('acceptance-note').textContent).toContain('يرجى مراجعة الصيدلي قبل التسليم');
+
+    const noteCard = screen.getByTestId('order-note');
+    expect(noteCard.textContent).toContain('المسؤول التالي عن الطلب: بدء تجهيز الطلب');
+    expect(noteCard.textContent).toContain('ملاحظة العميل: الاتصال قبل الوصول');
+
+    expect(screen.getAllByText('تمت الموافقة والقبول').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('بواسطة: أحمد محمد (مدير الفرع)')).toBeTruthy();
+    view.unmount();
+  } finally {
+    cleanup();
+    HTMLDialogElement.prototype.showModal = show;
+    HTMLDialogElement.prototype.close = close;
+  }
+});
+
+it('previews next responsible staff, submits optional acceptance note and announces next step on accept', async () => {
+  const { OrderDialog } = await import('../src/dispatch/OrderDialog');
+  const show = HTMLDialogElement.prototype.showModal;
+  const close = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const afterAccept = {
+    actionLabel: 'بدء تجهيز الطلب',
+    roleLabel: 'صيدلي / مدير الفرع',
+    people: [
+      { userId: 'u-ph', displayName: 'خالد صالح', roleLabel: 'صيدلي' },
+      { userId: 'u-mgr', displayName: 'أحمد محمد', roleLabel: 'مدير الفرع' },
+    ],
+  };
+  const pendingResp = {
+    accepted: false,
+    awaitingApproval: true,
+    rxPending: false,
+    prescriptionApprovedBy: null,
+    decisionBy: null,
+    completedBy: null,
+    next: {
+      stepCode: 'order_approval',
+      actionLabel: 'الموافقة على الطلب وقبوله',
+      roleLabel: 'مدير الفرع / المالك',
+      permissionCode: 'orders.approve',
+      requiresApproval: true,
+      people: [{ userId: 'u-mgr', displayName: 'أحمد محمد', roleLabel: 'مدير الفرع' }],
+      followUp: null,
+    },
+    afterAccept,
+    noteSummary: 'المسؤول الحالي للموافقة: الموافقة على الطلب وقبوله — مدير الفرع / المالك (أحمد محمد (مدير الفرع)).',
+    queueSummary: 'بانتظار الموافقة: أحمد محمد',
+  };
+  const underReviewOrder: Order = {
+    ...order,
+    id: 'o2',
+    order_number: 'ORD-002',
+    status: 'under_review',
+    responsibility: pendingResp,
+  };
+  const acceptedAfter: Order = {
+    ...underReviewOrder,
+    status: 'accepted',
+    responsibility: {
+      ...pendingResp,
+      accepted: true,
+      awaitingApproval: false,
+      decisionBy: {
+        userId: 'u-mgr',
+        displayName: 'أحمد محمد',
+        roleLabel: 'مدير الفرع',
+        occurredAt: '2026-12-13T11:10:00Z',
+        note: 'ملاحظة داخلية',
+        autoAccepted: false,
+      },
+      next: {
+        stepCode: 'fulfillment_prepare',
+        actionLabel: 'بدء تجهيز الطلب',
+        roleLabel: 'صيدلي / مدير الفرع',
+        permissionCode: 'fulfillment.dispatch',
+        requiresApproval: false,
+        people: afterAccept.people,
+        followUp: null,
+      },
+      afterAccept: null,
+      noteSummary: 'تمت الموافقة والقبول بواسطة: أحمد محمد (مدير الفرع) — المسؤول التالي عن الطلب: بدء تجهيز الطلب.',
+      queueSummary: 'تم القبول: أحمد محمد ← التالي: بدء التجهيز (خالد صالح، أحمد محمد)',
+    },
+  };
+  expect(command('accept', { ...row, id: 'o2' }, undefined, ' ملاحظة داخلية ', '').body).toEqual({
+    note: 'ملاحظة داخلية',
+  });
+
+  try {
+    request
+      .mockResolvedValueOnce({ order: underReviewOrder })
+      .mockResolvedValueOnce({ result: { status: 'accepted', responsibility: acceptedAfter.responsibility } })
+      .mockResolvedValueOnce({ order: acceptedAfter });
+    const user = userEvent.setup();
+    const refresh = vi.fn();
+    render(
+      <OrderDialog
+        selection={{ row: { ...row, id: 'o2', orderNumber: 'ORD-002', status: 'under_review', responsibility: pendingResp }, action: undefined }}
+        branchId="B"
+        branchName="الفرع"
+        rights={{ review: true, approve: true, dispatch: true, sales: false }}
+        canOpenPos={false}
+        close={() => {}}
+        refresh={refresh}
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'قبول وحجز المخزون' }));
+    const preview = await screen.findByTestId('accept-next-preview');
+    expect(preview.textContent).toContain('بدء تجهيز الطلب');
+    expect(preview.textContent).toContain('خالد صالح');
+    expect(preview.textContent).toContain('صيدلي');
+    await user.type(screen.getByRole('textbox', { name: 'ملاحظة القبول (اختياري)' }), 'ملاحظة داخلية');
+    await user.click(screen.getByRole('button', { name: 'تأكيد العملية' }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(request.mock.calls[1][0]).toBe('/orders/o2/accept');
+    expect(request.mock.calls[1][1].body).toEqual({ expectedBranchId: 'B', note: 'ملاحظة داخلية' });
+    expect(refresh.mock.calls[0][0]).toContain('المسؤول التالي: بدء تجهيز الطلب (خالد صالح، أحمد محمد)');
+  } finally {
+    cleanup();
+    HTMLDialogElement.prototype.showModal = show;
+    HTMLDialogElement.prototype.close = close;
+  }
+});
