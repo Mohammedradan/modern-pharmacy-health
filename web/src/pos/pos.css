@@ -433,6 +433,19 @@
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
+/* Blind count: the running total edits live inside the sticky action bar. */
+.till-modal .till-count-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-xs);
+}
+.till-modal .till-count-actions .till-sum {
+  justify-content: space-between;
+  padding: var(--s-sm) var(--s-md);
+}
+.till-modal .till-count-actions > button {
+  width: 100%;
+}
 .till-variance {
   margin: 0;
 }

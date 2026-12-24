@@ -42,7 +42,13 @@ export function useCommand(branch: string) {
     say(text);
   }
   const pending = useRef(false);
-  async function send(build: () => Change, key: string, done: (id: string) => void, failed?: () => void) {
+  async function send(
+    build: () => Change,
+    key: string,
+    done: (id: string) => void,
+    /** The caller decides whether the failure is definite or leaves an uncertain result. */
+    failed?: (error: unknown) => void,
+  ) {
     if (pending.current) return;
     pending.current = true;
     wait(true);
@@ -56,7 +62,7 @@ export function useCommand(branch: string) {
     } catch (e) {
       fail(message(e));
       short(isApiError(e) && e.code === 'INSUFFICIENT_STOCK');
-      failed?.();
+      failed?.(e);
     } finally {
       pending.current = false;
       wait(false);

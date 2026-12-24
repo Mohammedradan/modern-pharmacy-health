@@ -3,6 +3,11 @@ export type ConfirmActionOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
+  /**
+   * `warning` keeps the action reversible-looking (the shared orange tone) for
+   * decisions such as accepting short-dated goods. Both tones start on cancel.
+   */
+  tone?: 'danger' | 'warning';
 };
 
 let sequence = 0;
@@ -18,8 +23,11 @@ export function confirmAction(
   return new Promise((resolve) => {
     const previousFocus = document.activeElement;
     const dialog = document.createElement('dialog');
-    dialog.className = 'ui-dialog ui-confirm-dialog';
-    if (options.destructive) dialog.setAttribute('role', 'alertdialog');
+    dialog.className =
+      'ui-dialog ui-confirm-dialog' + (options.tone === 'warning' ? ' ui-confirm-warning' : '');
+    // Warnings and destructive steps both interrupt, so both are alert dialogs.
+    if (options.destructive || options.tone === 'warning')
+      dialog.setAttribute('role', 'alertdialog');
 
     const heading = document.createElement('h2');
     heading.textContent = options.title ?? 'تأكيد الإجراء';
@@ -71,7 +79,7 @@ export function confirmAction(
     });
 
     dialog.showModal();
-    // An accidental Enter must never run a destructive action.
-    (options.destructive ? cancel : confirm).focus();
+    // An accidental Enter must never accept a destructive step or a warning.
+    (options.destructive || options.tone === 'warning' ? cancel : confirm).focus();
   });
 }

@@ -41,6 +41,7 @@ it('hides the expected balance until the drawer is counted, then compares with a
   expect(screen.queryByText('الرصيد المتوقع')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'اعتماد العدّ وكشف الفرق' }));
   await screen.findByText('العدّ مطابق للرصيد المتوقع.');
+  expect(screen.getByText('العدّ مطابق للرصيد المتوقع.').className).toContain('match');
   await user.click(screen.getByRole('button', { name: 'تأكيد إغلاق الوردية' }));
   await screen.findByText('أُغلقت الوردية.');
   expect(closing()?.[1].body).toMatchObject({ countedCashMinor: '250000', expectedCashMinor: '250000', reason: null });
@@ -53,7 +54,9 @@ it('needs a reason and an explicit acknowledgement for a variance', async () => 
   await user.click(await screen.findByRole('button', { name: 'إغلاق الوردية' }));
   await user.type(screen.getByLabelText('عدد فئة 500'), '1');
   await user.click(screen.getByRole('button', { name: 'اعتماد العدّ وكشف الفرق' }));
-  expect((await screen.findByText(/عجز في الصندوق/)).textContent).toContain('500.00');
+  const difference = await screen.findByText(/عجز في الصندوق/);
+  expect(difference.textContent).toContain('500.00');
+  expect(difference.className).toContain('short');
   const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'تأكيد الفرق وإغلاق الوردية' });
   await user.type(screen.getByLabelText('سبب الفرق'), 'خطأ صرف');
   expect(confirm.disabled).toBe(true);

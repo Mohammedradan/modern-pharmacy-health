@@ -15,6 +15,7 @@ import {
   type Context,
   type Shift,
 } from './model';
+import { DialogActions } from '../ui/dialog';
 import { Modal, useCommand } from './shared';
 import type { Change } from '../command';
 export function Shifts({ ctx }: { ctx: Context }) {
@@ -148,7 +149,7 @@ function OpenShift({ ctx, target, close, saved }: DialogProps<Box>) {
       {review ? (
         <>
           <p className="till-alert">{review.description}</p>
-          <div className="till-actions">
+          <DialogActions>
             <Button
               disabled={busy}
               onClick={() => send(() => review.command, 'shift', () => saved('فُتحت الوردية.'))}
@@ -165,7 +166,7 @@ function OpenShift({ ctx, target, close, saved }: DialogProps<Box>) {
             >
               رجوع
             </Button>
-          </div>
+          </DialogActions>
         </>
       ) : (
         <>
@@ -285,17 +286,18 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
               />
             </label>
           </fieldset>
-          <div className="till-sum" role="status">
-            إجمالي المعدود
-            <strong>
-              <bdi>{running ? format(target, running) : '—'}</bdi>
-            </strong>
-          </div>
-          <div className="till-actions">
+          <DialogActions className="till-count-actions">
+            {/* The running total stays next to the action so it is never scrolled away. */}
+            <div className="till-sum" role="status">
+              إجمالي المعدود
+              <strong>
+                <bdi>{running ? format(target, running) : '—'}</bdi>
+              </strong>
+            </div>
             <Button type="submit" disabled={reading}>
               {reading ? 'جارٍ المقارنة…' : 'اعتماد العدّ وكشف الفرق'}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       ) : (
         <>
@@ -356,7 +358,7 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
               </label>
             </>
           )}
-          <div className="till-actions">
+          <DialogActions>
             {(!variance || canVary) && (
               <Button
                 disabled={busy || (!!variance && (!accepted || !reason.trim()))}
@@ -388,7 +390,7 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
             >
               إعادة العدّ
             </Button>
-          </div>
+          </DialogActions>
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}

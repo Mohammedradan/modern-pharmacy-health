@@ -48,7 +48,7 @@ export function Entry({
               title: plan.warning.title,
               confirmLabel: plan.warning.confirmLabel,
               cancelLabel: 'مراجعة التاريخ',
-              destructive: true,
+              ...(plan.warning.tone ? { tone: plan.warning.tone } : {}),
             }))
           )
             return;

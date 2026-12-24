@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';
+import { isNearExpiry } from '../lib/expiry';
 import { formatNumber } from '../lib/formatters';
 import { quantity, type Row } from './model';
 
@@ -150,6 +151,43 @@ export function issued(stock: Stock, need: bigint) {
     if (remaining <= 0n) return false;
     remaining -= BigInt(b.availableBase);
     return true;
+  });
+}
+
+/** A product whose FEFO batches fall inside the configured expiry window. */
+export type Expiring = {
+  productId: string;
+  name: string;
+  unitName: string;
+  today: string;
+  alertDays: number;
+  batches: Stock['batches'];
+};
+
+/**
+ * The batches this basket would actually issue that are close to expiry.
+ * The cashier must acknowledge them before the draft is posted.
+ */
+export function nearExpiry(rows: Row[], stock: StockMap): Expiring[] {
+  return [...new Set(rows.map((r) => r.productId))].flatMap((productId) => {
+    const known = stock.get(productId),
+      row = rows.find((r) => r.productId === productId);
+    if (!known || !row) return [];
+    const batches = issued(known, demand(rows, productId) ?? 0n).filter((b) =>
+      isNearExpiry(b.expiryDate, known.today, known.expiryAlertDays),
+    );
+    return batches.length
+      ? [
+          {
+            productId,
+            name: row.name,
+            unitName: known.unitName,
+            today: known.today,
+            alertDays: known.expiryAlertDays,
+            batches,
+          },
+        ]
+      : [];
   });
 }
 export const count = (value: bigint | string, unit: string) => formatNumber(BigInt(value)) + ' ' + unit;
