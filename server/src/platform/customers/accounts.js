@@ -284,6 +284,11 @@ export function listCustomerSelfOrders(db, { userId, limit = 50, status = null }
   if (!customer) return null;
   return db.prepare(`SELECT o.id,o.order_number AS orderNumber,o.status,
       o.approval_required AS approvalRequiredRaw,
+      CASE WHEN o.status='rejected' THEN (
+        SELECT e.reason FROM order_events e
+        WHERE e.order_id=o.id AND e.branch_id=o.branch_id AND e.to_status='rejected'
+        ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT 1
+      ) ELSE NULL END AS rejectionReason,
       o.delivery_method AS deliveryMethod,o.currency_code AS currencyCode,
       o.contact_name AS contactName,o.submitted_at AS submittedAt,o.updated_at AS updatedAt,
       b.id AS branchId,b.name AS branchName
@@ -299,6 +304,11 @@ export function getCustomerSelfOrder(db, { userId, orderId }) {
   if (!customer) return null;
   const order = db.prepare(`SELECT o.id,o.order_number AS orderNumber,o.status,
       o.approval_required AS approvalRequiredRaw,
+      CASE WHEN o.status='rejected' THEN (
+        SELECT e.reason FROM order_events e
+        WHERE e.order_id=o.id AND e.branch_id=o.branch_id AND e.to_status='rejected'
+        ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT 1
+      ) ELSE NULL END AS rejectionReason,
       o.delivery_method AS deliveryMethod,o.currency_code AS currencyCode,
       o.contact_name AS contactName,o.contact_phone AS contactPhone,
       o.delivery_address AS deliveryAddress,o.delivery_notes AS deliveryNotes,

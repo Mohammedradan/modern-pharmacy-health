@@ -31,6 +31,11 @@ INSERT OR IGNORE INTO role_permissions(role_id, permission_id)
 SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
 WHERE r.code IN ('owner','branch_manager') AND p.code='orders.approve';
 
+-- Let pharmacists prepare and hand over orders after accepting prescription orders.
+INSERT OR IGNORE INTO role_permissions(role_id, permission_id)
+SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
+WHERE r.code='pharmacist' AND p.code='fulfillment.dispatch';
+
 -- Record append-only transition events before moving legacy submitted orders to under_review.
 INSERT INTO order_events(id, order_id, branch_id, event_type, from_status, to_status, reason, event_json, actor_user_id, occurred_at)
 SELECT lower(

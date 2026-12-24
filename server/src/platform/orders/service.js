@@ -7,7 +7,7 @@ import { resolveProductPrice } from '../catalog/service.js';
 import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
 import { readStoreSettings } from '../services/settings.js';
-import { reserveStockFefoWithinTransaction, releaseStockReservation } from '../inventory/service.js';
+import { reserveStockFefoWithinTransaction, releaseStockReservation, releaseStockReservationWithinTransaction } from '../inventory/service.js';
 
 export const DEFAULT_RESERVATION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX = 9_223_372_036_854_775_807n;
@@ -555,11 +555,23 @@ export function rejectOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
     assertOrderDecisionPermission(db,{userId:actorUserId,branchId,order});
     if(order.status==='rejected') return {id:orderId,status:'rejected',changed:false};
     if(order.status!=='under_review') throw new OrderConflictError('Order cannot move from '+order.status+' to rejected.');
+    // Defensively release any stray active reservation inside the same transaction.
+    const activeReservation=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type='order' AND source_id=? AND status='active'")
+      .get(branchId,orderId);
+    let releasedReservationId=null;
+    if(activeReservation) {
+      const released=releaseStockReservationWithinTransaction(db,{
+        actorUserId,branchId,reservationId:activeReservation.id,
+        assertSourceAccess:sourceAccess,skipPermissionCheck:true,now:at
+      });
+      if(released.changed) releasedReservationId=released.id;
+    }
     db.prepare("UPDATE orders SET status='rejected',updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
       .run(actorUserId,at,orderId,branchId);
-    orderEvent(db,{orderId,branchId,actorUserId,eventType:'rejected',fromStatus:order.status,toStatus:'rejected',reason:why,event:{},now:at});
-    audit(db,{actorUserId,branchId,action:'order.rejected',type:'order',id:orderId,after:{fromStatus:order.status,toStatus:'rejected',reason:why},now:at});
-    return {id:orderId,status:'rejected',changed:true};
+    const eventMeta=releasedReservationId?{releasedReservationId}:{};
+    orderEvent(db,{orderId,branchId,actorUserId,eventType:'rejected',fromStatus:order.status,toStatus:'rejected',reason:why,event:eventMeta,now:at});
+    audit(db,{actorUserId,branchId,action:'order.rejected',type:'order',id:orderId,after:{fromStatus:order.status,toStatus:'rejected',reason:why,...eventMeta},now:at});
+    return {id:orderId,status:'rejected',changed:true,...eventMeta};
   });
 }
 export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {

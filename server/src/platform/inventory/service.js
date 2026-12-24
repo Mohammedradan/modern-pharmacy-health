@@ -409,27 +409,37 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
       expiresAt:expiry,assertSourceAccess,now:at}));
 }
 
+/**
+ * Release an active stock reservation inside the caller's existing transaction.
+ * Pass `skipPermissionCheck: true` only after the caller has already enforced
+ * its own workflow authorization (e.g. defensive release inside rejectOrder).
+ */
+export function releaseStockReservationWithinTransaction(db,{actorUserId,branchId,reservationId,
+  assertSourceAccess=null,skipPermissionCheck=false,now=new Date().toISOString()}) {
+  const at=iso(now);
+  if(!skipPermissionCheck) permission(db,actorUserId,branchId,'orders.reservation.manage');
+  expireReservationsTx(db,branchId,actorUserId,at);
+  const reservation=db.prepare('SELECT status,source_type,source_id FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
+  if(!reservation) throw new Error('Reservation is unavailable.');
+  if (assertSourceAccess && assertSourceAccess({db,action:'release',actorUserId,branchId,
+    sourceType:reservation.source_type,sourceId:reservation.source_id,reservationId}) !== true) {
+    const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
+  }
+  if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
+  const lines=readBigStatement(db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?')).all(reservationId);
+  for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,batchId:line.batch_id,
+    reservedDelta:-BigInt(line.quantity_base),now:at});
+  db.prepare("UPDATE stock_reservations SET status='released',released_at=?,released_by=? WHERE id=?")
+    .run(at,actorUserId,reservationId);
+  appendAudit(db,actorUserId,branchId,'inventory.reservation.released','stock_reservation',reservationId,{status:'released'},at);
+  return {id:reservationId,status:'released',changed:true};
+}
+
 export function releaseStockReservation(db,{actorUserId,branchId,reservationId,idempotencyKey,
   assertSourceAccess=null,now=new Date().toISOString()}) {
   const at=iso(now);
-  return tx(db,{actorUserId,branchId,operation:'inventory.reservation.release',key:idempotencyKey,request:{reservationId},now:at},()=>{
-    permission(db,actorUserId,branchId,'orders.reservation.manage');
-    expireReservationsTx(db,branchId,actorUserId,at);
-    const reservation=db.prepare('SELECT status,source_type,source_id FROM stock_reservations WHERE id=? AND branch_id=?').get(reservationId,branchId);
-    if(!reservation) throw new Error('Reservation is unavailable.');
-    if (assertSourceAccess && assertSourceAccess({db,action:'release',actorUserId,branchId,
-      sourceType:reservation.source_type,sourceId:reservation.source_id,reservationId}) !== true) {
-      const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
-    }
-    if(reservation.status!=='active') return {id:reservationId,status:reservation.status,changed:false};
-    const lines=readBigStatement(db.prepare('SELECT location_id,product_id,batch_id,quantity_base FROM stock_reservation_lines WHERE reservation_id=?')).all(reservationId);
-    for(const line of lines) changeBalance(db,{branchId,locationId:line.location_id,productId:line.product_id,batchId:line.batch_id,
-      reservedDelta:-BigInt(line.quantity_base),now:at});
-    db.prepare("UPDATE stock_reservations SET status='released',released_at=?,released_by=? WHERE id=?")
-      .run(at,actorUserId,reservationId);
-    appendAudit(db,actorUserId,branchId,'inventory.reservation.released','stock_reservation',reservationId,{status:'released'},at);
-    return {id:reservationId,status:'released',changed:true};
-  });
+  return tx(db,{actorUserId,branchId,operation:'inventory.reservation.release',key:idempotencyKey,request:{reservationId},now:at},()=>
+    releaseStockReservationWithinTransaction(db,{actorUserId,branchId,reservationId,assertSourceAccess,now:at}));
 }
 
 export function listInventoryBalances(db,{branchId,productId=null,now=new Date().toISOString()}={}) {

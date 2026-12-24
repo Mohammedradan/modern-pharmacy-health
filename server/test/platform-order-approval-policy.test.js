@@ -20,7 +20,12 @@ import {
   acceptOrder,
   rejectOrder,
   getOrder,
+  prepareFulfillment,
+  readyFulfillment,
 } from '../src/platform/orders/service.js';
+import { orderQueue } from '../src/platform/orders/workspace.js';
+import { listCustomerSelfOrders, getCustomerSelfOrder } from '../src/platform/customers/accounts.js';
+import { reserveStockFefoWithinTransaction } from '../src/platform/inventory/service.js';
 import { createOrdersHttpHandlers } from '../src/platform/orders/http-orders.js';
 import { createStorefrontHttpHandlers } from '../src/platform/storefront/http-storefront.js';
 import {
@@ -233,6 +238,15 @@ test('0036 migrates legacy submitted orders to under_review, grants orders.appro
   `).all().map(r => r.code);
   assert.deepEqual(rolesWithApprove, ['branch_manager', 'owner']);
 
+  const rolesWithDispatch = db2.prepare(`
+    SELECT r.code FROM role_permissions rp
+    JOIN roles r ON r.id = rp.role_id
+    JOIN permissions p ON p.id = rp.permission_id
+    WHERE p.code = 'fulfillment.dispatch'
+    ORDER BY r.code
+  `).all().map(r => r.code);
+  assert.ok(rolesWithDispatch.includes('pharmacist'), 'pharmacist must have fulfillment.dispatch');
+
   // approval_required is immutable.
   assert.throws(() => {
     db2.prepare('UPDATE orders SET approval_required=0 WHERE id=?').run('ord-legacy');
@@ -433,6 +447,39 @@ test('auto_standard accepts regular orders atomically with 24h TTL and lets phar
   });
   assert.equal(rejectedRx.status, 'rejected');
 
+  // Pharmacist can prepare & ready fulfillment after accepting the Rx order via fulfillment.dispatch.
+  const prepared = prepareFulfillment(f.db, {
+    actorUserId: f.pharmacist.userId,
+    branchId: f.branchId,
+    fulfillmentId: acceptedRx.fulfillmentId,
+    idempotencyKey: 'ap-auto-rx-prepare',
+    now: NOW,
+  });
+  assert.equal(prepared.status, 'preparing');
+  const readied = readyFulfillment(f.db, {
+    actorUserId: f.pharmacist.userId,
+    branchId: f.branchId,
+    fulfillmentId: acceptedRx.fulfillmentId,
+    idempotencyKey: 'ap-auto-rx-ready',
+    now: NOW,
+  });
+  assert.equal(readied.status, 'ready');
+
+  // Customer self-orders expose rejectionReason for rejected orders and null otherwise.
+  const selfList = listCustomerSelfOrders(f.db, { userId: customer.userId });
+  const rejectedListRow = selfList.find(r => r.id === rxOrder2.id);
+  const acceptedListRow = selfList.find(r => r.id === rxOrder.id);
+  assert.equal(rejectedListRow.rejectionReason, 'الوصفة غير واضحة أو منتهية الصلاحية');
+  assert.equal(acceptedListRow.rejectionReason, null);
+  assert.equal(
+    getCustomerSelfOrder(f.db, { userId: customer.userId, orderId: rxOrder2.id }).rejectionReason,
+    'الوصفة غير واضحة أو منتهية الصلاحية',
+  );
+  assert.equal(
+    getCustomerSelfOrder(f.db, { userId: customer.userId, orderId: rxOrder.id }).rejectionReason,
+    null,
+  );
+
   // Partner wholesale order ALWAYS stays approval_required=1 and under_review even in auto_standard mode.
   f.db.prepare(`INSERT INTO users(id,display_name,phone,created_at,updated_at) VALUES('u-partner','شريك','+967700000099',?,?)`).run(NOW, NOW);
   f.db.prepare(`INSERT INTO entity_profiles(id,user_id,category_code,business_name,contact_phone,status,reviewed_at,reviewed_by,created_at,updated_at)
@@ -569,4 +616,62 @@ test('http-orders gates accept/reject on orders.review or orders.approve before 
   });
   assert.equal(rejectRes.status, 403);
   assert.equal(rejectRes.body.error, 'FORBIDDEN');
+});
+
+test('workspace returns waitingSince only for awaiting staff orders, and rejectOrder defensively releases stray active reservations', t => {
+  const f = setup(t);
+  updateStoreSettings(f.db, {
+    actorUserId: f.owner.userId,
+    patch: { orderApprovalPolicy: 'auto_standard' },
+    now: NOW,
+  });
+  const rx = f.addProduct({ sku: 'DEF-RX', name: 'دواء وصفة محجوز', requiresPrescription: true, quantity: 5 });
+  const rxOrder = createOrder(f.db, {
+    actorUserId: f.owner.userId,
+    branchId: f.branchId,
+    channel: 'manual',
+    deliveryMethod: 'pickup',
+    currencyCode: 'YER',
+    contactName: 'عميل انتظار',
+    contactPhone: '777999000',
+    lines: [{ productId: rx.id, productUnitId: rx.baseProductUnitId, quantityNumerator: 2 }],
+    idempotencyKey: 'ap-def-order-1',
+    now: NOW,
+  });
+
+  const beforeQueue = orderQueue(f.db, { branchId: f.branchId, userId: f.pharmacist.userId, courier: false, query: {} });
+  const waitingRow = beforeQueue.rows.find(r => r.id === rxOrder.id);
+  assert.equal(waitingRow.waitingSince, NOW);
+  const courierQueue = orderQueue(f.db, { branchId: f.branchId, userId: f.courier.userId, courier: true, query: {} });
+  assert.equal(courierQueue.rows.every(r => !('waitingSince' in r)), true);
+
+  // Simulate a stray active reservation tied to the under_review order.
+  f.db.exec('BEGIN IMMEDIATE');
+  const stray = reserveStockFefoWithinTransaction(f.db, {
+    actorUserId: f.owner.userId,
+    branchId: f.branchId,
+    sourceType: 'order',
+    sourceId: rxOrder.id,
+    lines: [{ productId: rx.id, quantityBase: '2' }],
+    expiresAt: '2026-06-16T10:00:00.000Z',
+    skipPermissionCheck: true,
+    now: NOW,
+  });
+  f.db.exec('COMMIT');
+
+  // Pharmacist lacks orders.reservation.manage, yet rejectOrder releases the stray hold atomically.
+  const rejected = rejectOrder(f.db, {
+    actorUserId: f.pharmacist.userId,
+    branchId: f.branchId,
+    orderId: rxOrder.id,
+    reason: 'تم إلغاء الطلب مع تحرير الحجز دفاعياً',
+    idempotencyKey: 'ap-def-reject-1',
+    now: NOW,
+  });
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.releasedReservationId, stray.id);
+  assert.equal(f.db.prepare('SELECT status FROM stock_reservations WHERE id=?').get(stray.id).status, 'released');
+
+  const afterQueue = orderQueue(f.db, { branchId: f.branchId, userId: f.pharmacist.userId, courier: false, query: {} });
+  assert.equal(afterQueue.rows.find(r => r.id === rxOrder.id).waitingSince, null);
 });

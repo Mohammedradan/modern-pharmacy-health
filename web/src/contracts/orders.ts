@@ -47,6 +47,7 @@ export const orderQueueRowSchema = z.object({
   rxPending: z.boolean().optional(),
   approvalRequired: z.boolean().optional(),
   canDecide: z.boolean().optional(),
+  waitingSince: optional.optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
   address: optional.optional(),
   notes: optional.optional(),

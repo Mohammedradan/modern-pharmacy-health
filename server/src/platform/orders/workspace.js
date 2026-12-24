@@ -29,7 +29,9 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id
     WHERE ca.branch_id=? AND ca.courier_user_id=? AND ca.revoked_at IS NULL
       AND f.delivery_method='delivery' AND f.status IN ('ready','dispatched')`
-    : `SELECT id, status, approval_required AS approvalRequiredRaw, submitted_at AS sortAt, order_number AS orderNumber,
+    : `SELECT id, status, approval_required AS approvalRequiredRaw, submitted_at AS sortAt,
+      CASE WHEN status IN ('submitted','under_review') THEN submitted_at ELSE NULL END AS waitingSince,
+      order_number AS orderNumber,
       contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod,
       partner_return_badge AS returnBadgeCode,
       CASE WHEN EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
