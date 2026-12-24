@@ -20,6 +20,21 @@ it('localizes audit actions from authentication, sales, inventory, finance, orde
     'support.ticket.status_changed',
     'treatment_request.prescription_verified',
     'entity.offer.published',
+    'orders_plan.activated',
+    'partner.customer_order.routed',
+    'partner.inbound.reassigned',
+    'partner.inbound.expired',
+    'partner.inbound.accepted',
+    'partner.inbound.rejected',
+    'partner.treatment_request.routed',
+    'partner.api_key.created',
+    'partner.api_key.revoked',
+    'partner.external_api.created',
+    'partner.item_map.created',
+    'partner.item_map.deleted',
+    'partner.customer.linked',
+    'partner.exchange.created',
+    'treatment_request.reopened',
   ]) {
     expect(auditEventLabels[action]).toBeTruthy();
     expect(auditEventLabels[action]).toMatch(/[ء-ي]/);

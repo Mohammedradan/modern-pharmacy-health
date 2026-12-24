@@ -502,3 +502,102 @@ it('previews next responsible staff, submits optional acceptance note and announ
     HTMLDialogElement.prototype.close = close;
   }
 });
+
+it('offers route-to-partner on eligible orders and posts the partner route request', async () => {
+  const partnerRow = {
+    ...row,
+    id: 'o-route',
+    status: 'under_review',
+    deliveryMethod: 'pickup' as const,
+    canDecide: true,
+    approvalRequired: true,
+    rxPending: false,
+  };
+  const routedOrder: Order = {
+    ...order,
+    id: 'o-route',
+    order_number: 'ORD-007',
+    status: 'under_review',
+    approval_required: 1,
+    approvalRequired: true,
+    canDecide: true,
+    partnerRouting: null,
+    fulfillment: null,
+  };
+  const rights = { review: true, approve: true, dispatch: false, sales: false };
+  const routable = { ...rights, routePartner: true, partnerRoutingEnabled: true };
+  // Eligible only while routable, unclaimed by a live partner decision, and
+  // only for viewers holding partner_requests.route on an enabled plan.
+  expect(available(routedOrder, routable)).toEqual(['accept', 'reject', 'route-partner']);
+  expect(available(routedOrder, rights)).not.toContain('route-partner');
+  expect(available(routedOrder, { ...routable, partnerRoutingEnabled: false })).not.toContain('route-partner');
+  expect(available({ ...routedOrder, status: 'accepted' }, routable)).not.toContain('route-partner');
+  expect(
+    available({ ...routedOrder, partnerRouting: { status: 'pending', expiresAt: '2026-12-23T14:00:00.000Z' } }, routable),
+  ).not.toContain('route-partner');
+  expect(
+    available({ ...routedOrder, partnerRouting: { status: 'accepted', expiresAt: '2026-12-23T14:00:00.000Z' } }, routable),
+  ).not.toContain('route-partner');
+  expect(command('route-partner', partnerRow, routedOrder, '', 'pp-9')).toEqual({
+    method: 'POST',
+    path: '/partner/route',
+    body: { sourceType: 'customer_order', sourceId: 'o-route', partnerProfileId: 'pp-9' },
+  });
+  expect(() => command('route-partner', partnerRow, routedOrder, '', '')).toThrow(/الشريكة/);
+
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  request.mockImplementation(async (path: string) => {
+    if (path.startsWith('/partner/routing-queue'))
+      return { partners: [{ profileId: 'pp-1', businessName: 'صيدلية الشريك', areaText: 'صنعاء' }] };
+    if (path.startsWith('/partner/route')) return { request: {} };
+    if (path.startsWith('/orders/o-route')) return { order: routedOrder };
+    return {
+      ...queue,
+      rows: [partnerRow],
+      total: 1,
+      counts: { under_review: 1 },
+      review: true,
+      approve: true,
+      dispatch: false,
+      partnerRoutingEnabled: true,
+    };
+  });
+  const { OrderDialog } = await import('../src/dispatch/OrderDialog');
+  const user = userEvent.setup();
+  render(
+    <OrderDialog
+      selection={{ row: partnerRow, action: undefined }}
+      branchId="B"
+      branchName="الفرع"
+      rights={routable}
+      canOpenPos={false}
+      close={() => {}}
+      refresh={() => {}}
+    />,
+  );
+  await user.click(await screen.findByRole('button', { name: 'تحويل إلى شريك' }));
+  const select = await screen.findByRole('combobox', { name: 'الصيدلية الشريكة' });
+  const confirm = screen.getByRole('button', { name: 'تأكيد العملية' }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  await user.selectOptions(select, 'pp-1');
+  expect(confirm.disabled).toBe(false);
+  await user.click(confirm);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      '/partner/route',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.objectContaining({
+          sourceType: 'customer_order',
+          sourceId: 'o-route',
+          partnerProfileId: 'pp-1',
+        }),
+      }),
+    ),
+  );
+});

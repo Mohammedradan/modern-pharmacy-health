@@ -1237,6 +1237,22 @@
   color: var(--warning);
   background: var(--warning-soft);
 }
+/* Live partner routing state shown inside the order dialog details. */
+.partner-routing-status {
+  display: block;
+  margin-block: var(--s-xs);
+  padding: var(--s-xs) var(--s-md);
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+/* Queue flag: the order is currently routed to a partner pharmacy. */
+.dispatch-flag-partner {
+  color: var(--info);
+  background: var(--info-soft);
+}
 
 /* Order responsibility, approval state, and order note cards. */
 .dispatch-responsible-line {

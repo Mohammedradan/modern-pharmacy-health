@@ -25,7 +25,9 @@ export function canDecideOrder(db, { userId, branchId, order }) {
     return hasPermission(db, { userId, permissionCode: 'orders.approve', branchId });
   }
   if (!hasPermission(db, { userId, permissionCode: 'orders.review', branchId })) return false;
-  if (orderRequiresPrescription(db, order.id)) {
+  // Partner wholesale orders carry no patient prescription on file; the partner
+  // catalog itself guarantees the Rx line, so the approval gate alone decides.
+  if (!order.partner_profile_id && orderRequiresPrescription(db, order.id)) {
     return hasPermission(db, { userId, permissionCode: 'prescriptions.review', branchId });
   }
   return true;
@@ -37,8 +39,21 @@ export function assertOrderDecisionPermission(db, { userId, branchId, order }) {
     return;
   }
   assertPermission(db, { userId, permissionCode: 'orders.review', branchId });
-  if (orderRequiresPrescription(db, order.id)) {
+  if (!order.partner_profile_id && orderRequiresPrescription(db, order.id)) {
     assertPermission(db, { userId, permissionCode: 'prescriptions.review', branchId });
+  }
+}
+
+/** While a partner inbox row for this order is still pending, the routing
+ * decision owns the outcome: internal accept/reject must wait for the partner
+ * answer (or the lazy timeout that returns the request to the internal queue). */
+function assertNoPendingPartnerDecision(db, orderId) {
+  const pending = db.prepare(`SELECT 1 FROM partner_inbound_requests
+    WHERE source_type='customer_order' AND source_internal_id=? AND status='pending' LIMIT 1`).get(orderId);
+  if (pending) {
+    const error = new OrderConflictError('هذا الطلب موجَّه حاليًا إلى صيدلي شريك بانتظار قراره؛ لا يمكن قبوله أو رفضه داخليًا حتى يرد الشريك أو تنتهي مهلة الرد.');
+    error.code = 'PARTNER_DECISION_PENDING';
+    throw error;
   }
 }
 
@@ -539,9 +554,14 @@ export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,
     const handoverReady=Boolean(settledSale(db,branchId,orderId));
     const responsibility=getOrderResponsibility(db,{branchId,orderId,order,fulfillment,sale,handoverReady});
     const canDecide=viewerUserId?canDecideOrder(db,{userId:viewerUserId,branchId,order}):undefined;
+    const partnerRouting=db.prepare(`SELECT status,expires_at AS expiresAt,decided_at AS decidedAt,decision_reason AS decisionReason
+      FROM partner_inbound_requests
+      WHERE source_type='customer_order' AND source_internal_id=? AND source_branch_id=?
+      ORDER BY created_at DESC,id DESC LIMIT 1`).get(orderId,branchId)??null;
     return {...order,approvalRequired:order.approval_required===1,planVersion:order.plan_version,
       ...(canDecide===undefined?{}:{canDecide}),
       partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
+      partnerRouting:partnerRouting?{...partnerRouting,decidedAt:partnerRouting.decidedAt??null,decisionReason:partnerRouting.decisionReason??null}:null,
       responsibility,
       lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
       handoverReady};
@@ -572,7 +592,7 @@ export function rejectOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
   const at=iso(now),why=text(reason,'reason',500);
   return commandTx(db,{actorUserId,branchId,operation:'order.reject',idempotencyKey,
     request:{orderId,toStatus:'rejected',reason:why},now:at},()=>{
-    const order=db.prepare('SELECT id,status,approval_required FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+    const order=db.prepare('SELECT id,status,approval_required,partner_profile_id FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
     if(!order) {
       if(!hasPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId}) &&
          !hasPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId})) {
@@ -581,6 +601,7 @@ export function rejectOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
       throw new OrderConflictError('Order is unavailable.');
     }
     assertOrderDecisionPermission(db,{userId:actorUserId,branchId,order});
+    assertNoPendingPartnerDecision(db,orderId);
     if(order.status==='rejected') return {id:orderId,status:'rejected',changed:false};
     if(order.status!=='under_review') throw new OrderConflictError('Order cannot move from '+order.status+' to rejected.');
     // Defensively release any stray active reservation inside the same transaction.
@@ -599,7 +620,30 @@ export function rejectOrder(db,{actorUserId,branchId,orderId,reason,idempotencyK
     const eventMeta=releasedReservationId?{releasedReservationId}:{};
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'rejected',fromStatus:order.status,toStatus:'rejected',reason:why,event:eventMeta,now:at});
     audit(db,{actorUserId,branchId,action:'order.rejected',type:'order',id:orderId,after:{fromStatus:order.status,toStatus:'rejected',reason:why,...eventMeta},now:at});
-    return {id:orderId,status:'rejected',changed:true,...eventMeta};
+    // Treatment recovery: a rejected order that came from a treatment request
+    // reopens the patient's quote in the same transaction (status checks and
+    // append-only triggers allow quoted ← converted_to_order), so nobody stays
+    // locked behind a dead order.
+    const treatment=db.prepare(`SELECT id FROM treatment_requests
+      WHERE order_id=? AND branch_id=? AND status='converted_to_order'`).get(orderId,branchId);
+    let reopenedTreatmentId=null;
+    if(treatment) {
+      const reopened=db.prepare(`UPDATE treatment_requests
+        SET status='quoted',approved_at=NULL,converted_at=NULL,updated_at=?
+        WHERE id=? AND status='converted_to_order'`).run(at,treatment.id);
+      if(reopened.changes===1) {
+        reopenedTreatmentId=treatment.id;
+        const notice='أعادت الإدارة طلب الشراء الناتج عن طلبك إلى التسعيرة بعد رفضه. السبب: '+why+'. يمكنك إعادة الاعتماد أو مناقشة البدائل هنا.';
+        db.prepare(`INSERT INTO treatment_request_messages
+          (id,request_id,sender_user_id,sender_role,body,patient_read_at,staff_read_at,created_at)
+          VALUES(?,?,?,'system',?,?,?,?)`)
+          .run(randomUUID(),treatment.id,actorUserId,notice.slice(0,2000),null,at,at);
+        audit(db,{actorUserId,branchId,action:'treatment_request.reopened',type:'treatment_request',id:treatment.id,
+          after:{status:'quoted',fromStatus:'converted_to_order',orderStatus:'rejected',reason:why},now:at});
+      }
+    }
+    return {id:orderId,status:'rejected',changed:true,...eventMeta,
+      ...(reopenedTreatmentId?{treatmentRequestId:reopenedTreatmentId,treatmentStatus:'quoted'}:{})};
   });
 }
 export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {
@@ -652,7 +696,7 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,note=null,idempoten
   if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const request=acceptedNote?{orderId,reservationTtlMs:ttl,note:acceptedNote}:{orderId,reservationTtlMs:ttl};
   return commandTx(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},()=>{
-    const order=db.prepare('SELECT id,status,approval_required,delivery_method FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+    const order=db.prepare('SELECT id,status,approval_required,delivery_method,partner_profile_id FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
     if(!order) {
       if(!hasPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId}) &&
          !hasPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId})) {
@@ -661,13 +705,16 @@ export function acceptOrder(db,{actorUserId,branchId,orderId,note=null,idempoten
       throw new OrderConflictError('Order is unavailable.');
     }
     assertOrderDecisionPermission(db,{userId:actorUserId,branchId,order});
+    assertNoPendingPartnerDecision(db,orderId);
     if(order.status==='accepted') {
       const current=activeReservation(db,branchId,orderId);
       if(!current||Date.parse(current.expiresAt)<=Date.parse(at)) throw new OrderConflictError('Accepted order reservation has expired and requires revalidation.');
       return {id:orderId,status:'accepted',reservation:current,alreadyAccepted:true};
     }
     if(order.status!=='under_review') throw new OrderConflictError('Only an order under review can be accepted.');
-    const requiresPrescription=orderRequiresPrescription(db,orderId);
+    // Partner wholesale orders carry no patient prescription on file; the
+    // partner catalog guarantees the Rx line, so only the approval gate applies.
+    const requiresPrescription=!order.partner_profile_id&&orderRequiresPrescription(db,orderId);
     if(requiresPrescription){
       const approved=db.prepare("SELECT 1 FROM prescriptions p JOIN orders o ON o.id=p.order_id AND o.branch_id=p.branch_id AND o.customer_id=p.customer_id WHERE p.order_id=? AND p.branch_id=? AND p.status='approved' LIMIT 1").get(orderId,branchId);
       if(!approved)throw new OrderConflictError('A pharmacist-approved prescription is required before this order can be accepted.');
@@ -846,15 +893,22 @@ export function listCourierAssignments(db,{branchId,userId,limit=50}={}) {
   return db.prepare("SELECT ca.id AS assignmentId,ca.fulfillment_id AS fulfillmentId,o.order_number AS orderNumber,f.status,f.delivery_method AS deliveryMethod,o.contact_name AS contactName,o.contact_phone AS contactPhone,o.delivery_address AS deliveryAddress,o.delivery_notes AS deliveryNotes FROM courier_assignments ca JOIN fulfillments f ON f.id=ca.fulfillment_id AND f.branch_id=ca.branch_id JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id WHERE ca.branch_id=? AND ca.courier_user_id=? AND ca.revoked_at IS NULL ORDER BY ca.assigned_at DESC LIMIT ?")
     .all(branchId,userId,limit);
 }
-export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().toISOString()}) {
-  const at=iso(now);
-  assertPermission(db,{userId:actorUserId,permissionCode:'orders.reservation.manage',branchId});
+/** Attribution for expiry runs triggered by ordinary reads: prefer the dedicated
+ * `system` user when the deployment has one, otherwise the triggering reader. */
+function systemOrderActor(db,fallbackUserId=null) {
+  const system=db.prepare("SELECT id FROM users WHERE id='system' AND is_active=1").get();
+  return system?.id??fallbackUserId??null;
+}
+function runOrderReservationExpiry(db,{actorUserId,branchId,now}) {
+  const at=now;
   const rows=db.prepare("SELECT sr.id AS reservation_id,sr.source_id AS order_id FROM stock_reservations sr JOIN orders o ON o.id=sr.source_id AND o.branch_id=sr.branch_id WHERE sr.branch_id=? AND sr.source_type='order' AND sr.status IN ('active','expired') AND sr.expires_at<=? AND o.status IN ('accepted','preparing','ready','dispatched','delivery_failed') ORDER BY sr.expires_at,sr.id")
     .all(branchId,at);
   const results=[];
   for(const row of rows) {
+    // The permission gate lives on the exported manual entry point; the lazy
+    // reader path is deliberately system-level and skips the inner assertion.
     releaseStockReservation(db,{actorUserId,branchId,reservationId:row.reservation_id,
-      idempotencyKey:childKey(row.reservation_id,'expire-order'),now:at,assertSourceAccess:sourceAccess});
+      idempotencyKey:childKey(row.reservation_id,'expire-order'),now:at,assertSourceAccess:sourceAccess,skipPermissionCheck:true});
     const result=commandTx(db,{actorUserId,branchId,operation:'order.reservation.expire',idempotencyKey:childKey(row.reservation_id,'order-revalidate'),
       request:{orderId:row.order_id,reservationId:row.reservation_id},now:at},()=>{
       const current=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(row.order_id,branchId);
@@ -877,4 +931,19 @@ export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().
     results.push(result);
   }
   return results;
+}
+/** Manual/script entry point: still gated by `orders.reservation.manage`. */
+export function expireOrderReservations(db,{actorUserId,branchId,now=new Date().toISOString()}) {
+  const at=iso(now);
+  assertPermission(db,{userId:actorUserId,permissionCode:'orders.reservation.manage',branchId});
+  return runOrderReservationExpiry(db,{actorUserId,branchId,now:at});
+}
+/** Lazy path used by ordinary queue/detail/conversion reads: releases stale
+ * holds without requiring the reader to hold `orders.reservation.manage`. */
+export function expireOrderReservationsLazily(db,{branchId,actorUserId=null,now=new Date().toISOString()}) {
+  const at=iso(now);
+  if(!branchId||!branchId.trim()) return [];
+  const actor=systemOrderActor(db,actorUserId);
+  if(!actor) return [];
+  return runOrderReservationExpiry(db,{actorUserId:actor,branchId,now:at});
 }

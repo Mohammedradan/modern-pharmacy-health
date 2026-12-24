@@ -655,7 +655,10 @@ export function getOrderResponsibility(db, { branchId, orderId, order, fulfillme
 
   const resolver = createBranchStaffResolver(db, branchId);
 
-  const rxRequired = Boolean(db.prepare('SELECT 1 FROM order_lines WHERE order_id = ? AND requires_prescription = 1 LIMIT 1').get(id));
+  // Partner wholesale orders carry no patient prescription on file; the partner
+  // catalog guarantees the Rx line, so they never show a prescription gate.
+  const rxRequired = !targetOrder.partner_profile_id &&
+    Boolean(db.prepare('SELECT 1 FROM order_lines WHERE order_id = ? AND requires_prescription = 1 LIMIT 1').get(id));
   let rxApproval = null;
   if (rxRequired) {
     rxApproval = db.prepare(`
@@ -760,6 +763,9 @@ export function getQueueResponsibilityMap(db, { branchId, rows }) {
     WHERE branch_id = ? AND order_id IN (${placeholders}) AND requires_prescription = 1
   `).all(branchId, ...orderIds);
   const rxRequiredSet = new Set(rxReqRows.map(r => r.order_id));
+  // Partner wholesale orders have no patient prescription on file; the partner
+  // catalog guarantees the Rx line, so they never show a prescription gate.
+  for (const row of rows) if (row.partner_profile_id) rxRequiredSet.delete(row.id);
 
   // 2. Approved prescriptions per order
   const rxApprovedRows = db.prepare(`

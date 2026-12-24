@@ -27,7 +27,7 @@ const summary = z.object({
       salesMixedCurrency: z.boolean().optional(),
     })
     .optional(),
-  orders: z.object({ submitted: count, underReview: count }).optional(),
+  orders: z.object({ underReview: count }).optional(),
   recentOrders: z
     .array(
       z.object({

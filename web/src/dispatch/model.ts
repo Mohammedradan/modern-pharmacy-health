@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import { formatArabicCount, formatDateTime, formatNumber } from '../lib/formatters';
@@ -30,6 +31,7 @@ export const actions = {
   prepare: 'بدء التجهيز',
   ready: 'تأكيد الجاهزية',
   'assign-courier': 'إسناد المندوب',
+  'route-partner': 'تحويل إلى شريك',
   dispatch: 'إطلاق التوصيل',
   collect: 'تأكيد استلام العميل',
   deliver: 'تأكيد التسليم',
@@ -37,7 +39,14 @@ export const actions = {
   revalidate: 'إعادة للمراجعة',
 };
 export type Action = keyof typeof actions;
-export type Rights = { review: boolean; approve?: boolean | undefined; dispatch: boolean; sales: boolean };
+export type Rights = {
+  review: boolean;
+  approve?: boolean | undefined;
+  dispatch: boolean;
+  sales: boolean;
+  routePartner?: boolean | undefined;
+  partnerRoutingEnabled?: boolean | undefined;
+};
 export const date = (value: string) => formatDateTime(value);
 export const resultCount = (value: number) => formatArabicCount(value, {
   zero: 'لا توجد نتائج',
@@ -98,6 +107,8 @@ export function message(e: unknown) {
     if (e.code === 'SALE_CONFLICT')
       return 'تعذّر تحويل الطلب إلى بيع. تأكد من أن الطلب جاهز وحجزه ساري ثم حدّث البيانات.';
     if (e.code === 'BRANCH_CHANGED') return 'تغيّر الفرع. أعد تحميل الصفحة.';
+    if (e.code === 'PARTNER_DECISION_PENDING')
+      return 'الطلب موجَّه حاليًا إلى صيدلي شريك بانتظار قراره؛ حدّث البيانات بعد رد الشريك أو انتهاء مهلة الرد.';
     if (e.message.includes('pharmacist-approved'))
       return 'يلزم اعتماد الوصفة من الصيدلي قبل قبول الطلب.';
     if (e.status === 409) return 'تعارضت العملية مع حالة الطلب. حدّث البيانات قبل المتابعة.';
@@ -134,7 +145,34 @@ export async function readRoster(branchId: string) {
   verify(data.branchId, branchId);
   return data.couriers;
 }
+export type PartnerOption = { profileId: string; businessName: string; areaText: string };
+/** Approved partner pharmacies eligible for the route-to-partner action. */
+export async function readRoutingQueue(): Promise<PartnerOption[]> {
+  const data = z
+    .object({
+      partners: z.array(
+        z.object({ profileId: z.string(), businessName: z.string(), areaText: z.string() }),
+      ),
+    })
+    .parse(await api.request('/partner/routing-queue?limit=50'));
+  return data.partners;
+}
+const ROUTABLE_STATUSES = ['submitted', 'under_review', 'needs_revalidation'] as const;
+function routePartnerAction(order: Order, rights: Rights): Action | null {
+  if (!rights.routePartner || !rights.partnerRoutingEnabled) return null;
+  if (!(ROUTABLE_STATUSES as readonly string[]).includes(order.status)) return null;
+  // A live pending/accepted partner decision already owns the order.
+  const routingStatus = order.partnerRouting?.status;
+  if (routingStatus === 'pending' || routingStatus === 'accepted') return null;
+  return 'route-partner';
+}
 export function available(order: Order, rights: Rights): Action[] {
+  const actions = baseAvailable(order, rights);
+  const route = routePartnerAction(order, rights);
+  if (route && !actions.includes(route)) actions.push(route);
+  return actions;
+}
+function baseAvailable(order: Order, rights: Rights): Action[] {
   const f = order.fulfillment;
   const conversion =
     order.status === 'ready' && !order.handoverReady && !order.sale && rights.sales
@@ -165,7 +203,7 @@ export function command(
   row: Row,
   order: Order | undefined,
   reason: string,
-  courierId: string,
+  targetId: string,
 ): Change {
   const body: Record<string, string> = {};
   if (['reject', 'fail', 'revalidate'].includes(action)) {
@@ -179,8 +217,15 @@ export function command(
     if (note) body.note = note;
   }
   if (action === 'assign-courier') {
-    if (!courierId) throw new Error('اختر المندوب.');
-    body.courierUserId = courierId;
+    if (!targetId) throw new Error('اختر المندوب.');
+    body.courierUserId = targetId;
+  }
+  if (action === 'route-partner') {
+    if (!targetId) throw new Error('اختر الصيدلية الشريكة.');
+    body.sourceType = 'customer_order';
+    body.sourceId = row.id;
+    body.partnerProfileId = targetId;
+    return { method: 'POST', path: '/partner/route', body };
   }
   const prefix = ['accept', 'reject', 'revalidate', 'convert-to-sale'].includes(action)
     ? 'orders'

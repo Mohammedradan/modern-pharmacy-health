@@ -82,7 +82,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
             api.request('/orders?workspace=1&page=1', options).then((payload) => {
               const queue = orderQueueSchema.parse(payload);
               if (queue.branchId !== branch) throw new Error('Branch context changed');
-              if (live) setNewOrders(queue.counts.submitted ?? 0);
+              if (live) setNewOrders(queue.counts.under_review ?? 0);
             }),
           );
         if (canPrescriptions)
@@ -184,7 +184,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
           </div>
         </header>
         {canOrders && (
-          <a className="notification-ops" href="/app/orders?status=submitted">
+          <a className="notification-ops" href="/app/orders?status=under_review">
             <span className="notification-icon">
               <Icon name="orders" />
             </span>

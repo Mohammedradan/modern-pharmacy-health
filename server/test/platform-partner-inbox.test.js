@@ -10,6 +10,9 @@ import { bootstrapPlatform } from '../src/platform/runtime/bootstrap.js';
 import { createSession } from '../src/platform/auth/authentication.js';
 import { createPartnerHttpHandlers } from '../src/platform/partner/http-partner.js';
 import { createCatalogProduct, setWholesaleProductPrice, setGlobalProductPrice } from '../src/platform/catalog/service.js';
+import { acceptOrder, canDecideOrder } from '../src/platform/orders/service.js';
+import { orderQueue } from '../src/platform/orders/workspace.js';
+import { createStockLocation, createGoodsReceipt, addGoodsReceiptLine, postGoodsReceipt } from '../src/platform/inventory/service.js';
 
 const ORIGIN = 'https://pharmacy.example.test';
 const NOW = '2026-12-23T10:00:00.000Z';
@@ -242,5 +245,62 @@ test('non-partner approved entity cannot reach partner endpoints', async () => {
     for (const path of ['/partner/directory', '/partner/inbox', '/partner/catalog', '/partner/purchases']) {
       assert.equal((await handler(req(session, 'GET', path))).status, 403);
     }
+  } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('partner wholesale order with a prescription line is accepted without any patient prescription', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mph-partner-wholesale-rx-'));
+  const { db, branchId, currency, baseUnitId, ownerId } = setup(dir);
+  try {
+    const handler = makeHandler(db, () => new Date(NOW));
+    const partner = createPartner(db, { ownerId, businessName: 'صيدلية الجملة', area: 'صنعاء' });
+    const rx = createCatalogProduct(db, { actorUserId: ownerId, branchId, sku: 'RX-WHOLE-01',
+      name: 'أموكسيسيلين 500 ملغ', baseUnitId, requiresPrescription: true,
+      trackingPolicy: 'batch_expiry_required', now: NOW });
+    setWholesaleProductPrice(db, { actorUserId: ownerId, branchId, productId: rx.id,
+      productUnitId: rx.baseProductUnitId, currencyCode: currency, amountMinor: '4500',
+      effectiveAt: NOW, now: NOW });
+    // Stock for the acceptance reservation (the partner buys from our warehouse).
+    const location = createStockLocation(db, { actorUserId: ownerId, branchId, code: 'MAIN-RX',
+      name: 'المخزن', locationType: 'saleable', idempotencyKey: 'ws-rx-location-1', now: NOW });
+    const receipt = createGoodsReceipt(db, { actorUserId: ownerId, branchId, receiptNumber: 'WS-RX-GR-1',
+      sourceType: 'opening', receivedAt: NOW, idempotencyKey: 'ws-rx-receipt-1', now: NOW });
+    addGoodsReceiptLine(db, { actorUserId: ownerId, branchId, receiptId: receipt.id, productId: rx.id,
+      productUnitId: rx.baseProductUnitId, quantityNumerator: 10, batchNumber: 'WS-RX-LOT-1',
+      expiryDate: '2027-06-01', locationId: location.id, unitCostScaled: '1000000',
+      idempotencyKey: 'ws-rx-line-1', now: NOW });
+    postGoodsReceipt(db, { actorUserId: ownerId, branchId, receiptId: receipt.id,
+      idempotencyKey: 'ws-rx-post-1', now: NOW });
+
+    const purchase = await handler(req(partner, 'POST', '/partner/purchases', {
+      lines: [{ productUnitId: rx.baseProductUnitId, quantityNumerator: '3', quantityDenominator: '1' }]
+    }, { at: NOW }));
+    assert.equal(purchase.status, 201, JSON.stringify(purchase.body));
+    const orderId = purchase.body.order.id;
+    assert.equal(purchase.body.order.status, 'under_review');
+    assert.equal(purchase.body.order.approvalRequired, true);
+    assert.equal(db.prepare('SELECT count(*) n FROM prescriptions WHERE order_id=?').get(orderId).n, 0);
+
+    // Queue view: no prescription gate, the approval step owns the next action.
+    const queue = orderQueue(db, { branchId, userId: ownerId, courier: false, query: {} });
+    const row = queue.rows.find(r => r.id === orderId);
+    assert.ok(row, 'wholesale order appears in the staff queue');
+    assert.equal(row.rxPending, false, 'no «وصفة بانتظار الاعتماد» badge on partner orders');
+    assert.equal(row.partnerWholesale, true);
+    assert.equal(row.canDecide, true);
+    assert.equal(row.responsibility.next.stepCode, 'order_approval');
+    assert.equal(canDecideOrder(db, { userId: ownerId, branchId,
+      order: { id: orderId, approval_required: 1, partner_profile_id: partner.profileId } }), true);
+
+    // The approval gate alone authorizes acceptance: the missing patient
+    // prescription no longer blocks the partner wholesale flow.
+    const accepted = acceptOrder(db, { actorUserId: ownerId, branchId, orderId,
+      idempotencyKey: 'ws-rx-accept-01', now: NOW });
+    assert.equal(accepted.status, 'accepted');
+    const hold = db.prepare("SELECT status FROM stock_reservations WHERE source_type='order' AND source_id=?")
+      .get(orderId);
+    assert.equal(hold.status, 'active');
+    assert.equal(db.prepare('SELECT requires_prescription FROM order_lines WHERE order_id=?')
+      .get(orderId).requires_prescription, 1, 'the Rx line itself is preserved');
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });

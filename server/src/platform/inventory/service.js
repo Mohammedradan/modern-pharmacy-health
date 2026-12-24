@@ -436,10 +436,10 @@ export function releaseStockReservationWithinTransaction(db,{actorUserId,branchI
 }
 
 export function releaseStockReservation(db,{actorUserId,branchId,reservationId,idempotencyKey,
-  assertSourceAccess=null,now=new Date().toISOString()}) {
+  assertSourceAccess=null,skipPermissionCheck=false,now=new Date().toISOString()}) {
   const at=iso(now);
   return tx(db,{actorUserId,branchId,operation:'inventory.reservation.release',key:idempotencyKey,request:{reservationId},now:at},()=>
-    releaseStockReservationWithinTransaction(db,{actorUserId,branchId,reservationId,assertSourceAccess,now:at}));
+    releaseStockReservationWithinTransaction(db,{actorUserId,branchId,reservationId,assertSourceAccess,skipPermissionCheck,now:at}));
 }
 
 export function listInventoryBalances(db,{branchId,productId=null,now=new Date().toISOString()}={}) {

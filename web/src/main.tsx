@@ -323,12 +323,6 @@ function Dashboard({
   const orders = can('/app/orders') && data.orders;
   const tasks = [
     {
-      label: 'طلبات جديدة',
-      count: orders ? orders.submitted : undefined,
-      path: '/app/orders?status=submitted',
-      icon: 'inbox',
-    },
-    {
       label: 'قيد المراجعة',
       count: orders ? orders.underReview : undefined,
       path: '/app/orders?status=under_review',
