@@ -26,15 +26,15 @@ import './management/management.css';
 
 import { Button, Icon, Notice } from './ui/controls';
 import { canLeave, hasUnsavedChanges } from './ui/unsaved';
-import { Metric, Panel } from './ui/data';
+import { Metric } from './ui/data';
+import { DashboardOverview } from './dashboard/DashboardOverview';
 import { StaffLayout } from './ui/layouts';
 import { CustomerDock } from './ui/CustomerDock';
 import { groupNavigation } from './config/navigation';
 import { OmniSearch } from './search/OmniSearch';
 import { setSearchIntent } from './search/intent';
 import { invalidateSummaryCache, summaryContextKey } from './summary-cache';
-import { Orders, time } from './orders';
-import { formatDateTime, formatNumber } from './lib/formatters';
+import { formatNumber } from './lib/formatters';
 import { salesSummaryLabels } from './lib/dashboard-formatters';
 import { pageTitleForPath } from './lib/page-titles';
 import './ui/components.css';
@@ -124,42 +124,6 @@ function Navigation({ pages }: { pages: Page[] }) {
     </nav>
   );
 }
-function Inventory({ stock }: { stock: NonNullable<Summary['inventory']> }) {
-  return (
-    <Panel
-      id="alerts"
-      title="رادار المخزون والصلاحية"
-      icon="bell"
-      link={{ href: '/app/inventory', label: 'المخزون' }}
-    >
-      <div className="totals">
-        <a href="/app/inventory#lowStock">
-          مخزون منخفض (عتبة {formatNumber(stock.lowStockBase)} بوحدة الأساس) <strong>{formatNumber(stock.lowStock)}</strong>
-        </a>
-        <a href="/app/inventory#nearExpiry">
-          دفعات تنتهي خلال {formatNumber(stock.expiryDays)} يومًا <strong>{formatNumber(stock.nearExpiry)}</strong>
-        </a>
-      </div>
-      {!stock.alerts.length && <Notice kind="empty">المخزون متوازن: لا توجد تنبيهات مخزون حاليًا.</Notice>}
-      {stock.alerts.map((item, i) => (
-        <div className="alert" key={i}>
-          <span className={item.kind === 'lowStock' && Number(item.quantity) <= 0 ? 'outOfStock' : item.kind}>
-            <Icon name={item.kind === 'lowStock' ? 'inventory' : 'calendar'} />
-          </span>
-          <div>
-            {item.name}
-            <small>
-              {item.kind === 'lowStock'
-                ? 'المتاح: ' + item.quantity + ' ' + item.unit
-                : 'تنتهي في ' + item.expiryDate}
-            </small>
-          </div>
-        </div>
-      ))}
-    </Panel>
-  );
-}
-
 function Dashboard({
   workspace,
   live = workspace,
@@ -177,7 +141,6 @@ function Dashboard({
   updated: boolean;
   pathname: string;
 }) {
-  const { name, data } = live;
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute,
     teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
   const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
@@ -269,134 +232,7 @@ function Dashboard({
     );
   }
   if (live.summaryError) return <section className="panel" role="alert"><h1>تعذّر تحميل ملخص الفرع</h1><Notice kind="error">لم نتمكن من التحقق من مؤشرات لوحة الإدارة. لم نعرض أرقامًا افتراضية.</Notice><Button icon="refresh" onClick={refresh}>إعادة المحاولة</Button></section>;
-  if (!data) return <section className="no-branch panel"><Notice kind="empty">لا يوجد فرع نشط. اختر فرعًا لعرض المؤشرات.</Notice></section>;
-  const pages = workspace.pages;
-  const can = (path: string) => pages.some((p) => p.path === path);
-  const quickActions = [
-    ...(workspace.canAddProduct && can('/app/catalog')
-      ? [{ path: '/app/catalog#new', label: 'إضافة منتج', icon: 'plus' }]
-      : []),
-    { path: '/app/pos', label: 'فتح نقطة البيع', icon: 'cart' },
-    { path: '/app/orders', label: 'متابعة الطلبات', icon: 'orders' },
-    { path: '/app/review', label: 'مراجعة الوصفات', icon: 'prescription' },
-    { path: '/app/inventory', label: 'متابعة المخزون', icon: 'inventory' },
-    { path: '/app/catalog', label: 'دليل الأصناف', icon: 'catalog' },
-  ].filter((action) => action.path.endsWith('#new') ? can('/app/catalog') : can(action.path)).slice(0, 4);
-
-  const salesSummary = data.today ? salesSummaryLabels(data.today) : undefined;
-  const metrics = [
-    {
-      title: 'مبيعات اليوم',
-      value: salesSummary ? (
-        <span className="dashboard-sales-value">
-          <bdi>{salesSummary.amount}</bdi>
-          <small>{salesSummary.count}</small>
-        </span>
-      ) : undefined,
-      icon: 'reports',
-      path: '/app/reports',
-      tone: 'green',
-    },
-    {
-      title: 'طلبات اليوم',
-      value: data.today?.orders === undefined ? undefined : formatNumber(data.today.orders),
-      icon: 'orders',
-      path: '/app/orders',
-      tone: 'blue',
-    },
-    {
-      title: 'طلبات العلاج المعلقة',
-      value: data.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
-      icon: 'prescription',
-      path: '/app/review',
-      tone: 'purple',
-    },
-    {
-      title: 'العملاء النشطون',
-      value: data.activeCustomers === undefined ? undefined : formatNumber(data.activeCustomers),
-      icon: 'customers',
-      path: '/app/customers',
-      tone: 'orange',
-    },
-  ].filter((m) => m.value !== undefined && can(m.path));
-  const inventory = can('/app/inventory') && data.inventory;
-  const orders = can('/app/orders') && data.orders;
-  const tasks = [
-    {
-      label: 'قيد المراجعة',
-      count: orders ? orders.underReview : undefined,
-      path: '/app/orders?status=under_review',
-      icon: 'eye',
-    },
-    {
-      label: 'تذاكر الدعم',
-      count: can('/app/support') ? data.openTickets : undefined,
-      path: '/app/support',
-      icon: 'support',
-    },
-    {
-      label: 'طلبات العلاج المعلقة',
-      count: can('/app/review') ? data.pendingPrescriptions : undefined,
-      path: '/app/review',
-      icon: 'prescription',
-    },
-  ].filter((t) => t.count !== undefined);
-  return (
-    <div id="overview" className="dashboard-overview">
-        <div className="dashboard-notices" aria-live="polite">
-          {updated && <Notice kind="success">تم تحديث بيانات الفرع</Notice>}
-          {live.summaryStale && <Notice kind="loading">نعرض آخر مؤشرات غير تعريفية تم التحقق منها، ونعيد التحقق من بيانات الفرع الآن.</Notice>}
-          {live.summaryRevalidate && !live.summaryStale && <Notice kind="loading">جارٍ تحديث بيانات الطلبات الحديثة من الخادم.</Notice>}
-          {live.summaryRefreshFailed && <Notice kind="error">تعذّر تحديث الملخص. نعرض آخر مؤشرات محفوظة وقد لا تشمل أحدث التغييرات؛ استخدم زر التحديث للمحاولة مجددًا.</Notice>}
-        </div>
-        <section className="hero dashboard-hero" aria-label="ملخص الفرع">
-          <span>
-            <Icon name="calendar" />
-            {formatDateTime(data.asOf, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </span>
-          <h1>مرحبًا، {name}</h1>
-          <p>
-            نظرة على نشاط {data.branchName}
-          </p>
-          <Button className="quiet refresh-control" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
-          <small>آخر تحديث {time(data.asOf)}</small>
-        </section>
-        {!!metrics.length && (
-          <section className="metrics dashboard-metrics" aria-label="مؤشرات اليوم">
-            {metrics.map((m) => (
-              <Metric key={m.path} {...m} />
-            ))}
-          </section>
-        )}
-        {!!tasks.length && (
-          <section className="tasks dashboard-tasks" aria-label="مهام تحتاج متابعة">
-            {tasks.map((t) => (
-              <a href={t.path} key={t.path}>
-                <Icon name={t.icon} />
-                {t.label}
-                <strong>{t.count === undefined ? '—' : formatNumber(t.count)}</strong>
-              </a>
-            ))}
-          </section>
-        )}
-        <div className="columns dashboard-content">
-          {orders && data.recentOrders && <Orders rows={data.recentOrders} />}
-          {orders && !data.recentOrders && <Panel title="أحدث الطلبات" icon="orders">{live.summaryRefreshFailed ? <Notice kind="error">تعذّر تحديث سجل الطلبات. أعد المحاولة لعرض بياناته من الخادم.</Notice> : <div className="orders-skeleton ui-skeleton" role="status" aria-label="جارٍ جلب الطلبات الحديثة"><span /><span /><span /></div>}</Panel>}
-          {inventory && <Inventory stock={inventory} />}
-        </div>
-        {!metrics.length && !tasks.length && !inventory && (
-          <p>لا توجد مؤشرات متاحة لهذا الحساب في الفرع النشط.</p>
-        )}
-        <section className="shortcuts dashboard-shortcuts" aria-label="اختصارات الأقسام">
-          {quickActions.map((action) => (
-            <a key={action.path} href={action.path}>
-              <Icon name={action.icon} />
-              {action.label}
-            </a>
-          ))}
-        </section>
-    </div>
-  );
+  return <DashboardOverview workspace={live} updated={updated} refresh={refresh} />;
 }
 
 function ReviewSummary({ workspace, refresh }: { workspace: Workspace; refresh: () => void }) {
@@ -419,10 +255,10 @@ function ReviewSummary({ workspace, refresh }: { workspace: Workspace; refresh: 
       tone: 'blue',
     },
     {
-      title: 'طلبات العلاج المعلقة',
+      title: 'الوصفات بانتظار المراجعة',
       value: data?.pendingPrescriptions === undefined ? undefined : formatNumber(data.pendingPrescriptions),
       icon: 'prescription',
-      path: '/app/review#treatment',
+      path: '/app/review#prescriptions',
       tone: 'orange',
     },
     {
@@ -636,6 +472,7 @@ export function App() {
     continueNavigation();
     return true;
   };
+  const live: Workspace = loaded.summary ? { ...workspace, ...loaded.summary } : workspace;
   return (
     <StaffLayout
       navigation={<Navigation pages={workspace.pages} />}
@@ -644,9 +481,9 @@ export function App() {
       shortcuts={workspace.pages}
       onNavigate={navigate}
       routeKey={url}
-      toolbar={<><OmniSearch key={'search:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={'notifications:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
+      toolbar={<><OmniSearch key={'search:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={'notifications:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={live} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
     >
-      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} live={loaded.summary ? { ...workspace, ...loaded.summary } : workspace} refresh={refresh} sync={() => { invalidateSummaryCache(); reloadQuietly.current(); }} updated={attempt > 0} pathname={pathname} />}
+      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} live={live} refresh={refresh} sync={() => { invalidateSummaryCache(); reloadQuietly.current(); }} updated={attempt > 0} pathname={pathname} />}
     </StaffLayout>
   );
 }

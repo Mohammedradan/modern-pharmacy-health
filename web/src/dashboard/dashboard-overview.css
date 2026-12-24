@@ -1,0 +1,236 @@
+/* Redesigned «لوحة الإدارة» overview — its own stylesheet, isolated from
+   settings workspace and from the shared token / shell stylesheets.
+   Logical properties only; every colour resolves to an existing token. */
+
+.dashboard-overview {
+  gap: var(--gap);
+}
+
+.dashboard-hero {
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The six pastel SVG badge pairs shared with the platform identity. */
+.dashboard-tone-emerald { --dashboard-tone-bg: var(--teal-soft); --dashboard-tone-fg: var(--teal); }
+.dashboard-tone-success { --dashboard-tone-bg: var(--success-soft); --dashboard-tone-fg: var(--success); }
+.dashboard-tone-blue { --dashboard-tone-bg: var(--info-soft); --dashboard-tone-fg: var(--info); }
+.dashboard-tone-amber { --dashboard-tone-bg: var(--warning-soft); --dashboard-tone-fg: var(--warning); }
+.dashboard-tone-violet { --dashboard-tone-bg: var(--purple-soft); --dashboard-tone-fg: var(--purple); }
+.dashboard-tone-rose { --dashboard-tone-bg: var(--danger-soft); --dashboard-tone-fg: var(--danger); }
+
+.dashboard-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-panel);
+  background: var(--dashboard-tone-bg);
+  color: var(--dashboard-tone-fg);
+}
+.dashboard-badge svg {
+  width: 24px;
+  height: 24px;
+}
+
+.dashboard-metrics > a.dashboard-metric {
+  display: grid;
+  align-content: space-between;
+  justify-items: stretch;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 116px;
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+.dashboard-metrics > a.dashboard-metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand-line);
+  box-shadow: var(--shadow-md);
+}
+.dashboard-metric > div {
+  min-width: 0;
+}
+.dashboard-metric strong {
+  margin-block-start: var(--s1);
+  max-width: 100%;
+}
+
+/* «ما يحتاج انتباهك الآن»: one equal-width track per rendered item, capped at
+   four on desktop, two at tablet and one on phone. auto-fit collapses unused
+   tracks, so restricted roles never leave empty cells in the strip. */
+.dashboard-tasks.dashboard-attention {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.dashboard-attention-head {
+  position: static;
+  z-index: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.dashboard-attention-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-title);
+  font-weight: 800;
+  color: var(--ink);
+}
+.dashboard-attention-head h2 svg {
+  width: 22px;
+  height: 22px;
+  color: var(--brand);
+}
+.dashboard-attention-head small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.dashboard-attention-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--s3);
+  min-width: 0;
+}
+.dashboard-tasks.dashboard-attention .dashboard-attention-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+  min-height: 86px;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  color: var(--ink);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.dashboard-tasks.dashboard-attention .dashboard-attention-item:hover {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+}
+.dashboard-attention-copy {
+  display: grid;
+  gap: var(--s-2xs);
+  min-width: 0;
+}
+.dashboard-attention-copy strong {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dashboard-attention-copy small {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+.dashboard-attention-count {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding-inline: var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--dashboard-tone-bg);
+  color: var(--dashboard-tone-fg);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-shortcuts > a {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 62px;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.dashboard-shortcuts > a:hover {
+  border-color: var(--brand-line);
+  box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 991px) {
+  .dashboard-attention-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  }
+  /* An odd trailing item at tablet width fills its whole row instead of
+     leaving a blank half-row for limited-permission roles. */
+  .dashboard-attention-grid > a:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 739px) {
+  .dashboard-hero,
+  .dashboard-tasks.dashboard-attention,
+  .dashboard-metrics > a.dashboard-metric {
+    padding: var(--s4);
+  }
+  .dashboard-attention-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s2);
+  }
+  .dashboard-attention-grid > a:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .dashboard-tasks.dashboard-attention .dashboard-attention-item {
+    min-height: 76px;
+    padding: var(--s2) var(--s3);
+  }
+  .dashboard-shortcuts > a {
+    justify-content: center;
+    text-align: center;
+    padding: var(--s2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-metrics > a.dashboard-metric,
+  .dashboard-tasks.dashboard-attention .dashboard-attention-item,
+  .dashboard-shortcuts > a {
+    transition: none;
+  }
+}
+@media print {
+  .dashboard-tasks.dashboard-attention,
+  .dashboard-shortcuts {
+    display: none;
+  }
+}

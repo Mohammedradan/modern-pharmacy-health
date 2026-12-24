@@ -35,10 +35,14 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
   const permitted = permissions.includes('treatment_requests.read') && pages.includes('/app/review');
   const [items, setItems] = useState<z.infer<typeof requestRow>[]>([]);
   const [newOrders, setNewOrders] = useState(0);
-  const [pendingPrescriptions, setPendingPrescriptions] = useState(0);
+  const [bellPendingTreatments, setBellPendingTreatments] = useState(0);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const attentionCount = items.length + newOrders + pendingPrescriptions;
+  // One unified counter for the bell, the dashboard attention bar and /app/review:
+  // the branch summary is authoritative; polling only fills in when it is absent.
+  const pendingTreatmentRequests = workspace.data?.pendingTreatmentRequests ?? bellPendingTreatments;
+  const attentionCount = items.length + newOrders + pendingTreatmentRequests;
+  const pollsTreatments = canPrescriptions && workspace.data?.pendingTreatmentRequests === undefined;
 
   useEffect(() => {
     let live = true;
@@ -47,7 +51,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
     let initial = true;
     setItems([]);
     setNewOrders(0);
-    setPendingPrescriptions(0);
+    setBellPendingTreatments(0);
     setError(false);
     if (!enabled || (!permitted && !canOrders && !canPrescriptions) || !branch) {
       setLoading(false);
@@ -85,14 +89,13 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
               if (live) setNewOrders(queue.counts.under_review ?? 0);
             }),
           );
-        if (canPrescriptions)
+        if (pollsTreatments)
           jobs.push(
             api
               .request('/treatment-requests?limit=1', options)
               .then((payload) => {
                 const summary = responseSchema.parse(payload).summary as { new?: number; awaitingPatient?: number } | null;
-                if (live) setPendingPrescriptions((summary?.new ?? 0) + (summary?.awaitingPatient ?? 0));
-                else if (live) setPendingPrescriptions(0);
+                if (live) setBellPendingTreatments((summary?.new ?? 0) + (summary?.awaitingPatient ?? 0));
               }),
           );
         await Promise.all(jobs);
@@ -124,7 +127,7 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pharmacy:summary-context-changed', mutated);
     };
-  }, [enabled, permitted, canOrders, canPrescriptions, branch, workspace.viewerId]);
+  }, [enabled, permitted, canOrders, canPrescriptions, pollsTreatments, branch, workspace.viewerId]);
 
   const panel = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
@@ -202,10 +205,10 @@ export function NotificationCenter({ workspace, enabled }: { workspace: Workspac
             </span>
             <span className="notification-copy">
               <strong>طلبات العلاج المعلقة</strong>
-              <small>{pendingPrescriptions ? pendingPrescriptions + ' طلبات' : 'لا توجد طلبات معلقة'}</small>
+              <small>{pendingTreatmentRequests ? pendingTreatmentRequests + ' طلبات' : 'لا توجد طلبات معلقة'}</small>
             </span>
-            {pendingPrescriptions > 0 && (
-              <bdi className="notification-unread">{pendingPrescriptions}</bdi>
+            {pendingTreatmentRequests > 0 && (
+              <bdi className="notification-unread">{pendingTreatmentRequests}</bdi>
             )}
           </a>
         )}
