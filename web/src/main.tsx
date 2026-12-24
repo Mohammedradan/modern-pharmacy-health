@@ -24,7 +24,6 @@ import {
 import './style.css';
 import './management/management.css';
 
-import { confirmAction } from './ui/confirm';
 import { Button, Icon, Notice } from './ui/controls';
 import { canLeave, hasUnsavedChanges } from './ui/unsaved';
 import { Metric, Panel } from './ui/data';
@@ -464,15 +463,6 @@ function DrawerAccount({ name, role }: { name: string; role: string }) {
   const [error, setError] = useState('');
   async function signOut() {
     if (busy) return;
-    if (
-      !(await confirmAction('هل تريد تسجيل الخروج من هذا الجهاز؟', {
-        title: 'تأكيد تسجيل الخروج',
-        confirmLabel: 'تسجيل الخروج',
-        cancelLabel: 'إلغاء',
-        destructive: true,
-      }))
-    )
-      return;
     setBusy(true);
     setError('');
     try { await logout(); location.replace('/app/login'); }
