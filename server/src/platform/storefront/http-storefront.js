@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { describeStockShortage } from '../inventory/shortage.js';
-import { DEFAULT_RESERVATION_TTL_MS, createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
+import { createStorefrontOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 import {
   StorefrontError, setStorefrontSettings, setStorefrontProductVisibility, readStorefrontManagement,
   listStorefrontBranches, listStorefrontProducts, quoteStorefrontCart
@@ -46,7 +46,7 @@ function mapError(error, onError, shortageDetails = () => ({})) {
 export function createStorefrontHttpHandlers(db, {
   allowedOrigins, secureCookies = true, clock = () => new Date(),
   requestId = () => randomUUID(), onError = () => {},
-  reservationTtlMs = DEFAULT_RESERVATION_TTL_MS
+  reservationTtlMs = null
 } = {}) {
   if (!db || !Array.isArray(allowedOrigins) || allowedOrigins.length === 0) {
     throw new TypeError('Database and explicit allowedOrigins are required.');

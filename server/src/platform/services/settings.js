@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
+import { readActiveOrderPlan } from '../orders/plan.js';
 
 /**
  * Central store and platform settings stored as one validated JSON document
@@ -96,6 +97,19 @@ export function normalizeStoreSettings(patch, current = DEFAULT_STORE_SETTINGS) 
   return next;
 }
 
+/**
+ * The approval policy is owned by the order plan (migration 0037). The stored
+ * document keeps the field only for older readers; every read is overridden by
+ * the active plan so the two answers can never disagree.
+ */
+function planApprovalPolicy(db) {
+  try {
+    return readActiveOrderPlan(db).plan.orderApprovalPolicy;
+  } catch {
+    return DEFAULT_STORE_SETTINGS.orderApprovalPolicy;
+  }
+}
+
 export function readStoreSettings(db) {
   const row = db.prepare('SELECT value_json FROM app_settings WHERE key = ?').get(STORE_SETTINGS_KEY);
   let stored = {};
@@ -107,11 +121,13 @@ export function readStoreSettings(db) {
     if (key in stored) merged[key] = stored[key];
   }
   // Never trust persisted values blindly: re-run them through the same validator.
+  let settings;
   try {
-    return normalizeStoreSettings(merged, DEFAULT_STORE_SETTINGS);
+    settings = normalizeStoreSettings(merged, DEFAULT_STORE_SETTINGS);
   } catch {
-    return { ...DEFAULT_STORE_SETTINGS };
+    settings = { ...DEFAULT_STORE_SETTINGS };
   }
+  return { ...settings, orderApprovalPolicy: planApprovalPolicy(db) };
 }
 
 /** Public storefront subset — no staff-only fields are exposed. */
@@ -139,20 +155,28 @@ export function updateStoreSettings(db, {
     throw new TypeError('actorUserId and requestId are required.');
   }
   const before = readStoreSettings(db);
+  // Validate the full incoming patch first (unknown fields still fail), then
+  // drop the policy: only the approved order plan may change it.
   normalizeStoreSettings(patch, before);
+  const { orderApprovalPolicy: _planOwnedPolicy, ...writablePatch } = patch;
   db.exec('BEGIN IMMEDIATE');
   try {
     const currentRow = db.prepare('SELECT value_json FROM app_settings WHERE key = ?')
       .get(STORE_SETTINGS_KEY);
     // Re-read under the write lock so two concurrent updates cannot lose fields.
-    const locked = currentRow ? (() => {
+    const stored = currentRow ? (() => {
       try { return normalizeStoreSettings(JSON.parse(currentRow.value_json) ?? {}, before); }
       catch { return before; }
     })() : before;
+    // The policy always reflects the approved plan, here and on every read, so
+    // a stale copy in the stored document can never win or cause a false
+    // SETTINGS_CHANGED on an unrelated save.
+    const locked = { ...stored, orderApprovalPolicy: planApprovalPolicy(db) };
     if (expectedSettings !== undefined && !isDeepStrictEqual(expectedSettings, locked)) {
       throw new SettingsError('SETTINGS_CHANGED', 'تغيّرت الإعدادات. حدّث الصفحة وراجع القيم الجديدة.');
     }
-    const final = normalizeStoreSettings(patch, locked);
+    const final = normalizeStoreSettings(writablePatch, locked);
+    final.orderApprovalPolicy = locked.orderApprovalPolicy;
     if (final.currencyCode !== locked.currencyCode) {
       const currency = db.prepare('SELECT code FROM currencies WHERE code = ? AND is_active = 1')
         .get(final.currencyCode);

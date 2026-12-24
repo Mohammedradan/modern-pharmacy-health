@@ -185,3 +185,184 @@
   .heading-actions button, .heading-actions a { flex: 1 1 auto; text-align: center; }
   .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- «خطة الطلبات»: معاينة المسارات، الفروق والقواعد الثابتة ---------- */
+.plan-version {
+  display: inline-block;
+  padding-block: 2px;
+  padding-inline: var(--s-sm);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  vertical-align: middle;
+}
+.plan-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--s3);
+  margin-block: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+.plan-meta dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.plan-meta dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.plan-tracks {
+  display: grid;
+  gap: var(--s3);
+  margin-block-end: var(--s4);
+}
+.plan-track {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+.plan-track-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.plan-track-head h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+.plan-track-head small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.plan-track > p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.plan-steps {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-steps > li {
+  display: grid;
+  gap: var(--s-2xs);
+  padding-block: var(--s2);
+  padding-inline-start: var(--s3);
+  border-inline-start: 2px solid var(--brand-line);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+.plan-step-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.plan-step-head code {
+  padding-block: 1px;
+  padding-inline: var(--s-xs);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.plan-steps dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s-2xs) var(--s3);
+  margin: 0;
+}
+.plan-steps dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.plan-steps dd {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.plan-rules,
+.plan-history {
+  display: grid;
+  gap: var(--s2);
+  margin-block: 0 var(--s4);
+  padding: 0;
+  list-style: none;
+}
+.plan-rules > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+.plan-rules div {
+  display: grid;
+  gap: var(--s-2xs);
+}
+.plan-rules small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+.plan-history > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+.plan-history-version {
+  font-weight: 800;
+  color: var(--brand-hover);
+  font-variant-numeric: tabular-nums;
+}
+.plan-history div {
+  min-width: 0;
+}
+.plan-history p {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.plan-history time {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.plan-dialog .data-table-wrap {
+  margin-block: var(--s3);
+}
+@media (max-width: 640px) {
+  .plan-history > li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .plan-history time {
+    grid-column: 2;
+  }
+}

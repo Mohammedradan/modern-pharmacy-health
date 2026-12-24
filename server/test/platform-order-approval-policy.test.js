@@ -34,6 +34,7 @@ import {
   readPublicStoreSettings,
   updateStoreSettings,
 } from '../src/platform/services/settings.js';
+import { activateOrderPlan, readActiveOrderPlan } from '../src/platform/orders/plan.js';
 import {
   createPrescriptionRecord,
   startPrescriptionReview,
@@ -51,6 +52,18 @@ function sessionHeaders(session, extra = {}) {
     'x-csrf-token': session.csrfToken,
     ...extra,
   };
+}
+
+/** Only an approved plan may change the policy; a settings write no longer can. */
+function approveAutoStandardPlan(db, actorUserId, now = NOW) {
+  const active = readActiveOrderPlan(db);
+  return activateOrderPlan(db, {
+    actorUserId,
+    plan: { ...active.plan, orderApprovalPolicy: 'auto_standard' },
+    expectedVersion: active.version,
+    confirm: true,
+    now,
+  });
 }
 
 function setup(t) {
@@ -261,7 +274,7 @@ test('0036 migrates legacy submitted orders to under_review, grants orders.appro
   }, /partner wholesale orders always require management approval/i);
 });
 
-test('orderApprovalPolicy defaults to manual_approval, validates options, and exposes public value', t => {
+test('orderApprovalPolicy is owned by the approved order plan and mirrored to store settings', t => {
   const f = setup(t);
   assert.deepEqual(ORDER_APPROVAL_POLICIES, ['manual_approval', 'auto_standard']);
   assert.equal(readStoreSettings(f.db).orderApprovalPolicy, 'manual_approval');
@@ -275,13 +288,27 @@ test('orderApprovalPolicy defaults to manual_approval, validates options, and ex
     });
   }, /orderApprovalPolicy/);
 
-  const updated = updateStoreSettings(f.db, {
+  // A settings write is accepted for compatibility but never moves the policy.
+  const ignored = updateStoreSettings(f.db, {
     actorUserId: f.owner.userId,
     patch: { orderApprovalPolicy: 'auto_standard' },
     now: NOW,
   });
-  assert.equal(updated.orderApprovalPolicy, 'auto_standard');
+  assert.equal(ignored.orderApprovalPolicy, 'manual_approval');
+  assert.equal(readStoreSettings(f.db).orderApprovalPolicy, 'manual_approval');
+
+  approveAutoStandardPlan(f.db, f.owner.userId);
+  assert.equal(readStoreSettings(f.db).orderApprovalPolicy, 'auto_standard');
   assert.equal(readPublicStoreSettings(f.db).orderApprovalPolicy, 'auto_standard');
+
+  const reverted = updateStoreSettings(f.db, {
+    actorUserId: f.owner.userId,
+    patch: { orderApprovalPolicy: 'manual_approval', announcement: 'تحديث الإعلان' },
+    now: NOW,
+  });
+  assert.equal(reverted.orderApprovalPolicy, 'auto_standard');
+  assert.equal(reverted.announcement, 'تحديث الإعلان');
+  assert.equal(readStoreSettings(f.db).orderApprovalPolicy, 'auto_standard');
 });
 
 test('manual_approval requires orders.approve; internal pharmacist cannot accept or reject', t => {
@@ -337,11 +364,7 @@ test('manual_approval requires orders.approve; internal pharmacist cannot accept
 
 test('auto_standard accepts regular orders atomically with 24h TTL and lets pharmacist decide Rx orders without orders.approve', t => {
   const f = setup(t);
-  updateStoreSettings(f.db, {
-    actorUserId: f.owner.userId,
-    patch: { orderApprovalPolicy: 'auto_standard' },
-    now: NOW,
-  });
+  approveAutoStandardPlan(f.db, f.owner.userId);
   const std = f.addProduct({ sku: 'AUTO-STD', name: 'فيتامين سي', quantity: 5 });
   const rx = f.addProduct({ sku: 'AUTO-RX', name: 'مضاد حيوي', requiresPrescription: true, quantity: 5 });
 
@@ -513,11 +536,7 @@ test('auto_standard accepts regular orders atomically with 24h TTL and lets phar
 
 test('auto_standard rolls back completely and returns 409 INSUFFICIENT_STOCK with item name and available quantity', async t => {
   const f = setup(t);
-  updateStoreSettings(f.db, {
-    actorUserId: f.owner.userId,
-    patch: { orderApprovalPolicy: 'auto_standard' },
-    now: NOW,
-  });
+  approveAutoStandardPlan(f.db, f.owner.userId);
   const limited = f.addProduct({ sku: 'LOW-001', name: 'مسكن محدود الكمية', quantity: 2 });
   const customer = f.makeCustomerUser('cust-low', '+967770888999');
 
@@ -620,11 +639,7 @@ test('http-orders gates accept/reject on orders.review or orders.approve before 
 
 test('workspace returns waitingSince only for awaiting staff orders, and rejectOrder defensively releases stray active reservations', t => {
   const f = setup(t);
-  updateStoreSettings(f.db, {
-    actorUserId: f.owner.userId,
-    patch: { orderApprovalPolicy: 'auto_standard' },
-    now: NOW,
-  });
+  approveAutoStandardPlan(f.db, f.owner.userId);
   const rx = f.addProduct({ sku: 'DEF-RX', name: 'دواء وصفة محجوز', requiresPrescription: true, quantity: 5 });
   const rxOrder = createOrder(f.db, {
     actorUserId: f.owner.userId,

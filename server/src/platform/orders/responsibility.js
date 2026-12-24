@@ -115,10 +115,18 @@ export function createBranchStaffResolver(db, branchId) {
     }
   }
 
-  function staffFor(permissionCode, { preferredRoles = [], includeOwnerWhenSpecialized = false, limit = 6 } = {}) {
+  function staffFor(permissionCode, {
+    preferredRoles = [], includeOwnerWhenSpecialized = false, limit = 6, requiredRoleCodes = []
+  } = {}) {
     const usersMap = byPermission.get(permissionCode);
     if (!usersMap || !usersMap.size) return [];
-    const list = [...usersMap.values()];
+    // Some steps need a role on top of the permission (prescription approval is
+    // checked against the pharmacist role server-side), so the notebook must not
+    // advertise a holder who would be refused.
+    const list = [...usersMap.values()].filter(
+      member => !requiredRoleCodes.length || requiredRoleCodes.some(code => member.roleCodes.has(code))
+    );
+    if (!list.length) return [];
     const preferredRank = (member) => {
       const idx = preferredRoles.findIndex(code => member.roleCodes.has(code));
       if (idx !== -1) return idx;
@@ -295,8 +303,12 @@ function buildNextAndSummaries({
   const reviewers = resolver.staffFor('orders.review', { preferredRoles: ['pharmacist', 'branch_manager'] });
   const reviewerRoleLabel = summarizeRoles(reviewers, 'الصيدلي أو مدير الفرع');
 
-  const pharmacists = resolver.staffFor('prescriptions.review', { preferredRoles: ['pharmacist'] });
-  const pharmacistRoleLabel = summarizeRoles(pharmacists, 'الصيدلي');
+  // Permission alone is not enough: prescription approval also requires the
+  // pharmacist role, so a branch manager is never shown as a reviewer here.
+  const pharmacists = resolver.staffFor('prescriptions.review', {
+    preferredRoles: ['pharmacist'], requiredRoleCodes: ['pharmacist']
+  });
+  const pharmacistRoleLabel = summarizeRoles(pharmacists, 'الصيدلي (دور صيدلي مطلوب)');
 
   const dispatchers = resolver.staffFor('fulfillment.dispatch', { preferredRoles: ['pharmacist', 'branch_manager'] });
   const dispatcherRoleLabel = summarizeRoles(dispatchers, 'فريق التجهيز (الصيدلي / مدير الفرع)');
@@ -358,6 +370,8 @@ function buildNextAndSummaries({
       };
     } else if (rxRequired) {
       // Rx order with prescription already approved and approval_required=0 -> staff with orders.review + prescriptions.review accepts
+      // The prescription is already approved here, so any reviewer holding both
+      // permissions (pharmacist or manager) may complete the acceptance.
       const rxDeciders = resolver.staffForAll(['orders.review', 'prescriptions.review'], { preferredRoles: ['pharmacist', 'branch_manager'] });
       const people = rxDeciders.length ? rxDeciders : pharmacists;
       next = {

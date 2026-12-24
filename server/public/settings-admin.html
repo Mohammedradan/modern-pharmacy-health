@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/storefront.css?v=20261220c">
   <link rel="stylesheet" href="/platform-shell.css?v=20261220c">
   <link rel="stylesheet" href="/admin-shell.css?v=20261220d">
-  <link rel="stylesheet" href="/admin-pages.css?v=20261217b">
+  <link rel="stylesheet" href="/admin-pages.css?v=20261224a">
   <link rel="stylesheet" href="/design.css?v=20261221a">
   <script type="module" src="/settings-admin.js"></script>
   <script type="module" src="/navigation.js"></script>
@@ -96,8 +96,23 @@
             </div>
             <input id="setting-orders-enabled" name="ordersEnabled" type="checkbox">
           </div>
-          <fieldset class="field full order-approval-policy" role="radiogroup" aria-label="سياسة قبول الطلبات">
-            <legend>سياسة قبول الطلبات</legend>
+          <div class="settings-save">
+            <button class="primary" type="submit">حفظ إعدادات المتجر</button>
+            <span class="muted" role="status"></span>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="view-group" id="plan-panel" data-label="خطة الطلبات" data-icon="orders">
+      <section class="panel">
+        <h2>خطة الطلبات <span class="plan-version" id="plan-version" hidden></span></h2>
+        <p class="muted">وثيقة واحدة تحدد كيف يمرّ الطلب من الإرسال إلى الإغلاق. تُحفظ كل نسخة معتمدة بلا تعديل، ويبقى الطلب المفتوح على النسخة التي قررته.</p>
+        <dl class="plan-meta" id="plan-meta"></dl>
+        <p class="hint" id="plan-readonly" hidden>يمكنك مراجعة الخطة ومعاينتها، لكن الاعتماد مقصور على مالك الصيدلية.</p>
+        <form id="plan-form" class="settings-form" autocomplete="off">
+          <fieldset class="field full order-approval-policy" role="radiogroup" aria-label="موافقة الإدارة على الطلبات العادية">
+            <legend>موافقة الإدارة على الطلبات العادية</legend>
             <label class="switch-row">
               <input type="radio" name="orderApprovalPolicy" value="manual_approval" checked>
               <span class="switch-text">
@@ -113,11 +128,47 @@
               </span>
             </label>
           </fieldset>
+          <div class="switch-row">
+            <div class="switch-text">
+              <strong>توجيه الطلبات إلى الصيدلي الشريك</strong>
+              <span>عند الإيقاف يرفض الخادم أي تحويل ويبقى الطلب في الطابور الداخلي.</span>
+            </div>
+            <input id="setting-partner-routing" name="partnerRoutingEnabled" type="checkbox">
+          </div>
+          <div class="settings-grid">
+            <div class="field">
+              <label for="setting-partner-window">مهلة رد الشريك</label>
+              <select id="setting-partner-window" name="partnerResponseWindowHours"></select>
+              <span class="hint">بعد انتهاء المهلة يُغلق الطلب الموجّه تلقائيًا ويعود للطابور.</span>
+            </div>
+            <div class="field">
+              <label for="setting-exchange-window">مهلة التبادل بين صيدليتين شريكتين</label>
+              <select id="setting-exchange-window" name="exchangeWindowHours"></select>
+              <span class="hint">سجل اتفاق بين الشريكين فقط، ولا يمس مخزوننا.</span>
+            </div>
+            <div class="field">
+              <label for="setting-reservation-ttl">مدة حجز المخزون</label>
+              <select id="setting-reservation-ttl" name="reservationTtlHours"></select>
+              <span class="hint">ينتهي الحجز تلقائيًا بعد هذه المدة إن لم يُقبل الطلب.</span>
+            </div>
+          </div>
           <div class="settings-save">
-            <button class="primary" type="submit">حفظ إعدادات المتجر</button>
+            <button class="primary" type="submit" id="plan-approve" disabled>مراجعة واعتماد الخطة</button>
+            <button class="secondary" type="button" id="plan-discard">تجاهل التعديلات</button>
             <span class="muted" role="status"></span>
           </div>
         </form>
+        <div id="plan-changes-wrap" hidden>
+          <h3>ما سيتغير</h3>
+          <div class="data-table-wrap"><table class="data-table" id="plan-changes"></table></div>
+        </div>
+        <h3>معاينة المسارات</h3>
+        <p class="hint">هذه هي الخطوات الفعلية لكل نوع طلب بعد اعتماد القيم أعلاه.</p>
+        <div class="plan-tracks" id="plan-tracks"></div>
+        <h3>قواعد أمان ثابتة</h3>
+        <ul class="plan-rules" id="plan-rules"></ul>
+        <h3>النسخ المعتمدة مؤخرًا</h3>
+        <ol class="plan-history" id="plan-history"></ol>
       </section>
     </div>
 
@@ -198,6 +249,20 @@
         </form>
       </section>
     </div>
+
+    <dialog id="plan-dialog" class="form-dialog wide" aria-labelledby="plan-dialog-title">
+      <form method="dialog">
+        <h2 id="plan-dialog-title">اعتماد خطة الطلبات</h2>
+        <p id="plan-dialog-summary" class="muted"></p>
+        <p>سيُعتمد ما بالجدول كنسخة جديدة من خطة الطلبات، ويُسجَّل الاعتماد باسمك في سجل الرقابة. لا يمكن تعديل النسخة بعد اعتمادها.</p>
+        <div class="data-table-wrap"><table class="data-table" id="plan-dialog-diff"></table></div>
+        <p class="hint">الطلبات المفتوحة تبقى على نسختها الحالية؛ التغيير يسري على الطلبات الجديدة والإجراءات التالية.</p>
+        <div class="settings-save">
+          <button class="primary" type="button" id="plan-dialog-confirm">تأكيد الاعتماد</button>
+          <button class="secondary" value="cancel">إلغاء</button>
+        </div>
+      </form>
+    </dialog>
 
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>

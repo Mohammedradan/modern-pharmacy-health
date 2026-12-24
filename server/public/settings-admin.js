@@ -15,7 +15,9 @@ function setMessage(text, isError = false) {
 const state = {
   branchId: null,
   storefront: null,
-  registrationMode: null
+  registrationMode: null,
+  plan: null,
+  changes: []
 };
 
 function setValue(name, value) {
@@ -41,7 +43,6 @@ function fillSettings(settings) {
   setValue('minimumOrderMinor', settings.minimumOrderMinor);
   setValue('announcement', settings.announcement);
   setValue('ordersEnabled', settings.ordersEnabled);
-  setValue('orderApprovalPolicy', settings.orderApprovalPolicy || 'manual_approval');
   setValue('expiryAlertDays', settings.expiryAlertDays);
   setValue('lowStockThreshold', settings.lowStockThreshold);
   setValue('maintenanceMode', settings.maintenanceMode);
@@ -107,6 +108,252 @@ async function loadRegistrationMode() {
   }
 }
 
+/* ---------- «خطة الطلبات»: معاينة حيّة، فروق، اعتماد بنسخة، وسجل ---------- */
+const PLAN_WINDOWS = {
+  partnerResponseWindowHours: [2, 4, 8],
+  exchangeWindowHours: [12, 24, 48],
+  reservationTtlHours: [1, 4, 12, 24]
+};
+const PLAN_LABELS = {
+  orderApprovalPolicy: 'موافقة الإدارة على الطلبات العادية',
+  partnerRoutingEnabled: 'توجيه الطلبات إلى الصيدلي الشريك',
+  partnerResponseWindowHours: 'مهلة رد الشريك',
+  exchangeWindowHours: 'مهلة التبادل بين الصيدليتين',
+  reservationTtlHours: 'مدة حجز المخزون'
+};
+let previewSeq = 0;
+
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function fillPlanSelects() {
+  for (const [name, values] of Object.entries(PLAN_WINDOWS)) {
+    const select = document.querySelector(`#plan-form select[name="${name}"]`);
+    if (!select) continue;
+    select.replaceChildren(...values.map(value => {
+      const option = node('option', '', `${value} ساعة`);
+      option.value = String(value);
+      return option;
+    }));
+  }
+}
+
+function planDraft() {
+  return {
+    orderApprovalPolicy: document.querySelector('#plan-form [name="orderApprovalPolicy"]:checked')?.value || 'manual_approval',
+    partnerRoutingEnabled: $('#setting-partner-routing').checked,
+    partnerResponseWindowHours: Number($('#setting-partner-window').value),
+    exchangeWindowHours: Number($('#setting-exchange-window').value),
+    reservationTtlHours: Number($('#setting-reservation-ttl').value)
+  };
+}
+
+function samePlan(a, b) {
+  return a && b && Object.keys(PLAN_WINDOWS).every(key => a[key] === b[key]) &&
+    a.orderApprovalPolicy === b.orderApprovalPolicy &&
+    a.partnerRoutingEnabled === b.partnerRoutingEnabled;
+}
+
+function planDirty() {
+  return Boolean(state.plan) && !samePlan(state.plan.plan, planDraft());
+}
+
+function applyPlanValues(plan) {
+  for (const radio of document.querySelectorAll('#plan-form [name="orderApprovalPolicy"]')) {
+    radio.checked = radio.value === plan.orderApprovalPolicy;
+  }
+  $('#setting-partner-routing').checked = plan.partnerRoutingEnabled;
+  $('#setting-partner-window').value = String(plan.partnerResponseWindowHours);
+  $('#setting-exchange-window').value = String(plan.exchangeWindowHours);
+  $('#setting-reservation-ttl').value = String(plan.reservationTtlHours);
+}
+
+function renderDiffTable(table, changes) {
+  const head = node('thead'), headRow = node('tr');
+  for (const label of ['الحقل', 'قبل', 'بعد']) {
+    const cell = node('th', '', label);
+    cell.scope = 'col';
+    headRow.append(cell);
+  }
+  head.append(headRow);
+  const body = node('tbody');
+  for (const change of changes) {
+    const row = node('tr');
+    const name = node('th', '', change.label);
+    name.scope = 'row';
+    row.append(name, node('td', 'cell-sub', change.beforeLabel), node('td', 'cell-main', change.afterLabel));
+    body.append(row);
+  }
+  table.replaceChildren(head, body);
+}
+
+function renderChanges() {
+  const wrap = $('#plan-changes-wrap');
+  wrap.hidden = !(state.changes || []).length;
+  if (!wrap.hidden) renderDiffTable($('#plan-changes'), state.changes);
+  const approve = $('#plan-approve');
+  approve.disabled = !state.plan?.canApprove || !planDirty() || !state.changes?.length;
+}
+
+function renderTracks(tracks) {
+  const list = $('#plan-tracks');
+  list.replaceChildren(...(tracks || []).map(track => {
+    const item = node('div', 'plan-track');
+    const head = node('div', 'plan-track-head');
+    head.append(node('h4', '', track.title), node('small', '', track.audience));
+    item.append(head, node('p', '', track.note));
+    const steps = node('ol', 'plan-steps');
+    for (const step of track.steps) {
+      const line = node('li');
+      const lineHead = node('div', 'plan-step-head');
+      lineHead.append(node('strong', '', step.title), node('code', '', step.status));
+      const details = node('dl');
+      for (const [label, value] of [['المسؤول', step.role], ['الصلاحية', step.permission], ['القرار', step.decision], ['القيد', step.constraint]]) {
+        if (!value) continue;
+        const group = node('div');
+        group.append(node('dt', '', label), node('dd', '', value));
+        details.append(group);
+      }
+      line.append(lineHead, details);
+      steps.append(line);
+    }
+    item.append(steps);
+    return item;
+  }));
+}
+
+function renderPlan(data) {
+  state.plan = data;
+  state.changes = [];
+  const version = $('#plan-version');
+  version.hidden = false;
+  version.textContent = `النسخة المعتمدة #${data.version}`;
+  const meta = $('#plan-meta');
+  meta.replaceChildren();
+  for (const [label, value] of [
+    ['آخر اعتماد', data.approvedAt ? new Date(data.approvedAt).toLocaleString('ar', { timeZone: 'Asia/Aden' }) : '—'],
+    ['الجهة', data.history?.[0]?.approvedByName || '—'],
+    ['الاعتماد', data.canApprove ? 'من صلاحية المالك' : 'للعرض فقط']
+  ]) {
+    const group = node('div');
+    group.append(node('dt', '', label), node('dd', '', value));
+    meta.append(group);
+  }
+  $('#plan-readonly').hidden = Boolean(data.canApprove);
+  for (const control of document.querySelectorAll('#plan-form input, #plan-form select')) {
+    control.disabled = !data.canApprove;
+  }
+  $('#plan-discard').disabled = !data.canApprove;
+  applyPlanValues(data.plan);
+  renderTracks(data.tracks);
+  $('#plan-changes-wrap').hidden = true;
+  const rules = $('#plan-rules');
+  rules.replaceChildren(...(data.fixedRules || []).map(rule => {
+    const item = node('li');
+    const text = node('div');
+    text.append(node('strong', '', rule.label), node('small', '', rule.detail));
+    item.append(text);
+    return item;
+  }));
+  const history = $('#plan-history');
+  history.replaceChildren(...(data.history || []).map(entry => {
+    const item = node('li');
+    const text = node('div');
+    text.append(node('strong', '', entry.approvedByName), node('p', '', entry.summary));
+    item.append(
+      node('span', 'plan-history-version', `#${entry.version}`),
+      text,
+      node('time', '', entry.approvedAt ? new Date(entry.approvedAt).toLocaleString('ar', { timeZone: 'Asia/Aden' }) : '—')
+    );
+    return item;
+  }));
+  renderChanges();
+}
+
+async function loadPlan() {
+  fillPlanSelects();
+  try {
+    renderPlan(await api.request('/admin/orders-plan'));
+  } catch (error) {
+    setMessage(error.message || 'تعذر تحميل خطة الطلبات.', true);
+  }
+}
+
+async function previewPlanEdits() {
+  if (!state.plan) return;
+  if (!planDirty()) {
+    state.changes = [];
+    renderTracks(state.plan.tracks);
+    renderChanges();
+    return;
+  }
+  const current = ++previewSeq;
+  try {
+    const preview = await api.request('/admin/orders-plan/preview', {
+      method: 'POST',
+      body: { plan: planDraft() }
+    });
+    if (current !== previewSeq) return;
+    state.changes = preview.changes;
+    renderTracks(preview.tracks);
+  } catch (error) {
+    if (current !== previewSeq) return;
+    state.changes = [];
+    setMessage(error.message || 'تعذر تحديث المعاينة.', true);
+  }
+  renderChanges();
+}
+
+async function activatePlan() {
+  if (!state.plan?.canApprove || !planDirty() || !state.changes?.length) return;
+  const button = $('#plan-dialog-confirm');
+  button.disabled = true;
+  try {
+    const data = await api.request('/admin/orders-plan/activate', {
+      method: 'POST',
+      body: { plan: planDraft(), expectedVersion: state.plan.version, confirm: true }
+    });
+    $('#plan-dialog').close();
+    renderPlan(data.state);
+    setMessage(`اعتُمدت الخطة كالنسخة ${data.result.version} وسُجّلت في سجل الرقابة.`);
+  } catch (error) {
+    $('#plan-dialog').close();
+    if (error.code === 'PLAN_CHANGED') await loadPlan();
+    setMessage(error.message || 'تعذر اعتماد الخطة.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindPlanPanel() {
+  fillPlanSelects();
+  const form = $('#plan-form');
+  form.addEventListener('input', () => void previewPlanEdits());
+  form.addEventListener('change', () => void previewPlanEdits());
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!state.plan?.canApprove || !planDirty() || !state.changes?.length) return;
+    renderDiffTable($('#plan-dialog-diff'), state.changes);
+    $('#plan-dialog-summary').textContent =
+      `سيُعتمد ما بالجدول كالنسخة #${state.plan.version + 1} من خطة الطلبات.`;
+    $('#plan-dialog').showModal();
+  });
+  $('#plan-discard').addEventListener('click', () => {
+    if (!state.plan) return;
+    applyPlanValues(state.plan.plan);
+    void previewPlanEdits();
+    setMessage('أُعيدت القيم إلى الخطة المعتمدة.');
+  });
+  $('#plan-dialog-confirm').addEventListener('click', () => void activatePlan());
+  window.addEventListener('beforeunload', event => {
+    if (planDirty()) event.preventDefault();
+  });
+}
+
 startWorkspace(async () => {
   const [data, context] = await Promise.all([
     api.request('/settings'),
@@ -131,8 +378,7 @@ startWorkspace(async () => {
   ], 'بيانات الهوية');
   bindSettingsForm('#store-form', [
     { name: 'deliveryFeeMinor', type: 'number' }, { name: 'minimumOrderMinor', type: 'number' },
-    { name: 'announcement' }, { name: 'ordersEnabled', type: 'check' },
-    { name: 'orderApprovalPolicy', type: 'radio' }
+    { name: 'announcement' }, { name: 'ordersEnabled', type: 'check' }
   ], 'إعدادات المتجر');
   bindSettingsForm('#inventory-form', [
     { name: 'expiryAlertDays', type: 'number' }, { name: 'lowStockThreshold', type: 'number' }
@@ -140,12 +386,13 @@ startWorkspace(async () => {
   bindSettingsForm('#operations-form', [
     { name: 'maintenanceMode', type: 'check' }
   ], 'وضع التشغيل');
+  bindPlanPanel();
 
   $('#refresh-settings').addEventListener('click', async () => {
     try {
       const fresh = await api.request('/settings');
       fillSettings(fresh.settings);
-      await Promise.all([loadStorefrontControls(), loadRegistrationMode()]);
+      await Promise.all([loadPlan(), loadStorefrontControls(), loadRegistrationMode()]);
       setMessage('تم تحديث الإعدادات من الخادم.');
     } catch (error) {
       setMessage(error.message || 'تعذر تحديث الإعدادات.', true);
@@ -200,5 +447,5 @@ startWorkspace(async () => {
     }
   });
 
-  await Promise.all([loadStorefrontControls(), loadRegistrationMode()]);
+  await Promise.all([loadPlan(), loadStorefrontControls(), loadRegistrationMode()]);
 }, { shell: 'admin' });

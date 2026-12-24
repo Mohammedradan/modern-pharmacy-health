@@ -54,8 +54,9 @@ function form(values: Record<string, string>) {
 }
 it('separates institution settings from storefront and registration grants', () => {
   const general = available(['settings.manage']);
-  expect(general.length).toBe(4);
-  expect(general.every((s) => s.scope === 'global')).toBe(true);
+  expect(general.length).toBe(5);
+  // The order plan owns the approval policy, so it is a tab of its own.
+  expect(general.map((s) => s.scope)).toEqual(['global', 'plan', 'global', 'global', 'global']);
   expect(available(['settings.manage', 'storefront.manage']).some((s) => s.scope === 'registration')).toBe(
     false,
   );
@@ -139,7 +140,10 @@ it('pins audit paging to the viewer and branch with encoded filters', async () =
     expect.objectContaining({ expectedViewer: 'owner', expectedBranch: 'branch', method: 'GET' }),
   );
 });
-it('submits orderApprovalPolicy changes and renders Arabic audit diff labels', () => {
+it('keeps the policy out of the settings form while rendering its audit diff labels', () => {
+  // The unified plan screen is the only writer; the settings document mirrors it.
+  const orders = sections.find((s) => s.name === 'الطلبات والرسوم')!;
+  expect(orders.fields.map((f) => f.key)).not.toContain('orderApprovalPolicy');
   const patch = payload(
     'orders',
     { ...settings },

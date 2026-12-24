@@ -60,7 +60,7 @@ function sessionNavigation(db, userId) {
     LEFT JOIN permissions p ON p.id = rp.permission_id AND (
       (p.scope = 'global' AND ur.branch_id IS NULL AND p.code IN (
         'customer.self.read', 'users.account.manage', 'branches.manage', 'roles.manage',
-        'categories.manage', 'entities.manage', 'offers.publish'
+        'categories.manage', 'entities.manage', 'offers.publish', 'orders_plan.manage'
       )) OR
       (p.scope = 'branch' AND b.id IS NOT NULL AND p.code = 'customers.account.link') OR
       (p.scope = 'branch' AND b.id = ? AND p.code IN (
