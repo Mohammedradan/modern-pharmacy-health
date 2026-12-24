@@ -5,6 +5,7 @@ import { Button, Icon, Notice } from '../ui/controls';
 import { formatDateTime } from '../lib/formatters';
 import {
   orderApprovalPolicies,
+  orderPlanFields,
   orderPlanWindowOptions,
   planEdits,
   planProblem,
@@ -47,45 +48,67 @@ const windowLabel: Record<(typeof windowKeys)[number], string> = {
   exchangeWindowHours: 'مهلة التبادل بين الصيدليتين',
   reservationTtlHours: 'مدة حجز المخزون',
 };
+const windowHint: Record<(typeof windowKeys)[number], string> = Object.fromEntries(
+  orderPlanFields.filter((f) => (windowKeys as readonly string[]).includes(f.key)).map((f) => [f.key, f.hint]),
+) as Record<(typeof windowKeys)[number], string>;
 
-function Track({ track }: { track: PlanTrack }) {
+function Track({
+  track,
+  open,
+  onToggle,
+}: {
+  track: PlanTrack;
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <li className="plan-track">
-      <div className="plan-track-head">
-        <h4>{track.title}</h4>
-        <small>{track.audience}</small>
-      </div>
-      <p>{track.note}</p>
-      <ol className="plan-steps">
-        {track.steps.map((step, index) => (
-          <li key={step.title + index}>
-            <div className="plan-step-head">
-              <strong>{step.title}</strong>
-              <code>{step.status}</code>
-            </div>
-            <dl>
-              <div>
-                <dt>المسؤول</dt>
-                <dd>{step.role}</dd>
-              </div>
-              <div>
-                <dt>الصلاحية</dt>
-                <dd>{step.permission}</dd>
-              </div>
-              <div>
-                <dt>القرار</dt>
-                <dd>{step.decision}</dd>
-              </div>
-              {step.constraint && (
-                <div>
-                  <dt>القيد</dt>
-                  <dd>{step.constraint}</dd>
+    <li>
+      <details className="plan-track" open={open}>
+        <summary onClick={(event) => { event.preventDefault(); onToggle(); }}>
+          <span className="pref-badge pref-tone-violet">
+            <Icon name="orders" />
+          </span>
+          <span className="plan-track-head">
+            <h4>{track.title}</h4>
+            <small>{track.audience}</small>
+          </span>
+          <span className="plan-track-count">{track.steps.length} خطوات</span>
+          <Icon name="chevron" />
+        </summary>
+        <div className="plan-track-body">
+          <p>{track.note}</p>
+          <ol className="plan-steps">
+            {track.steps.map((step, stepIndex) => (
+              <li key={step.title + stepIndex}>
+                <div className="plan-step-head">
+                  <strong>{step.title}</strong>
+                  <code>{step.status}</code>
                 </div>
-              )}
-            </dl>
-          </li>
-        ))}
-      </ol>
+                <dl>
+                  <div>
+                    <dt>المسؤول</dt>
+                    <dd>{step.role}</dd>
+                  </div>
+                  <div>
+                    <dt>الصلاحية</dt>
+                    <dd>{step.permission}</dd>
+                  </div>
+                  <div>
+                    <dt>القرار</dt>
+                    <dd>{step.decision}</dd>
+                  </div>
+                  {step.constraint && (
+                    <div>
+                      <dt>القيد</dt>
+                      <dd>{step.constraint}</dd>
+                    </div>
+                  )}
+                </dl>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </details>
     </li>
   );
 }
@@ -119,6 +142,7 @@ export function OrderPlanPanel({ service }: { service: Service }) {
   const [draft, setDraft] = useState<Plan>();
   const [changes, setChanges] = useState<PlanChange[]>([]);
   const [tracks, setTracks] = useState<PlanTrack[]>([]);
+  const [openTracks, setOpenTracks] = useState<Record<string, boolean>>({});
   const [error, fail] = useState('');
   const [notice, say] = useState('');
   const [busy, wait] = useState(false);
@@ -130,6 +154,9 @@ export function OrderPlanPanel({ service }: { service: Service }) {
   const edits = state && draft ? planEdits(state.plan, draft) : {};
   const dirty = Object.keys(edits).length > 0;
   useUnsavedChanges(dirty);
+
+  const isTrackOpen = (key: string, index: number) => openTracks[key] ?? index === 0;
+  const allTracksOpen = tracks.length > 0 && tracks.every((track, index) => isTrackOpen(track.key, index));
 
   useEffect(() => {
     let live = true;
@@ -143,6 +170,7 @@ export function OrderPlanPanel({ service }: { service: Service }) {
         setState(next);
         setDraft(next.plan);
         setTracks(next.tracks);
+        setOpenTracks({});
         setChanges([]);
       })
       .catch((e) => live && fail(planProblem(e)));
@@ -212,13 +240,13 @@ export function OrderPlanPanel({ service }: { service: Service }) {
   if (!state || !draft) {
     return (
       <div className="plan-stack">
-      <section className="pref-card plan-card" aria-busy={!error || undefined}>
-        <div className="pref-top">
-          <h2>خطة الطلبات</h2>
-          <span>جميع الفروع</span>
-        </div>
-        {error ? <Notice kind="error">{error}</Notice> : <Notice kind="loading">تحميل خطة الطلبات…</Notice>}
-      </section>
+        <section className="pref-card plan-card" aria-busy={!error || undefined}>
+          <div className="pref-top">
+            <h2>خطة الطلبات</h2>
+            <span>جميع الفروع</span>
+          </div>
+          {error ? <Notice kind="error">{error}</Notice> : <Notice kind="loading">تحميل خطة الطلبات…</Notice>}
+        </section>
       </div>
     );
   }
@@ -228,9 +256,18 @@ export function OrderPlanPanel({ service }: { service: Service }) {
   return (
     <div className="plan-stack">
       <section className="pref-card plan-card">
-        <div className="pref-top">
-          <h2>خطة الطلبات</h2>
-          <span>جميع الفروع</span>
+        <div className="pref-section-head">
+          <span className="pref-badge pref-badge-lg pref-tone-violet">
+            <Icon name="orders" />
+          </span>
+          <div className="pref-section-title">
+            <h2>خطة الطلبات</h2>
+            <p>
+              وثيقة واحدة تحدد كيف يمرّ الطلب من الإرسال إلى الإغلاق. تُحفظ كل نسخة معتمدة بلا تعديل، ويبقى الطلب المفتوح على
+              النسخة التي قررته.
+            </p>
+          </div>
+          <span className="pref-scope-chip">جميع الفروع</span>
           <span className="plan-version">النسخة المعتمدة #{state.version}</span>
           <Button
             className="quiet refresh-control"
@@ -246,10 +283,6 @@ export function OrderPlanPanel({ service }: { service: Service }) {
             تحديث البيانات
           </Button>
         </div>
-        <p>
-          وثيقة واحدة تحدد كيف يمرّ الطلب من الإرسال إلى الإغلاق. تُحفظ كل نسخة معتمدة بلا تعديل، ويبقى الطلب المفتوح على
-          النسخة التي قررته.
-        </p>
         <dl className="plan-meta">
           <div>
             <dt>آخر اعتماد</dt>
@@ -301,39 +334,52 @@ export function OrderPlanPanel({ service }: { service: Service }) {
             <label className="pref-toggle">
               <input
                 type="checkbox"
+                role="switch"
                 name="partnerRoutingEnabled"
                 checked={draft.partnerRoutingEnabled}
                 onChange={(e) => change('partnerRoutingEnabled', e.currentTarget.checked)}
               />
-              توجيه الطلبات إلى الصيدلي الشريك
+              <span className="pref-toggle-text">
+                <strong>توجيه الطلبات إلى الصيدلي الشريك</strong>
+                <small>عند الإيقاف يرفض الخادم أي تحويل ويبقى الطلب في الطابور الداخلي.</small>
+              </span>
             </label>
-            <small>عند الإيقاف يرفض الخادم أي تحويل ويبقى الطلب في الطابور الداخلي.</small>
             {windowKeys.map((key) => (
-              <label key={key}>
-                {windowLabel[key]}
-                <select
-                  name={key}
-                  value={draft[key]}
-                  onChange={(e) => change(key, Number(e.currentTarget.value) as Plan[typeof key])}
-                >
+              <fieldset className="pref-segment-group" key={key} role="radiogroup">
+                <legend>{windowLabel[key]}</legend>
+                <div className="pref-segments">
                   {orderPlanWindowOptions[key].map((value) => (
-                    <option key={value} value={value}>
-                      {value} ساعة
-                    </option>
+                    <label className="pref-segment" key={value}>
+                      <input
+                        type="radio"
+                        name={key}
+                        value={value}
+                        checked={draft[key] === value}
+                        onChange={() => change(key, value as Plan[typeof key])}
+                      />
+                      <span>{value} ساعة</span>
+                    </label>
                   ))}
-                </select>
-              </label>
+                </div>
+                <small>{windowHint[key]}</small>
+              </fieldset>
             ))}
           </fieldset>
-          <div className="pref-actions">
-            <Button type="submit" icon="check" disabled={busy || !canApprove || !dirty || !changes.length}>
-              مراجعة واعتماد الخطة
-            </Button>
-            <Button className="quiet" disabled={busy || !dirty} onClick={discard}>
-              تجاهل التعديلات
-            </Button>
-            {previewing && <span className="plan-previewing">جارٍ تحديث المعاينة…</span>}
-          </div>
+          {(dirty || !canApprove) && (
+            <div
+              className={`pref-save-bar${dirty ? ' is-dirty' : ''}`}
+              role="group"
+              aria-label="اعتماد خطة الطلبات"
+            >
+              <Button type="submit" icon="check" disabled={busy || !canApprove || !changes.length}>
+                مراجعة واعتماد الخطة
+              </Button>
+              <Button className="quiet" disabled={busy || !dirty} onClick={discard}>
+                تجاهل التعديلات
+              </Button>
+              {previewing && <span className="plan-previewing">جارٍ تحديث المعاينة…</span>}
+            </div>
+          )}
         </form>
       </section>
 
@@ -341,9 +387,7 @@ export function OrderPlanPanel({ service }: { service: Service }) {
         <section className="pref-card plan-card">
           <div className="pref-top">
             <h2>ما سيتغير</h2>
-            <span>
-              النسخة التالية #{state.version + 1}
-            </span>
+            <span>النسخة التالية #{state.version + 1}</span>
           </div>
           <DiffTable changes={changes} />
         </section>
@@ -353,11 +397,31 @@ export function OrderPlanPanel({ service }: { service: Service }) {
         <div className="pref-top">
           <h2>معاينة المسارات</h2>
           <span>معاينة حيّة من الخادم</span>
+          <Button
+            className="quiet refresh-control"
+            icon={allTracksOpen ? 'close' : 'plus'}
+            onClick={() => {
+              const next = !allTracksOpen;
+              setOpenTracks(Object.fromEntries(tracks.map((track) => [track.key, next])));
+            }}
+          >
+            {allTracksOpen ? 'طي الكل' : 'فتح الكل'}
+          </Button>
         </div>
         <p>هذه هي الخطوات الفعلية لكل نوع طلب بعد اعتماد القيم أعلاه.</p>
         <ul className="plan-tracks">
-          {tracks.map((track) => (
-            <Track key={track.key} track={track} />
+          {tracks.map((track, index) => (
+            <Track
+              key={track.key}
+              track={track}
+              open={isTrackOpen(track.key, index)}
+              onToggle={() =>
+                setOpenTracks((current) => ({
+                  ...current,
+                  [track.key]: !isTrackOpen(track.key, index),
+                }))
+              }
+            />
           ))}
         </ul>
       </section>
@@ -365,12 +429,14 @@ export function OrderPlanPanel({ service }: { service: Service }) {
       <section className="pref-card plan-card">
         <div className="pref-top">
           <h2>قواعد أمان ثابتة</h2>
-          <span>غير قابلة للتعديل</span>
+          <span>{state.fixedRules.length} قاعدة · غير قابلة للتعديل</span>
         </div>
         <ul className="plan-rules">
           {state.fixedRules.map((rule) => (
             <li key={rule.key}>
-              <Icon name="lock" />
+              <span className="pref-badge pref-tone-rose">
+                <Icon name="lock" />
+              </span>
               <div>
                 <strong>{rule.label}</strong>
                 <small>{rule.detail}</small>
