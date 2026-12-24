@@ -46,6 +46,7 @@ origins.add(origin);
 if(webHost==='127.0.0.1')origins.add('http://localhost:'+webPort);
 process.env.PHARMACY_ALLOWED_ORIGINS=[...origins].join(',');
 if(!process.env.PHARMACY_AUTH_THROTTLE_SECRET)process.env.PHARMACY_AUTH_THROTTLE_SECRET=randomBytes(32).toString('hex');
+if(!process.env.PHARMACY_WEBHOOK_SECRET_KEY)process.env.PHARMACY_WEBHOOK_SECRET_KEY=randomBytes(32).toString('hex');
 const dbPath=process.env.PHARMACY_V1_DB||join(serverDir,'data','modern-pharmacy-v1.sqlite');
 const migration=migrateDatabase({dbPath});
 console.log('Platform database migrations checked: '+migration.currentVersion);

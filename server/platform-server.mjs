@@ -19,6 +19,7 @@ import { createAdminHttpHandlers } from './src/platform/admin/http-admin.js';
 import { createEntityHttpHandlers } from './src/platform/entities/http-entities.js';
 import { createPartnerHttpHandlers } from './src/platform/partner/http-partner.js';
 import { assertDatabaseReady } from './src/platform/runtime/readiness.js';
+import { assertSafeWebhookUrl, defaultResolver } from './src/platform/partner/ssrf.js';
 
 const serverDir = fileURLToPath(new URL('.', import.meta.url));
 const dbPath = resolve(process.env.PHARMACY_V1_DB || join(serverDir, 'data', 'modern-pharmacy-v1.sqlite'));
@@ -35,6 +36,8 @@ const trustedProxyAddresses = String(process.env.PHARMACY_TRUSTED_PROXY_ADDRESSE
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PHARMACY_PLATFORM_PORT must be between 1 and 65535.');
 if (allowedOrigins.length === 0) throw new Error('Set PHARMACY_ALLOWED_ORIGINS to an explicit comma-separated origin allowlist.');
 if (throttleSecret.length < 32) throw new Error('Set PHARMACY_AUTH_THROTTLE_SECRET to a random secret of at least 32 characters.');
+const webhookSecretKey = process.env.PHARMACY_WEBHOOK_SECRET_KEY || '';
+if (webhookSecretKey.length < 32) throw new Error('Set PHARMACY_WEBHOOK_SECRET_KEY to a random secret of at least 32 characters.');
 if (production && !secureCookies) throw new Error('Secure cookies cannot be disabled in production.');
 if (!secureCookies && !['127.0.0.1', 'localhost', '::1'].includes(host)) {
   throw new Error('Insecure development cookies are allowed only on loopback hosts.');
@@ -64,7 +67,16 @@ const treatmentRequestsHandler = createTreatmentRequestsHttpHandlers(db, { allow
   publicDir:join(serverDir,'public'),defaultCountryCode:process.env.PHARMACY_DEFAULT_COUNTRY_CODE || '+967' });
 const adminHandler = createAdminHttpHandlers(db, { allowedOrigins, secureCookies });
 const entityHandler = createEntityHttpHandlers(db, { allowedOrigins, secureCookies, throttleSecret });
-const partnerHandler = createPartnerHttpHandlers(db, { allowedOrigins, secureCookies });
+const webhookResolver = defaultResolver;
+const webhookFetcher = async (url, options) => {
+  await assertSafeWebhookUrl(url, { resolver: webhookResolver });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try { return await fetch(url, { ...options, redirect: 'manual', signal: controller.signal }); }
+  finally { clearTimeout(timer); }
+};
+const partnerHandler = createPartnerHttpHandlers(db, { allowedOrigins, secureCookies,
+  webhookSecretKey, webhookFetcher, webhookResolver });
 const apiHandler = createPlatformApiHandler({ authHandler, catalogHandler, inventoryHandler, ordersHandler, salesHandler, financeHandler, accountingHandler, storefrontHandler, supportHandler, prescriptionsHandler, treatmentRequestsHandler, identityHandler, adminHandler, entityHandler, partnerHandler });
 const server = createPlatformHttpServer({
   handler: apiHandler,

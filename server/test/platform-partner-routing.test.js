@@ -133,7 +133,7 @@ function fixture(t) {
       .run(randomUUID(), requestId, product.id, product.baseProductUnitId, NOW);
   }
 
-  function routeHttp(actor, body, at = NOW) {
+  async function routeHttp(actor, body, at = NOW) {
     return partnerHandler({ method: 'POST', path: '/api/v1/partner/route',
       headers: headers(actor.token, actor.csrfToken), body,
       now: () => new Date(at) });
@@ -146,7 +146,7 @@ function fixture(t) {
   };
 }
 
-test('P2 migration extends the unified inbox without adding order or treatment statuses', t => {
+test('P2 migration extends the unified inbox without adding order or treatment statuses', async t => {
   const f = fixture(t);
   const { db } = f;
   assert.equal(db.prepare("SELECT count(*) AS n FROM schema_migrations WHERE version='0034_partner_routing.sql'").get().n, 1);
@@ -168,25 +168,25 @@ test('P2 migration extends the unified inbox without adding order or treatment s
     /CHECK constraint/);
 });
 
-test('admin dashboard routes a customer order into the unified partner inbox with permission gate', t => {
+test('admin dashboard routes a customer order into the unified partner inbox with permission gate', async t => {
   const f = fixture(t);
   const order = f.order();
-  const queue = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
+  const queue = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
     headers: headers(f.owner.token, f.owner.csrfToken), now: () => new Date(NOW) });
   assert.equal(queue.status, 200, JSON.stringify(queue.body));
   assert.equal(queue.body.orders.length, 1);
   assert.equal(queue.body.orders[0].orderNumber, order.orderNumber);
   assert.ok(queue.body.partners.some(p => p.profileId === f.partnerProfileId));
 
-  const denied = f.routeHttp(f.agent, { sourceType: 'customer_order', sourceId: order.id,
+  const denied = await f.routeHttp(f.agent, { sourceType: 'customer_order', sourceId: order.id,
     partnerProfileId: f.partnerProfileId });
   assert.equal(denied.status, 403, JSON.stringify(denied.body));
 
-  const unapproved = f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+  const unapproved = await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
     partnerProfileId: f.pendingProfileId });
   assert.equal(unapproved.status, 404, JSON.stringify(unapproved.body));
 
-  const routed = f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+  const routed = await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
     partnerProfileId: f.partnerProfileId });
   assert.equal(routed.status, 201, JSON.stringify(routed.body));
   const inbox = routed.body.request;
@@ -204,7 +204,7 @@ test('admin dashboard routes a customer order into the unified partner inbox wit
   assert.equal(JSON.stringify(inbox).includes('مريض سرّي'), false);
   assert.equal(JSON.stringify(inbox).includes('ملاحظة داخلية سرية'), false);
 
-  const partnerInbox = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
+  const partnerInbox = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
     headers: headers(f.partner.token, f.partner.csrfToken), now: () => new Date(NOW) });
   assert.equal(partnerInbox.status, 200, JSON.stringify(partnerInbox.body));
   assert.equal(partnerInbox.body.rows.length, 1);
@@ -212,7 +212,7 @@ test('admin dashboard routes a customer order into the unified partner inbox wit
   assert.equal(partnerInbox.body.counts.pending, 1);
 
   // Partner cannot call the admin routing endpoint.
-  const partnerRoutes = f.routeHttp(f.partner, { sourceType: 'customer_order', sourceId: order.id,
+  const partnerRoutes = await f.routeHttp(f.partner, { sourceType: 'customer_order', sourceId: order.id,
     partnerProfileId: f.partnerProfileId });
   assert.equal(partnerRoutes.status, 403, JSON.stringify(partnerRoutes.body));
 
@@ -229,7 +229,7 @@ test('treatment request requires explicit patient consent and discloses only min
     partnerProfileId: f.partnerProfileId, consentGranted: true };
 
   // No consent: blocked even if staff claims consentGranted.
-  const blocked = f.routeHttp(f.owner, routeBody);
+  const blocked = await f.routeHttp(f.owner, routeBody);
   assert.equal(blocked.status, 403, JSON.stringify(blocked.body));
   assert.equal(blocked.body.error, 'PATIENT_CONSENT_REQUIRED');
 
@@ -242,10 +242,10 @@ test('treatment request requires explicit patient consent and discloses only min
   assert.ok(consent.body.partnerShareConsentAt);
 
   // Missing consentGranted flag on the admin call is still blocked.
-  const missingFlag = f.routeHttp(f.owner, { ...routeBody, consentGranted: false });
+  const missingFlag = await f.routeHttp(f.owner, { ...routeBody, consentGranted: false });
   assert.equal(missingFlag.status, 403, JSON.stringify(missingFlag.body));
 
-  const routed = f.routeHttp(f.owner, routeBody);
+  const routed = await f.routeHttp(f.owner, routeBody);
   assert.equal(routed.status, 201, JSON.stringify(routed.body));
   const inbox = routed.body.request;
   assert.equal(inbox.sourceType, 'treatment_request');
@@ -258,8 +258,8 @@ test('treatment request requires explicit patient consent and discloses only min
   const sensitive = ['صداع شديد', 'البنسلين', 'ضغط دم مرتفع', 'ملاحظة طبية خاصة',
     'private/medical-scan-', 'symptomsDescription', 'allergies', 'chronicConditions', 'patientNote',
     'attachment_storage_key', 'مريض سرّي'];
-  const inboxJson = JSON.stringify(f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
-    headers: headers(partner.token, partner.csrfToken), now: () => new Date(NOW), query: { status: 'all' } }).body);
+  const inboxJson = JSON.stringify((await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
+    headers: headers(partner.token, partner.csrfToken), now: () => new Date(NOW), query: { status: 'all' } })).body);
   const auditJson = JSON.stringify(f.db.prepare("SELECT * FROM audit_logs WHERE action LIKE 'partner.%'").all());
   for (const term of sensitive) {
     assert.equal(inboxJson.includes(term), false, 'partner inbox leaked ' + term);
@@ -283,7 +283,7 @@ test('quoted treatment request shares only price-book lines, and symptom-only re
     path: '/api/v1/customer/treatment-requests/' + symptomOnly.id + '/partner-consent',
     headers: headers(f.patient.token, f.patient.csrfToken), body: { consent: true } });
   assert.equal(consent1.status, 200);
-  const blocked = f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: symptomOnly.id,
+  const blocked = await f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: symptomOnly.id,
     partnerProfileId: f.partnerProfileId, consentGranted: true });
   assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
   assert.equal(blocked.body.error, 'MINIMAL_DISCLOSURE_REQUIRED');
@@ -294,7 +294,7 @@ test('quoted treatment request shares only price-book lines, and symptom-only re
     path: '/api/v1/customer/treatment-requests/' + request.id + '/partner-consent',
     headers: headers(f.patient.token, f.patient.csrfToken), body: { consent: true } });
   assert.equal(consent2.status, 200);
-  const routed = f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: request.id,
+  const routed = await f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: request.id,
     partnerProfileId: f.partnerProfileId, consentGranted: true });
   assert.equal(routed.status, 201, JSON.stringify(routed.body));
   assert.equal(routed.body.request.items.length, 2);
@@ -312,10 +312,10 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
     headers: headers(f.patient.token, f.patient.csrfToken), body: { consent: true } });
   assert.equal(consent.status, 200);
 
-  const routedOrder = f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
-    partnerProfileId: f.partnerProfileId }).body.request;
-  const routedTreatment = f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: treatmentRow.id,
-    partnerProfileId: f.partnerProfileId, consentGranted: true }).body.request;
+  const routedOrder = (await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+    partnerProfileId: f.partnerProfileId })).body.request;
+  const routedTreatment = (await f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: treatmentRow.id,
+    partnerProfileId: f.partnerProfileId, consentGranted: true })).body.request;
 
   const decision = (id, reason) => f.partnerHandler({ method: 'POST',
     path: '/api/v1/partner/inbox/' + id + '/decision',
@@ -323,17 +323,17 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
     body: { decision: 'reject', reason }, now: () => new Date(NOW) });
 
   // Reason boundaries enforced.
-  assert.equal(decision(routedOrder.id, 'قصير').status, 400);
-  assert.equal(decision(routedOrder.id, 'x'.repeat(501)).status, 400);
+  assert.equal((await decision(routedOrder.id, 'قصير')).status, 400);
+  assert.equal((await decision(routedOrder.id, 'x'.repeat(501))).status, 400);
 
-  const rejectedOrder = decision(routedOrder.id, 'الصنف غير متوفر لدينا هذا الأسبوع');
+  const rejectedOrder = await decision(routedOrder.id, 'الصنف غير متوفر لدينا هذا الأسبوع');
   assert.equal(rejectedOrder.status, 200, JSON.stringify(rejectedOrder.body));
   assert.equal(rejectedOrder.body.request.status, 'rejected');
   assert.equal(rejectedOrder.body.request.returnBadge, PARTNER_RETURN_BADGES.partner_rejected);
   assert.equal(rejectedOrder.body.request.reassignedTo, 'internal_pharmacist');
   assert.ok(rejectedOrder.body.request.reassignedAt);
 
-  const rejectedTreatment = decision(routedTreatment.id, 'لا تتوفر لدينا تسعيرة لهذا الدواء');
+  const rejectedTreatment = await decision(routedTreatment.id, 'لا تتوفر لدينا تسعيرة لهذا الدواء');
   assert.equal(rejectedTreatment.status, 200, JSON.stringify(rejectedTreatment.body));
   assert.equal(rejectedTreatment.body.request.returnBadge, PARTNER_RETURN_BADGES.partner_rejected);
 
@@ -355,7 +355,7 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
   assert.deepEqual(reassignAudits.map(r => r.entity_type).sort(), ['customer_order', 'treatment_request']);
 
   // Internal pharmacist queues show the exact badge on order and treatment request.
-  const queue = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
+  const queue = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
     headers: headers(f.owner.token, f.owner.csrfToken), now: () => new Date(NOW) });
   assert.equal(queue.body.orders[0].partnerReturnBadge, 'حوّل من شريك رفض');
   assert.equal(queue.body.treatments.find(r => r.id === treatmentRow.id).partnerReturnBadge, 'حوّل من شريك رفض');
@@ -367,7 +367,7 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
   assert.equal(workspaceOrders.partner_return_badge, 'partner_rejected');
 
   // Returned request can be re-routed to another partner with no lost event history.
-  const rerouted = f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+  const rerouted = await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
     partnerProfileId: f.partnerProfileId });
   assert.equal(rerouted.status, 201, JSON.stringify(rerouted.body));
   assert.equal(rerouted.body.request.returnBadge, null);
@@ -382,23 +382,23 @@ test('fixed 4h lazy timeout reassigns with no-response badge on read and decisio
     path: '/api/v1/customer/treatment-requests/' + treatmentRow.id + '/partner-consent',
     headers: headers(f.patient.token, f.patient.csrfToken), body: { consent: true } });
   assert.equal(consent.status, 200);
-  const routedOrder = f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
-    partnerProfileId: f.partnerProfileId }).body.request;
-  const routedTreatment = f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: treatmentRow.id,
-    partnerProfileId: f.partnerProfileId, consentGranted: true }).body.request;
+  const routedOrder = (await f.routeHttp(f.owner, { sourceType: 'customer_order', sourceId: order.id,
+    partnerProfileId: f.partnerProfileId })).body.request;
+  const routedTreatment = (await f.routeHttp(f.owner, { sourceType: 'treatment_request', sourceId: treatmentRow.id,
+    partnerProfileId: f.partnerProfileId, consentGranted: true })).body.request;
   assert.equal(routedOrder.expiresAt, '2026-12-23T14:00:00.000Z');
   assert.equal(routedTreatment.expiresAt, '2026-12-23T14:00:00.000Z');
 
   // One second before expiry: still pending, no reassignment.
   const before = '2026-12-23T13:59:59.000Z';
-  const inboxBefore = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
+  const inboxBefore = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
     headers: headers(f.partner.token, f.partner.csrfToken), now: () => new Date(before) });
   assert.equal(inboxBefore.body.counts.pending, 2);
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='partner.inbound.reassigned'").get().n, 0);
 
   // At 4h, a decision attempts to accept a stale order: lazy expiry fires first.
   const late = '2026-12-23T14:00:00.000Z';
-  const lateDecision = f.partnerHandler({ method: 'POST',
+  const lateDecision = await f.partnerHandler({ method: 'POST',
     path: '/api/v1/partner/inbox/' + routedOrder.id + '/decision',
     headers: headers(f.partner.token, f.partner.csrfToken),
     body: { decision: 'accept' }, now: () => new Date(late) });
@@ -406,7 +406,7 @@ test('fixed 4h lazy timeout reassigns with no-response badge on read and decisio
   assert.equal(lateDecision.body.error, 'REQUEST_EXPIRED');
 
   // Reading the inbox lazily expires the treatment request as well.
-  const inboxAfter = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
+  const inboxAfter = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/inbox',
     headers: headers(f.partner.token, f.partner.csrfToken), now: () => new Date(late), query: { status: 'expired' } });
   assert.equal(inboxAfter.body.rows.length, 2);
   assert.equal(inboxAfter.body.rows.every(r => r.returnBadge === PARTNER_RETURN_BADGES.partner_no_response), true);
@@ -423,19 +423,19 @@ test('fixed 4h lazy timeout reassigns with no-response badge on read and decisio
     ['submitted', 'partner_routed', 'partner_returned']);
 
   // Internal queue exposes the exact no-response badge.
-  const queue = f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
+  const queue = await f.partnerHandler({ method: 'GET', path: '/api/v1/partner/routing-queue',
     headers: headers(f.owner.token, f.owner.csrfToken), now: () => new Date(late) });
   assert.equal(queue.body.orders[0].partnerReturnBadge, 'حوّل من شريك لم يرد');
   assert.equal(queue.body.treatments[0].partnerReturnBadge, 'حوّل من شريك لم يرد');
 });
 
-test('P2 migration preserves P1 exchange rows and append-only event sequence', t => {
+test('P2 migration preserves P1 exchange rows and append-only event sequence', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-p2-upgrade-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const migrations = join(process.cwd(), 'migrations');
   const prior = join(dir, 'prior'); mkdirSync(prior, { recursive: true });
   const dbPath = join(dir, 'upgrade.sqlite');
-  const files = readdirSync(migrations).filter(name => /^\d{4}_/.test(name) && !name.startsWith('0034_'));
+  const files = readdirSync(migrations).filter(name => /^\d{4}_/.test(name) && !name.startsWith('0034_') && !name.startsWith('0035_'));
   for (const file of files) copyFileSync(join(migrations, file), join(prior, file));
   // Copy prior migrations into the workspace migrations dir temporarily? No: use custom migrationsDir.
   migrateDatabase({ dbPath, migrationsDir: prior });
@@ -472,7 +472,7 @@ test('P2 migration preserves P1 exchange rows and append-only event sequence', t
   db.close();
 
   const upgraded = migrateDatabase({ dbPath });
-  assert.deepEqual(upgraded.applied, ['0034_partner_routing.sql']);
+  assert.deepEqual(upgraded.applied, ['0034_partner_routing.sql', '0035_partner_integration.sql']);
   db = new DatabaseSync(dbPath);
   try {
     const row = db.prepare('SELECT * FROM partner_inbound_requests WHERE id=?').get(inboxId);
@@ -488,7 +488,7 @@ test('P2 migration preserves P1 exchange rows and append-only event sequence', t
   } finally { db.close(); }
 });
 
-test('staff dashboards expose the partner routing action, permission gate and return badges', () => {
+test('staff dashboards expose the partner routing action, permission gate and return badges', async () => {
   const root = process.cwd();
   const read = (relative) => {
     return readFileSync(join(root, relative), 'utf8');

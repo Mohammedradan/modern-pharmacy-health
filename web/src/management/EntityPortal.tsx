@@ -10,6 +10,7 @@ import { confirmDiscard, useUnsavedChanges, useUnsavedGuard } from '../ui/unsave
 import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
 import { formatDateTime } from '../lib/formatters';
 import { formatOfferPrice, numberText, offerList, priceMinorInput, problem, type Offer } from './model';
+import { PartnerIntegrationPanel } from './PartnerIntegrationPanel';
 
 const profileSchema = z.object({
   businessName: z.string(),
@@ -576,6 +577,7 @@ export function EntityPortal() {
                   <Button type="submit" disabled={busy}>حفظ بيانات الجهة</Button>
                 </form>}
               </>}
+              {isPartner && <PartnerIntegrationPanel isPartner={isPartner} />}
               {profile.status === 'pending' && <Notice kind="empty">طلب شركتك بانتظار اعتماد إدارة المنصة. ستظهر خدمات الإدارة بعد الموافقة.</Notice>}
               {profile.status === 'suspended' && <Notice kind="error">حساب الشركة موقوف حالياً. تواصل مع إدارة المنصة لمعرفة الإجراء المطلوب.</Notice>}
               {profile.status === 'rejected' && <Notice kind="error">لم تتم الموافقة على طلب الشركة. تواصل مع إدارة المنصة للاستفسار عن القرار.</Notice>}

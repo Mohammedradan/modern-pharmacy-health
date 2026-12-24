@@ -60,6 +60,23 @@
       </div>
     </section>
 
+    <section class="panel partner-item-map-panel" id="partner-item-map-panel" data-requires="partner_item_map.manage" hidden>
+      <div class="section-heading">
+        <div>
+          <h2>ربط أصناف الشركاء بوحدات الكتالوج</h2>
+          <p class="muted">إدارة حصرية لموظفي المنصة: يطابق الرمز الخارجي للصيدلي الشريك وحدة صنف نشطة بدون تخمين الأسماء.</p>
+        </div>
+        <button id="partner-item-map-refresh" class="secondary" type="button">تحديث الربط</button>
+      </div>
+      <form id="partner-item-map-form" class="partner-form">
+        <label for="item-map-partner">الصيدلية الشريكة<select id="item-map-partner" required></select></label>
+        <label for="item-map-code">الرمز الخارجي<input id="item-map-code" name="externalCode" required maxlength="128" dir="auto"></label>
+        <label for="item-map-product">الصنف ووحدته<select id="item-map-product" required></select></label>
+        <button class="primary" type="submit">إضافة ربط</button>
+      </form>
+      <div id="partner-item-map-list" class="partner-list" aria-live="polite"></div>
+    </section>
+
     <div id="message" class="message" role="status" aria-live="polite"></div>
   </main>
   <noscript>يلزم تفعيل JavaScript لفتح المنصة.</noscript>

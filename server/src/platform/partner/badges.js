@@ -8,6 +8,7 @@ export const PARTNER_SOURCE_LABELS = Object.freeze({
   wholesale_exchange: 'تبادل مع صيدلية شريكة',
   customer_order: 'طلب عميل',
   treatment_request: 'طلب علاج',
+  external_api: 'طلب عبر واجهة الشريك',
 });
 
 export function partnerReturnBadgeLabel(code) {

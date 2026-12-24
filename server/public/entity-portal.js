@@ -18,7 +18,7 @@ const KIND_LABELS = { offer: 'عرض', service: 'خدمة', package: 'باقة' 
 const PAGE_SIZE = 12;
 const state = {
   profile: null, offers: null, editingOfferId: null, offset: 0, filter: 'all',
-  partner: null, inboxFilter: 'pending'
+  partner: null, inboxFilter: 'pending', partnerSecret: null
 };
 const PARTNER_LABELS = Object.freeze({
   pending: 'بانتظار موافقتك',
@@ -107,8 +107,10 @@ function setupEntityTabs(profile) {
   const isPartner = enabled.has('partner_inbound') && enabled.has('partner_purchasing');
   const offersTab = $('[data-entity-tab="offers"]');
   offersTab.hidden = profile.status !== 'approved' || !enabled.has('offers') || isPartner;
-  // Partner pharmacists get exactly three sections: inbox, purchasing/exchange and profile.
+  // Partner pharmacists get exactly three sections: inbox, purchasing/exchange and profile & integration.
   $('[data-entity-tab="requests"]').hidden = isPartner;
+  $('[data-entity-tab="profile"]').textContent = isPartner ? 'ملفي والتوثيق' : 'الملف الشخصي';
+  $('#panel-partner-profile').hidden = !isPartner;
   for (const name of ['partner_inbound', 'partner_purchasing']) {
     const tab = $('[data-entity-tab="' + name + '"]');
     tab.hidden = profile.status !== 'approved' || !enabled.has(name);
@@ -697,7 +699,7 @@ startWorkspace(async () => {
   if (profile.status !== 'approved') return;
   const enabledModules = new Set(profile.enabledModules || []);
   const isPartner = enabledModules.has('partner_inbound') && enabledModules.has('partner_purchasing');
-  if (isPartner) setupPartnerPortal();
+  if (isPartner) { setupPartnerPortal(); setupPartnerIntegration(); }
 
   for (const [index, glyph] of ['gift', 'globe', 'audit', 'pause'].entries()) {
     $('#panel-stats').children[index].prepend(icon(glyph));
@@ -833,3 +835,140 @@ startWorkspace(async () => {
   if (!$('[data-entity-tab="offers"]').hidden) await refreshOffers();
   if (isPartner) await refreshPartnerInbox();
 });
+
+const PARTNER_KEY_SCOPE_LABELS = {
+  'inbound:read': 'قراءة الطلبات الواردة',
+  'inbound:decide': 'البت في الطلبات الواردة',
+  'catalog:read': 'قراءة كتالوج الجملة',
+};
+const PARTNER_EVENT_LABELS = {
+  'inbound.requested': 'طلب وارد جديد',
+  'inbound.expired': 'انتهاء مهلة طلب',
+};
+const PARTNER_DELIVERY_LABELS = {
+  pending: 'قيد الانتظار / إعادة المحاولة',
+  delivered: 'تم التسليم',
+  failed: 'فشل بعد المحاولات المحدودة',
+};
+
+function partnerIntegrationNote(message, error = false) {
+  const node = $('#partner-webhook-message');
+  node.textContent = message || '';
+  node.classList.toggle('error', error);
+}
+
+async function showPartnerSecret(plaintext, keyCreated) {
+  state.partnerSecret = plaintext;
+  $('#partner-secret-value').textContent = plaintext;
+  const copyButton = $('#partner-secret-copy');
+  copyButton.textContent = 'نسخ السر';
+  copyButton.onclick = async () => {
+    try { await navigator.clipboard.writeText(plaintext); copyButton.textContent = 'تم النسخ'; }
+    catch { copyButton.textContent = 'تعذر النسخ تلقائياً — انسخ يدوياً'; }
+  };
+  const dialog = $('#partner-secret-dialog');
+  const close = async () => {
+    const ok = keyCreated
+      ? await confirmDialog('إغلاق هذه النافذة قبل حفظ المفتاح يعني فقدانه نهائياً. هل أنت متأكد؟',
+        { title: 'تأكيد فقدان المفتاح', confirmLabel: 'إغلاق دون حفظ', cancelLabel: 'البقاء في النافذة', destructive: true })
+      : true;
+    if (!ok) return;
+    dialog.close();
+    state.partnerSecret = null;
+  };
+  $('#partner-secret-close').onclick = () => void close();
+  dialog.addEventListener('cancel', async event => {
+    event.preventDefault();
+    await close();
+  }, { once: true });
+  dialog.showModal();
+}
+
+async function refreshPartnerIntegration() {
+  try {
+    const [keysResult, webhookResult] = await Promise.all([
+      api.request('/partner/api-keys'), api.request('/partner/webhook'),
+    ]);
+    const keysRoot = $('#partner-api-keys');
+    keysRoot.replaceChildren();
+    if (!keysResult.keys.length) child(keysRoot, 'p', 'muted', 'لا توجد مفاتيح بعد.');
+    for (const key of keysResult.keys) {
+      const row = child(keysRoot, 'div', 'partner-line');
+      child(row, 'strong', '', key.label);
+      child(row, 'code', '', key.keyPrefix + '…');
+      child(row, 'span', 'muted', `الصلاحيات: ${key.scopes.join(' · ')} · آخر استخدام: ${key.lastUsedAt || 'لم يُستخدم'} · ${key.revokedAt ? 'مبطل' : 'نشط'}`);
+      if (!key.revokedAt) {
+        const revoke = child(row, 'button', 'secondary', 'إبطال المفتاح');
+        revoke.type = 'button';
+        revoke.addEventListener('click', async () => {
+          try {
+            await api.request(`/partner/api-keys/${encodeURIComponent(key.id)}/revoke`, { method: 'POST' });
+            partnerIntegrationNote('تم إبطال المفتاح فوراً دون التأثير على جلسات البوابة.');
+            await refreshPartnerIntegration();
+          } catch (error) { partnerIntegrationNote(error.message || 'تعذر إبطال المفتاح.', true); }
+        });
+      }
+    }
+    const deliveriesRoot = $('#partner-webhook-deliveries');
+    deliveriesRoot.replaceChildren();
+    if (!webhookResult.deliveries.length) child(deliveriesRoot, 'p', 'muted', 'لا توجد محاولات تسليم بعد.');
+    for (const delivery of webhookResult.deliveries) {
+      const row = child(deliveriesRoot, 'div', 'partner-line');
+      child(row, 'strong', '', (PARTNER_EVENT_LABELS[delivery.eventType] || delivery.eventType) + ' · ' +
+        (PARTNER_DELIVERY_LABELS[delivery.status] || delivery.status));
+      child(row, 'span', 'muted', `المحاولات: ${delivery.attemptCount} · HTTP: ${delivery.lastHttpStatus ?? '—'}` +
+        (delivery.lastError ? ` · ${delivery.lastError}` : '') +
+        (delivery.nextRetryAt ? ` · إعادة: ${delivery.nextRetryAt}` : ''));
+    }
+    if (webhookResult.webhook) {
+      $('#partner-webhook-url').value = webhookResult.webhook.url;
+      $('#partner-webhook-active').checked = webhookResult.webhook.isActive;
+      for (const box of document.querySelectorAll('#partner-webhook-form [name="events"]')) {
+        box.checked = webhookResult.webhook.events.includes(box.value);
+      }
+    }
+  } catch (error) {
+    partnerIntegrationNote(error.message || 'تعذر تحميل إعدادات التوثيق.', true);
+  }
+}
+
+function setupPartnerIntegration() {
+  $('#partner-api-key-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const scopes = [...form.querySelectorAll('[name="scopes"]:checked')].map(box => box.value);
+    if (!scopes.length) { partnerIntegrationNote('اختر صلاحية واحدة على الأقل.', true); return; }
+    const ips = $('#partner-key-ips').value.split(',').map(value => value.trim()).filter(Boolean);
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const result = await api.request('/partner/api-keys', {
+        method: 'POST',
+        body: { label: $('#partner-key-label').value.trim(), scopes, allowedIps: ips.length ? ips : null }
+      });
+      form.reset();
+      partnerIntegrationNote('تم إنشاء المفتاح. انسخه الآن من النافذة قبل إغلاقها.');
+      await refreshPartnerIntegration();
+      await showPartnerSecret(result.plaintext, true);
+    } catch (error) { partnerIntegrationNote(error.message || 'تعذر إنشاء المفتاح.', true); }
+    finally { submit.disabled = false; }
+  });
+
+  $('#partner-webhook-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const events = [...event.currentTarget.querySelectorAll('[name="events"]:checked')].map(box => box.value);
+    if (!events.length) { partnerIntegrationNote('اختر حدثاً واحداً على الأقل.', true); return; }
+    const submit = event.currentTarget.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const result = await api.request('/partner/webhook', { method: 'PATCH', body: {
+        url: $('#partner-webhook-url').value.trim(), events,
+        isActive: $('#partner-webhook-active').checked
+      } });
+      partnerIntegrationNote('تم حفظ Webhook. سر التوقيع الجديد يُعرض مرة واحدة فقط.');
+      await refreshPartnerIntegration();
+      await showPartnerSecret(result.plaintextSecret, false);
+    } catch (error) { partnerIntegrationNote(error.message || 'تعذر حفظ Webhook.', true); }
+    finally { submit.disabled = false; }
+  });
+}

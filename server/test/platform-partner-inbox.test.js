@@ -69,7 +69,7 @@ function req(partner, method, path, body, options = {}) {
     body: body ?? {}, ...(at ? { now: () => new Date(at) } : {}), ...(query ? { query } : {}) };
 }
 
-test('partner category requires admin approval and partner modules only', () => {
+test('partner category requires admin approval and partner modules only', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-cat-'));
   const { db } = setup(dir);
   try {
@@ -85,7 +85,7 @@ test('partner category requires admin approval and partner modules only', () => 
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('wholesale purchase freezes wholesale price in an ordinary order without touching retail prices', () => {
+test('wholesale purchase freezes wholesale price in an ordinary order without touching retail prices', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-buy-'));
   const { db, branchId, currency, baseUnitId, ownerId, product } = setup(dir);
   try {
@@ -93,12 +93,12 @@ test('wholesale purchase freezes wholesale price in an ordinary order without to
     const partner = createPartner(db, { ownerId, businessName: 'صيدلية الشريك أ', area: 'الحي الأوسط' });
     const handler = makeHandler(db, () => new Date(NOW));
 
-    const catalog = handler(req(partner, 'GET', '/partner/catalog', {}, { at: NOW }));
+    const catalog = await handler(req(partner, 'GET', '/partner/catalog', {}, { at: NOW }));
     assert.equal(catalog.status, 200, JSON.stringify(catalog.body));
     assert.equal(catalog.body.items.length, 1);
     assert.equal(catalog.body.items[0].amountMinor, '3200');
 
-    const res = handler(req(partner, 'POST', '/partner/purchases', {
+    const res = await handler(req(partner, 'POST', '/partner/purchases', {
       lines: [{ productUnitId: item.baseProductUnitId, quantityNumerator: '2', quantityDenominator: '1' }]
     }, { at: NOW }));
     assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -117,7 +117,7 @@ test('wholesale purchase freezes wholesale price in an ordinary order without to
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('directory exposes only approved partners business name and area', () => {
+test('directory exposes only approved partners business name and area', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-dir-'));
   const { db, ownerId } = setup(dir);
   try {
@@ -125,7 +125,7 @@ test('directory exposes only approved partners business name and area', () => {
     const b = createPartner(db, { ownerId, businessName: 'صيدلية ب', area: 'الحي الثاني' });
     createPartner(db, { ownerId, businessName: 'صيدلية مرفوضة', area: 'الحي الثالث', status: 'pending' });
     const handler = makeHandler(db, () => new Date(NOW));
-    const res = handler(req(a, 'GET', '/partner/directory'));
+    const res = await handler(req(a, 'GET', '/partner/directory'));
     assert.equal(res.status, 200);
     assert.equal(res.body.partners.length, 1);
     assert.deepEqual(Object.keys(res.body.partners[0]).sort(), ['areaText', 'businessName', 'profileId']);
@@ -134,7 +134,7 @@ test('directory exposes only approved partners business name and area', () => {
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('exchange decision is unified, lazily expires, rejects late accept, and never touches our warehouse', () => {
+test('exchange decision is unified, lazily expires, rejects late accept, and never touches our warehouse', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-exchange-'));
   const { db, ownerId, product } = setup(dir);
   try {
@@ -150,7 +150,7 @@ test('exchange decision is unified, lazily expires, rejects late accept, and nev
     const t0 = Date.now();
     const createdAt = new Date(t0 + 1000).toISOString();
     const handler = makeHandler(db, () => new Date(createdAt));
-    const created = handler(req(a, 'POST', '/partner/exchanges', body(3), { at: createdAt }));
+    const created = await handler(req(a, 'POST', '/partner/exchanges', body(3), { at: createdAt }));
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const requestId = created.body.request.id;
     assert.equal(created.body.request.status, 'pending');
@@ -160,27 +160,27 @@ test('exchange decision is unified, lazily expires, rejects late accept, and nev
     // Expiry is lazy: no worker; a GET past expires_at transitions pending -> expired.
     const later = new Date(Date.now() + 24 * 3600 * 1000 + 2000).toISOString();
     const handlerAt = makeHandler(db, () => new Date(later));
-    const inbox = handlerAt(req(b, 'GET', '/partner/inbox', {}, { at: later }));
+    const inbox = await handlerAt(req(b, 'GET', '/partner/inbox', {}, { at: later }));
     assert.equal(inbox.status, 200);
     assert.equal(inbox.body.counts.expired, 1);
-    const expiredInbox = handlerAt(req(b, 'GET', '/partner/inbox', {}, { at: later, query: { status: 'expired' } }));
+    const expiredInbox = await handlerAt(req(b, 'GET', '/partner/inbox', {}, { at: later, query: { status: 'expired' } }));
     assert.equal(expiredInbox.status, 200);
     assert.equal(expiredInbox.body.rows[0].id, requestId);
     assert.equal(expiredInbox.body.rows[0].status, 'expired');
-    const lateAccept = handlerAt(req(b, 'POST', `/partner/inbox/${requestId}/decision`, { decision: 'accept' }, { at: later }));
+    const lateAccept = await handlerAt(req(b, 'POST', `/partner/inbox/${requestId}/decision`, { decision: 'accept' }, { at: later }));
     assert.equal(lateAccept.status, 409);
     assert.equal(lateAccept.body.error, 'REQUEST_EXPIRED');
 
     // A fresh request can be accepted once, with a source badge and a frozen agreement price.
     const freshHandler = makeHandler(db, () => new Date(createdAt));
-    const fresh = freshHandler(req(a, 'POST', '/partner/exchanges', body(2), { at: createdAt }));
+    const fresh = await freshHandler(req(a, 'POST', '/partner/exchanges', body(2), { at: createdAt }));
     const freshId = fresh.body.request.id;
-    const accepted = freshHandler(req(b, 'POST', `/partner/inbox/${freshId}/decision`, { decision: 'accept' }, { at: createdAt }));
+    const accepted = await freshHandler(req(b, 'POST', `/partner/inbox/${freshId}/decision`, { decision: 'accept' }, { at: createdAt }));
     assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
     assert.equal(accepted.body.request.status, 'accepted');
     assert.equal(accepted.body.request.sourceLabel, 'تبادل مع صيدلية شريكة');
     assert.equal(accepted.body.request.items[0].unitPriceMinor, '4100');
-    const second = freshHandler(req(b, 'POST', `/partner/inbox/${freshId}/decision`, { decision: 'reject', reason: 'سبب تجريبي مقبول' }, { at: createdAt }));
+    const second = await freshHandler(req(b, 'POST', `/partner/inbox/${freshId}/decision`, { decision: 'reject', reason: 'سبب تجريبي مقبول' }, { at: createdAt }));
     assert.equal(second.status, 409);
     // No order was created and our warehouse stock never changed.
     assert.equal(db.prepare('SELECT count(*) AS n FROM orders').get().n, 0);
@@ -189,17 +189,17 @@ test('exchange decision is unified, lazily expires, rejects late accept, and nev
     assert.ok(db.prepare("SELECT 1 FROM audit_logs WHERE action='partner.inbound.accepted' AND entity_id=?").get(freshId));
 
     // Reject requires an 8-500 character reason and writes it to the single inbox row.
-    const third = freshHandler(req(a, 'POST', '/partner/exchanges', body(1), { at: createdAt }));
-    const badReason = freshHandler(req(b, 'POST', `/partner/inbox/${third.body.request.id}/decision`, { decision: 'reject', reason: 'لا' }, { at: createdAt }));
+    const third = await freshHandler(req(a, 'POST', '/partner/exchanges', body(1), { at: createdAt }));
+    const badReason = await freshHandler(req(b, 'POST', `/partner/inbox/${third.body.request.id}/decision`, { decision: 'reject', reason: 'لا' }, { at: createdAt }));
     assert.equal(badReason.status, 400);
-    const rejected = freshHandler(req(b, 'POST', `/partner/inbox/${third.body.request.id}/decision`, { decision: 'reject', reason: 'الكمية غير مناسبة حالياً' }, { at: createdAt }));
+    const rejected = await freshHandler(req(b, 'POST', `/partner/inbox/${third.body.request.id}/decision`, { decision: 'reject', reason: 'الكمية غير مناسبة حالياً' }, { at: createdAt }));
     assert.equal(rejected.status, 200);
     assert.equal(rejected.body.request.status, 'rejected');
     assert.equal(rejected.body.request.decisionReason, 'الكمية غير مناسبة حالياً');
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('decision POST alone lazily expires a stale pending request without any inbox GET', () => {
+test('decision POST alone lazily expires a stale pending request without any inbox GET', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-lazy-'));
   const { db, ownerId, product } = setup(dir);
   try {
@@ -208,7 +208,7 @@ test('decision POST alone lazily expires a stale pending request without any inb
     const b = createPartner(db, { ownerId, businessName: 'صيدلية ب', area: 'الحي الثاني' });
     const createdAt = new Date(Date.now() + 1000).toISOString();
     const freshHandler = makeHandler(db, () => new Date(createdAt));
-    const created = freshHandler(req(a, 'POST', '/partner/exchanges', {
+    const created = await freshHandler(req(a, 'POST', '/partner/exchanges', {
       targetProfileId: b.profileId,
       lines: [{ productUnitId: item.baseProductUnitId, quantityNumerator: '1',
         quantityDenominator: '1', unitPriceMinor: '4100' }]
@@ -218,14 +218,14 @@ test('decision POST alone lazily expires a stale pending request without any inb
     assert.equal(db.prepare('SELECT status FROM partner_inbound_requests WHERE id=?').get(requestId).status, 'pending');
     const later = new Date(Date.now() + 24 * 3600 * 1000 + 2000).toISOString();
     const lateHandler = makeHandler(db, () => new Date(later));
-    const decision = lateHandler(req(b, 'POST', `/partner/inbox/${requestId}/decision`, { decision: 'accept' }, { at: later }));
+    const decision = await lateHandler(req(b, 'POST', `/partner/inbox/${requestId}/decision`, { decision: 'accept' }, { at: later }));
     assert.equal(decision.status, 409);
     assert.equal(decision.body.error, 'REQUEST_EXPIRED');
     assert.equal(db.prepare('SELECT status FROM partner_inbound_requests WHERE id=?').get(requestId).status, 'expired');
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('non-partner approved entity cannot reach partner endpoints', () => {
+test('non-partner approved entity cannot reach partner endpoints', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mph-partner-guard-'));
   const { db } = setup(dir);
   try {
@@ -239,7 +239,7 @@ test('non-partner approved entity cannot reach partner endpoints', () => {
     const session = createSession(db, { userId, now: new Date().toISOString() });
     const handler = makeHandler(db, () => new Date(NOW));
     for (const path of ['/partner/directory', '/partner/inbox', '/partner/catalog', '/partner/purchases']) {
-      assert.equal(handler(req(session, 'GET', path)).status, 403);
+      assert.equal((await handler(req(session, 'GET', path))).status, 403);
     }
   } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
 });
