@@ -1,7 +1,7 @@
 import { api, currencyName, promptDialog, startWorkspace } from './platform-shell.js';
 
 const $ = selector => document.querySelector(selector);
-const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canDispatch: false, canRoutePartner: false, routing: null, pendingKeys: new Map() };
+const state = { orders: [], selectedId: null, detail: null, busy: false, couriers: [], canReview: false, canApprove: false, canReviewRx: false, canDispatch: false, canRoutePartner: false, routing: null, pendingKeys: new Map() };
 const labels = {
   submitted: 'جديد', under_review: 'قيد المراجعة', accepted: 'مقبول',
   preparing: 'قيد التجهيز', ready: 'جاهز', dispatched: 'خرج للتوصيل',
@@ -46,8 +46,10 @@ function renderDetail() {
   const lines=(order.lines||[]).map(line=>`<tr><td>${escapeHtml(line.name)}</td><td>${escapeHtml(line.sku)}</td><td>${escapeHtml(line.enteredQuantityNumerator)}/${escapeHtml(line.enteredQuantityDenominator)}</td><td>${escapeHtml(currencyName(line.currencyCode))}</td></tr>`).join('');
   const f=order.fulfillment;
   let actions='';
-  if(state.canReview && order.status==='submitted') actions=actionButton('بدء المراجعة','review');
-  if(state.canReview && order.status==='under_review') actions=actionButton('قبول وحجز المخزون','accept')+actionButton('رفض الطلب','reject',true);
+  const needsApproval = order.approvalRequired ?? (order.approval_required === undefined ? true : order.approval_required === 1);
+  const hasRx = Array.isArray(order.lines) && order.lines.some(line => line.requiresPrescription);
+  const canDecide = needsApproval ? state.canApprove : (state.canReview && (!hasRx || state.canReviewRx));
+  if(canDecide && order.status==='under_review') actions=actionButton('قبول وحجز المخزون','accept')+actionButton('رفض الطلب','reject',true);
   if(state.canDispatch && order.status==='accepted' && f?.status==='pending') actions=actionButton('بدء التجهيز','prepare');
   if(state.canDispatch && order.status==='preparing' && f?.status==='preparing') actions=actionButton('تأكيد الجاهزية','ready');
   if(state.canDispatch && order.status==='ready' && f?.deliveryMethod==='pickup') actions=actionButton('تأكيد استلام العميل','collect');
@@ -219,6 +221,8 @@ $('#partner-routing-refresh')?.addEventListener('click',()=>loadRoutingQueue().c
 
 startWorkspace(user => {
   state.canReview = user.permissions.includes('orders.review');
+  state.canApprove = user.permissions.includes('orders.approve');
+  state.canReviewRx = user.permissions.includes('prescriptions.review');
   state.canDispatch = user.permissions.includes('fulfillment.dispatch');
   state.canRoutePartner = user.permissions.includes('partner_requests.route');
   $('#partner-routing').hidden=!state.canRoutePartner;

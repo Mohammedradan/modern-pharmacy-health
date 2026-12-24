@@ -1,11 +1,12 @@
 import { describeStockShortage } from '../inventory/shortage.js';
-import { hasPermission } from '../services/authorization.js';
+import { AuthorizationError, hasPermission } from '../services/authorization.js';
 import { orderQueue } from './workspace.js';
 import { expireRoutedRequests } from '../partner/service.js';
 import { randomUUID } from 'node:crypto';
 import { authorizePlatformRequest, PlatformPolicyError } from '../runtime/request-policy.js';
 import { getLinkedCustomerForUser, listCustomerSelfOrders, getCustomerSelfOrder, listCustomerSelfAddresses } from '../customers/accounts.js';
 import {
+  DEFAULT_RESERVATION_TTL_MS,assertOrderDecisionPermission,
   OrderConflictError,OrderIdempotencyConflictError,createCustomer,createCustomerAddress,createOrder,
   listOrders,getOrder,reviewOrder,acceptOrder,rejectOrder,cancelOrder,revalidateOrder,
   prepareFulfillment,readyFulfillment,assignCourier,dispatchFulfillment,completePickup,recordCourierOutcome,listCourierAssignments,listCustomerAddresses
@@ -22,9 +23,18 @@ function idempotency(headers) {
 const orderUnits=(db,orderId,shortage)=>orderId&&shortage?db.prepare(`SELECT DISTINCT u.name,CAST(l.conversion_numerator AS TEXT) AS numerator,CAST(l.conversion_denominator AS TEXT) AS denominator
   FROM order_lines l JOIN product_units pu ON pu.id=l.product_unit_id JOIN units u ON u.id=pu.unit_id
   WHERE l.order_id=? AND l.product_id=?`).all(orderId,shortage.productId):[];
+const requestUnits=(db,lines,shortage)=>{
+  if(!Array.isArray(lines)||!shortage) return [];
+  const ids=[...new Set(lines.filter(l=>l?.productId===shortage.productId&&typeof l?.productUnitId==='string').map(l=>l.productUnitId))];
+  if(!ids.length) return [];
+  return db.prepare(`SELECT DISTINCT u.name,CAST(pu.to_base_numerator AS TEXT) AS numerator,CAST(pu.to_base_denominator AS TEXT) AS denominator
+    FROM product_units pu JOIN units u ON u.id=pu.unit_id
+    WHERE pu.product_id=? AND pu.id IN (${ids.map(()=>'?').join(',')})`).all(shortage.productId,...ids);
+};
 function mapError(error,onError,shortageDetails=()=>({})) {
   onError(error);
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
+  if(error instanceof AuthorizationError) return response(403,{error:'FORBIDDEN',message:'لا تملك صلاحية تنفيذ هذا الإجراء.'});
   if(error instanceof OrderIdempotencyConflictError) return response(409,{error:'IDEMPOTENCY_CONFLICT'});
   if(error instanceof OrderConflictError) return response(409,{error:'ORDER_CONFLICT',message:error.message});
   // Stock shortages are raised as RangeError; they must be matched before generic input errors.
@@ -35,7 +45,7 @@ function mapError(error,onError,shortageDetails=()=>({})) {
   return response(500,{error:'INTERNAL_ERROR'});
 }
 export function createOrdersHttpHandlers(db,{
-  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=24*60*60*1000,
+  allowedOrigins,secureCookies=true,clock=()=>new Date(),onError=()=>{},reservationTtlMs=DEFAULT_RESERVATION_TTL_MS,
   defaultCountryCode='+967'
 }={}) {
   if(!db||!Array.isArray(allowedOrigins)||allowedOrigins.length===0) throw new TypeError('Database and explicit allowedOrigins are required.');
@@ -125,7 +135,7 @@ export function createOrdersHttpHandlers(db,{
       if(path==='/api/v1/orders'&&method==='POST') {
         const {identity,branch}=authorize(method,headers,'orders.create');
         return response(201,{order:createOrder(db,{...body,actorUserId:identity.userId,branchId:branch.id,
-          defaultCountryCode,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
+          defaultCountryCode,reservationTtlMs,idempotencyKey:idempotency(headers),now:clock().toISOString()})});
       }
       if(path==='/api/v1/orders'&&method==='GET') {
         const {identity,branch}=authorize(method,headers,'orders.read');
@@ -138,18 +148,32 @@ export function createOrdersHttpHandlers(db,{
       }
       if(orderItem&&method==='GET') {
         const orderId=decodeURIComponent(orderItem[1]);
-        const {branch}=authorize(method,headers,'orders.read',
+        const {identity,branch}=authorize(method,headers,'orders.read',
           ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
-        const order=getOrder(db,{branchId:branch.id,orderId,workspace:query.workspace==='1',now:clock().toISOString()});
+        const order=getOrder(db,{branchId:branch.id,orderId,workspace:query.workspace==='1',viewerUserId:identity.userId,now:clock().toISOString()});
         return order?response(200,{order}):response(404,{error:'ORDER_NOT_FOUND'});
       }
       if(orderAction&&method==='POST') {
         const orderId=decodeURIComponent(orderAction[1]);
-        const {identity,branch}=authorize(method,headers,'orders.review',
-          ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId)));
-        checkBranch(branch);
-        const common={actorUserId:identity.userId,branchId:branch.id,orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         const action=orderAction[2];
+        const isDecision=action==='accept'||action==='reject';
+        let identity, branch;
+        if(isDecision) {
+          ({identity,branch}=authorize(method,headers,'orders.read'));
+          if(!hasPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'orders.review'})
+            && !hasPermission(db,{userId:identity.userId,branchId:branch.id,permissionCode:'orders.approve'})) {
+            throw new PlatformPolicyError(403,'FORBIDDEN','لا تملك صلاحية تنفيذ هذا الإجراء.');
+          }
+          checkBranch(branch);
+          const target=db.prepare('SELECT id,approval_required FROM orders WHERE id=? AND branch_id=?').get(orderId,branch.id);
+          if(!target) throw new PlatformPolicyError(404,'RESOURCE_NOT_FOUND','السجل غير موجود أو غير متاح لك.');
+          assertOrderDecisionPermission(db,{userId:identity.userId,branchId:branch.id,order:target});
+        } else {
+          ({identity,branch}=authorize(method,headers,'orders.review',
+            ({db:database,branchId})=>Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId))));
+          checkBranch(branch);
+        }
+        const common={actorUserId:identity.userId,branchId:branch.id,orderId,idempotencyKey:idempotency(headers),now:clock().toISOString()};
         if(action==='review') return response(200,{result:reviewOrder(db,common)});
         if(action==='accept') return response(200,{result:acceptOrder(db,{...common,reservationTtlMs})});
         if(action==='reject') return response(200,{result:rejectOrder(db,{...common,reason:body.reason})});
@@ -195,7 +219,10 @@ export function createOrdersHttpHandlers(db,{
       }
       return response(404,{error:'NOT_FOUND'});
     } catch(error) {
-      return mapError(error,onError,shortage=>describeStockShortage(db,shortage,orderUnits(db,orderAction&&decodeURIComponent(orderAction[1]),shortage)));
+      return mapError(error,onError,shortage=>describeStockShortage(db,shortage,
+        orderAction
+          ? orderUnits(db,decodeURIComponent(orderAction[1]),shortage)
+          : requestUnits(db,body?.lines,shortage)));
     }
   };
 }

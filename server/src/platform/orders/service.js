@@ -1,16 +1,44 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { partnerReturnBadgeLabel } from '../partner/badges.js';
 import { appendAuditEvent } from '../services/audit.js';
-import { assertPermission } from '../services/authorization.js';
+import { assertPermission, hasPermission } from '../services/authorization.js';
 import { convertToBase } from '../catalog/quantity.js';
 import { resolveProductPrice } from '../catalog/service.js';
 import { getLinkedCustomerForUser } from '../customers/accounts.js';
 import { getEnabledStorefrontSettings, getStorefrontAvailableBase } from '../storefront/service.js';
 import { readStoreSettings } from '../services/settings.js';
-import { reserveStockFefo, releaseStockReservation } from '../inventory/service.js';
+import { reserveStockFefoWithinTransaction, releaseStockReservation } from '../inventory/service.js';
 
+export const DEFAULT_RESERVATION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX = 9_223_372_036_854_775_807n;
 const CHANNELS = new Set(['storefront','counter','phone','manual','api']);
+
+export function orderRequiresPrescription(db, orderId) {
+  return Boolean(db.prepare('SELECT 1 FROM order_lines WHERE order_id=? AND requires_prescription=1 LIMIT 1').get(orderId));
+}
+
+export function canDecideOrder(db, { userId, branchId, order }) {
+  if (!order) return false;
+  if (order.approval_required === 1) {
+    return hasPermission(db, { userId, permissionCode: 'orders.approve', branchId });
+  }
+  if (!hasPermission(db, { userId, permissionCode: 'orders.review', branchId })) return false;
+  if (orderRequiresPrescription(db, order.id)) {
+    return hasPermission(db, { userId, permissionCode: 'prescriptions.review', branchId });
+  }
+  return true;
+}
+
+export function assertOrderDecisionPermission(db, { userId, branchId, order }) {
+  if (order.approval_required === 1) {
+    assertPermission(db, { userId, permissionCode: 'orders.approve', branchId });
+    return;
+  }
+  assertPermission(db, { userId, permissionCode: 'orders.review', branchId });
+  if (orderRequiresPrescription(db, order.id)) {
+    assertPermission(db, { userId, permissionCode: 'prescriptions.review', branchId });
+  }
+}
 
 export class OrderIdempotencyConflictError extends Error {
   constructor() { super('The order idempotency key was used for a different request.'); this.code='IDEMPOTENCY_CONFLICT'; }
@@ -228,7 +256,9 @@ export function listCustomerAddresses(db,{branchId,customerId}) {
 export function createOrder(db,{actorUserId,branchId,channel='manual',customerId=null,deliveryMethod='pickup',
   currencyCode='YER',contactName,contactPhone,deliveryAddress=null,deliveryNotes=null,externalReference=null,lines,
   idempotencyKey,now=new Date().toISOString(),defaultCountryCode='+967',customerSelfService=false,expectedReview,
-  partnerProfileId=null,frozenLinePrices=null}) {
+  partnerProfileId=null,frozenLinePrices=null,reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
+  const ttl=Number(reservationTtlMs);
+  if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const selfService = customerSelfService === true;
   if (customerSelfService !== false && typeof customerSelfService !== 'boolean') throw new TypeError('customerSelfService must be a boolean.');
   const partnerPurchase = partnerProfileId !== null && partnerProfileId !== undefined;
@@ -315,13 +345,18 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
     const orderId=randomUUID();
     // Storefront delivery orders carry the configured delivery fee; tax is
     // finalized once the line subtotal is known (see below).
-    const storeCheckout = selfService ? readStoreSettings(db) : null;
+    // Partner wholesale orders always require management approval regardless of policy.
+    const storePolicySettings = readStoreSettings(db);
+    const approvalRequired = partnerPurchase
+      ? 1
+      : (storePolicySettings.orderApprovalPolicy === 'auto_standard' ? 0 : 1);
+    const storeCheckout = selfService ? storePolicySettings : null;
     const deliveryFeeMinor = storeCheckout && deliveryMethod==='delivery'
       ? BigInt(storeCheckout.deliveryFeeMinor) : 0n;
     if (deliveryFeeMinor > MAX) throw new RangeError('Delivery fee exceeds SQLite integer range.');
-    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,partner_profile_id,status,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    db.prepare('INSERT INTO orders(id,branch_id,order_number,channel,external_reference,customer_id,partner_profile_id,status,approval_required,delivery_method,currency_code,contact_name,contact_phone,delivery_address,delivery_notes,delivery_fee_minor,tax_minor,submitted_at,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(orderId,branchId,orderNumber,channel,optionalText(externalReference,'externalReference',160),customerId,
-        partnerPurchase?partnerProfileId:null,'submitted',deliveryMethod,
+        partnerPurchase?partnerProfileId:null,'submitted',approvalRequired,deliveryMethod,
         currencyCode,name,phone.display??phone.normalized,address,optionalText(deliveryNotes,'deliveryNotes',500),
         deliveryFeeMinor,0n,at,actorUserId,actorUserId,at,at);
     const insertLine=db.prepare('INSERT INTO order_lines(id,order_id,branch_id,line_no,product_id,product_unit_id,unit_version_no,conversion_numerator,conversion_denominator,entered_quantity_numerator,entered_quantity_denominator,base_quantity,sku_snapshot,product_name_snapshot,requires_prescription,quoted_unit_price_minor,currency_code,price_source,quoted_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -378,41 +413,80 @@ export function createOrder(db,{actorUserId,branchId,channel='manual',customerId
       }
       for (const [productId, requestedBase] of requestedBaseByProduct) {
         if (getStorefrontAvailableBase(db,branchId,productId,at) < requestedBase) {
-          throw new OrderConflictError('Insufficient available stock for one or more storefront products.');
+          const willAutoAccept = approvalRequired === 0 && !savedLines.some(line => line.requiresPrescription);
+          if (!willAutoAccept) {
+            throw new OrderConflictError('Insufficient available stock for one or more storefront products.');
+          }
         }
       }
     }
+    const hasPrescriptionLine = savedLines.some(line => line.requiresPrescription);
     orderEvent(db,{orderId,branchId,actorUserId,eventType:'submitted',toStatus:'submitted',
-      event:{channel,deliveryMethod,lineCount:savedLines.length,
+      event:{channel,deliveryMethod,lineCount:savedLines.length,approvalRequired:approvalRequired===1,
+        requiresPrescription:hasPrescriptionLine,
         ...(partnerPurchase ? {partnerProfileId,pricing:'wholesale'} : {})},now:at});
     audit(db,{actorUserId,branchId,action:'order.submitted',type:'order',id:orderId,
-      after:{orderNumber,status:'submitted',lineCount:savedLines.length,
+      after:{orderNumber,status:'submitted',approvalRequired:approvalRequired===1,
+        requiresPrescription:hasPrescriptionLine,lineCount:savedLines.length,
         ...(partnerPurchase ? {partnerProfileId,pricing:'wholesale'} : {})},now:at});
-    return {id:orderId,branchId,orderNumber,status:'submitted',deliveryMethod,currencyCode,lines:savedLines,
-      submittedAt:at,deliveryFeeMinor:String(deliveryFeeMinor),taxMinor:String(taxMinor),
-      ...(partnerPurchase ? {partnerProfileId} : {})};
+    if (approvalRequired === 0 && !hasPrescriptionLine) {
+      const reservationLines = orderLinesForReservation(db, orderId);
+      const reservation = reserveStockFefoWithinTransaction(db, {
+        actorUserId, branchId, sourceType: 'order', sourceId: orderId, lines: reservationLines,
+        expiresAt: new Date(Date.parse(at) + ttl).toISOString(), now: at,
+        skipPermissionCheck: true,
+        assertSourceAccess: ({ db: database, branchId: bId, sourceType, sourceId, action }) =>
+          action === 'create' && sourceType === 'order' &&
+          Boolean(database.prepare('SELECT 1 FROM orders WHERE id=? AND branch_id=?').get(sourceId, bId))
+      });
+      db.prepare("UPDATE orders SET status='accepted',accepted_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+        .run(at, actorUserId, at, orderId, branchId);
+      const fulfillmentId = randomUUID();
+      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,1,?,?,?,?,?)')
+        .run(fulfillmentId, branchId, orderId, 'pending', deliveryMethod, actorUserId, at, at);
+      orderEvent(db, { orderId, branchId, actorUserId, eventType: 'accepted', fromStatus: 'submitted', toStatus: 'accepted',
+        event: { reservationId: reservation.id, fulfillmentId, autoAccepted: true }, now: at });
+      audit(db, { actorUserId, branchId, action: 'order.accepted', type: 'order', id: orderId,
+        after: { reservationId: reservation.id, fulfillmentId, autoAccepted: true }, now: at });
+      return { id: orderId, branchId, orderNumber, status: 'accepted', approvalRequired: false,
+        deliveryMethod, currencyCode, lines: savedLines, submittedAt: at,
+        deliveryFeeMinor: String(deliveryFeeMinor), taxMinor: String(taxMinor),
+        reservation, fulfillmentId };
+    }
+    db.prepare("UPDATE orders SET status='under_review',reviewed_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+      .run(at, actorUserId, at, orderId, branchId);
+    orderEvent(db, { orderId, branchId, actorUserId, eventType: 'under_review', fromStatus: 'submitted', toStatus: 'under_review',
+      event: { approvalRequired: approvalRequired === 1, requiresPrescription: hasPrescriptionLine }, now: at });
+    audit(db, { actorUserId, branchId, action: 'order.under_review', type: 'order', id: orderId,
+      after: { fromStatus: 'submitted', toStatus: 'under_review',
+        approvalRequired: approvalRequired === 1, requiresPrescription: hasPrescriptionLine }, now: at });
+    return { id: orderId, branchId, orderNumber, status: 'under_review',
+      approvalRequired: approvalRequired === 1, deliveryMethod, currencyCode, lines: savedLines,
+      submittedAt: at, deliveryFeeMinor: String(deliveryFeeMinor), taxMinor: String(taxMinor),
+      ...(partnerPurchase ? { partnerProfileId } : {}) };
   });
 }
 
 export function createStorefrontOrder(db, {
   actorUserId, branchId, deliveryMethod, deliveryAddress = null,
-  deliveryNotes = null, lines, expectedReview, idempotencyKey, now = new Date().toISOString()
+  deliveryNotes = null, lines, expectedReview, idempotencyKey, now = new Date().toISOString(),
+  reservationTtlMs = DEFAULT_RESERVATION_TTL_MS
 }) {
   return createOrder(db, {
     actorUserId, branchId, channel: 'storefront', deliveryMethod,
     deliveryAddress, deliveryNotes, lines, idempotencyKey, now,
-    customerSelfService: true, expectedReview
+    customerSelfService: true, expectedReview, reservationTtlMs
   });
 }
 
 export function listOrders(db,{branchId,limit=50,status=null}={}) {
   if(!Number.isSafeInteger(limit)||limit<1||limit>100) throw new RangeError('limit must be between 1 and 100.');
   if(status!==null&&!['submitted','under_review','accepted','preparing','ready','dispatched','delivered','rejected','cancelled','delivery_failed','needs_revalidation'].includes(status)) throw new TypeError('Invalid order status filter.');
-  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,partner_return_badge AS returnBadgeCode,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
+  return db.prepare('SELECT id,order_number AS orderNumber,channel,customer_id AS customerId,status,approval_required AS approvalRequiredRaw,delivery_method AS deliveryMethod,currency_code AS currencyCode,contact_name AS contactName,contact_phone AS contactPhone,partner_return_badge AS returnBadgeCode,submitted_at AS submittedAt,updated_at AS updatedAt FROM orders WHERE branch_id=? AND (? IS NULL OR status=?) ORDER BY submitted_at DESC,id DESC LIMIT ?')
     .all(branchId,status,status,limit)
-    .map(({returnBadgeCode,...row})=>({...row,partnerReturnBadge:partnerReturnBadgeLabel(returnBadgeCode)}));
+    .map(({returnBadgeCode,approvalRequiredRaw,...row})=>({...row,approvalRequired:approvalRequiredRaw===1,partnerReturnBadge:partnerReturnBadgeLabel(returnBadgeCode)}));
 }
-export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toISOString()}) {
+export function getOrder(db,{branchId,orderId,workspace=false,viewerUserId=null,now=new Date().toISOString()}) {
   const order=db.prepare('SELECT * FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
   if(!order) return null;
   const lineStmt=db.prepare('SELECT id,line_no AS lineNo,product_id AS productId,product_unit_id AS productUnitId,unit_version_no AS unitVersionNo,CAST(conversion_numerator AS TEXT) AS conversionNumerator,CAST(conversion_denominator AS TEXT) AS conversionDenominator,CAST(entered_quantity_numerator AS TEXT) AS enteredQuantityNumerator,CAST(entered_quantity_denominator AS TEXT) AS enteredQuantityDenominator,CAST(base_quantity AS TEXT) AS baseQuantity,sku_snapshot AS sku,product_name_snapshot AS name,CAST(quoted_unit_price_minor AS TEXT) AS quotedUnitPriceMinor,requires_prescription AS requiresPrescription,currency_code AS currencyCode,price_source AS priceSource,quoted_at AS quotedAt FROM order_lines WHERE order_id=? ORDER BY line_no');
@@ -439,11 +513,14 @@ export function getOrder(db,{branchId,orderId,workspace=false,now=new Date().toI
       FROM sales s LEFT JOIN invoices i ON i.sale_id=s.id AND i.branch_id=s.branch_id
       WHERE s.branch_id=? AND s.source_order_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 1`)
       .get(branchId,orderId)??null;
-    return {...order,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
+    const canDecide=viewerUserId?canDecideOrder(db,{userId:viewerUserId,branchId,order}):undefined;
+    return {...order,approvalRequired:order.approval_required===1,
+      ...(canDecide===undefined?{}:{canDecide}),
+      partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),
       lines:lines.map(l=>({...l,unit:names.get(l.id)})),events,fulfillment,hold,scale,sale,
       handoverReady:Boolean(settledSale(db,branchId,orderId))};
   }
-  return {...order,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),lines,events,fulfillment};
+  return {...order,approvalRequired:order.approval_required===1,partnerReturnBadge:partnerReturnBadgeLabel(order.partner_return_badge),lines,events,fulfillment};
 }
 function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,operation,toStatus,fromStatuses,permissionCode,reason=null}) {
   const at=iso(now);
@@ -463,9 +540,27 @@ function simpleTransition(db,{actorUserId,branchId,orderId,idempotencyKey,now,op
 export function reviewOrder(db,input) {
   return simpleTransition(db,{...input,operation:'order.review',toStatus:'under_review',fromStatuses:['submitted'],permissionCode:'orders.review'});
 }
-export function rejectOrder(db,input) {
-  const reason=text(input.reason,'reason',500);
-  return simpleTransition(db,{...input,reason,operation:'order.reject',toStatus:'rejected',fromStatuses:['under_review'],permissionCode:'orders.review'});
+export function rejectOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),why=text(reason,'reason',500);
+  return commandTx(db,{actorUserId,branchId,operation:'order.reject',idempotencyKey,
+    request:{orderId,toStatus:'rejected',reason:why},now:at},()=>{
+    const order=db.prepare('SELECT id,status,approval_required FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+    if(!order) {
+      if(!hasPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId}) &&
+         !hasPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId})) {
+        assertPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId});
+      }
+      throw new OrderConflictError('Order is unavailable.');
+    }
+    assertOrderDecisionPermission(db,{userId:actorUserId,branchId,order});
+    if(order.status==='rejected') return {id:orderId,status:'rejected',changed:false};
+    if(order.status!=='under_review') throw new OrderConflictError('Order cannot move from '+order.status+' to rejected.');
+    db.prepare("UPDATE orders SET status='rejected',updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+      .run(actorUserId,at,orderId,branchId);
+    orderEvent(db,{orderId,branchId,actorUserId,eventType:'rejected',fromStatus:order.status,toStatus:'rejected',reason:why,event:{},now:at});
+    audit(db,{actorUserId,branchId,action:'order.rejected',type:'order',id:orderId,after:{fromStatus:order.status,toStatus:'rejected',reason:why},now:at});
+    return {id:orderId,status:'rejected',changed:true};
+  });
 }
 export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {
   const at=iso(now),why=text(reason,'reason',500),request={orderId,reason:why};
@@ -511,54 +606,49 @@ export function revalidateOrder(db,{actorUserId,branchId,orderId,reason,idempote
   });
 }
 
-export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=15*60*1000}) {
+export function acceptOrder(db,{actorUserId,branchId,orderId,idempotencyKey,now=new Date().toISOString(),reservationTtlMs=DEFAULT_RESERVATION_TTL_MS}) {
   const at=iso(now),ttl=Number(reservationTtlMs);
-  if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>24*60*60*1000) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
+  if(!Number.isSafeInteger(ttl)||ttl<60_000||ttl>DEFAULT_RESERVATION_TTL_MS) throw new RangeError('Reservation TTL must be between one minute and 24 hours.');
   const request={orderId,reservationTtlMs:ttl};
-  assertPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId});
-  const begun=beginResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at});
-  if(begun.replay) return begun.replay;
-  const order=db.prepare('SELECT status FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
-  if(!order) throw new OrderConflictError('Order is unavailable.');
-  if(order.status==='accepted') {
-    const current=activeReservation(db,branchId,orderId);
-    if(!current||Date.parse(current.expiresAt)<=Date.parse(at)) throw new OrderConflictError('Accepted order reservation has expired and requires revalidation.');
-    return finishResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},
-      ()=>({id:orderId,status:'accepted',reservation:current,alreadyAccepted:true}));
-  }
-  if(order.status!=='under_review') throw new OrderConflictError('Only an order under review can be accepted.');
-  const requiresPrescription=db.prepare('SELECT 1 FROM order_lines WHERE order_id=? AND requires_prescription=1 LIMIT 1').get(orderId);
-  if(requiresPrescription){
-    const approved=db.prepare("SELECT 1 FROM prescriptions p JOIN orders o ON o.id=p.order_id AND o.branch_id=p.branch_id AND o.customer_id=p.customer_id WHERE p.order_id=? AND p.branch_id=? AND p.status='approved' LIMIT 1").get(orderId,branchId);
-    if(!approved)throw new OrderConflictError('A pharmacist-approved prescription is required before this order can be accepted.');
-  }
-  const lines=orderLinesForReservation(db,orderId);
-  const reservation=reserveStockFefo(db,{actorUserId,branchId,sourceType:'order',sourceId:orderId,lines,
-    expiresAt:new Date(Date.parse(at)+ttl).toISOString(),idempotencyKey:key(idempotencyKey),now:at,assertSourceAccess:sourceAccess});
-  if(!reservation?.expiresAt||Date.parse(reservation.expiresAt)<=Date.parse(at)) {
-    throw new OrderConflictError('Reservation expired before order acceptance could complete.');
-  }
-  try {
-    return finishResumableCommand(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},()=>{
-      const current=db.prepare('SELECT status,delivery_method FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
-      if(!current||current.status!=='under_review') throw new OrderConflictError('Order state changed before acceptance completed.');
-      db.prepare("UPDATE orders SET status='accepted',accepted_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
-        .run(at,actorUserId,at,orderId,branchId);
-      const fulfillmentId=randomUUID();
-      const revisionNo=db.prepare('SELECT COALESCE(MAX(revision_no),0)+1 AS next FROM fulfillments WHERE order_id=?').get(orderId).next;
-      db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-        .run(fulfillmentId,branchId,orderId,revisionNo,'pending',current.delivery_method,actorUserId,at,at);
-      orderEvent(db,{orderId,branchId,actorUserId,eventType:'accepted',fromStatus:'under_review',toStatus:'accepted',
-        event:{reservationId:reservation.id,fulfillmentId},now:at});
-      audit(db,{actorUserId,branchId,action:'order.accepted',type:'order',id:orderId,
-        after:{reservationId:reservation.id,fulfillmentId},now:at});
-      return {id:orderId,status:'accepted',reservation,fulfillmentId};
-    });
-  } catch(error) {
-    releaseStockReservation(db,{actorUserId,branchId,reservationId:reservation.id,
-      idempotencyKey:childKey(idempotencyKey,'accept-compensation'),now:at,assertSourceAccess:sourceAccess});
-    throw error;
-  }
+  return commandTx(db,{actorUserId,branchId,operation:'order.accept',idempotencyKey,request,now:at},()=>{
+    const order=db.prepare('SELECT id,status,approval_required,delivery_method FROM orders WHERE id=? AND branch_id=?').get(orderId,branchId);
+    if(!order) {
+      if(!hasPermission(db,{userId:actorUserId,permissionCode:'orders.review',branchId}) &&
+         !hasPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId})) {
+        assertPermission(db,{userId:actorUserId,permissionCode:'orders.approve',branchId});
+      }
+      throw new OrderConflictError('Order is unavailable.');
+    }
+    assertOrderDecisionPermission(db,{userId:actorUserId,branchId,order});
+    if(order.status==='accepted') {
+      const current=activeReservation(db,branchId,orderId);
+      if(!current||Date.parse(current.expiresAt)<=Date.parse(at)) throw new OrderConflictError('Accepted order reservation has expired and requires revalidation.');
+      return {id:orderId,status:'accepted',reservation:current,alreadyAccepted:true};
+    }
+    if(order.status!=='under_review') throw new OrderConflictError('Only an order under review can be accepted.');
+    const requiresPrescription=orderRequiresPrescription(db,orderId);
+    if(requiresPrescription){
+      const approved=db.prepare("SELECT 1 FROM prescriptions p JOIN orders o ON o.id=p.order_id AND o.branch_id=p.branch_id AND o.customer_id=p.customer_id WHERE p.order_id=? AND p.branch_id=? AND p.status='approved' LIMIT 1").get(orderId,branchId);
+      if(!approved)throw new OrderConflictError('A pharmacist-approved prescription is required before this order can be accepted.');
+    }
+    const lines=orderLinesForReservation(db,orderId);
+    const reservation=reserveStockFefoWithinTransaction(db,{actorUserId,branchId,sourceType:'order',sourceId:orderId,lines,
+      expiresAt:new Date(Date.parse(at)+ttl).toISOString(),now:at,assertSourceAccess:sourceAccess,skipPermissionCheck:true});
+    if(!reservation?.expiresAt||Date.parse(reservation.expiresAt)<=Date.parse(at)) {
+      throw new OrderConflictError('Reservation expired before order acceptance could complete.');
+    }
+    db.prepare("UPDATE orders SET status='accepted',accepted_at=?,updated_by=?,updated_at=? WHERE id=? AND branch_id=?")
+      .run(at,actorUserId,at,orderId,branchId);
+    const fulfillmentId=randomUUID();
+    const revisionNo=db.prepare('SELECT COALESCE(MAX(revision_no),0)+1 AS next FROM fulfillments WHERE order_id=?').get(orderId).next;
+    db.prepare('INSERT INTO fulfillments(id,branch_id,order_id,revision_no,status,delivery_method,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(fulfillmentId,branchId,orderId,revisionNo,'pending',order.delivery_method,actorUserId,at,at);
+    orderEvent(db,{orderId,branchId,actorUserId,eventType:'accepted',fromStatus:'under_review',toStatus:'accepted',
+      event:{reservationId:reservation.id,fulfillmentId},now:at});
+    audit(db,{actorUserId,branchId,action:'order.accepted',type:'order',id:orderId,
+      after:{reservationId:reservation.id,fulfillmentId},now:at});
+    return {id:orderId,status:'accepted',reservation,fulfillmentId};
+  });
 }
 
 export function cancelOrder(db,{actorUserId,branchId,orderId,reason,idempotencyKey,now=new Date().toISOString()}) {

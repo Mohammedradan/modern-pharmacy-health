@@ -336,6 +336,66 @@ export function adjustStock(db,{actorUserId,branchId,batchId,productId,locationI
   });
 }
 
+export function reserveStockFefoWithinTransaction(db,{actorUserId,branchId,sourceType='order',sourceId,lines,expiresAt,
+  assertSourceAccess=null,skipPermissionCheck=false,now=new Date().toISOString()}) {
+  const at=iso(now), expiry=iso(expiresAt,'expiresAt');
+  if(expiry<=at) throw new TypeError('Reservation expiry must be in the future.');
+  if(sourceType!=='order') throw new TypeError('M4 reservations must reference an order.');
+  if(!Array.isArray(lines) || !lines.length || lines.length>100) throw new TypeError('Reservation lines are required.');
+  const normalized=lines.map(line=>({productId:text(line.productId,'productId'),quantityBase:positive(line.quantityBase,'quantityBase').toString()}));
+  if(!skipPermissionCheck) permission(db,actorUserId,branchId,'orders.reservation.manage');
+  expireReservationsTx(db,branchId,actorUserId,at);
+  const source=text(sourceId,'sourceId');
+  if (assertSourceAccess && assertSourceAccess({db,action:'create',actorUserId,branchId,sourceType,sourceId:source}) !== true) {
+    const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
+  }
+  const active=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type=? AND source_id=? AND status='active'")
+    .get(branchId,sourceType,source);
+  if(active) throw new Error('An active reservation already exists for this source.');
+  const reservationId=randomUUID();
+  db.prepare(`INSERT INTO stock_reservations(id,branch_id,source_type,source_id,status,expires_at,created_by,created_at)
+    VALUES(?,?,?,?,'active',?,?,?)`).run(reservationId,branchId,text(sourceType,'sourceType'),source,expiry,actorUserId,at);
+  const allocations=[];
+  for(const line of normalized) {
+    const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(line.productId);
+    if(!product || product.is_active!==1) throw new Error('Reservation product is unavailable.');
+    let remaining=BigInt(line.quantityBase);
+    const candidates=readBigStatement(db.prepare(`SELECT b.id AS batch_id,b.expiry_date,b.received_at,ib.location_id,ib.on_hand_base,ib.reserved_base
+      FROM inventory_balances ib JOIN batches b ON b.id=ib.batch_id
+      JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
+      WHERE ib.branch_id=? AND ib.product_id=? AND sl.is_active=1 AND sl.location_type='saleable'
+        AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
+        AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
+        AND ib.on_hand_base>ib.reserved_base
+      ORDER BY CASE WHEN ?='batch_expiry_required' AND b.expiry_date IS NULL THEN 1 ELSE 0 END,
+        CASE WHEN ?='batch_expiry_required' THEN b.expiry_date END,b.received_at,b.id`))
+      .all(branchId,line.productId,at.slice(0,10),product.tracking_policy,product.tracking_policy,product.tracking_policy);
+    for(const candidate of candidates) {
+      if(remaining===0n) break;
+      const available=BigInt(candidate.on_hand_base)-BigInt(candidate.reserved_base);
+      const allocated=available<remaining?available:remaining;
+      if(allocated<=0n) continue;
+      const lineId=randomUUID();
+      db.prepare(`INSERT INTO stock_reservation_lines(id,reservation_id,branch_id,location_id,product_id,batch_id,quantity_base,created_at)
+        VALUES(?,?,?,?,?,?,?,?)`).run(lineId,reservationId,branchId,candidate.location_id,line.productId,candidate.batch_id,allocated,at);
+      changeBalance(db,{branchId,locationId:candidate.location_id,productId:line.productId,batchId:candidate.batch_id,
+        reservedDelta:allocated,now:at});
+      allocations.push({productId:line.productId,batchId:candidate.batch_id,locationId:candidate.location_id,quantityBase:allocated.toString(),
+        expiryDate:candidate.expiry_date});
+      remaining-=allocated;
+    }
+    if(remaining>0n) {
+      const sum=rows=>String(rows.filter(row=>row.productId===line.productId).reduce((total,row)=>total+BigInt(row.quantityBase),0n));
+      // The product is exhausted here, so what was allocated is all that was available.
+      throw Object.assign(new RangeError(`Insufficient eligible stock for product ${line.productId}.`),{shortage:{
+        productId:line.productId,requestedBase:sum(normalized),availableBase:sum(allocations)}});
+    }
+  }
+  appendAudit(db,actorUserId,branchId,'inventory.reservation.created','stock_reservation',reservationId,
+    {sourceType,sourceId:source,expiresAt:expiry,allocations},at);
+  return {id:reservationId,status:'active',expiresAt:expiry,allocations};
+}
+
 export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sourceId,lines,expiresAt,
   idempotencyKey,assertSourceAccess=null,now=new Date().toISOString()}) {
   const at=iso(now), expiry=iso(expiresAt,'expiresAt');
@@ -344,59 +404,9 @@ export function reserveStockFefo(db,{actorUserId,branchId,sourceType='order',sou
   if(!Array.isArray(lines) || !lines.length || lines.length>100) throw new TypeError('Reservation lines are required.');
   const normalized=lines.map(line=>({productId:text(line.productId,'productId'),quantityBase:positive(line.quantityBase,'quantityBase').toString()}));
   return tx(db,{actorUserId,branchId,operation:'inventory.reservation.create',key:idempotencyKey,
-    request:{sourceType,sourceId,lines:normalized,expiresAt:expiry},now:at},()=>{
-    permission(db,actorUserId,branchId,'orders.reservation.manage');
-    expireReservationsTx(db,branchId,actorUserId,at);
-    const source=text(sourceId,'sourceId');
-    if (assertSourceAccess && assertSourceAccess({db,action:'create',actorUserId,branchId,sourceType,sourceId:source}) !== true) {
-      const error=new Error('Reservation source is not authorized.'); error.code='RESERVATION_SOURCE_NOT_FOUND'; throw error;
-    }
-    const active=db.prepare("SELECT id FROM stock_reservations WHERE branch_id=? AND source_type=? AND source_id=? AND status='active'")
-      .get(branchId,sourceType,source);
-    if(active) throw new Error('An active reservation already exists for this source.');
-    const reservationId=randomUUID();
-    db.prepare(`INSERT INTO stock_reservations(id,branch_id,source_type,source_id,status,expires_at,created_by,created_at)
-      VALUES(?,?,?,?,'active',?,?,?)`).run(reservationId,branchId,text(sourceType,'sourceType'),source,expiry,actorUserId,at);
-    const allocations=[];
-    for(const line of normalized) {
-      const product=db.prepare('SELECT tracking_policy,is_active FROM products WHERE id=?').get(line.productId);
-      if(!product || product.is_active!==1) throw new Error('Reservation product is unavailable.');
-      let remaining=BigInt(line.quantityBase);
-      const candidates=readBigStatement(db.prepare(`SELECT b.id AS batch_id,b.expiry_date,b.received_at,ib.location_id,ib.on_hand_base,ib.reserved_base
-        FROM inventory_balances ib JOIN batches b ON b.id=ib.batch_id
-        JOIN stock_locations sl ON sl.id=ib.location_id AND sl.branch_id=ib.branch_id
-        WHERE ib.branch_id=? AND ib.product_id=? AND sl.is_active=1 AND sl.location_type='saleable'
-          AND b.status='active' AND (b.expiry_date IS NULL OR b.expiry_date>?)
-          AND (?<>'batch_expiry_required' OR b.expiry_date IS NOT NULL)
-          AND ib.on_hand_base>ib.reserved_base
-        ORDER BY CASE WHEN ?='batch_expiry_required' AND b.expiry_date IS NULL THEN 1 ELSE 0 END,
-          CASE WHEN ?='batch_expiry_required' THEN b.expiry_date END,b.received_at,b.id`))
-        .all(branchId,line.productId,at.slice(0,10),product.tracking_policy,product.tracking_policy,product.tracking_policy);
-      for(const candidate of candidates) {
-        if(remaining===0n) break;
-        const available=BigInt(candidate.on_hand_base)-BigInt(candidate.reserved_base);
-        const allocated=available<remaining?available:remaining;
-        if(allocated<=0n) continue;
-        const lineId=randomUUID();
-        db.prepare(`INSERT INTO stock_reservation_lines(id,reservation_id,branch_id,location_id,product_id,batch_id,quantity_base,created_at)
-          VALUES(?,?,?,?,?,?,?,?)`).run(lineId,reservationId,branchId,candidate.location_id,line.productId,candidate.batch_id,allocated,at);
-        changeBalance(db,{branchId,locationId:candidate.location_id,productId:line.productId,batchId:candidate.batch_id,
-          reservedDelta:allocated,now:at});
-        allocations.push({productId:line.productId,batchId:candidate.batch_id,locationId:candidate.location_id,quantityBase:allocated.toString(),
-          expiryDate:candidate.expiry_date});
-        remaining-=allocated;
-      }
-      if(remaining>0n) {
-        const sum=rows=>String(rows.filter(row=>row.productId===line.productId).reduce((total,row)=>total+BigInt(row.quantityBase),0n));
-        // The product is exhausted here, so what was allocated is all that was available.
-        throw Object.assign(new RangeError(`Insufficient eligible stock for product ${line.productId}.`),{shortage:{
-          productId:line.productId,requestedBase:sum(normalized),availableBase:sum(allocations)}});
-      }
-    }
-    appendAudit(db,actorUserId,branchId,'inventory.reservation.created','stock_reservation',reservationId,
-      {sourceType,sourceId:source,expiresAt:expiry,allocations},at);
-    return {id:reservationId,status:'active',expiresAt:expiry,allocations};
-  });
+    request:{sourceType,sourceId,lines:normalized,expiresAt:expiry},now:at},()=>
+    reserveStockFefoWithinTransaction(db,{actorUserId,branchId,sourceType,sourceId,lines:normalized,
+      expiresAt:expiry,assertSourceAccess,now:at}));
 }
 
 export function releaseStockReservation(db,{actorUserId,branchId,reservationId,idempotencyKey,

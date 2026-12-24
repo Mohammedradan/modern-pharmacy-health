@@ -28,6 +28,7 @@ const settings = {
   deliveryFeeMinor: 0,
   minimumOrderMinor: 0,
   ordersEnabled: true,
+  orderApprovalPolicy: 'manual_approval',
   maintenanceMode: false,
   announcement: '',
   expiryAlertDays: 90,
@@ -70,6 +71,7 @@ it('parses Arabic integer units and submits only changed general fields with the
       deliveryFeeMinor: '۲۵۰۵۰',
       minimumOrderMinor: '0',
       announcement: '  ',
+      orderApprovalPolicy: 'manual_approval',
     }),
   );
   expect(patch).toEqual({ taxRateBp: 500, deliveryFeeMinor: 25050, ordersEnabled: false });
@@ -136,4 +138,23 @@ it('pins audit paging to the viewer and branch with encoded filters', async () =
     '/admin/audit-logs?limit=25&actor=A+%26+B&after=stamp%7Cid',
     expect.objectContaining({ expectedViewer: 'owner', expectedBranch: 'branch', method: 'GET' }),
   );
+});
+it('submits orderApprovalPolicy changes and renders Arabic audit diff labels', () => {
+  const patch = payload(
+    'orders',
+    { ...settings },
+    { ...settings, orderApprovalPolicy: 'auto_standard' },
+  );
+  expect(patch).toMatchObject({
+    orderApprovalPolicy: 'auto_standard',
+    expectedSettings: settings,
+  });
+  const policyEvent: Page['events'][number] = {
+    ...event,
+    before: settings,
+    after: { ...settings, orderApprovalPolicy: 'auto_standard' },
+  };
+  render(<Diff event={policyEvent} />);
+  expect(screen.getByText('سياسة قبول الطلبات')).toBeTruthy();
+  expect(screen.getByText('auto_standard')).toBeTruthy();
 });

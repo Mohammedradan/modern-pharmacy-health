@@ -282,28 +282,31 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                   { label: 'وقت الطلب', cell: (r) => date(r.sortAt) },
                   {
                     label: 'الإجراء',
-                    cell: (r) => (
-                      <div className="dispatch-row-actions">
-                        {data.review && r.status === 'submitted' && (
-                          <Button className="quiet" onClick={() => select({ row: r, action: 'review' })}>
-                            مراجعة
+                    cell: (r) => {
+                      const canDecide =
+                        r.canDecide !== undefined
+                          ? r.canDecide
+                          : r.approvalRequired === false
+                            ? data.review
+                            : Boolean(data.approve ?? data.review);
+                      return (
+                        <div className="dispatch-row-actions">
+                          {canDecide && r.status === 'under_review' && (
+                            <>
+                              <Button className="quiet" onClick={() => select({ row: r, action: 'accept' })}>
+                                قبول
+                              </Button>
+                              <Button className="negative" onClick={() => select({ row: r, action: 'reject' })}>
+                                رفض
+                              </Button>
+                            </>
+                          )}
+                          <Button className="quiet" onClick={() => details(r)}>
+                            التفاصيل
                           </Button>
-                        )}
-                        {data.review && r.status === 'under_review' && (
-                          <>
-                            <Button className="quiet" onClick={() => select({ row: r, action: 'accept' })}>
-                              قبول
-                            </Button>
-                            <Button className="negative" onClick={() => select({ row: r, action: 'reject' })}>
-                              رفض
-                            </Button>
-                          </>
-                        )}
-                        <Button className="quiet" onClick={() => details(r)}>
-                          التفاصيل
-                        </Button>
-                      </div>
-                    ),
+                        </div>
+                      );
+                    },
                   },
                 ]}
               />
@@ -323,6 +326,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
           branchName={branchName}
           rights={{
             review: !!data?.review,
+            approve: data?.approve,
             dispatch: !!data?.dispatch,
             sales: permissions.includes('sales.sale.post'),
           }}

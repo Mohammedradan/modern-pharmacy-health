@@ -217,8 +217,8 @@ test('admin dashboard routes a customer order into the unified partner inbox wit
   assert.equal(partnerRoutes.status, 403, JSON.stringify(partnerRoutes.body));
 
   // Original order status is untouched; routing is recorded via append-only events and audit.
-  assert.equal(f.db.prepare('SELECT status,partner_routed_profile_id,partner_return_badge FROM orders WHERE id=?').get(order.id).status, 'submitted');
-  assert.equal(f.db.prepare('SELECT event_type FROM order_events WHERE order_id=? ORDER BY rowid').all(order.id).map(r => r.event_type).join(','), 'submitted,partner_routed');
+  assert.equal(f.db.prepare('SELECT status,partner_routed_profile_id,partner_return_badge FROM orders WHERE id=?').get(order.id).status, 'under_review');
+  assert.equal(f.db.prepare('SELECT event_type FROM order_events WHERE order_id=? ORDER BY rowid').all(order.id).map(r => r.event_type).join(','), 'submitted,under_review,partner_routed');
 });
 
 test('treatment request requires explicit patient consent and discloses only minimal medication or price-book lines', async t => {
@@ -338,7 +338,7 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
   assert.equal(rejectedTreatment.body.request.returnBadge, PARTNER_RETURN_BADGES.partner_rejected);
 
   const orderRow = f.db.prepare('SELECT status,partner_routed_profile_id,partner_return_badge FROM orders WHERE id=?').get(order.id);
-  assert.equal(orderRow.status, 'submitted');
+  assert.equal(orderRow.status, 'under_review');
   assert.equal(orderRow.partner_routed_profile_id, null);
   assert.equal(orderRow.partner_return_badge, 'partner_rejected');
   const treatmentDb = f.db.prepare('SELECT status,partner_routed_profile_id,partner_return_badge FROM treatment_requests WHERE id=?').get(treatmentRow.id);
@@ -347,7 +347,7 @@ test('partner rejection with 8-500 char reason returns order and treatment reque
   assert.equal(treatmentDb.partner_return_badge, 'partner_rejected');
 
   assert.deepEqual(f.db.prepare('SELECT event_type FROM order_events WHERE order_id=? ORDER BY rowid').all(order.id).map(r => r.event_type),
-    ['submitted', 'partner_routed', 'partner_returned']);
+    ['submitted', 'under_review', 'partner_routed', 'partner_returned']);
   assert.deepEqual(f.db.prepare('SELECT event_type FROM treatment_request_events WHERE request_id=? ORDER BY rowid').all(treatmentRow.id).map(r => r.event_type),
     ['submitted', 'partner_routed', 'partner_returned']);
   const reassignAudits = f.db.prepare("SELECT entity_type,entity_id FROM audit_logs WHERE action='partner.inbound.reassigned' ORDER BY rowid").all();
@@ -418,7 +418,7 @@ test('fixed 4h lazy timeout reassigns with no-response badge on read and decisio
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='partner.inbound.reassigned'").get().n, 2);
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM audit_logs WHERE action='partner.inbound.expired'").get().n, 2);
   assert.deepEqual(f.db.prepare('SELECT event_type FROM order_events WHERE order_id=? ORDER BY rowid').all(order.id).map(r => r.event_type),
-    ['submitted', 'partner_routed', 'partner_returned']);
+    ['submitted', 'under_review', 'partner_routed', 'partner_returned']);
   assert.deepEqual(f.db.prepare('SELECT event_type FROM treatment_request_events WHERE request_id=? ORDER BY rowid').all(treatmentRow.id).map(r => r.event_type),
     ['submitted', 'partner_routed', 'partner_returned']);
 

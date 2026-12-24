@@ -96,6 +96,23 @@
             </div>
             <input id="setting-orders-enabled" name="ordersEnabled" type="checkbox">
           </div>
+          <fieldset class="field full order-approval-policy" role="radiogroup" aria-label="سياسة قبول الطلبات">
+            <legend>سياسة قبول الطلبات</legend>
+            <label class="switch-row">
+              <input type="radio" name="orderApprovalPolicy" value="manual_approval" checked>
+              <span class="switch-text">
+                <strong>موافقة الإدارة على كل الطلبات</strong>
+                <span>يتوقف كل طلب جديد حتى تقبله الإدارة أو ترفضه.</span>
+              </span>
+            </label>
+            <label class="switch-row">
+              <input type="radio" name="orderApprovalPolicy" value="auto_standard">
+              <span class="switch-text">
+                <strong>تلقائي للطلبات العادية</strong>
+                <span>تمرّ الطلبات العادية مباشرة للتجهيز، وتبقى طلبات الوصفة بانتظار اعتماد الصيدلي.</span>
+              </span>
+            </label>
+          </fieldset>
           <div class="settings-save">
             <button class="primary" type="submit">حفظ إعدادات المتجر</button>
             <span class="muted" role="status"></span>

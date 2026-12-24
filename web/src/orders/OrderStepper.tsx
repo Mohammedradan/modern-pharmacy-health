@@ -29,8 +29,7 @@ type OrderStep = { key: string; label: string; state: 'complete' | 'current' | '
 type OrderEventTime = { toStatus: string | null; occurredAt: string };
 
 const deliverySteps = [
-  { key: 'submitted', label: 'تم إرسال الطلب' },
-  { key: 'under_review', label: 'مراجعة الصيدلية' },
+  { key: 'under_review', label: 'موافقة الإدارة' },
   { key: 'accepted', label: 'قُبل الطلب' },
   { key: 'preparing', label: 'تجهيز الطلب' },
   { key: 'ready', label: 'جاهز للتوصيل' },
@@ -38,7 +37,7 @@ const deliverySteps = [
   { key: 'delivered', label: 'تم التسليم' },
 ] as const;
 const pickupSteps = [
-  ...deliverySteps.slice(0, 5).map((step) => step.key === 'ready' ? { ...step, label: 'جاهز للاستلام' } : step),
+  ...deliverySteps.slice(0, 4).map((step) => step.key === 'ready' ? { ...step, label: 'جاهز للاستلام' } : step),
   { key: 'delivered', label: 'تم الاستلام من الفرع' },
 ] as const;
 
@@ -47,7 +46,11 @@ const pickupSteps = [
  * This stepper therefore displays inferred workflow progress only; it never
  * assigns timestamps or presents this as a historical event log.
  */
-export function orderProgress(status: string, method: FulfillmentMethod) {
+export function orderProgress(
+  status: string,
+  method: FulfillmentMethod,
+  approvalRequired: boolean = true,
+) {
   if (status === 'needs_revalidation') {
     return {
       steps: [] as OrderStep[],
@@ -61,8 +64,18 @@ export function orderProgress(status: string, method: FulfillmentMethod) {
     };
   }
 
-  const steps = method === 'pickup' ? pickupSteps : deliverySteps;
-  const effectiveStatus = status === 'delivery_failed' ? 'dispatched' : status;
+  const baseSteps = method === 'pickup' ? pickupSteps : deliverySteps;
+  const steps: readonly { key: string; label: string }[] = approvalRequired
+    ? baseSteps
+    : status === 'under_review'
+      ? baseSteps.map((step) => (step.key === 'under_review' ? { key: 'under_review', label: 'اعتماد الصيدلي' } : step))
+      : baseSteps.filter((step) => step.key !== 'under_review');
+  const effectiveStatus =
+    status === 'delivery_failed'
+      ? 'dispatched'
+      : status === 'submitted'
+        ? steps[0]!.key
+        : status;
   const currentIndex = steps.findIndex((step) => step.key === effectiveStatus);
   if (currentIndex < 0) {
     return {
@@ -89,12 +102,14 @@ export function OrderStepper({
   status,
   method,
   events,
+  approvalRequired = true,
 }: {
   status: string;
   method: FulfillmentMethod;
   events?: OrderEventTime[];
+  approvalRequired?: boolean | undefined;
 }) {
-  const progress = orderProgress(status, method);
+  const progress = orderProgress(status, method, approvalRequired);
   const eventTimes = new Map(
     (events ?? [])
       .filter((event) => event.toStatus)

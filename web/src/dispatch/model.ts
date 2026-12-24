@@ -21,7 +21,6 @@ export type { Courier };
 export type Filter = { search: string; status: string; method: string; page: number };
 export const tasks: Record<string, string> = { dispatched: 'في الطريق', ready: 'بانتظار الإطلاق' };
 export const actions = {
-  review: 'بدء المراجعة',
   accept: 'قبول وحجز المخزون',
   reject: 'رفض الطلب',
   'convert-to-sale': 'تحويل إلى بيع',
@@ -35,7 +34,7 @@ export const actions = {
   revalidate: 'إعادة للمراجعة',
 };
 export type Action = keyof typeof actions;
-export type Rights = { review: boolean; dispatch: boolean; sales: boolean };
+export type Rights = { review: boolean; approve?: boolean | undefined; dispatch: boolean; sales: boolean };
 export const date = (value: string) => formatDateTime(value);
 export const resultCount = (value: number) => formatArabicCount(value, {
   zero: 'لا توجد نتائج',
@@ -100,11 +99,14 @@ export function available(order: Order, rights: Rights): Action[] {
     order.status === 'ready' && !order.handoverReady && !order.sale && rights.sales
       ? (['convert-to-sale'] as Action[])
       : [];
-  if (rights.review) {
-    if (order.status === 'submitted') return ['review'];
-    if (order.status === 'under_review') return ['accept', 'reject'];
-    if (order.status === 'needs_revalidation') return ['revalidate'];
-  }
+  const canDecide =
+    order.canDecide !== undefined
+      ? order.canDecide
+      : order.approvalRequired === true || order.approval_required === 1
+        ? Boolean(rights.approve ?? rights.review)
+        : rights.review;
+  if (order.status === 'under_review' && canDecide) return ['accept', 'reject'];
+  if (rights.review && order.status === 'needs_revalidation') return ['revalidate'];
   if (!rights.dispatch || !f || order.delivery_method !== f.deliveryMethod) return conversion;
   if (order.status === 'accepted' && f.status === 'pending') return ['prepare'];
   if (order.status === 'preparing' && f.status === 'preparing') return ['ready'];
@@ -134,7 +136,7 @@ export function command(
     if (!courierId) throw new Error('اختر المندوب.');
     body.courierUserId = courierId;
   }
-  const prefix = ['review', 'accept', 'reject', 'revalidate', 'convert-to-sale'].includes(action)
+  const prefix = ['accept', 'reject', 'revalidate', 'convert-to-sale'].includes(action)
     ? 'orders'
     : 'fulfillments';
   const id =

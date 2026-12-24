@@ -480,10 +480,18 @@ async function showOrderDetails(orderId, target) {
     const note = document.createElement('p');
     note.className = 'muted';
     note.textContent = 'حالة الطلب: ' + (statusLabels[order.status] || 'قيد المتابعة') +
-      '. لا يتم البيع أو الحجز إلا بعد مراجعة الصيدلية.';
+      (order.status === 'accepted' ? '. تم قبول الطلب وحجز المخزون.' : '.');
     details.append(note);
-    const stages=[['submitted','تم إرسال الطلب'],['under_review','مراجعة الصيدلية'],['accepted','اعتماد الطلب'],['preparing','تجهيز الطلب'],['ready','جاهز للاستلام'],['dispatched','خرج للتوصيل'],['delivered','تم التسليم']];
-    const current=stages.findIndex(([key])=>key===order.status),timeline=document.createElement('ol');timeline.className='order-timeline';
+    const baseStages = order.deliveryMethod === 'pickup'
+      ? [['under_review','موافقة الإدارة'],['accepted','قُبل الطلب'],['preparing','تجهيز الطلب'],['ready','جاهز للاستلام'],['delivered','تم الاستلام من الفرع']]
+      : [['under_review','موافقة الإدارة'],['accepted','قُبل الطلب'],['preparing','تجهيز الطلب'],['ready','جاهز للتوصيل'],['dispatched','خرج للتسليم'],['delivered','تم التسليم']];
+    const needsApproval = order.approvalRequired !== false;
+    const stages = needsApproval
+      ? baseStages
+      : order.status === 'under_review'
+        ? baseStages.map(([k, label]) => k === 'under_review' ? [k, 'اعتماد الصيدلي'] : [k, label])
+        : baseStages.filter(([k]) => k !== 'under_review');
+    const current=stages.findIndex(([key])=>key===(order.status==='submitted'?stages[0][0]:order.status)),timeline=document.createElement('ol');timeline.className='order-timeline';
     for(let index=0;index<stages.length;index++){const step=document.createElement('li');step.append(document.createTextNode(stages[index][1]));if(index<current){step.classList.add('complete');const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');mark.setAttribute('class','icon timeline-check');mark.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','/icons.svg#check');mark.append(use);step.append(mark);}if(index===current)step.classList.add('current');timeline.append(step);}
     if(current<0){const step=document.createElement('li');step.className='current';step.textContent=statusLabels[order.status]||'تحديث حالة الطلب';timeline.append(step);}
     details.append(timeline);
@@ -668,7 +676,9 @@ $('#submit-order').addEventListener('click', async () => {
     clearCheckoutKey();
     renderCart();
     const orderNumber = result.order.orderNumber;
-    showMessage('تم إرسال الطلب ' + orderNumber + ' للصيدلية. الطلب قيد المراجعة ولم يتم البيع أو الحجز بعد.');
+    showMessage(result.order.status === 'accepted'
+      ? 'تم قبول الطلب ' + orderNumber + ' وحجز المخزون بنجاح.'
+      : 'تم إرسال الطلب ' + orderNumber + ' للصيدلية. الطلب قيد المراجعة.');
     try {
       await loadOrders();
     } catch {

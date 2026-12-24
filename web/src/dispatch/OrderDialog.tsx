@@ -124,7 +124,13 @@ function Details({
           </div>
         </div>
       </div>
-      <OrderStepper status={o.status} method={o.delivery_method} events={o.events} />
+      <OrderStepper
+        status={o.status}
+        method={o.delivery_method}
+        events={o.events}
+        approvalRequired={o.approvalRequired ?? (o.approval_required === undefined ? undefined : o.approval_required === 1)}
+      />
+      {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
       <Contact
         name={o.contact_name}
         phone={o.contact_phone}
@@ -237,14 +243,11 @@ function Details({
         </div>
       )}
       {o.status === 'ready' && !o.handoverReady && (
-        <>
-        {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
         <p className="warn">
           {o.sale
             ? 'البيع مرحّل. أصدر الفاتورة من نقطة البيع حتى يمكن التسليم أو الاستلام.'
             : 'التسليم معلّق حتى تحويل الطلب إلى بيع وإصدار فاتورة مسوّاة نقدًا أو آجلًا.'}
         </p>
-        </>
       )}
       <details className="dispatch-log">
         <summary>

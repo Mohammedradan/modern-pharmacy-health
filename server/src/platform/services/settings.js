@@ -9,6 +9,8 @@ import { appendAuditEvent } from './audit.js';
  */
 export const STORE_SETTINGS_KEY = 'store.settings';
 
+export const ORDER_APPROVAL_POLICIES = Object.freeze(['manual_approval', 'auto_standard']);
+
 export const DEFAULT_STORE_SETTINGS = Object.freeze({
   pharmacyName: '',
   contactPhone: '',
@@ -19,6 +21,7 @@ export const DEFAULT_STORE_SETTINGS = Object.freeze({
   deliveryFeeMinor: 0,
   minimumOrderMinor: 0,
   ordersEnabled: true,
+  orderApprovalPolicy: 'manual_approval',
   maintenanceMode: false,
   announcement: '',
   expiryAlertDays: 90,
@@ -83,6 +86,12 @@ export function normalizeStoreSettings(patch, current = DEFAULT_STORE_SETTINGS) 
   if ('expiryAlertDays' in patch) next.expiryAlertDays = intRule(patch.expiryAlertDays, 'expiryAlertDays', 1, 365);
   if ('lowStockThreshold' in patch) next.lowStockThreshold = intRule(patch.lowStockThreshold, 'lowStockThreshold', 0, 1_000_000);
   if ('ordersEnabled' in patch) next.ordersEnabled = boolRule(patch.ordersEnabled, 'ordersEnabled', current.ordersEnabled);
+  if ('orderApprovalPolicy' in patch) {
+    if (!ORDER_APPROVAL_POLICIES.includes(patch.orderApprovalPolicy)) {
+      throw new TypeError(`orderApprovalPolicy must be one of: ${ORDER_APPROVAL_POLICIES.join(', ')}.`);
+    }
+    next.orderApprovalPolicy = patch.orderApprovalPolicy;
+  }
   if ('maintenanceMode' in patch) next.maintenanceMode = boolRule(patch.maintenanceMode, 'maintenanceMode', current.maintenanceMode);
   return next;
 }
@@ -117,6 +126,7 @@ export function readPublicStoreSettings(db) {
     deliveryFeeMinor: settings.deliveryFeeMinor,
     minimumOrderMinor: settings.minimumOrderMinor,
     ordersEnabled: settings.ordersEnabled,
+    orderApprovalPolicy: settings.orderApprovalPolicy,
     maintenanceMode: settings.maintenanceMode,
     announcement: settings.announcement
   };

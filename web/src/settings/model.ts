@@ -10,6 +10,20 @@ const text = z.string(),
   flag = z.boolean(),
   currency = id.max(8),
   amount = z.int().min(0).max(10000000000);
+export const orderApprovalPolicy = z.enum(['manual_approval', 'auto_standard']);
+export type OrderApprovalPolicy = z.infer<typeof orderApprovalPolicy>;
+export const orderApprovalPolicies = [
+  {
+    value: 'manual_approval',
+    label: 'موافقة الإدارة على كل الطلبات',
+    description: 'يتوقف كل طلب جديد حتى تقبله الإدارة أو ترفضه.',
+  },
+  {
+    value: 'auto_standard',
+    label: 'تلقائي للطلبات العادية',
+    description: 'تمرّ الطلبات العادية مباشرة للتجهيز، وتبقى طلبات الوصفة بانتظار اعتماد الصيدلي.',
+  },
+] as const;
 export const globalSettings = z.object({
   pharmacyName: text.max(120),
   contactPhone: text.max(32),
@@ -20,6 +34,7 @@ export const globalSettings = z.object({
   deliveryFeeMinor: amount,
   minimumOrderMinor: amount,
   ordersEnabled: flag,
+  orderApprovalPolicy: orderApprovalPolicy.default('manual_approval'),
   maintenanceMode: flag,
   announcement: text.max(300),
   expiryAlertDays: z.int().min(1).max(365),
@@ -78,6 +93,7 @@ export const sections: Section[] = [
       { key: 'minimumOrderMinor', label: 'الحد الأدنى للطلب', max: 10000000000 },
       { key: 'announcement', label: 'إعلان العملاء', limit: 300 },
       { key: 'ordersEnabled', label: 'استقبال طلبات المتجر' },
+      { key: 'orderApprovalPolicy', label: 'سياسة قبول الطلبات' },
     ],
   },
   {
@@ -162,6 +178,9 @@ export function display(key: string, values: Values, config?: Config) {
   const value = values[key];
   if (typeof value === 'boolean') return value ? 'مفعّل' : 'متوقف';
   if (key === 'mode') return modes[String(value)];
+  if (key === 'orderApprovalPolicy') {
+    return orderApprovalPolicies.find((p) => p.value === value)?.label ?? String(value);
+  }
   if (key === 'taxRateBp') return `${value} (${formatNumber(Number(value) / 100, { maximumFractionDigits: 2 })}٪)`;
   if (key === 'deliveryFeeMinor' || key === 'minimumOrderMinor') {
     const currency = config?.currencies.find((c) => c.code === values.currencyCode);

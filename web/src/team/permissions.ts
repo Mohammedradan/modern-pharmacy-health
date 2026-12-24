@@ -49,6 +49,7 @@ export const permissionNames: Record<string, string> = {
   'inventory.receipt.post': 'ترحيل استلام البضائع',
   'inventory.valuation.rebuild': 'إعادة بناء بيانات تقييم المخزون',
   'offers.publish': 'اعتماد عروض الجهات ورفضها وإيقافها وتمييزها',
+  'orders.approve': 'الموافقة على الطلبات أو رفضها',
   'orders.create': 'إنشاء طلبات الفرع',
   'orders.read': 'عرض الطلبات المصرح بها',
   'orders.reservation.manage': 'إنشاء الحجوزات وتحريرها',

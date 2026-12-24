@@ -61,7 +61,8 @@ test('order submission is non-posting; acceptance reserves FEFO stock without re
   const p=product(db,userId,branchId);
   stock(db,userId,branchId,p.id,p.baseProductUnitId);
   const created=order(db,userId,branchId,p);
-  assert.equal(created.status,'submitted');
+  assert.equal(created.status,'under_review');
+  assert.equal(created.approvalRequired,true);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_movements').get().n,1);
   assert.equal(db.prepare('SELECT count(*) AS n FROM stock_reservations').get().n,0);
   reviewOrder(db,{actorUserId:userId,branchId,orderId:created.id,idempotencyKey:'m5-review-order-01',now});

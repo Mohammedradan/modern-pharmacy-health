@@ -45,6 +45,8 @@ export const orderQueueRowSchema = z.object({
   deliveryMethod: orderDeliveryMethod,
   sortAt: text,
   rxPending: z.boolean().optional(),
+  approvalRequired: z.boolean().optional(),
+  canDecide: z.boolean().optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
   address: optional.optional(),
   notes: optional.optional(),
@@ -58,6 +60,7 @@ export const orderQueueSchema = z.object({
   counts: z.record(text, z.int().nonnegative()),
   total: z.int().nonnegative(),
   review: z.boolean(),
+  approve: z.boolean().optional(),
   dispatch: z.boolean(),
 }) satisfies z.ZodType<OrderQueueResponse>;
 type _queueExact = Expect<Equals<z.infer<typeof orderQueueSchema>, OrderQueueResponse>>;
@@ -126,6 +129,9 @@ export const orderDetailSchema = z.object({
   lines: z.array(orderDetailLineSchema),
   events: z.array(orderEventSchema),
   fulfillment: orderFulfillmentSchema.nullable(),
+  approval_required: z.int().min(0).max(1).optional(),
+  approvalRequired: z.boolean().optional(),
+  canDecide: z.boolean().optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).optional(),
 }) satisfies z.ZodType<OrderDetail>;
 type _detailExact = Expect<Equals<z.infer<typeof orderDetailSchema>, OrderDetail>>;

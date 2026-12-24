@@ -103,7 +103,8 @@ test('wholesale purchase freezes wholesale price in an ordinary order without to
     }, { at: NOW }));
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const order = res.body.order;
-    assert.equal(order.status, 'submitted');
+    assert.equal(order.status, 'under_review');
+    assert.equal(order.approvalRequired, true);
     assert.equal(order.partnerProfileId, partner.profileId);
     assert.equal(order.lines[0].quotedUnitPriceMinor, '3200');
     assert.equal(db.prepare('SELECT price_source FROM order_lines WHERE order_id=?').get(order.id).price_source, 'global');

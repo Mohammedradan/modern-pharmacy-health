@@ -1,5 +1,6 @@
 import { hasPermission } from '../services/authorization.js';
 import { partnerReturnBadgeLabel } from '../partner/badges.js';
+import { canDecideOrder } from './service.js';
 
 // The courier source is restricted before either counts or searches. No order
 // lines, internal notes or unrelated branch totals are sent to a courier.
@@ -28,7 +29,7 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     JOIN orders o ON o.id=f.order_id AND o.branch_id=f.branch_id
     WHERE ca.branch_id=? AND ca.courier_user_id=? AND ca.revoked_at IS NULL
       AND f.delivery_method='delivery' AND f.status IN ('ready','dispatched')`
-    : `SELECT id, status, submitted_at AS sortAt, order_number AS orderNumber,
+    : `SELECT id, status, approval_required AS approvalRequiredRaw, submitted_at AS sortAt, order_number AS orderNumber,
       contact_name AS contactName, contact_phone AS contactPhone, delivery_method AS deliveryMethod,
       partner_return_badge AS returnBadgeCode,
       CASE WHEN EXISTS(SELECT 1 FROM order_lines ol WHERE ol.order_id=orders.id AND ol.branch_id=orders.branch_id AND ol.requires_prescription=1)
@@ -51,8 +52,14 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
       .map((row) => ({
         ...row,
         rxPending: row.rxPending === undefined ? undefined : row.rxPending === 1,
-        ...(courier ? {} : { partnerReturnBadge: partnerReturnBadgeLabel(row.returnBadgeCode) }),
-      })).map(({ returnBadgeCode, ...row }) => row);
+        ...(courier ? {} : {
+          approvalRequired: row.approvalRequiredRaw === 1,
+          canDecide: canDecideOrder(db, {
+            userId, branchId, order: { id: row.id, approval_required: row.approvalRequiredRaw }
+          }),
+          partnerReturnBadge: partnerReturnBadgeLabel(row.returnBadgeCode),
+        }),
+      })).map(({ returnBadgeCode, approvalRequiredRaw, ...row }) => row);
     const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });
     return {
       branchId,
@@ -61,6 +68,7 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
       total,
       counts: Object.fromEntries(counts.map((r) => [r.status, r.n])),
       review: can('orders.review'),
+      approve: can('orders.approve'),
       dispatch: can('fulfillment.dispatch'),
     };
   } finally {

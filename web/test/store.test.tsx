@@ -199,7 +199,7 @@ it('retains the same key for an unconfirmed order and changes it after confirmed
       orderNumber: 'ORD-1',
       branchId: 'b',
       deliveryMethod: 'pickup',
-      status: 'submitted',
+      status: 'under_review',
     };
   request.mockResolvedValueOnce({ order: { ...order, branchId: 'x' } }).mockResolvedValue({ order });
   await expect(send(body)).rejects.toThrow();
@@ -254,7 +254,7 @@ it('opens a separate review with the prescription notice, sending only on explic
         orderNumber: 'ORD-1',
         branchId: 'b',
         deliveryMethod: 'pickup',
-        status: 'submitted',
+        status: 'under_review',
       },
     });
   render(

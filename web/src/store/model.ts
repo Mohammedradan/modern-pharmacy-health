@@ -3,7 +3,7 @@ import { api } from '../dashboard';
 import { invalidateSummaryCache } from '../summary-cache';
 import { convertToBase } from '../lib/quantity';
 import { authPath, sessionUser, destinationFor, staffPortalAvailable } from '../lib/session';
-import { isApiError, isRecord } from '../lib/errors';
+import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import { formatCurrency, formatDate as sharedFormatDate } from '../lib/formatters';
 import type { PlatformRequestOptions } from '../lib/api-client';
 const text = z.string(),
@@ -349,7 +349,7 @@ export function checkout() {
         id,
         orderNumber: id,
         branchId: z.literal(body.branchId),
-        status: z.literal('submitted'),
+        status: z.enum(['under_review', 'accepted']),
         deliveryMethod: z.literal(body.deliveryMethod),
       })
       .parse(isRecord(result) ? result.order : undefined);
@@ -362,6 +362,8 @@ export function problem(e: unknown) {
     if (e.status === 401 || e.code === 'CSRF_TOKEN_MISSING')
       return 'انتهت الجلسة. أعد تحميل الصفحة وسجّل الدخول.';
     if (e.status === 403) return 'هذا الحساب غير مخوّل لهذا الإجراء.';
+    if (e.code === 'INSUFFICIENT_STOCK')
+      return getErrorMessage(e, 'لا يتوفر مخزون كافٍ لإتمام الطلب حاليًا.');
     if (e.status === 409 || e.status === 404)
       return 'تغيّر الحساب أو السعر أو التوفر. حدّث الصفحة وراجع الطلب.';
     if (e.status === 400) return 'تحقق من الكميات والوحدات والعنوان.';

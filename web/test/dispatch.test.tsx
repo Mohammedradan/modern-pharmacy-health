@@ -153,37 +153,56 @@ it('confirms failure explicitly, retrying the same action with one key', async (
   expect(request.mock.calls[1][1].body).toEqual({ reason: 'العنوان غير صحيح', expectedBranchId: 'B' });
 });
 
-it('surfaces review quick actions and the prescription flag on staff queue rows', async () => {
+it('surfaces accept/reject quick actions, prescription flag and partner return badge on staff queue rows', async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  const submitted = { ...row, id: 'o1', status: 'submitted', deliveryMethod: 'pickup' as const, rxPending: true };
-  const underReview = { ...row, id: 'o2', status: 'under_review', deliveryMethod: 'pickup' as const };
+  const manual = {
+    ...row,
+    id: 'o1',
+    status: 'under_review',
+    deliveryMethod: 'pickup' as const,
+    rxPending: true,
+    approvalRequired: true,
+    canDecide: true,
+    partnerReturnBadge: 'حوّل من شريك رفض' as const,
+  };
+  const pharmacistRx = {
+    ...row,
+    id: 'o2',
+    status: 'under_review',
+    deliveryMethod: 'pickup' as const,
+    rxPending: true,
+    approvalRequired: false,
+    canDecide: false,
+  };
   request
     .mockResolvedValueOnce({
       ...queue,
-      rows: [submitted, underReview],
+      rows: [manual, pharmacistRx],
       total: 2,
-      counts: { submitted: 1, under_review: 1 },
+      counts: { under_review: 2 },
       review: true,
+      approve: true,
       dispatch: true,
     })
     .mockResolvedValueOnce({ result: {} })
     .mockResolvedValue({ ...queue, rows: [], total: 0, counts: {} });
   const user = userEvent.setup();
   render(<Dispatch viewerId="u" mode="orders" branchId="B" branchName="الفرع" permissions={[]} />);
-  await screen.findByText('وصفة بانتظار الاعتماد');
-  const reviewButtons = screen.getAllByRole('button', { name: 'مراجعة' });
-  expect(reviewButtons).toHaveLength(1);
-  expect(screen.getAllByRole('button', { name: 'قبول' })).toHaveLength(1);
+  await screen.findAllByText('وصفة بانتظار الاعتماد');
+  expect(screen.getByText('حوّل من شريك رفض')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'مراجعة' })).toBeNull();
+  const acceptButtons = screen.getAllByRole('button', { name: 'قبول' });
+  expect(acceptButtons).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: 'رفض' })).toHaveLength(1);
-  await user.click(reviewButtons[0]);
+  await user.click(acceptButtons[0]!);
   await user.click(await screen.findByText('تأكيد العملية'));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request.mock.calls[1][0]).toBe('/orders/o1/review');
+  expect(request.mock.calls[1][0]).toBe('/orders/o1/accept');
 });
 
 it('distinguishes an empty branch queue from empty filtered results and can reset filters', async () => {
