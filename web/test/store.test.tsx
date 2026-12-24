@@ -24,7 +24,7 @@ import {
   type Unit,
 } from '../src/store/model';
 import { Cart } from '../src/store/Cart';
-import { Profile } from '../src/store/Customer';
+import { History, Profile } from '../src/store/Customer';
 const request = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => vi.fn());
 const logout = vi.hoisted(() => vi.fn());
@@ -334,4 +334,39 @@ it('asks for confirmation before logging out a storefront customer account', asy
   await user.click(screen.getByRole('button', { name: 'إلغاء' }));
   expect(logout).not.toHaveBeenCalled();
   expect(confirmDialog).toBeTruthy();
+});
+
+it('displays customer-safe order status notes in history without exposing staff names', async () => {
+  request.mockResolvedValueOnce({
+    viewerId: 'v',
+    orders: [
+      {
+        id: 'o-acc',
+        orderNumber: 'ORD-101',
+        status: 'accepted',
+        branchId: 'b',
+        branchName: 'الفرع الرئيسي',
+        deliveryMethod: 'pickup',
+        approvalRequired: true,
+        submittedAt: '2026-12-17T10:00:00.000Z',
+      },
+      {
+        id: 'o-rej',
+        orderNumber: 'ORD-102',
+        status: 'rejected',
+        branchId: 'b',
+        branchName: 'الفرع الرئيسي',
+        deliveryMethod: 'delivery',
+        approvalRequired: true,
+        rejectionReason: 'غير متوفر حاليًا',
+        submittedAt: '2026-12-17T09:00:00.000Z',
+      },
+    ],
+  });
+  render(<History customer={customer} />);
+  await screen.findByText('ORD-101');
+  expect(screen.getByText('تم قبول الطلب من الصيدلية — جارٍ التجهيز.')).toBeTruthy();
+  expect(screen.getByText('سبب الرفض: غير متوفر حاليًا')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('أحمد محمد');
+  expect(document.body.textContent).not.toContain('خالد صالح');
 });

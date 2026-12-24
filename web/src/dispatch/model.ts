@@ -8,16 +8,19 @@ import {
 } from '../contracts/orders';
 import type {
   Courier,
+  OrderDecisionActor,
   OrderDetail,
   OrderQueueResponse,
   OrderQueueRow,
+  OrderResponsibilitySummary,
+  OrderResponsiblePerson,
 } from '../../../server/contracts/orders.js';
 import type { Change } from '../command';
 
 export type Row = OrderQueueRow;
 export type Queue = OrderQueueResponse;
 export type Order = OrderDetail;
-export type { Courier };
+export type { Courier, OrderDecisionActor, OrderResponsibilitySummary, OrderResponsiblePerson };
 export type Filter = { search: string; status: string; method: string; page: number };
 export const tasks: Record<string, string> = { dispatched: 'في الطريق', ready: 'بانتظار الإطلاق' };
 export const actions = {
@@ -170,6 +173,11 @@ export function command(
       throw new Error('اكتب السبب من 3 إلى 500 حرف.');
     body.reason = reason.trim();
   }
+  if (action === 'accept') {
+    const note = reason.trim();
+    if (note.length > 500) throw new Error('ملاحظة القبول يجب ألا تتجاوز 500 حرف.');
+    if (note) body.note = note;
+  }
   if (action === 'assign-courier') {
     if (!courierId) throw new Error('اختر المندوب.');
     body.courierUserId = courierId;
@@ -181,4 +189,17 @@ export function command(
     prefix === 'orders' || action === 'deliver' || action === 'fail' ? row.id : order?.fulfillment?.id;
   if (!id) throw new Error('السجل غير متاح.');
   return { method: 'POST', path: `/${prefix}/${encodeURIComponent(id)}/${action}`, body };
+}
+
+export function formatAcceptSuccessNotice(
+  orderNumber: string,
+  responsibility?: OrderResponsibilitySummary | null,
+): string {
+  const base = `تم تنفيذ «قبول وحجز المخزون» للطلب ${orderNumber}`;
+  const next = responsibility?.next;
+  if (!next) return base;
+  const people = next.people?.length
+    ? next.people.slice(0, 3).map((p) => p.displayName).join('، ') + (next.people.length > 3 ? ' وآخرون' : '')
+    : '';
+  return `${base} — المسؤول التالي: ${next.actionLabel}${people ? ` (${people})` : ''}`;
 }

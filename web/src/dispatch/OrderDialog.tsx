@@ -10,6 +10,7 @@ import {
   actions,
   available,
   command,
+  formatAcceptSuccessNotice,
   message,
   methodName,
   quantity,
@@ -19,6 +20,7 @@ import {
   type Action,
   type Courier,
   type Order,
+  type OrderResponsibilitySummary,
   type Rights,
   type Row,
 } from './model';
@@ -85,6 +87,231 @@ export function Contact({
     </div>
   );
 }
+function eventActionLabel(eventType: string, toStatus: string | null) {
+  if (eventType === 'accepted') return 'تمت الموافقة والقبول';
+  if (eventType === 'rejected') return 'تم الرفض';
+  if (eventType === 'cancelled') return 'تم الإلغاء';
+  if (eventType === 'delivered') return 'تم التسليم';
+  if (eventType === 'sale_converted') return 'تحويل إلى بيع';
+  if (eventType === 'pickup_collected') return 'استلام من الفرع';
+  if (eventType === 'preparing') return 'بدء التجهيز';
+  if (eventType === 'ready') return 'تأكيد الجاهزية';
+  if (eventType === 'dispatched') return 'إطلاق التوصيل';
+  return statusLabel(toStatus ?? eventType);
+}
+
+function formatPeopleInline(people: { displayName: string; roleLabel: string }[]) {
+  return people.map((p) => `${p.displayName} (${p.roleLabel})`).join('، ');
+}
+
+function ResponsibilityCard({ order: o }: { order: Order }) {
+  const resp = o.responsibility;
+  if (!resp) return null;
+  const next = resp.next;
+  const isClosed = next.stepCode === 'completed' || next.stepCode === 'closed';
+  const stateTone = isClosed
+    ? next.stepCode === 'completed'
+      ? 'is-complete'
+      : 'is-closed'
+    : resp.awaitingApproval
+      ? 'is-awaiting'
+      : 'is-accepted';
+  const stateBadgeText = isClosed
+    ? next.stepCode === 'completed'
+      ? 'مكتمل'
+      : 'مغلق'
+    : resp.awaitingApproval
+      ? next.requiresApproval
+        ? 'بانتظار الموافقة'
+        : 'بانتظار المتابعة'
+      : 'تمت الموافقة والقبول';
+  const nextHeading = isClosed
+    ? 'حالة الطلب'
+    : next.requiresApproval
+      ? resp.accepted
+        ? 'المسؤول التالي للموافقة / الاعتماد'
+        : 'المسؤول الحالي للموافقة / الاعتماد'
+      : resp.accepted
+        ? 'المسؤول التالي عن الطلب'
+        : 'المسؤول الحالي عن الطلب';
+
+  return (
+    <section
+      className={'dispatch-resp ' + stateTone}
+      aria-label="مسؤولية الطلب والموافقة"
+      data-testid="order-responsibility"
+    >
+      <div className="dispatch-resp-head">
+        <div className="dispatch-resp-title-wrap">
+          <span className="dispatch-resp-icon" aria-hidden="true">
+            <Icon name={resp.awaitingApproval ? 'clock' : isClosed ? 'check' : 'user'} />
+          </span>
+          <h3 className="dispatch-section-title">مسؤولية الطلب والموافقة</h3>
+        </div>
+        <span className="dispatch-resp-state-pill">{stateBadgeText}</span>
+      </div>
+
+      {resp.rxPending && (
+        <p className="dispatch-resp-alert">
+          <Icon name="prescription" />
+          <span>توجد وصفة طبية بانتظار اعتماد الصيدلي.</span>
+        </p>
+      )}
+
+      {(resp.prescriptionApprovedBy || resp.decisionBy || resp.completedBy) && (
+        <dl className="dispatch-resp-facts">
+          {resp.prescriptionApprovedBy && (
+            <>
+              <dt>اعتماد الوصفة</dt>
+              <dd>
+                <strong>
+                  {resp.prescriptionApprovedBy.displayName} ({resp.prescriptionApprovedBy.roleLabel})
+                </strong>
+                <time dateTime={resp.prescriptionApprovedBy.occurredAt}>
+                  <bdi dir="ltr">{formatOrderMoment(resp.prescriptionApprovedBy.occurredAt)}</bdi>
+                </time>
+                {resp.prescriptionApprovedBy.note && (
+                  <span className="dispatch-resp-actor-note">
+                    ملاحظة الاعتماد: {resp.prescriptionApprovedBy.note}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
+          {resp.decisionBy && (
+            <>
+              <dt>
+                {o.status === 'rejected'
+                  ? 'تم الرفض بواسطة'
+                  : o.status === 'cancelled'
+                    ? 'تم الإلغاء بواسطة'
+                    : 'تمت الموافقة والقبول بواسطة'}
+              </dt>
+              <dd>
+                <strong>
+                  {resp.decisionBy.displayName} ({resp.decisionBy.roleLabel})
+                </strong>
+                <time dateTime={resp.decisionBy.occurredAt}>
+                  <bdi dir="ltr">{formatOrderMoment(resp.decisionBy.occurredAt)}</bdi>
+                </time>
+                {resp.decisionBy.note && (
+                  <span className="dispatch-resp-actor-note" data-testid="acceptance-note">
+                    {o.status === 'rejected'
+                      ? 'سبب الرفض'
+                      : o.status === 'cancelled'
+                        ? 'سبب الإلغاء'
+                        : 'ملاحظة القبول'}
+                    : {resp.decisionBy.note}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
+          {resp.completedBy && (
+            <>
+              <dt>تم الإكمال بواسطة</dt>
+              <dd>
+                <strong>
+                  {resp.completedBy.displayName} ({resp.completedBy.roleLabel})
+                </strong>
+                <time dateTime={resp.completedBy.occurredAt}>
+                  <bdi dir="ltr">{formatOrderMoment(resp.completedBy.occurredAt)}</bdi>
+                </time>
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+
+      <div className="dispatch-resp-next">
+        <div className="dispatch-resp-next-head">
+          <span className="dispatch-resp-kicker">{nextHeading}</span>
+          <strong className="dispatch-resp-action">{next.actionLabel}</strong>
+        </div>
+        {!isClosed && (
+          <div className="dispatch-resp-role-line">
+            <span className="dispatch-meta-label">الصلاحية / الدور</span>
+            <span className="dispatch-resp-role">{next.roleLabel}</span>
+          </div>
+        )}
+        {!isClosed && next.people.length > 0 && (
+          <div className="dispatch-resp-people" aria-label="الموظفون المسؤولون في الفرع">
+            {next.people.map((person) => (
+              <span key={person.userId} className="dispatch-resp-person-chip">
+                <Icon name="user" />
+                <strong>{person.displayName}</strong>
+                <span className="dispatch-resp-person-role">{person.roleLabel}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {!isClosed && next.permissionCode && next.people.length === 0 && (
+          <p className="dispatch-resp-empty-staff">
+            لا يوجد موظف نشط بهذه الصلاحية في الفرع حاليًا.
+          </p>
+        )}
+        {next.followUp && (
+          <div className="dispatch-resp-followup">
+            <span className="dispatch-meta-label">ثم بعد ذلك</span>
+            <span>
+              {next.followUp.actionLabel}
+              {next.followUp.people.length > 0
+                ? ' — ' + formatPeopleInline(next.followUp.people)
+                : ' — ' + next.followUp.roleLabel}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function OrderNoteCard({ order: o }: { order: Order }) {
+  const resp = o.responsibility;
+  const decisionNote = resp?.decisionBy?.note;
+  const decisionNoteLabel =
+    o.status === 'rejected'
+      ? 'سبب الرفض'
+      : o.status === 'cancelled'
+        ? 'سبب الإلغاء'
+        : 'ملاحظة القبول';
+  const rxNote = resp?.prescriptionApprovedBy?.note;
+  const hasAny = Boolean(resp?.noteSummary || decisionNote || rxNote || o.delivery_notes);
+  if (!hasAny) return null;
+  return (
+    <section className="dispatch-order-note" aria-label="ملاحظة الطلب" data-testid="order-note">
+      <div className="dispatch-section-head">
+        <h3 className="dispatch-section-title">ملاحظة الطلب</h3>
+      </div>
+      <div className="dispatch-order-note-body">
+        {resp?.noteSummary && (
+          <p className="dispatch-order-note-flow" data-testid="order-note-summary">
+            {resp.noteSummary}
+          </p>
+        )}
+        {decisionNote && (
+          <p className="dispatch-order-note-extra">
+            <strong>
+              {decisionNoteLabel} ({resp?.decisionBy?.displayName}):
+            </strong>{' '}
+            {decisionNote}
+          </p>
+        )}
+        {rxNote && (
+          <p className="dispatch-order-note-extra">
+            <strong>ملاحظة اعتماد الوصفة ({resp?.prescriptionApprovedBy?.displayName}):</strong> {rxNote}
+          </p>
+        )}
+        {o.delivery_notes && (
+          <p className="dispatch-order-note-customer">
+            <strong>ملاحظة العميل:</strong> {o.delivery_notes}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Details({
   order: o,
   canOpenPos,
@@ -145,12 +372,13 @@ function Details({
         events={o.events}
         approvalRequired={o.approvalRequired ?? (o.approval_required === undefined ? undefined : o.approval_required === 1)}
       />
+      <ResponsibilityCard order={o} />
+      <OrderNoteCard order={o} />
       {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
       <Contact
         name={o.contact_name}
         phone={o.contact_phone}
         address={o.delivery_address}
-        notes={o.delivery_notes}
         courier={o.fulfillment?.courierName}
       />
       <section className="dispatch-items" aria-label="أصناف الطلب">
@@ -281,17 +509,17 @@ function Details({
           {o.events.map((e, i) => (
             <li key={i} className="dispatch-log-item">
               <div className="dispatch-log-line">
-                <strong>
-                  {e.eventType === 'sale_converted'
-                    ? 'تحويل إلى بيع'
-                    : e.eventType === 'pickup_collected'
-                      ? 'استلام من الفرع'
-                      : statusLabel(e.toStatus ?? e.eventType)}
-                </strong>
+                <strong>{eventActionLabel(e.eventType, e.toStatus)}</strong>
                 <time dateTime={e.occurredAt}>
                   <bdi dir="ltr">{formatOrderMoment(e.occurredAt)}</bdi>
                 </time>
               </div>
+              {e.actorName && (
+                <small className="dispatch-log-actor">
+                  بواسطة: {e.actorName}
+                  {e.actorRoleLabel ? ` (${e.actorRoleLabel})` : ''}
+                </small>
+              )}
               {e.reason && (
                 <small className="dispatch-log-reason">
                   {e.reason === 'reservation_expired' ? 'انتهى الحجز' : e.reason}
@@ -381,11 +609,14 @@ export function OrderDialog({
     wait(true);
     try {
       const response = (await write(command(action, row, order, reason, courier))) as {
-        result?: { saleNumber?: string };
+        result?: { saleNumber?: string; responsibility?: OrderResponsibilitySummary | null };
       };
       const saleNumber =
         action === 'convert-to-sale' ? response?.result?.saleNumber : undefined;
-      const text = `تم تنفيذ «${actions[action]}» للطلب ${row.orderNumber}${saleNumber ? ` — البيع ${saleNumber}` : ''}`;
+      const text =
+        action === 'accept'
+          ? formatAcceptSuccessNotice(row.orderNumber, response?.result?.responsibility)
+          : `تم تنفيذ «${actions[action]}» للطلب ${row.orderNumber}${saleNumber ? ` — البيع ${saleNumber}` : ''}`;
       refresh(text);
       if (outcome) close();
       else {
@@ -490,7 +721,47 @@ export function OrderDialog({
               address={order?.delivery_address ?? row.address}
             />
             {action === 'accept' && (
-              <p className="dispatch-info-note">يُحجز المخزون المتاح دون ترحيل بيع أو تحصيل مبلغ.</p>
+              <>
+                <p className="dispatch-info-note">يُحجز المخزون المتاح دون ترحيل بيع أو تحصيل مبلغ.</p>
+                {(() => {
+                  const afterAccept = (order?.responsibility ?? row.responsibility)?.afterAccept;
+                  if (!afterAccept) return null;
+                  return (
+                    <div className="dispatch-after-accept-preview" data-testid="accept-next-preview">
+                      <span className="dispatch-resp-kicker">المسؤول التالي بعد القبول</span>
+                      <strong className="dispatch-resp-action">{afterAccept.actionLabel}</strong>
+                      <div className="dispatch-resp-people">
+                        {afterAccept.people.length > 0 ? (
+                          afterAccept.people.map((person) => (
+                            <span key={person.userId} className="dispatch-resp-person-chip">
+                              <Icon name="user" />
+                              <strong>{person.displayName}</strong>
+                              <span className="dispatch-resp-person-role">{person.roleLabel}</span>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="dispatch-resp-role">{afterAccept.roleLabel}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+                <label className="dispatch-field">
+                  <span>ملاحظة القبول (اختياري)</span>
+                  <textarea
+                    aria-label="ملاحظة القبول (اختياري)"
+                    maxLength={500}
+                    rows={2}
+                    placeholder="أضف ملاحظة اختيارية تظهر في ملاحظة الطلب عند القبول…"
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => {
+                      explain(e.target.value);
+                      if (e.target.value.trim()) guard.mark();
+                    }}
+                  />
+                </label>
+              </>
             )}
             {action === 'convert-to-sale' && (
               <p className="dispatch-info-note">

@@ -1,6 +1,7 @@
 import { hasPermission } from '../services/authorization.js';
 import { partnerReturnBadgeLabel } from '../partner/badges.js';
 import { canDecideOrder } from './service.js';
+import { getQueueResponsibilityMap } from './responsibility.js';
 
 // The courier source is restricted before either counts or searches. No order
 // lines, internal notes or unrelated branch totals are sent to a courier.
@@ -48,9 +49,11 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
     const { total } = db.prepare(`SELECT count(*) total ${filter}`).get(...params);
     const priority = courier ? "(status='dispatched') DESC," : '';
     const pageSize = 12;
-    const rows = db
+    const rawRows = db
       .prepare(`SELECT * ${filter} ORDER BY ${priority}sortAt DESC,id DESC LIMIT ? OFFSET ?`)
-      .all(...params, pageSize, (page - 1) * pageSize)
+      .all(...params, pageSize, (page - 1) * pageSize);
+    const respMap = courier ? null : getQueueResponsibilityMap(db, { branchId, rows: rawRows });
+    const rows = rawRows
       .map((row) => ({
         ...row,
         rxPending: row.rxPending === undefined ? undefined : row.rxPending === 1,
@@ -60,6 +63,7 @@ export function orderQueue(db, { branchId, userId, courier, query }) {
             userId, branchId, order: { id: row.id, approval_required: row.approvalRequiredRaw }
           }),
           partnerReturnBadge: partnerReturnBadgeLabel(row.returnBadgeCode),
+          responsibility: respMap?.get(row.id) ?? null,
         }),
       })).map(({ returnBadgeCode, approvalRequiredRaw, ...row }) => row);
     const can = (permissionCode) => !courier && hasPermission(db, { userId, branchId, permissionCode });

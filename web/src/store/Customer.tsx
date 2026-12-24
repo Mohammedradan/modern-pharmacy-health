@@ -166,6 +166,25 @@ function Lines({ viewer, id }: { viewer: string; id: string }) {
     pending
   );
 }
+function customerOrderStatusNote(o: { status: string; deliveryMethod: string; approvalRequired?: boolean | undefined }) {
+  if (o.status === 'under_review')
+    return o.approvalRequired ? 'الطلب بانتظار موافقة الصيدلية.' : 'الطلب بانتظار اعتماد الصيدلي.';
+  if (o.status === 'accepted')
+    return 'تم قبول الطلب من الصيدلية — جارٍ التجهيز.';
+  if (o.status === 'preparing')
+    return 'الطلب قيد التجهيز في الصيدلية.';
+  if (o.status === 'ready')
+    return o.deliveryMethod === 'pickup'
+      ? 'الطلب جاهز للاستلام من الفرع.'
+      : 'الطلب جاهز للتوصيل.';
+  if (o.status === 'dispatched')
+    return 'الطلب في الطريق إليك.';
+  if (o.status === 'delivery_failed')
+    return 'تعذّر التسليم، وسيُعاد الطلب للمراجعة.';
+  if (o.status === 'needs_revalidation')
+    return 'الطلب قيد إعادة التحقق من التوفر قبل التأكيد.';
+  return null;
+}
 export function History({ customer }: { customer: Customer }) {
   const [open, show] = useState('');
   const { data, pending } = useLoad(
@@ -195,6 +214,9 @@ export function History({ customer }: { customer: Customer }) {
                 {o.branchName} · {o.deliveryMethod === 'delivery' ? 'توصيل' : 'استلام'}
               </p>
               <small>{formatDate(o.submittedAt)}</small>
+              {customerOrderStatusNote(o) && (
+                <p role="note">{customerOrderStatusNote(o)}</p>
+              )}
               {o.status === 'rejected' && o.rejectionReason && (
                 <p role="note">سبب الرفض: {o.rejectionReason}</p>
               )}

@@ -179,6 +179,70 @@ describe('order contracts', () => {
     ).toBeNull();
   });
 
+  it('accepts responsibility and event actor metadata on queue rows and order details and rejects malformed responsibility', () => {
+    const responsibility = {
+      accepted: true,
+      awaitingApproval: false,
+      rxPending: false,
+      prescriptionApprovedBy: null,
+      decisionBy: {
+        userId: UUID,
+        displayName: 'أحمد محمد',
+        roleLabel: 'مدير الفرع',
+        occurredAt: '2026-12-01T08:05:00.000Z',
+        note: 'تم القبول بعد المراجعة',
+        autoAccepted: false,
+      },
+      completedBy: null,
+      next: {
+        stepCode: 'fulfillment_prepare',
+        actionLabel: 'بدء تجهيز الطلب',
+        roleLabel: 'صيدلي / مدير الفرع',
+        permissionCode: 'fulfillment.dispatch',
+        requiresApproval: false,
+        people: [{ userId: UUID, displayName: 'خالد صالح', roleLabel: 'صيدلي' }],
+        followUp: null,
+      },
+      afterAccept: null,
+      noteSummary: 'تمت الموافقة والقبول بواسطة: أحمد محمد (مدير الفرع) — المسؤول التالي عن الطلب: بدء تجهيز الطلب.',
+      queueSummary: 'تم القبول: أحمد محمد ← التالي: بدء التجهيز (خالد صالح)',
+    };
+    expect(orderQueueRowSchema.parse({ ...row, responsibility }).responsibility?.next.stepCode).toBe('fulfillment_prepare');
+    const detail = orderDetailSchema.parse({
+      id: UUID,
+      order_number: '123',
+      status: 'accepted',
+      branch_id: UUID,
+      contact_name: 'عميل',
+      contact_phone: null,
+      delivery_method: 'pickup',
+      submitted_at: '2026-12-01T08:00:00.000Z',
+      delivery_address: null,
+      delivery_notes: null,
+      scale: 0,
+      handoverReady: false,
+      hold: null,
+      sale: null,
+      lines: [],
+      events: [
+        {
+          eventType: 'accepted',
+          fromStatus: 'under_review',
+          toStatus: 'accepted',
+          reason: 'تم القبول بعد المراجعة',
+          actorName: 'أحمد محمد',
+          actorRoleLabel: 'مدير الفرع',
+          occurredAt: '2026-12-01T08:05:00.000Z',
+        },
+      ],
+      fulfillment: null,
+      responsibility,
+    });
+    expect(detail.events[0].actorName).toBe('أحمد محمد');
+    expect(detail.responsibility?.decisionBy?.note).toBe('تم القبول بعد المراجعة');
+    expect(() => orderQueueRowSchema.parse({ ...row, responsibility: { accepted: true } })).toThrow();
+  });
+
   it('rejects corrupt orders: bad statuses, missing fields, malformed scales', () => {
     expect(() => orderQueueRowSchema.parse({ ...row, status: 'teleported' })).toThrow();
     expect(() => orderQueueRowSchema.parse({ ...row, deliveryMethod: 'carrier_pigeon' })).toThrow();

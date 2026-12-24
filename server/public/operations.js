@@ -31,6 +31,7 @@ function renderOrders() {
     <button type="button" class="order-row" data-id="${escapeHtml(order.id)}" aria-pressed="${order.id===state.selectedId}">
       <strong>طلب #<bdi>${escapeHtml(order.orderNumber || '—')}</bdi></strong>
       <div class="order-meta"><span>${escapeHtml(order.contactName || 'عميل')}</span><span class="status-chip">${labels[order.status] || escapeHtml(order.status)}</span></div>
+      ${order.responsibility?.queueSummary ? `<div class="order-meta"><span class="order-responsible-line">${escapeHtml(order.responsibility.queueSummary)}</span></div>` : ''}
       ${order.partnerReturnBadge ? `<div class="order-meta"><span class="partner-return-badge">${escapeHtml(order.partnerReturnBadge)}</span></div>` : ''}
       <div class="order-meta"><span>${order.deliveryMethod==='delivery'?'توصيل':'استلام'}</span><span>${date(order.submittedAt)}</span></div>
     </button>`).join('');
@@ -64,6 +65,33 @@ function renderDetail() {
       deliveryControls='<p class="notice">لا توجد قائمة مناديب متاحة لحسابك، أو لا تملك صلاحية الإسناد.</p>';
     }
   }
+  const resp=order.responsibility;
+  const respPeople=resp?.next?.people?.length
+    ? resp.next.people.map(p=>`${escapeHtml(p.displayName)} (${escapeHtml(p.roleLabel)})`).join('، ')
+    : '';
+  const decisionNoteLabel=order.status==='rejected'?'سبب الرفض':(order.status==='cancelled'?'سبب الإلغاء':'ملاحظة القبول');
+  const responsibilityBlock=resp ? `
+    <section class="responsibility-card" aria-label="مسؤولية الطلب والموافقة">
+      <div class="responsibility-head">
+        <strong>مسؤولية الطلب والموافقة</strong>
+        <span class="status-chip">${resp.awaitingApproval ? (resp.next?.requiresApproval ? 'بانتظار الموافقة' : 'بانتظار المتابعة') : (resp.next?.stepCode==='completed' ? 'مكتمل' : (resp.next?.stepCode==='closed' ? 'مغلق' : 'تمت الموافقة والقبول'))}</span>
+      </div>
+      ${resp.prescriptionApprovedBy ? `<p class="responsibility-line"><span>اعتماد الوصفة:</span> <strong>${escapeHtml(resp.prescriptionApprovedBy.displayName)} (${escapeHtml(resp.prescriptionApprovedBy.roleLabel)})</strong> · ${date(resp.prescriptionApprovedBy.occurredAt)}</p>` : ''}
+      ${resp.decisionBy ? `<p class="responsibility-line"><span>${order.status==='rejected'?'تم الرفض بواسطة':(order.status==='cancelled'?'تم الإلغاء بواسطة':'تمت الموافقة والقبول بواسطة')}:</span> <strong>${escapeHtml(resp.decisionBy.displayName)} (${escapeHtml(resp.decisionBy.roleLabel)})</strong> · ${date(resp.decisionBy.occurredAt)}</p>` : ''}
+      ${resp.decisionBy?.note ? `<p class="responsibility-note"><strong>${decisionNoteLabel}:</strong> ${escapeHtml(resp.decisionBy.note)}</p>` : ''}
+      <div class="responsibility-next">
+        <small>${resp.next?.requiresApproval ? 'المسؤول للموافقة / الاعتماد' : 'المسؤول التالي عن الطلب'}</small>
+        <strong>${escapeHtml(resp.next?.actionLabel || '—')}</strong>
+        ${resp.next?.stepCode!=='completed' && resp.next?.stepCode!=='closed' ? `<p class="responsibility-line"><span>المسؤول في الفرع:</span> <strong>${respPeople || escapeHtml(resp.next?.roleLabel || '—')}</strong></p>` : ''}
+      </div>
+    </section>` : '';
+  const orderNoteBlock=(resp?.noteSummary || resp?.decisionBy?.note || order.delivery_notes) ? `
+    <section class="order-note-card" aria-label="ملاحظة الطلب">
+      <h3>ملاحظة الطلب</h3>
+      ${resp?.noteSummary ? `<p>${escapeHtml(resp.noteSummary)}</p>` : ''}
+      ${resp?.decisionBy?.note ? `<p><strong>${decisionNoteLabel}:</strong> ${escapeHtml(resp.decisionBy.note)}</p>` : ''}
+      ${order.delivery_notes ? `<p><strong>ملاحظة العميل:</strong> ${escapeHtml(order.delivery_notes)}</p>` : ''}
+    </section>` : '';
   root.innerHTML=`
     ${order.partnerReturnBadge ? `<p class="notice partner-return-badge">${escapeHtml(order.partnerReturnBadge)}</p>` : ''}
     <div class="detail-grid">
@@ -74,6 +102,8 @@ function renderDetail() {
       <div class="detail-cell"><small>طريقة الاستلام</small><strong>${order.delivery_method==='delivery'?'توصيل':'استلام من الفرع'}</strong></div>
       <div class="detail-cell"><small>تاريخ الإرسال</small><strong>${date(order.submittedAt)}</strong></div>
     </div>
+    ${responsibilityBlock}
+    ${orderNoteBlock}
     <h3>الأصناف</h3>
     <div class="table-wrap"><table class="line-table"><thead><tr><th>الصنف</th><th>الرمز</th><th>الكمية</th><th>العملة</th></tr></thead><tbody>${lines || '<tr><td colspan="4">لا توجد أصناف</td></tr>'}</tbody></table></div>
     ${deliveryControls}
@@ -130,11 +160,19 @@ async function perform(action,button) {
   let succeeded=false;
   state.busy=true;button.disabled=true;
   try {
-    await api.request(path,{method:'POST',body,idempotencyKey:pendingKey(path,JSON.stringify(body))});
+    const res=await api.request(path,{method:'POST',body,idempotencyKey:pendingKey(path,JSON.stringify(body))});
     succeeded=true;
     state.pendingKeys.delete(path);
     $('#detail').querySelectorAll('[data-action]').forEach(b=>{b.disabled=true;});
-    message('تم تنفيذ الإجراء بنجاح.');
+    const nextResp=res?.result?.responsibility;
+    if(action==='accept' && nextResp?.next) {
+      const nextNames=nextResp.next.people?.map(p=>p.displayName).join('، ');
+      message(nextNames
+        ? `تم قبول الطلب بنجاح — المسؤول التالي: ${nextResp.next.actionLabel} (${nextNames})`
+        : `تم قبول الطلب بنجاح — المسؤول التالي: ${nextResp.next.actionLabel}`);
+    } else {
+      message('تم تنفيذ الإجراء بنجاح.');
+    }
     try {
       await loadOrders(true);
       if(state.selectedId) await loadDetail(state.selectedId,true);

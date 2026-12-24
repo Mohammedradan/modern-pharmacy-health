@@ -290,6 +290,14 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                           {r.partnerReturnBadge && (
                             <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
                           )}
+                          {r.responsibility?.queueSummary && (
+                            <small
+                              className="dispatch-responsible-line"
+                              title={r.responsibility.noteSummary}
+                            >
+                              {r.responsibility.queueSummary}
+                            </small>
+                          )}
                         </div>
                       );
                     },

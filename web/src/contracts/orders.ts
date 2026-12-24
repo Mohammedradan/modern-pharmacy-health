@@ -10,14 +10,21 @@ import {
   ORDER_STATUSES,
   type Courier,
   type CourierRoster,
+  type OrderAfterAcceptResponsibility,
+  type OrderDecisionActor,
   type OrderDetail,
   type OrderDetailLine,
   type OrderDeliveryMethod,
   type OrderEvent,
   type OrderFulfillment,
   type OrderHoldStatus,
+  type OrderNextResponsibility,
   type OrderQueueResponse,
   type OrderQueueRow,
+  type OrderResponsibilityFollowUp,
+  type OrderResponsibilityStepCode,
+  type OrderResponsibilitySummary,
+  type OrderResponsiblePerson,
   type OrderSaleLink,
   type OrderStatus,
   type OrderStockHold,
@@ -36,6 +43,80 @@ type _holdStatus = Expect<Equals<z.infer<typeof orderHoldStatus>, OrderHoldStatu
 const text = z.string();
 const optional = text.nullable();
 
+export const orderResponsiblePersonSchema = z.object({
+  userId: text,
+  displayName: text,
+  roleLabel: text,
+}) satisfies z.ZodType<OrderResponsiblePerson>;
+type _responsiblePersonExact = Expect<Equals<z.infer<typeof orderResponsiblePersonSchema>, OrderResponsiblePerson>>;
+
+export const orderDecisionActorSchema = z.object({
+  userId: text.nullable(),
+  displayName: text,
+  roleLabel: text,
+  occurredAt: text,
+  note: text.nullable(),
+  autoAccepted: z.boolean().optional(),
+}) satisfies z.ZodType<OrderDecisionActor>;
+type _decisionActorExact = Expect<Equals<z.infer<typeof orderDecisionActorSchema>, OrderDecisionActor>>;
+
+export const orderResponsibilityStepCodeSchema = z.enum([
+  'prescription_review',
+  'order_approval',
+  'order_review',
+  'fulfillment_prepare',
+  'fulfillment_ready',
+  'pos_convert_sale',
+  'pos_issue_invoice',
+  'assign_courier',
+  'dispatch_or_handover',
+  'courier_delivery',
+  'revalidation',
+  'completed',
+  'closed',
+]);
+type _stepCodeExact = Expect<Equals<z.infer<typeof orderResponsibilityStepCodeSchema>, OrderResponsibilityStepCode>>;
+
+export const orderResponsibilityFollowUpSchema = z.object({
+  actionLabel: text,
+  roleLabel: text,
+  requiresApproval: z.boolean(),
+  people: z.array(orderResponsiblePersonSchema),
+}) satisfies z.ZodType<OrderResponsibilityFollowUp>;
+type _followUpExact = Expect<Equals<z.infer<typeof orderResponsibilityFollowUpSchema>, OrderResponsibilityFollowUp>>;
+
+export const orderNextResponsibilitySchema = z.object({
+  stepCode: orderResponsibilityStepCodeSchema,
+  actionLabel: text,
+  roleLabel: text,
+  permissionCode: text.nullable(),
+  requiresApproval: z.boolean(),
+  people: z.array(orderResponsiblePersonSchema),
+  followUp: orderResponsibilityFollowUpSchema.nullable(),
+}) satisfies z.ZodType<OrderNextResponsibility>;
+type _nextRespExact = Expect<Equals<z.infer<typeof orderNextResponsibilitySchema>, OrderNextResponsibility>>;
+
+export const orderAfterAcceptResponsibilitySchema = z.object({
+  actionLabel: text,
+  roleLabel: text,
+  people: z.array(orderResponsiblePersonSchema),
+}) satisfies z.ZodType<OrderAfterAcceptResponsibility>;
+type _afterAcceptExact = Expect<Equals<z.infer<typeof orderAfterAcceptResponsibilitySchema>, OrderAfterAcceptResponsibility>>;
+
+export const orderResponsibilitySummarySchema = z.object({
+  accepted: z.boolean(),
+  awaitingApproval: z.boolean(),
+  rxPending: z.boolean(),
+  prescriptionApprovedBy: orderDecisionActorSchema.nullable(),
+  decisionBy: orderDecisionActorSchema.nullable(),
+  completedBy: orderDecisionActorSchema.nullable(),
+  next: orderNextResponsibilitySchema,
+  afterAccept: orderAfterAcceptResponsibilitySchema.nullable(),
+  noteSummary: text,
+  queueSummary: text,
+}) satisfies z.ZodType<OrderResponsibilitySummary>;
+type _respSummaryExact = Expect<Equals<z.infer<typeof orderResponsibilitySummarySchema>, OrderResponsibilitySummary>>;
+
 export const orderQueueRowSchema = z.object({
   id: text,
   orderNumber: text,
@@ -49,6 +130,7 @@ export const orderQueueRowSchema = z.object({
   canDecide: z.boolean().optional(),
   waitingSince: optional.optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
+  responsibility: orderResponsibilitySummarySchema.nullish(),
   address: optional.optional(),
   notes: optional.optional(),
 }) satisfies z.ZodType<OrderQueueRow>;
@@ -84,6 +166,8 @@ export const orderEventSchema = z.object({
   toStatus: optional,
   reason: optional,
   occurredAt: text,
+  actorName: optional.optional(),
+  actorRoleLabel: optional.optional(),
 }) satisfies z.ZodType<OrderEvent>;
 type _eventExact = Expect<Equals<z.infer<typeof orderEventSchema>, OrderEvent>>;
 
@@ -134,6 +218,7 @@ export const orderDetailSchema = z.object({
   approvalRequired: z.boolean().optional(),
   canDecide: z.boolean().optional(),
   partnerReturnBadge: z.enum(['حوّل من شريك رفض', 'حوّل من شريك لم يرد']).nullish(),
+  responsibility: orderResponsibilitySummarySchema.nullish(),
 }) satisfies z.ZodType<OrderDetail>;
 type _detailExact = Expect<Equals<z.infer<typeof orderDetailSchema>, OrderDetail>>;
 
