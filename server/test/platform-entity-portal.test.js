@@ -64,6 +64,8 @@ test('partner pharmacist sections stay inside the three-section workspace', () =
   assert.match(html, /صندوق الطلبات الواردة/);
   assert.match(html, /مشترياتي وطلبات التبادل/);
   assert.match(html, /الملف الشخصي/);
+  assert.match(html, /ملفي والتوثيق/);
+  assert.match(js, /refreshPartnerIntegration\(\)/);
   assert.equal((html.match(/data-entity-tab=/g) || []).length, 5);
 });
 

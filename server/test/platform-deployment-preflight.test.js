@@ -16,6 +16,7 @@ const productionEnv = (overrides = {}) => ({
   NODE_ENV: 'production',
   PHARMACY_ALLOWED_ORIGINS: 'https://pharmacy.example.com',
   PHARMACY_AUTH_THROTTLE_SECRET: 's'.repeat(48),
+  PHARMACY_WEBHOOK_SECRET_KEY: 'w'.repeat(48),
   PHARMACY_SECURE_COOKIES: 'true',
   PHARMACY_PRIVATE_FILES_DIR: privateFiles,
   PHARMACY_V1_BACKUP: '/var/backups/modern-pharmacy/primary.sqlite',
@@ -98,6 +99,7 @@ test('LAN development mode allows private http origins but keeps the Android ori
   const ok = runPreflight({
     PHARMACY_ALLOWED_ORIGINS: 'http://192.168.1.10:3210',
     PHARMACY_AUTH_THROTTLE_SECRET: 's'.repeat(48),
+  PHARMACY_WEBHOOK_SECRET_KEY: 'w'.repeat(48),
     PHARMACY_SECURE_COOKIES: 'false',
     PHARMACY_PRIVATE_FILES_DIR: privateFiles,
     PHARMACY_V1_BACKUP: '/tmp/lan-backup.sqlite'
@@ -108,6 +110,7 @@ test('LAN development mode allows private http origins but keeps the Android ori
     const result = runPreflight({
       PHARMACY_ALLOWED_ORIGINS: origin,
       PHARMACY_AUTH_THROTTLE_SECRET: 's'.repeat(48),
+  PHARMACY_WEBHOOK_SECRET_KEY: 'w'.repeat(48),
       PHARMACY_PRIVATE_FILES_DIR: privateFiles
     }, { mode: 'lan-dev' });
     assert.equal(result.ok, false, origin);

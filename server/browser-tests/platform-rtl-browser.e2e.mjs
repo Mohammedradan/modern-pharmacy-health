@@ -240,7 +240,8 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
     PHARMACY_WEB_PORT: String(webPort),
     PHARMACY_PLATFORM_PORT: String(apiPort),
     PHARMACY_SECURE_COOKIES: 'false',
-    PHARMACY_AUTH_THROTTLE_SECRET: randomBytes(32).toString('hex')
+    PHARMACY_AUTH_THROTTLE_SECRET: randomBytes(32).toString('hex'),
+    PHARMACY_WEBHOOK_SECRET_KEY: randomBytes(32).toString('hex')
   };
 
   let server;

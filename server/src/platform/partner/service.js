@@ -4,6 +4,7 @@ import { assertPermission } from '../services/authorization.js';
 import { lookupCatalogBarcode, resolveWholesalePrice } from '../catalog/service.js';
 import { createOrder, OrderConflictError, OrderIdempotencyConflictError } from '../orders/service.js';
 import { PARTNER_RETURN_BADGES, PARTNER_SOURCE_LABELS, partnerReturnBadgeLabel } from './badges.js';
+import { assertApiKeyScope } from './keys.js';
 
 const EXCHANGE_TTL_MS = 24 * 60 * 60 * 1000;
 // Fixed internal 4-hour response window for requests routed to an external partner.
@@ -12,14 +13,9 @@ const ROUTABLE_ORDER_STATUSES = new Set(['submitted', 'under_review', 'needs_rev
 const ROUTABLE_TREATMENT_STATUSES = new Set(['submitted', 'under_review', 'needs_info', 'quoted']);
 const MAX = 9_223_372_036_854_775_807n;
 
-export class PartnerError extends Error {
-  constructor(code, status, message) {
-    super(message);
-    this.name = 'PartnerError';
-    this.code = code;
-    this.status = status;
-  }
-}
+import { PartnerError, requireApprovedPartner } from './errors.js';
+import { enqueuePartnerWebhookEvent } from './webhooks.js';
+export { PartnerError, requireApprovedPartner } from './errors.js';
 
 function iso(value, name = 'timestamp') {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value)) ||
@@ -59,7 +55,7 @@ function canonical(value) {
 }
 function hash(value) { return createHash('sha256').update(JSON.stringify(canonical(value ?? {}))).digest('hex'); }
 
-function transaction(db, work) {
+export function transaction(db, work) {
   db.exec('BEGIN IMMEDIATE');
   try { const result = work(); db.exec('COMMIT'); return result; }
   catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -97,15 +93,6 @@ function audit(db, { actorUserId = null, action, entityType, entityId, before = 
     requestId: randomUUID(), occurredAt: now });
 }
 
-export function requireApprovedPartner(db, userId) {
-  const row = db.prepare(`SELECT p.*, u.phone AS user_phone, u.email AS user_email,
-      u.display_name AS owner_name, u.is_active AS user_active
-    FROM entity_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=?`).get(userId);
-  if (!row || row.user_active !== 1 || row.status !== 'approved' || row.category_code !== 'partner_pharmacist') {
-    throw new PartnerError('PARTNER_NOT_APPROVED', 403, 'حساب الصيدلي الشريك غير معتمد أو غير متاح.');
-  }
-  return row;
-}
 
 /** Approved partners only: business name and short area, nothing else. */
 export function partnerDirectory(db, { profileId }) {
@@ -429,7 +416,7 @@ function expireInboxRows(db, { partnerProfileId = null, now }) {
       // Re-read status inside the transaction so a concurrent decision wins.
       const fresh = db.prepare("SELECT * FROM partner_inbound_requests WHERE id=? AND status='pending'").get(row.id);
       if (!fresh) continue;
-      if (fresh.source_type === 'wholesale_exchange') {
+      if (fresh.source_type === 'wholesale_exchange' || fresh.source_type === 'external_api') {
         db.prepare("UPDATE partner_inbound_requests SET status='expired', decided_at=? WHERE id=? AND status='pending'")
           .run(at, row.id);
       } else {
@@ -438,10 +425,12 @@ function expireInboxRows(db, { partnerProfileId = null, now }) {
               reassigned_at=?,reassigned_to='internal_pharmacist'
           WHERE id=? AND status='pending'`).run(at, at, row.id);
       }
+      enqueuePartnerWebhookEvent(db, { partnerProfileId: fresh.partner_profile_id,
+        eventType: 'inbound.expired', payload: { requestId: row.id, sourceType: fresh.source_type }, now: at });
       audit(db, { action: 'partner.inbound.expired', entityType: 'partner_inbound_request',
         entityId: row.id, before: { status: 'pending' },
         after: { status: 'expired', expiresAt: fresh.expires_at }, now: at });
-      if (fresh.source_type !== 'wholesale_exchange') {
+      if (fresh.source_type !== 'wholesale_exchange' && fresh.source_type !== 'external_api') {
         reassignToInternalQueue(db, { row: fresh, at, badgeCode: 'partner_no_response',
           reason: PARTNER_RETURN_BADGES.partner_no_response });
       }
@@ -673,6 +662,73 @@ export function listOwnActivity(db, { profile, limit = 50, now = new Date().toIS
       items: JSON.parse(row.itemsJson), createdAt: row.createdAt, expiresAt: row.expiresAt,
       targetBusinessName: row.targetBusinessName, targetAreaText: row.targetAreaText }));
   return { purchases, exchanges };
+}
+
+/** API-key view of a single unified-inbox row, strictly scoped to the key owner. */
+export function shapeInboundApi(db, id) {
+  const shaped = shapeInbound(db, id);
+  if (!shaped) return null;
+  const { senderBusinessName, senderAreaText, senderProfileId, decidedBy, returnBadge, ...safe } = shaped;
+  return safe;
+}
+
+/** API-key decision with its own isolated idempotency namespace. */
+export function decideInboundRequestByApiKey(db, {
+  apiKey, profile, requestId, decision, reason = null, idempotencyKey,
+  now = new Date().toISOString(), webhookDrain = null
+}) {
+  const at = iso(now);
+  assertApiKeyScope(apiKey, 'inbound:decide');
+  if (decision !== 'accept' && decision !== 'reject') throw new TypeError('decision must be accept or reject.');
+  const cleanReason = decision === 'reject' ? text(reason, 'reason', 8, 500) : null;
+  const key = text(idempotencyKey, 'idempotencyKey', 8, 128);
+  const requestHash = createHash('sha256').update(JSON.stringify({
+    requestId, decision, reason: cleanReason
+  })).digest('hex');
+  expireInboxForPartner(db, { partnerProfileId: profile.id, now: at });
+  let expiredRequest = null;
+  const result = transaction(db, () => {
+    const existing = db.prepare(`SELECT request_hash,response_json,expires_at FROM partner_command_keys
+      WHERE partner_profile_id=? AND actor_user_id IS NULL AND api_key_id=?
+        AND operation=? AND idempotency_key=?`)
+      .get(profile.id, apiKey.id, 'partner.api_key.decide', key);
+    if (existing && existing.expires_at > at) {
+      if (existing.request_hash !== requestHash) throw new OrderIdempotencyConflictError();
+      if (existing.response_json) return JSON.parse(existing.response_json);
+      throw new OrderConflictError('An earlier command with this key is still being completed.');
+    }
+    if (existing) db.prepare(`DELETE FROM partner_command_keys
+      WHERE partner_profile_id=? AND actor_user_id IS NULL AND api_key_id=?
+        AND operation=? AND idempotency_key=?`)
+      .run(profile.id, apiKey.id, 'partner.api_key.decide', key);
+    db.prepare(`INSERT INTO partner_command_keys
+      (id,partner_profile_id,actor_user_id,api_key_id,operation,idempotency_key,request_hash,response_json,created_at,expires_at)
+      VALUES(?,?,NULL,?,?,?,?,NULL,?,?)`)
+      .run(randomUUID(), profile.id, apiKey.id, 'partner.api_key.decide', key, requestHash, at,
+        new Date(Date.parse(at) + 30 * 86400000).toISOString());
+    const row = db.prepare('SELECT * FROM partner_inbound_requests WHERE id=? AND partner_profile_id=?')
+      .get(requestId, profile.id);
+    if (!row) throw new PartnerError('INBOX_NOT_FOUND', 404, 'الطلب الوارد غير متاح لهذا الحساب.');
+    if (row.status === 'expired') throw new PartnerError('REQUEST_EXPIRED', 409, 'انتهت مهلة الرد على هذا الطلب.');
+    if (row.status !== 'pending') throw new PartnerError('DECISION_FINAL', 409, 'تم البت في هذا الطلب مسبقاً.');
+    const next = decision === 'accept' ? 'accepted' : 'rejected';
+    db.prepare(`UPDATE partner_inbound_requests
+      SET status=?,decision_reason=?,decided_at=?,decided_by=NULL WHERE id=? AND status='pending'`)
+      .run(next, cleanReason, at, row.id);
+    appendAuditEvent(db, { actorUserId: null, action: 'partner.inbound.' + next,
+      entityType: 'partner_inbound_request', entityId: row.id, before: { status: row.status },
+      after: { status: next, decisionReason: cleanReason, apiKeyId: apiKey.id },
+      reason: cleanReason, requestId: randomUUID(), occurredAt: at });
+    const shaped = shapeInboundApi(db, row.id);
+    db.prepare(`UPDATE partner_command_keys SET response_json=?
+      WHERE partner_profile_id=? AND actor_user_id IS NULL AND api_key_id=?
+        AND operation=? AND idempotency_key=?`)
+      .run(JSON.stringify(shaped), profile.id, apiKey.id, 'partner.api_key.decide', key);
+    if (next === 'expired') expiredRequest = shaped;
+    return shaped;
+  });
+  if (webhookDrain) Promise.resolve(webhookDrain()).catch(() => {});
+  return result;
 }
 
 /** Single decision for the unified inbox: accept or reject with a reason. */

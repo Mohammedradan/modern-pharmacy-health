@@ -82,6 +82,12 @@ export function runPreflight(env = process.env, { mode = 'production' } = {}) {
       ? `secret length ${throttleSecret.length} >= 32`
       : 'PHARMACY_AUTH_THROTTLE_SECRET must be a random secret of at least 32 characters');
 
+  const webhookSecretKey = String(env.PHARMACY_WEBHOOK_SECRET_KEY || '');
+  record('webhook-secret', 'fail', webhookSecretKey.length >= 32,
+    webhookSecretKey.length >= 32
+      ? `webhook secret length ${webhookSecretKey.length} >= 32`
+      : 'PHARMACY_WEBHOOK_SECRET_KEY must be a random secret of at least 32 characters');
+
   if (mode === 'production') {
     record('secure-cookies', 'fail', env.PHARMACY_SECURE_COOKIES === 'true',
       env.PHARMACY_SECURE_COOKIES === 'true'

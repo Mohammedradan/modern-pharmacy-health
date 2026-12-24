@@ -82,12 +82,32 @@ const activity = { purchases: [], exchanges: [] };
 
 function mockPartner() {
   mocks.sessionUser.mockResolvedValue(partnerUser);
-  mocks.request.mockImplementation(async (path: string) => {
+  mocks.request.mockImplementation(async (path: string, options?: unknown) => {
     if (path === '/entity/profile') return { profile: partnerProfile };
     if (path.startsWith('/partner/inbox')) return { rows: inboxRows, counts: { pending: 3, accepted: 0, rejected: 0, expired: 0 } };
     if (path.startsWith('/partner/catalog')) return catalog;
     if (path === '/partner/directory') return directory;
     if (path.startsWith('/partner/purchases')) return activity;
+    if (path === '/partner/api-keys') {
+      const revoked = mocks.request.mock.calls.some(([p]) => p === '/partner/api-keys/key-1/revoke');
+      return { keys: [
+        { id: 'key-1', label: 'نظام المخزون', keyPrefix: 'p3_live_abc123', scopes: ['inbound:read'],
+          allowedIps: null, revokedAt: revoked ? '2026-12-23T12:00:00.000Z' : null, lastUsedAt: null,
+          createdAt: '2026-12-23T10:00:00.000Z' }
+      ] };
+    }
+    if (path === '/partner/api-keys/key-1/revoke') return { id: 'key-1', revokedAt: '2026-12-23T12:00:00.000Z', alreadyRevoked: false };
+    if (path === '/partner/webhook') {
+      if (mocks.request.mock.calls.some(([p, opts]) => p === '/partner/webhook' && opts)) {
+        return { plaintextSecret: 'whsec_new_signing_secret_value' };
+      }
+      return { webhook: { id: 'wh-1', url: 'https://partner.example.com/hooks',
+        events: ['inbound.requested', 'inbound.expired'], isActive: true }, deliveries: [
+        { id: 'del-1', eventType: 'inbound.requested', status: 'delivered', attemptCount: 1,
+          lastHttpStatus: 200, lastError: null, nextRetryAt: null,
+          createdAt: '2026-12-23T10:00:00.000Z', deliveredAt: '2026-12-23T10:00:01.000Z' }
+      ] };
+    }
     throw new Error('Unexpected request: ' + path);
   });
 }
@@ -169,4 +189,54 @@ it('creates a wholesale purchase and an exchange request from the partner worksp
   await actor.click(within(exchangeDialog).getByRole('button', { name: 'إرسال الطلب' }));
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/partner/exchanges',
     expect.objectContaining({ method: 'POST', body: expect.objectContaining({ targetProfileId: 'partner-a', currencyCode: 'YER' }) })));
+});
+
+it('creates and revokes API keys, configures webhooks and warns before closing one-time secret dialog', async () => {
+  const actor = userEvent.setup();
+  render(<EntityPortal />);
+  expect(await screen.findByRole('heading', { name: 'ملفي والتوثيق' })).toBeTruthy();
+  expect(await screen.findByText('نظام المخزون')).toBeTruthy();
+  await waitFor(() => expect(document.querySelector('#entity-partner-integration')?.textContent).toContain('تم التسليم'));
+
+  const API_KEY = 'p3_live_created_once_secret_value';
+  mocks.request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
+    if (path === '/entity/profile') return { profile: partnerProfile };
+    if (path.startsWith('/partner/inbox')) return { rows: inboxRows, counts: { pending: 3, accepted: 0, rejected: 0, expired: 0 } };
+    if (path.startsWith('/partner/catalog')) return catalog;
+    if (path === '/partner/directory') return directory;
+    if (path.startsWith('/partner/purchases')) return activity;
+    if (path === '/partner/api-keys' && options?.method === 'POST') return { plaintext: API_KEY, key: {
+      id: 'key-2', label: 'مفتاح جديد', keyPrefix: API_KEY.slice(0, 16), scopes: ['inbound:read'],
+      allowedIps: null, revokedAt: null, lastUsedAt: null, createdAt: '2026-12-23T10:00:00.000Z'
+    } };
+    if (path === '/partner/api-keys') {
+      const revoked = mocks.request.mock.calls.some(([p]) => p === '/partner/api-keys/key-1/revoke');
+      return { keys: [
+        { id: 'key-1', label: 'نظام المخزون', keyPrefix: 'p3_live_abc123', scopes: ['inbound:read'],
+          allowedIps: null, revokedAt: revoked ? '2026-12-23T12:00:00.000Z' : null, lastUsedAt: null,
+          createdAt: '2026-12-23T10:00:00.000Z' }
+      ] };
+    }
+    if (path === '/partner/api-keys/key-1/revoke') return { id: 'key-1', revokedAt: '2026-12-23T12:00:00.000Z', alreadyRevoked: false };
+    if (path === '/partner/webhook' && options?.method === 'PATCH') return { plaintextSecret: 'whsec_new_signing_secret_value' };
+    if (path === '/partner/webhook') return { webhook: null, deliveries: [] };
+    throw new Error('Unexpected request: ' + path);
+  });
+
+  const panel = document.querySelector('#entity-partner-integration') as HTMLElement;
+  await actor.type(within(panel).getByRole('textbox', { name: 'اسم المفتاح' }), 'مفتاح جديد');
+  await actor.click(within(panel).getByRole('button', { name: 'إنشاء مفتاح جديد' }));
+  const secretDialog = await screen.findByRole('dialog', { name: /لن يظهر مرة أخرى/ });
+  expect(within(secretDialog).getByText(API_KEY)).toBeTruthy();
+  expect(within(secretDialog).getByText(/لن يُعرض مجدداً/)).toBeTruthy();
+  expect(within(secretDialog).getByRole('button', { name: 'نسخ السر' })).toBeTruthy();
+  await actor.click(within(secretDialog).getByRole('button', { name: /إغلاق النافذة/ }));
+  await waitFor(() => expect(secretDialog.open).toBe(false));
+  expect(mocks.request).toHaveBeenCalledWith('/partner/api-keys', expect.objectContaining({
+    method: 'POST', body: expect.objectContaining({ label: 'مفتاح جديد', scopes: ['inbound:read'] })
+  }));
+
+  await actor.click(within(panel).getByRole('button', { name: 'إبطال المفتاح' }));
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/partner/api-keys/key-1/revoke',
+    expect.objectContaining({ method: 'POST' })));
 });

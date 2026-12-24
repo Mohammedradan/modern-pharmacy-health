@@ -313,3 +313,8 @@
   .entity-request-card { padding: 13px; }
   .entity-request-details { grid-template-columns: 1fr 1fr; }
 }
+
+/* Partner integration (ملفي والتوثيق) */
+.partner-choices, #panel-partner-profile .partner-form { display: grid; gap: .5rem; margin: .75rem 0; }
+#panel-partner-profile .partner-line { display: grid; gap: .25rem; }
+.entity-integration-secret { display: block; direction: ltr; text-align: start; word-break: break-all; }

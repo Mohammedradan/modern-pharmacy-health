@@ -59,6 +59,41 @@
 
 
       <p id="no-modules" class="muted" hidden>لا توجد وحدات مفعّلة لهذه الفئة بعد. راقب لوحة الإدارة.</p>
+      <div id="panel-partner-profile" data-module="partner_profile" hidden>
+    <h2>ملفي والتوثيق</h2>
+    <section class="partner-card">
+      <h3>مفاتيح API</h3>
+      <p class="muted">يُعرض المفتاح الكامل مرة واحدة عند الإنشاء فقط. الإبطال فوري ولا يوقف جلسات البوابة.</p>
+      <div id="partner-api-keys" class="partner-list"></div>
+      <form id="partner-api-key-form" class="partner-form">
+        <label>اسم المفتاح<input id="partner-key-label" name="label" required minlength="2" maxlength="80"></label>
+        <fieldset class="partner-choices">
+          <legend>الصلاحيات</legend>
+          <label><input type="checkbox" name="scopes" value="inbound:read" checked> قراءة الطلبات الواردة <code dir="ltr">inbound:read</code></label>
+          <label><input type="checkbox" name="scopes" value="inbound:decide"> البت في الطلبات الواردة <code dir="ltr">inbound:decide</code></label>
+          <label><input type="checkbox" name="scopes" value="catalog:read"> قراءة كتالوج الجملة <code dir="ltr">catalog:read</code></label>
+        </fieldset>
+        <label>عناوين IP المسموحة (اختياري، مفصولة بفاصلة)<input id="partner-key-ips" name="allowedIps" dir="ltr" placeholder="203.0.113.10"></label>
+        <button class="primary" type="submit">إنشاء مفتاح جديد</button>
+      </form>
+    </section>
+    <section class="partner-card">
+      <h3>إشعارات Webhook</h3>
+      <div id="partner-webhook-message" class="form-feedback" role="status"></div>
+      <form id="partner-webhook-form" class="partner-form">
+        <label>رابط HTTPS عام<input id="partner-webhook-url" name="url" type="url" required dir="ltr" placeholder="https://partner.example.com/hooks"></label>
+        <fieldset class="partner-choices">
+          <legend>الأحداث</legend>
+          <label><input type="checkbox" name="events" value="inbound.requested" checked> طلب وارد جديد <code dir="ltr">inbound.requested</code></label>
+          <label><input type="checkbox" name="events" value="inbound.expired" checked> انتهاء مهلة طلب <code dir="ltr">inbound.expired</code></label>
+        </fieldset>
+        <label><input id="partner-webhook-active" type="checkbox" checked> تفعيل الإرسال</label>
+        <button class="primary" type="submit">حفظ Webhook وتوليد سر توقيع جديد</button>
+      </form>
+      <h3>آخر محاولات التسليم</h3>
+      <div id="partner-webhook-deliveries" class="partner-list"></div>
+    </section>
+      </div>
     </section>
 
     <dialog id="profile-editor" class="form-dialog" aria-labelledby="profile-title">
@@ -211,6 +246,16 @@
         </section>
       </div>
     </section>
+
+    <dialog id="partner-secret-dialog" class="form-dialog" aria-labelledby="partner-secret-title">
+      <h2 id="partner-secret-title">انسخ السر الآن — لن يظهر مرة أخرى</h2>
+      <p class="form-feedback" role="alert">احفظ هذا السر في مكان آمن الآن. لن يُعرض مجدداً بعد إغلاق هذه النافذة، ولا يُشارك مع أي طرف غير مصرّح له.</p>
+      <code id="partner-secret-value" class="entity-integration-secret" dir="ltr"></code>
+      <div class="form-actions">
+        <button id="partner-secret-copy" class="primary" type="button">نسخ السر</button>
+        <button id="partner-secret-close" class="secondary" type="button">أغلقتُ الحفظ، إغلاق النافذة</button>
+      </div>
+    </dialog>
 
     <dialog id="offer-editor" class="form-dialog wide" aria-labelledby="editor-title">
       <form id="offer-form" class="offer-form" novalidate>

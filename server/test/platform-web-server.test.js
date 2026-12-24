@@ -99,7 +99,7 @@ test('platform launcher starts an isolated API and platform-only web origin end 
  const child=spawn(process.execPath,[new URL('../start-platform.mjs',import.meta.url).pathname],{
   env:{...process.env,PHARMACY_WEB_HOST:'127.0.0.1',PHARMACY_WEB_PORT:String(webPort),
    PHARMACY_PLATFORM_PORT:String(apiPort),PHARMACY_V1_DB:dbPath,PHARMACY_ALLOWED_ORIGINS:'',
-   PHARMACY_AUTH_THROTTLE_SECRET:'test-runtime-secret-'.padEnd(40,'x'),PHARMACY_SECURE_COOKIES:'false'},
+   PHARMACY_AUTH_THROTTLE_SECRET:'test-runtime-secret-'.padEnd(40,'x'),PHARMACY_WEBHOOK_SECRET_KEY:'test-webhook-secret-'.padEnd(40,'x'),PHARMACY_SECURE_COOKIES:'false'},
   stdio:'ignore'
  });
  t.after(async()=>{

@@ -10,6 +10,8 @@ import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from 
 import { listAuditLogs, AuditViewError } from './audit-view.js';
 import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from '../services/reports.js';
 import { readStoreSettings, updateStoreSettings, SettingsError } from '../services/settings.js';
+import { listPartnerItemMaps, createPartnerItemMap, deletePartnerItemMap } from '../partner/item-map.js';
+import { PartnerError } from '../partner/errors.js';
 
 function response(status, body, headers = {}) {
   return { status, headers: { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', ...headers }, body };
@@ -37,6 +39,10 @@ function mapAdminError(error, onError) {
   }
   if (error instanceof AuthorizationError) {
     return response(403, { error: 'FORBIDDEN', message: 'لا تملك صلاحية تنفيذ هذا الإجراء.' });
+  }
+  if (error instanceof PartnerError) {
+    return response(error.status, { error: error.code, message: error.message,
+      ...(error.rawCode ? { rawCode: error.rawCode } : {}) });
   }
   if (error instanceof StaffAdminError || error instanceof BranchAdminError ||
       error instanceof AuditViewError || error instanceof ReportError || error instanceof SettingsError) {
@@ -111,6 +117,28 @@ export function createAdminHttpHandlers(db, {
 
   return async function handleAdmin({ method, path, headers = {}, body = {}, query = {} }) {
     try {
+      if (path === '/api/v1/admin/partner-item-map') {
+        if (method !== 'GET' && method !== 'POST') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity } = authorize(method, headers, 'partner_item_map.manage');
+        if (method === 'GET') {
+          return response(200, listPartnerItemMaps(db, {
+            partnerProfileId: typeof query.partnerProfileId === 'string' && query.partnerProfileId
+              ? query.partnerProfileId : null
+          }));
+        }
+        return response(201, { mapping: createPartnerItemMap(db, {
+          actorUserId: identity.userId, partnerProfileId: body.partnerProfileId,
+          externalCode: body.externalCode, productId: body.productId,
+          productUnitId: body.productUnitId, now: clock().toISOString()
+        }) });
+      }
+      const itemMapMatch = /^\/api\/v1\/admin\/partner-item-map\/([^/]+)$/.exec(path);
+      if (itemMapMatch && method === 'DELETE') {
+        const { identity } = authorize(method, headers, 'partner_item_map.manage');
+        return response(200, deletePartnerItemMap(db, {
+          actorUserId: identity.userId, mappingId: decodeURIComponent(itemMapMatch[1])
+        }));
+      }
       if (path === '/api/v1/admin/branch-context') {
         if (method !== 'GET' && method !== 'PATCH') return response(405, { error: 'METHOD_NOT_ALLOWED' });
         const identity = sessionGate(method, headers);
