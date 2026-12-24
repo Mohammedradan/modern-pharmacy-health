@@ -403,3 +403,10 @@
   color: var(--text-secondary, var(--muted));
   line-height: 1.85;
 }
+/* A short expiry or another caution: the shared orange pair, never red. */
+.ui-confirm-dialog.ui-confirm-warning .ui-dialog-body {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-block: 1px solid var(--warning-line);
+  font-weight: 600;
+}

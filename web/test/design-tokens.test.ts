@@ -139,6 +139,19 @@ describe('shared design identity', () => {
     expect(darkSurfaceRule).not.toContain('.ui-notice');
   });
 
+  it('paints warning confirmations with the shared orange pair in both themes', () => {
+    const light = tokens(design);
+    const dark = tokens(style.slice(style.indexOf(':root:is([data-theme="dark"], .theme-dark)')));
+    const rule =
+      components.match(/\.ui-confirm-dialog\.ui-confirm-warning\s+\.ui-dialog-body\s*\{([^}]*)\}/)?.[1] ??
+      '';
+    expect(rule).toContain('color: var(--warning)');
+    expect(rule).toContain('background: var(--warning-soft)');
+    expect(rule).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+    for (const theme of [light, dark])
+      expect(contrastRatio(theme['--warning']!, theme['--warning-soft']!)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('uses one tokenized keyboard focus recipe and a global reduced-motion policy', () => {
     expect(style.match(/:focus-visible/g)).toHaveLength(1);
     expect(style).toMatch(/:focus-visible\s*\{\s*outline:\s*3px solid var\(--teal\)/);

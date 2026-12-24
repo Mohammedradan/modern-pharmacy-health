@@ -289,7 +289,13 @@ export type Plan = {
   change: Change;
   summary: string[];
   /** Shown as a separate confirmation before the review step. */
-  warning?: { title: string; message: string; confirmLabel: string };
+  warning?: {
+    title: string;
+    message: string;
+    confirmLabel: string;
+    /** Cautions such as a short expiry use the shared orange tone, not red. */
+    tone?: 'warning';
+  };
 };
 /** Same default as the store setting, for a server that does not send it. */
 const EXPIRY_ALERT_DAYS = 90;
@@ -304,6 +310,7 @@ export function shortExpiryWarning(name: string, batch: string | null, expiry: s
       `تنتهي صلاحية «${name}»${batch ? ` (الدفعة ${batch})` : ''} في ${expiryDay(expiry)}، والمتبقي ${daysLeft(expiry, today())}. ` +
       `هذا ضمن حد التنبيه المعتمد (${stock.expiryAlertDays ?? EXPIRY_ALERT_DAYS} يومًا). تحقق من التاريخ على العبوة قبل قبول الدفعة.`,
     confirmLabel: 'قبول الصلاحية القصيرة',
+    tone: 'warning' as const,
   };
 }
 export const post = (path: string, body: Change['body'], ...summary: string[]): Plan => ({

@@ -213,6 +213,13 @@ it('asks before accepting a short expiry and keeps the entry when the date is re
   await user.click(submit);
   let warning = await screen.findByRole('alertdialog', { name: 'صلاحية قصيرة' });
   expect(warning.textContent).toMatch(/زنك.*LOT.*20 يومًا/);
+  // A short expiry is a caution: the shared orange tone, never a red action,
+  // and the safe button keeps the keyboard.
+  expect(warning.classList.contains('ui-confirm-warning')).toBe(true);
+  expect(
+    within(warning).getByRole('button', { name: 'قبول الصلاحية القصيرة' }).className,
+  ).not.toContain('negative');
+  expect(document.activeElement?.textContent).toBe('مراجعة التاريخ');
   await user.click(within(warning).getByRole('button', { name: 'مراجعة التاريخ' }));
   expect(review).not.toHaveBeenCalled();
   expect(screen.getByLabelText<HTMLInputElement>('رقم الدفعة').value).toBe('LOT');

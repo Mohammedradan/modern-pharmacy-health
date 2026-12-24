@@ -123,6 +123,11 @@ it('copies the one-time link and never closes its window without asking', async 
     expect(document.activeElement?.textContent).toBe('العودة للرابط');
     await user.click(within(warning).getByRole('button', { name: 'العودة للرابط' }));
   }
+  // Escape is the same exit path and asks the same question.
+  await user.keyboard('{Escape}');
+  const escapeWarning = await screen.findByRole('alertdialog', { name: 'لم تنسخ الرابط بعد' });
+  await user.click(within(escapeWarning).getByRole('button', { name: 'العودة للرابط' }));
+  expect(screen.getByLabelText('رابط التفعيل لمرة واحدة')).toBeTruthy();
   expect(refresh).not.toHaveBeenCalled();
   expect(hasUnsavedChanges()).toBe(true);
   // A denied clipboard falls back to a clear manual instruction.

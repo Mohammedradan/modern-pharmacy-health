@@ -20,9 +20,20 @@ import {
   type Row,
 } from './model';
 import type { Product } from '../catalog/model';
-import { isNearExpiry } from '../lib/expiry';
-import { BatchLine, StockAlert, StockBadge } from './StockInfo';
-import { count, demand, fit, inUnit, issued, shortages, useStock, type Shortage } from './stock';
+import { getErrorMessage, isApiError } from '../lib/errors';
+import { BatchLine, ExpiryAlert, StockAlert, StockBadge } from './StockInfo';
+import {
+  count,
+  demand,
+  fit,
+  inUnit,
+  issued,
+  nearExpiry,
+  shortages,
+  useStock,
+  type Expiring,
+  type Shortage,
+} from './stock';
 import { cartKey, clearCart, markCartPending, readCart, saveCart } from './cart-storage';
 function Accounts({
   branch,
@@ -104,6 +115,10 @@ export function Counter({
     [restoreMessage, setRestoreMessage] = useState(''),
     [storageError, setStorageError] = useState(false),
     [alert, warnStock] = useState<Shortage[]>(),
+    /** A 409 INSUFFICIENT_STOCK reply, kept apart from client-side checks. */
+    [serverText, setServerText] = useState(''),
+    /** Near-expiry batches waiting for the cashier's acknowledgement. */
+    [pendingExpiry, askExpiry] = useState<Expiring[]>(),
     [checking, check] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     { send, busy: saving, error, fail } = useCommand(branch),
@@ -278,16 +293,8 @@ export function Counter({
     else if (!exceeds([...rows, item], item.productId)) cart([...rows, item]);
     input.current?.select();
   }
-  async function save() {
-    // Read stock again: another till may have sold the item since it was added.
-    check(true);
-    const fresh = await refresh(rows.map((r) => r.productId));
-    check(false);
-    const short = fresh ? shortages(rows, fresh) : [];
-    if (short.length) {
-      warnStock(short);
-      return;
-    }
+  /** Create the draft after the stock and expiry checks have passed. */
+  function submit() {
     let command;
     try { command = draft(rows, customer); markCartPending(viewerId, branch); }
     catch (e) { fail(message(e)); return; }
@@ -302,16 +309,56 @@ export function Counter({
         change('');
         open(id);
       },
-      () => { cart([]); assign(null); setRestore('uncertain'); },
+      (failure) => {
+        // A documented 4xx means no draft was created: keep the basket so the
+        // cashier can correct the quantity instead of retyping the whole sale.
+        if (
+          isApiError(failure) &&
+          failure.status >= 400 &&
+          failure.status < 500 &&
+          failure.code !== 'BRANCH_CHANGED'
+        ) {
+          try { saveCart(viewerId, branch, rows); } catch { setStorageError(true); }
+          if (failure.code === 'INSUFFICIENT_STOCK') {
+            // The server names the item and both quantities; show it in the
+            // same alert the till uses for its own checks.
+            setServerText(
+              getErrorMessage(
+                failure,
+                'لا يتوفر مخزون صالح يكفي لترحيل البيع. عدّل الكميات ثم أعد المحاولة.',
+              ),
+            );
+            void refresh(rows.map((r) => r.productId));
+          }
+          return;
+        }
+        // The result is unknown: never risk a duplicate sale.
+        cart([]);
+        assign(null);
+        setRestore('uncertain');
+      },
     );
   }
+  async function save() {
+    // Read stock again: another till may have sold the item since it was added.
+    check(true);
+    const fresh = await refresh(rows.map((r) => r.productId));
+    check(false);
+    const short = fresh ? shortages(rows, fresh) : [];
+    if (short.length) {
+      warnStock(short);
+      return;
+    }
+    // Near-expiry batches need the cashier's acknowledgement first.
+    const soon = fresh ? nearExpiry(rows, fresh) : [];
+    if (soon.length) {
+      askExpiry(soon);
+      return;
+    }
+    submit();
+  }
   const short = shortages(rows, stock);
-  const expiring = rows.some((r) => {
-    const known = stock.get(r.productId);
-    return !!known && issued(known, demand(rows, r.productId) ?? 0n).some((b) =>
-      isNearExpiry(b.expiryDate, known.today, known.expiryAlertDays),
-    );
-  });
+  const expiring = nearExpiry(rows, stock).length > 0;
   let value = '0';
   try {
     value = cartTotal(rows);
@@ -523,7 +570,8 @@ export function Counter({
       )}
       {expiring && (
         <div className="till-alert" role="status">
-          في السلة أصناف قريبة من انتهاء الصلاحية. راجع الدفعة مع العميل؛ سيُطلب منك تأكيدها قبل الصرف.
+          في السلة أصناف قريبة من انتهاء الصلاحية. راجع الدفعة مع العميل؛ سيُطلب منك تأكيدها قبل حفظ
+          المسودة.
         </div>
       )}
       <div className="till-sum">
@@ -566,7 +614,7 @@ export function Counter({
           {customer ? 'العميل: ' + customer.name : 'اختيار العميل'}
         </Button>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && !serverText && <Notice kind="error">{error}</Notice>}
       <CheckoutLayout catalog={search} basket={basket} />
       {options && (
         <Modal title={options[0]?.name ?? ''} dismissible close={() => list(undefined)}>
@@ -610,6 +658,29 @@ export function Counter({
                 }
               : undefined
           }
+        />
+      )}
+      {serverText && (
+        <StockAlert
+          text={serverText}
+          close={() => setServerText('')}
+          action={{
+            label: 'تحديث المتاح',
+            run: () => {
+              setServerText('');
+              void refresh(rows.map((r) => r.productId));
+            },
+          }}
+        />
+      )}
+      {pendingExpiry && (
+        <ExpiryAlert
+          items={pendingExpiry}
+          close={() => askExpiry(undefined)}
+          confirm={() => {
+            askExpiry(undefined);
+            submit();
+          }}
         />
       )}
       {accounts && (

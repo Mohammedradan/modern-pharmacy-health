@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Button, Icon } from '../ui/controls';
 import { DialogActions, DialogCancel } from '../ui/dialog';
 import { daysLeft, expiryDay, isNearExpiry } from '../lib/expiry';
 import { Modal } from './shared';
-import { count, type Shortage, type Stock } from './stock';
+import { count, type Expiring, type Shortage, type Stock } from './stock';
 
 type Batch = { batchNumber: string | null; expiryDate: string | null };
 /** One batch with its expiry; orange inside the configured alert window. */
@@ -89,6 +90,63 @@ export function StockAlert({
       <DialogActions>
         {action && <Button onClick={action.run}>{action.label}</Button>}
         <DialogCancel>{action ? 'تعديل يدوي' : 'حسنًا'}</DialogCancel>
+      </DialogActions>
+    </Modal>
+  );
+}
+
+/**
+ * The cashier's last check before a draft is created: the FEFO batches this
+ * basket would take expire inside the alert window, so they must be reviewed on
+ * the pack and announced to the customer. Orange is the app's near-expiry tone.
+ */
+export function ExpiryAlert({
+  items,
+  busy = false,
+  confirm,
+  close,
+}: {
+  items: Expiring[];
+  busy?: boolean;
+  confirm: () => void;
+  close: () => void;
+}) {
+  const [reviewed, accept] = useState(false);
+  return (
+    <Modal title="صلاحية قريبة من الانتهاء" busy={busy} close={close}>
+      <div role="alert" className="till-alert">
+        <strong>ستُصرف الدفعات التالية لأنها الأقرب انتهاءً (FEFO)</strong>
+        {items.map((item) => (
+          <p key={item.productId}>
+            <strong>{item.name}</strong>
+            {item.batches.map((batch, index) => (
+              <BatchLine
+                key={index}
+                batch={batch}
+                today={item.today}
+                alertDays={item.alertDays}
+                quantity={count(batch.availableBase, item.unitName)}
+              />
+            ))}
+          </p>
+        ))}
+        <p>تحقق من التاريخ المطبوع على العبوة وأبلغ العميل قبل إتمام الصرف.</p>
+        <label className="till-check">
+          <input
+            type="checkbox"
+            checked={reviewed}
+            disabled={busy}
+            onChange={(e) => accept(e.target.checked)}
+          />
+          راجعت تواريخ الصلاحية وأؤكد صرف هذه الدفعات
+        </label>
+      </div>
+      <small>حد التنبيه المعتمد لهذا الفرع: {items[0]?.alertDays ?? 0} يومًا.</small>
+      <DialogActions>
+        <Button disabled={busy || !reviewed} onClick={confirm}>
+          تأكيد ومتابعة الحفظ
+        </Button>
+        <DialogCancel disabled={busy}>مراجعة السلة</DialogCancel>
       </DialogActions>
     </Modal>
   );

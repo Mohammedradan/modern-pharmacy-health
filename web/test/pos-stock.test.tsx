@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { Counter } from '../src/pos/Counter';
 import { Document } from '../src/pos/Document';
-import { demand, fit, issued, shortages, type Stock, type StockMap } from '../src/pos/stock';
+import { demand, fit, issued, nearExpiry, shortages, type Stock, type StockMap } from '../src/pos/stock';
 import { choose, type Row, type Sale } from '../src/pos/model';
 import { PlatformApiError } from '../src/lib/api-client';
 const request = vi.hoisted(() => vi.fn());
@@ -126,7 +126,94 @@ it('shows availability and expiry, and stops the basket at the available quantit
   await user.click(within(alert).getByRole('button', { name: 'ضبط السلة على المتاح' }));
   expect(input.value).toBe('3');
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة ومراجعتها' }));
+  // The FEFO batch expires inside the alert window: the cashier must accept it.
+  const expiry = await screen.findByRole('dialog', { name: 'صلاحية قريبة من الانتهاء' });
+  expect(within(expiry).getByText('NEAR')).toBeTruthy();
+  expect(within(expiry).getByText(/FEFO/)).toBeTruthy();
+  const confirm = within(expiry).getByRole<HTMLButtonElement>('button', {
+    name: 'تأكيد ومتابعة الحفظ',
+  });
+  expect(confirm.disabled).toBe(true);
+  expect(saved()).toBe(0);
+  await user.click(within(expiry).getByLabelText(/راجعت تواريخ الصلاحية/));
+  await user.click(confirm);
   await waitFor(() => expect(open).toHaveBeenCalledWith('s'));
+  expect(saved()).toBe(1);
+});
+it('flags only the FEFO batches that fall inside the expiry window', () => {
+  expect(nearExpiry([row('strip', '5')], map)).toMatchObject([
+    { productId: 'p', name: 'باراسيتامول', alertDays: 90 },
+  ]);
+  expect(nearExpiry([row('strip', '5')], map)[0]?.batches.map((b) => b.batchNumber)).toEqual([
+    'NEAR',
+  ]);
+  // The later batch would also be issued, but it is not near expiry.
+  expect(nearExpiry([row('strip', '6')], map)[0]?.batches.map((b) => b.batchNumber)).toEqual([
+    'NEAR',
+  ]);
+  const far = new Map([['p', { ...known, batches: [batches[1]!] }]]);
+  expect(nearExpiry([row('strip', '1')], far)).toEqual([]);
+  expect(nearExpiry([row('strip', '1')], new Map())).toEqual([]);
+});
+it('holds the sale until the near-expiry prompt is accepted or dismissed', async () => {
+  const user = userEvent.setup(), open = vi.fn();
+  render(<Counter ctx={ctx} open={open} />);
+  const input = await addToCart(user);
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة ومراجعتها' }));
+  const expiry = await screen.findByRole('dialog', { name: 'صلاحية قريبة من الانتهاء' });
+  await user.click(within(expiry).getByRole('button', { name: 'مراجعة السلة' }));
+  expect(screen.queryByRole('dialog', { name: 'صلاحية قريبة من الانتهاء' })).toBeNull();
+  expect(input.value).toBe('1');
+  expect(saved()).toBe(0);
+  expect(open).not.toHaveBeenCalled();
+});
+it('keeps the basket and shows the server message when another till takes the stock', async () => {
+  const user = userEvent.setup();
+  const shortage = {
+    productId: 'p',
+    productName: 'باراسيتامول',
+    unitName: 'شريط',
+    availableQuantity: '1',
+    requestedQuantity: '2',
+  };
+  request.mockImplementation((path: string) => {
+    if (path.startsWith('/sales/availability')) return Promise.resolve(stockReply());
+    if (path === '/catalog/products/p') return Promise.resolve(detail);
+    if (path.startsWith('/catalog/products?'))
+      return Promise.resolve({ branchId: 'b', products: [product] });
+    if (path === '/sales')
+      return Promise.reject(
+        new PlatformApiError(
+          'المخزون غير كافٍ من «باراسيتامول»: المتاح 1 شريط والمطلوب 2 شريط.',
+          { status: 409, code: 'INSUFFICIENT_STOCK', details: { error: 'INSUFFICIENT_STOCK', shortage } },
+        ),
+      );
+    return Promise.reject(new Error('unexpected ' + path));
+  });
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  const input = await addToCart(user);
+  await user.click(screen.getByRole('button', { name: 'زيادة' }));
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة ومراجعتها' }));
+  const expiry = await screen.findByRole('dialog', { name: 'صلاحية قريبة من الانتهاء' });
+  await user.click(within(expiry).getByLabelText(/راجعت تواريخ الصلاحية/));
+  await user.click(within(expiry).getByRole('button', { name: 'تأكيد ومتابعة الحفظ' }));
+  const alert = await screen.findByRole('dialog', { name: 'المخزون غير كافٍ' });
+  // The server's own 409 text names the item and both quantities.
+  expect(alert.textContent).toContain('باراسيتامول');
+  expect(alert.textContent).toContain('المتاح 1 شريط');
+  expect(alert.textContent).toContain('المطلوب 2 شريط');
+  // Nothing was lost from the basket, so the cashier can correct and retry.
+  expect(input.value).toBe('2');
+  expect(screen.getByLabelText('كمية باراسيتامول')).toBe(input);
+  // The stored cart is a real draft again, not a pending send that blocks recovery.
+  await waitFor(() =>
+    expect(JSON.parse(localStorage.getItem('pharmacy.pos.cart.v1:u:b') ?? '{}')).toMatchObject({
+      state: 'draft',
+      items: [{ productId: 'p', productUnitId: 'strip', quantity: '2' }],
+    }),
+  );
+  await user.click(within(alert).getByRole('button', { name: 'تعديل يدوي' }));
+  expect(input.value).toBe('2');
   expect(saved()).toBe(1);
 });
 it('explains an exhausted item instead of offering its units', async () => {
