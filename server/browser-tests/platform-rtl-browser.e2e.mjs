@@ -355,6 +355,9 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           assert.ok(metrics.scrollWidth <= metrics.width + 2, 'dialog horizontal overflow: ' + JSON.stringify(metrics));
           assert.ok(metrics.closeVisible, 'close control must be visible and usable');
           assert.ok(metrics.focusedInside, 'opening moves focus inside');
+          const artifactDir = process.env.PHARMACY_DIALOG_ARTIFACT_DIR || join(temporaryRoot, 'dialog-audit');
+          await mkdir(artifactDir, { recursive: true });
+          await page.screenshot({ path: join(artifactDir, 'customer-account-' + viewport.name + '-' + theme + '.png'), animations: 'disabled' });
           for (let i = 0; i < 12; i++) {
             await page.keyboard.press('Tab');
             assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)),
@@ -362,9 +365,6 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           }
           await page.keyboard.press('Shift+Tab');
           assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)));
-          const artifactDir = process.env.PHARMACY_DIALOG_ARTIFACT_DIR || join(temporaryRoot, 'dialog-audit');
-          await mkdir(artifactDir, { recursive: true });
-          await page.screenshot({ path: join(artifactDir, 'customer-account-' + viewport.name + '-' + theme + '.png'), animations: 'disabled' });
           await page.keyboard.press('Escape');
           await dialog.waitFor({ state: 'hidden' });
           assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
