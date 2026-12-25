@@ -10,12 +10,17 @@ import {
   statuses,
   actions,
   changes,
+  matchesQuick,
   needsReply,
   problem,
   connection,
+  quickCounts,
+  quickFilters,
+  useNarrow,
   type Inbox,
   type Context,
   type Detail,
+  type Quick,
   type Ticket,
 } from './model';
 import './support.css';
@@ -56,7 +61,12 @@ export default function Support({ staff }: { staff?: Workspace }) {
           </small>
           <h1>{staff ? 'صندوق الدعم' : 'الدعم والمحادثات'}</h1>
         </div>
-        {!staff && <a href="/app/store">العودة للمتجر →</a>}
+        {!staff && (
+          <a href="/app/store">
+            العودة للمتجر
+            <Icon name="arrow" />
+          </a>
+        )}
       </div>
       {error ? (
         <Notice kind="error">
@@ -169,11 +179,14 @@ function useInbox(ctx: Context) {
     service,
   };
 }
-function Board({ ctx }: { ctx: Context }) {
+export function Board({ ctx }: { ctx: Context }) {
   const { data, selected, select, loaded, error, busy, notice, updates, write, service } = useInbox(ctx);
   const staff = !!ctx.branch;
+  // Below 820px the board mounts a single pane: the queue, or the conversation.
+  const narrow = useNarrow();
   const [search, find] = useState(''),
     [filter, choose] = useState(''),
+    [quick, setQuick] = useState(''),
     [category, group] = useState(''),
     [creating, setCreating] = useState(false);
   const detail = data?.detail?.id === selected ? data.detail : null;
@@ -186,16 +199,161 @@ function Board({ ctx }: { ctx: Context }) {
     find('');
     choose('');
     group('');
+    setQuick('');
   }
   const tickets = data?.tickets ?? [],
-    waiting = tickets.filter((t) => needsReply(t, staff));
+    waiting = tickets.filter((t) => needsReply(t, staff)),
+    counts = quickCounts(tickets, staff, updates);
+  const term = search.trim().toLowerCase();
   const list = tickets.filter(
     (t) =>
       (!category || t.category === category) &&
       (!filter || t.status === filter) &&
-      [t.subject, t.customerName, t.orderNumber].some((value) =>
-        value?.toLowerCase().includes(search.trim().toLowerCase()),
+      matchesQuick(t, quick, staff, updates) &&
+      [t.subject, t.customerName, t.orderNumber, t.customerPhone].some((value) =>
+        value?.toLowerCase().includes(term),
       ),
+  );
+  const listed = !!(search || filter || category || quick);
+  const queuePane = (
+    <div className="desk-card desk-list" ref={queue} tabIndex={-1}>
+      <h2>
+        {staff ? 'تذاكر الفرع' : 'محادثاتي'} · {list.length}
+      </h2>
+      <div className="desk-quick" role="group" aria-label="فلاتر سريعة">
+        <button
+          type="button"
+          className="desk-chip"
+          aria-pressed={!quick}
+          onClick={() => {
+            setQuick('');
+            choose('');
+          }}
+        >
+          الكل <b>{counts.all}</b>
+        </button>
+        {(Object.keys(quickFilters) as Quick[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            className="desk-chip"
+            aria-pressed={quick === key}
+            onClick={() => {
+              setQuick(quick === key ? '' : key);
+              choose('');
+            }}
+          >
+            {quickFilters[key]} <b>{counts[key] ?? 0}</b>
+          </button>
+        ))}
+      </div>
+      <SearchField
+        label="بحث في التذاكر"
+        placeholder="ابحث بالعنوان أو رقم الطلب أو الهاتف"
+        value={search}
+        onChange={find}
+      />
+      <div className="desk-filters">
+        <select
+          aria-label="الحالة"
+          value={filter}
+          onChange={(e) => {
+            setQuick('');
+            choose(e.target.value);
+          }}
+        >
+          <option value="">كل الحالات</option>
+          <Options labels={statuses} />
+        </select>
+        <select aria-label="التصنيف" value={category} onChange={(e) => group(e.target.value)}>
+          <option value="">كل الأنواع</option>
+          <Options labels={categories} />
+        </select>
+      </div>
+      {!list.length && <Notice kind="empty">لا توجد محادثات مطابقة.</Notice>}
+      {listed && (
+        <Button className="quiet" onClick={reset}>
+          مسح الفلاتر
+        </Button>
+      )}
+      {list.map((t) => (
+        <TicketRow
+          key={t.id}
+          ticket={t}
+          selected={selected === t.id}
+          busy={busy}
+          fresh={updates.includes(t.id)}
+          onSelect={() => {
+            setCreating(false);
+            select(t.id);
+            if (selected === t.id) panel.current?.focus();
+          }}
+        />
+      ))}
+      <small>آخر 100 تذكرة كحد أقصى · تحديث تلقائي كل 20 ثانية</small>
+    </div>
+  );
+  const panelPane = (
+    <div className="desk-card desk-panel" tabIndex={-1} ref={panel}>
+      {selected ? (
+        <>
+          {detail ? (
+            <Thread
+              key={detail.id}
+              ctx={ctx}
+              ticket={detail}
+              busy={busy}
+              submit={(kind, value) =>
+                write(
+                  async () => {
+                    await service.update(detail, kind, value);
+                    return detail.id;
+                  },
+                  kind === 'reply' ? 'أُرسل الرد.' : 'تم تحديث الحالة.',
+                )
+              }
+            />
+          ) : loaded === selected ? (
+            <Notice kind="empty">التذكرة غير متاحة.</Notice>
+          ) : (
+            <Notice kind="loading">تحميل المحادثة…</Notice>
+          )}
+          <Button
+            disabled={busy}
+            className="quiet"
+            onClick={() => {
+              select('');
+              queue.current?.focus();
+            }}
+          >
+            العودة للقائمة
+          </Button>
+        </>
+      ) : staff ? (
+        <div className="desk-empty">
+          <Icon name="chat" />
+          <h2>اختر تذكرة لعرض المحادثة</h2>
+          <p>تظهر الرسائل بعد اختيار التذكرة فقط.</p>
+        </div>
+      ) : creating ? (
+        <NewTicket
+          ctx={ctx}
+          busy={busy}
+          create={(body) =>
+            write(async () => {
+              const id = await service.create(body);
+              reset();
+              setCreating(false);
+              return id;
+            }, 'تم إنشاء التذكرة.')
+          }
+        />
+      ) : (
+        <div className="desk-empty">
+          <h2>اختر محادثة أو أنشئ تذكرة جديدة</h2>
+        </div>
+      )}
+    </div>
   );
   return (
     <>
@@ -240,126 +398,64 @@ function Board({ ctx }: { ctx: Context }) {
       {!data ? (
         !error && <Notice kind="loading">تحميل المحادثات…</Notice>
       ) : (
-        <div className="desk-grid">
-          <div className="desk-card desk-list" ref={queue} tabIndex={-1}>
-            <h2>
-              {staff ? 'تذاكر الفرع' : 'محادثاتي'} · {list.length}
-            </h2>
-            <SearchField
-              label="بحث في التذاكر"
-              placeholder="ابحث بالعنوان أو رقم الطلب"
-              value={search}
-              onChange={find}
-            />
-            <div className="desk-filters">
-              <select aria-label="الحالة" value={filter} onChange={(e) => choose(e.target.value)}>
-                <option value="">كل الحالات</option>
-                <Options labels={statuses} />
-              </select>
-              <select aria-label="التصنيف" value={category} onChange={(e) => group(e.target.value)}>
-                <option value="">كل الأنواع</option>
-                <Options labels={categories} />
-              </select>
-            </div>
-            {!list.length && <Notice kind="empty">لا توجد محادثات مطابقة.</Notice>}
-            {(search || filter || category) && (
-              <Button className="quiet" onClick={reset}>
-                مسح الفلاتر
-              </Button>
-            )}
-            {list.map((t) => (
-              <button
-                disabled={busy}
-                type="button"
-                key={t.id}
-                className="desk-row"
-                aria-pressed={selected === t.id}
-                onClick={() => {
-                  setCreating(false);
-                  select(t.id);
-                  if (selected === t.id) panel.current?.focus();
-                }}
-              >
-                <div className="desk-line">
-                  <small>{categories[t.category]}</small>
-                  <Badge ticket={t} />
-                </div>
-                <strong>
-                  {updates.includes(t.id) && <em>تحديث</em>}
-                  {t.subject}
-                </strong>
-                <small>
-                  {t.customerName && t.customerName + ' · '}
-                  {t.orderNumber && (
-                    <>
-                      <bdi>{t.orderNumber}</bdi> ·{' '}
-                    </>
-                  )}
-                  {date(t.updatedAt)}
-                </small>
-              </button>
-            ))}
-            <small>آخر 100 تذكرة كحد أقصى · تحديث تلقائي كل 20 ثانية</small>
-          </div>
-          <div className="desk-card desk-panel" tabIndex={-1} ref={panel}>
-            {selected ? (
-              <>
-                {detail ? (
-                  <Thread
-                    key={detail.id}
-                    ctx={ctx}
-                    ticket={detail}
-                    busy={busy}
-                    submit={(kind, value) =>
-                      write(
-                        async () => {
-                          await service.update(detail, kind, value);
-                          return detail.id;
-                        },
-                        kind === 'reply' ? 'أُرسل الرد.' : 'تم تحديث الحالة.',
-                      )
-                    }
-                  />
-                ) : loaded === selected ? (
-                  <Notice kind="empty">التذكرة غير متاحة.</Notice>
-                ) : (
-                  <Notice kind="loading">تحميل المحادثة…</Notice>
-                )}
-                <Button
-                  disabled={busy}
-                  className="quiet"
-                  onClick={() => {
-                    select('');
-                    queue.current?.focus();
-                  }}
-                >
-                  العودة للقائمة
-                </Button>
-              </>
-            ) : staff ? (
-              <div className="desk-empty">
-                <Icon name="chat" />
-                <h2>اختر تذكرة لعرض المحادثة</h2>
-                <p>تظهر الرسائل بعد اختيار التذكرة فقط.</p>
-              </div>
-            ) : creating ? (
-              <NewTicket
-                ctx={ctx}
-                busy={busy}
-                create={(body) =>
-                  write(async () => {
-                    const id = await service.create(body);
-                    reset();
-                    setCreating(false);
-                    return id;
-                  }, 'تم إنشاء التذكرة.')
-                }
-              />
-            ) : <div className="desk-empty"><h2>اختر محادثة أو أنشئ تذكرة جديدة</h2></div>}
-          </div>
+        <div className={'desk-grid' + (narrow ? ' desk-single' : '')}>
+          {(!narrow || !selected) && queuePane}
+          {(!narrow || !!selected) && panelPane}
         </div>
       )}
     </>
+  );
+}
+/**
+ * One queue row. The phone is optional: the server returns it for staff only,
+ * and the customer view keeps the row without it.
+ */
+export function TicketRow({
+  ticket: t,
+  selected,
+  busy,
+  fresh,
+  onSelect,
+}: {
+  ticket: Ticket;
+  selected: boolean;
+  busy: boolean;
+  fresh: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      disabled={busy}
+      type="button"
+      className="desk-row"
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <div className="desk-line">
+        <small>{categories[t.category]}</small>
+        <Badge ticket={t} />
+      </div>
+      <strong>
+        {fresh && <em>تحديث</em>}
+        {t.subject}
+      </strong>
+      <small className="desk-row-meta">
+        {t.customerName && <span>{t.customerName}</span>}
+        {t.orderNumber && (
+          <span>
+            طلب <bdi dir="ltr">{t.orderNumber}</bdi>
+          </span>
+        )}
+        {t.customerPhone && (
+          <span>
+            هاتف <bdi dir="ltr">{t.customerPhone}</bdi>
+          </span>
+        )}
+        <span>
+          <bdi dir="ltr">{date(t.updatedAt)}</bdi>
+        </span>
+      </small>
+    </button>
   );
 }
 function Options({ labels }: { labels: Record<string, string> }) {
@@ -501,16 +597,20 @@ export function Thread({
         <h2>{t.subject}</h2>
         <Badge ticket={t} />
       </div>
-      <small>
-        {categories[t.category]}
-        {t.customerName && ' · ' + t.customerName}
+      <div className="desk-meta">
+        <span>{categories[t.category]}</span>
+        {t.customerName && <span>{t.customerName}</span>}
         {t.orderNumber && (
-          <>
-            {' '}
-            · <bdi>{t.orderNumber}</bdi>
-          </>
+          <span>
+            طلب <bdi dir="ltr">{t.orderNumber}</bdi>
+          </span>
         )}
-      </small>
+        {t.customerPhone && (
+          <span>
+            هاتف <bdi dir="ltr">{t.customerPhone}</bdi>
+          </span>
+        )}
+      </div>
       <div className="desk-stream" ref={stream} role="log" aria-label="المحادثة" tabIndex={0}>
         {t.messages.map((m) => (
           <div className={'desk-bubble ' + (m.authorUserId === ctx.viewer ? 'mine' : '')} key={m.id}>
@@ -519,7 +619,9 @@ export function Thread({
               {m.audience === 'staff' && ' · داخلي'}
             </strong>
             <p>{m.body}</p>
-            <small>{date(m.createdAt)}</small>
+            <small>
+              <bdi dir="ltr">{date(m.createdAt)}</bdi>
+            </small>
           </div>
         ))}
       </div>

@@ -191,14 +191,18 @@ export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selecte
   const scope=staff?`t.branch_id=? AND (?=1 OR t.category<>'clinical') AND (?=0 OR t.category='clinical')`
     :'t.customer_id=?';
   const args=staff?[branchId,Number(clinical),Number(clinicalOnly)]:[customer.id];
-  const sql=`SELECT t.*,c.display_name AS customerName,o.order_number AS orderNumber
+  // The staff inbox also carries the customer's display phone so an agent can
+  // call back without opening the customer record. The customer view never
+  // receives it, keeping the payload identical for that audience.
+  const sql=`SELECT t.*,c.display_name AS customerName,c.phone_display AS customerPhone,o.order_number AS orderNumber
     FROM support_tickets t JOIN customers c ON c.id=t.customer_id
     LEFT JOIN orders o ON o.id=t.order_id AND o.customer_id=t.customer_id AND o.branch_id=t.branch_id
     WHERE ${scope}`;
   function summary(row) {
     return {id:row.id,branchId:row.branch_id,category:row.category,subject:row.subject,
       status:row.status,updatedAt:row.updated_at,orderNumber:row.orderNumber,
-      ...(staff?{customerName:row.customerName}:{}),revision:revision(db,row,clinical)};
+      ...(staff?{customerName:row.customerName,customerPhone:row.customerPhone??null}:{}),
+      revision:revision(db,row,clinical)};
   }
   const tickets=db.prepare(sql+' ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 100').all(...args).map(summary);
   let detail=null;

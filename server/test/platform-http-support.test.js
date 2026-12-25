@@ -181,3 +181,24 @@ test('watch reads do not refresh idle time or consume unread treatment messages'
  await handler({method:'GET',path:ownPath,headers:a.headers,query:{workspace:'1'}});
  assert.equal(db.prepare('SELECT last_seen_at AS seen FROM sessions WHERE user_id=?').get(a.userId).seen,now);
 });
+
+test('the staff inbox returns the customer phone while the customer inbox never carries it',async t=>{
+ const {handler,ownerHeaders,addCustomer}=fixture(t),a=addCustomer('phone','777123461');
+ const created=await handler({method:'POST',path:ownPath,headers:a.headers,
+  body:{category:'delivery',subject:'Call me',message:'Please call me about the delivery timing.'}});
+ assert.equal(created.status,201);
+ const staff=await handler({method:'GET',path:staffPath,headers:ownerHeaders,query:{workspace:'1'}});
+ assert.equal(staff.status,200);
+ const row=staff.body.tickets.find(x=>x.id===created.body.ticket.id);
+ assert.equal(row.customerName,'Customer phone');
+ assert.equal(row.customerPhone,a.customer.phone);
+ assert.ok(row.customerPhone);
+ const own=await handler({method:'GET',path:ownPath,headers:a.headers,query:{workspace:'1'}});
+ assert.equal(own.status,200);
+ assert.equal(own.body.tickets.length,1);
+ assert.equal('customerPhone' in own.body.tickets[0],false);
+ const selected=await handler({method:'GET',path:staffPath,headers:ownerHeaders,
+  query:{workspace:'1',selected:created.body.ticket.id}});
+ assert.equal(selected.body.detail.customerPhone,a.customer.phone);
+ assert.equal(selected.body.detail.orderNumber,null);
+});

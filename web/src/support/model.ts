@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ticketStatuses, statusLabels } from '../lib/statuses';
 import { z } from 'zod';
 import { invalidateSummaryCache } from '../summary-cache';
@@ -24,6 +25,9 @@ const summary = z.object({
   updatedAt: id,
   orderNumber: id.nullable(),
   customerName: id.optional(),
+  // Optional so the contract stays backward compatible for the customer view,
+  // which never receives the phone number.
+  customerPhone: id.nullable().optional(),
   revision: id,
 });
 const detail = summary.extend({
@@ -92,6 +96,42 @@ export function actions(ctx: Context, t: Ticket) {
 export function needsReply(t: Ticket, staff: boolean) {
   return t.status === (staff ? 'open' : 'waiting_customer');
 }
+/**
+ * Quick filters read only the payload already in memory, so the counters never
+ * cost a request. `fresh` is session-derived from the revision diff: the
+ * support contract has no persistent per-ticket read marker, so the honest
+ * label is "new updates" for this session, not a permanent unread count.
+ */
+export const quickFilters = {
+  needs: 'بحاجة لردّي',
+  in_progress: 'قيد المتابعة',
+  waiting_customer: 'بانتظار العميل',
+  done: 'منتهية',
+  fresh: 'تحديثات جديدة',
+} as const;
+export type Quick = keyof typeof quickFilters;
+export function matchesQuick(t: Ticket, quick: string, staff: boolean, fresh: string[]) {
+  switch (quick) {
+    case 'needs':
+      return needsReply(t, staff);
+    case 'in_progress':
+      return t.status === 'in_progress';
+    case 'waiting_customer':
+      return t.status === 'waiting_customer';
+    case 'done':
+      return t.status === 'resolved' || t.status === 'closed';
+    case 'fresh':
+      return fresh.includes(t.id);
+    default:
+      return true;
+  }
+}
+export function quickCounts(tickets: Ticket[], staff: boolean, fresh: string[]) {
+  const counts: Record<string, number> = { all: tickets.length };
+  for (const quick of Object.keys(quickFilters) as Quick[])
+    counts[quick] = tickets.filter((t) => matchesQuick(t, quick, staff, fresh)).length;
+  return counts;
+}
 export function changes(before: Inbox, after: Inbox) {
   const known = new Map(before.tickets.map((t) => [t.id, t.revision]));
   return after.tickets.filter((t) => known.get(t.id) !== t.revision).map((t) => t.id);
@@ -154,4 +194,26 @@ export function connection(ctx: Context) {
       z.object({ ok: z.literal(true) }).parse(await request(url, { method: reply ? 'POST' : 'PATCH', body }));
     },
   };
+}
+
+/**
+ * One layout per viewport: the media query result is mirrored into state so the
+ * board mounts either the two-pane desktop layout or a single pane, never both.
+ */
+export function useNarrow(query = '(max-width: 820px)') {
+  const [narrow, setNarrow] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return narrow;
 }
