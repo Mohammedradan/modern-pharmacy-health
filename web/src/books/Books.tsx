@@ -12,6 +12,7 @@ import {
   tabs,
   type Account,
   type Context,
+  type JournalStatus,
   type Period,
   type Range,
   type Sheet,
@@ -19,7 +20,8 @@ import {
   type Tab,
 } from './model';
 import { operational } from './reports';
-import { Journal, ChangePeriod } from './Dialogs';
+import { AccountEditor, ChangePeriod, Journal, JournalEditor, ReverseJournal, StatusBadge } from './Dialogs';
+import { rangeError } from './journal-draft';
 import './books.css';
 function day(ago = 0) {
   return new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
@@ -46,7 +48,7 @@ export function ReportBars({ rows }: { rows: Row[] }) {
           <div className="books-report-bar-row" key={String(row.cells[0] ?? index)}>
             <span>{row.cells[0]}</span>
             <div className="books-report-bar-track" aria-hidden="true">
-              <span style={{ width: `${share * 100}%` }} />
+              <span style={{ inlineSize: `${share * 100}%` }} />
             </div>
             <bdi>{row.cells[1]}</bdi>
           </div>
@@ -55,6 +57,13 @@ export function ReportBars({ rows }: { rows: Row[] }) {
     </div>
   );
 }
+type Dialog =
+  | { kind: 'details'; id: string }
+  | { kind: 'editor'; id?: string }
+  | { kind: 'reverse'; journal: { id: string; journal_number: string } }
+  | { kind: 'account'; account?: Account }
+  | { kind: 'period'; period: Period | null };
+
 export default function Books(ctx: Context) {
   const list = tabs(ctx),
     [tab, select] = useState(list[0]),
@@ -106,6 +115,7 @@ export default function Books(ctx: Context) {
     </div>
   );
 }
+
 function View({
   ctx,
   tab,
@@ -127,12 +137,15 @@ function View({
     [revision, bump] = useState(0),
     [accounts, setAccounts] = useState<Account[]>([]),
     [id, setId] = useState(selected),
-    [search, filter] = useState('');
-  const [journal, open] = useState(''),
-    [period, change] = useState<Period | null>(),
-    [success, notify] = useState('');
+    [search, filter] = useState(''),
+    [accountSearch, filterAccounts] = useState(''),
+    [journalState, setJournalState] = useState<JournalStatus>('posted'),
+    [formError, setFormError] = useState('');
+  const [dialog, open] = useState<Dialog>(),
+    [success, notify] = useState(''),
+    narrow = useNarrowScreen();
   const [result, set] = useState<{ key: string; data?: Sheet; error?: string }>();
-  const key = JSON.stringify([branch, tab, range, page, revision, id]);
+  const key = JSON.stringify([branch, tab, range, page, revision, id, journalState]);
   const isLedger = tab === 'ledger',
     withDates = dated(tab);
   useEffect(() => {
@@ -152,7 +165,7 @@ function View({
       const data =
         mode === 'reports'
           ? await operational(branch, tab, range)
-          : await accounting(branch, tab, range, page, id);
+          : await accounting(branch, tab, range, page, id, journalState);
       if (live) set({ key, data });
     }
     read().catch((e) => {
@@ -183,18 +196,72 @@ function View({
     account && account.account_code + ' ' + account.account_name,
     withDates ? 'من ' + range.from + ' إلى ' + range.to : 'بتاريخ ' + day(),
     visible?.currency ? currencyLabel(visible.currency) : '',
+    tab === 'journals' ? (journalState === 'draft' ? 'مسودات' : 'مرحلة') : '',
     visible?.more !== undefined ? 'صفحة ' + page : '',
     term ? 'بحث: ' + term : '',
   ]
     .filter(Boolean)
     .join(' · ');
   const canLedger = tabs(ctx).includes('ledger');
+  const canManageAccounts = permissions.includes('accounting.account.manage');
+  const canDraft = permissions.includes('accounting.journal.draft');
+  const accountOptions = accounts.filter((a) => {
+    const needle = accountSearch.trim().toLowerCase();
+    return !needle || (a.account_code + ' ' + a.account_name).toLowerCase().includes(needle) || a.id === id;
+  });
+  async function editAccount(accountId: string) {
+    const list = await chart(branch);
+    const found = list.find((a) => a.id === accountId);
+    if (found) open({ kind: 'account', account: found });
+  }
+  function done(message: string) {
+    open(undefined);
+    notify(message);
+    bump((n) => n + 1);
+  }
+  const cell = (r: Row, i: number, block: { title: string }) => {
+    const p = r.period,
+      action = p?.status === 'open' ? 'close' : 'reopen';
+    return (
+      <div className="books-cell">
+        {i === 0 && r.state && <StatusBadge state={r.state} />}
+        <bdi dir={isLtrToken(String(r.cells[i] ?? '')) ? 'ltr' : undefined}>{r.cells[i]}</bdi>
+        {i === 1 && r.share !== undefined && <progress aria-label="نسبة الطلبات" max={1} value={r.share} />}
+        {i === 0 && r.journal && (
+          <button className="ui-trigger" onClick={() => open({ kind: 'details', id: r.journal! })}>
+            التفاصيل
+          </button>
+        )}
+        {i === 0 && r.account && canLedger && (
+          <button className="ui-trigger" onClick={() => ledger(r.account!)}>
+            كشف الحساب
+          </button>
+        )}
+        {i === 0 && r.account && canManageAccounts && tab === 'accounts' && (
+          <button className="ui-trigger" onClick={() => void editAccount(r.account!)}>
+            تعديل الحساب
+          </button>
+        )}
+        {i === 0 && p && permissions.includes('accounting.period.' + action) && (
+          <Button className="quiet" onClick={() => open({ kind: 'period', period: p })}>
+            {action === 'close' ? 'إقفال' : 'إعادة فتح'}
+          </Button>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <form
         className="panel books-tools"
         onSubmit={(e) => {
           e.preventDefault();
+          if (withDates && mode === 'accounting') {
+            const problemText = rangeError(draft.from, draft.to);
+            setFormError(problemText);
+            if (problemText) return;
+          }
+          setFormError('');
           apply({ ...draft });
           go(1);
           bump((n) => n + 1);
@@ -202,17 +269,34 @@ function View({
         }}
       >
         {isLedger && accounts.length > 0 && (
+          <>
+            <SearchField label="بحث عن حساب" value={accountSearch} onChange={filterAccounts} />
+            <SelectField
+              label="الحساب"
+              value={id}
+              onChange={(v) => {
+                setId(v);
+                go(1);
+              }}
+              options={accountOptions.map((a) => ({
+                value: a.id,
+                label: a.account_code + ' · ' + a.account_name,
+              }))}
+            />
+          </>
+        )}
+        {tab === 'journals' && (
           <SelectField
-            label="الحساب"
-            value={id}
+            label="حالة القيود"
+            value={journalState}
             onChange={(v) => {
-              setId(v);
+              setJournalState(v === 'draft' ? 'draft' : 'posted');
               go(1);
             }}
-            options={accounts.map((a) => ({
-              value: a.id,
-              label: a.account_code + ' · ' + a.account_name,
-            }))}
+            options={[
+              { value: 'posted', label: 'مرحّلة' },
+              { value: 'draft', label: 'مسودات' },
+            ]}
           />
         )}
         {withDates && (
@@ -245,8 +329,18 @@ function View({
           {dirty ? 'تطبيق' : 'تحديث'}
         </Button>
         {tab === 'periods' && permissions.includes('accounting.period.manage') && (
-          <Button icon="plus" onClick={() => change(null)}>
+          <Button icon="plus" onClick={() => open({ kind: 'period', period: null })}>
             إنشاء فترة
+          </Button>
+        )}
+        {tab === 'journals' && canDraft && (
+          <Button icon="plus" onClick={() => open({ kind: 'editor' })}>
+            قيد يدوي جديد
+          </Button>
+        )}
+        {tab === 'accounts' && canManageAccounts && (
+          <Button icon="plus" onClick={() => open({ kind: 'account' })}>
+            حساب جديد
           </Button>
         )}
         <div className="books-buttons">
@@ -268,6 +362,7 @@ function View({
           </Button>
         </div>
       </form>
+      {formError && <Notice kind="error">{formError}</Notice>}
       {success && <Notice kind="success">{success}</Notice>}
       {error ? (
         <Notice kind="error">{error}</Notice>
@@ -282,7 +377,7 @@ function View({
                 <div className="panel" key={label}>
                   <span>{label}</span>
                   <strong>
-                    <bdi>{value}</bdi>
+                    <bdi dir="ltr" className="tabular-nums">{value}</bdi>
                   </strong>
                   <Icon name={['reports', 'clipboard', 'bank', 'orders'][i] ?? 'reports'} />
                 </div>
@@ -301,42 +396,35 @@ function View({
                 {mode === 'reports' && tab === 'sales' && block.title === 'الطلبات حسب الحالة' && (
                   <ReportBars rows={block.rows} />
                 )}
-                <DataTable
-                label={block.title}
-                empty="لا توجد نتائج للعرض."
-                rows={block.rows}
-                rowKey={(r) => r.cells.join('|') + block.rows.indexOf(r)}
-                columns={block.headers.map((label, i) => ({
-                  label,
-                  cell: (r: Row) => {
-                    const p = r.period,
-                      action = p?.status === 'open' ? 'close' : 'reopen';
-                    return (
-                      <div className="books-cell">
-                        <bdi>{r.cells[i]}</bdi>
-                        {i === 1 && r.share !== undefined && (
-                          <progress aria-label="نسبة الطلبات" max={1} value={r.share} />
-                        )}
-                        {i === 0 && r.journal && (
-                          <button className="ui-trigger" onClick={() => open(r.journal!)}>
-                            التفاصيل
-                          </button>
-                        )}
-                        {i === 0 && r.account && canLedger && (
-                          <button className="ui-trigger" onClick={() => ledger(r.account!)}>
-                            كشف الحساب
-                          </button>
-                        )}
-                        {i === 0 && p && permissions.includes('accounting.period.' + action) && (
-                          <Button className="quiet" onClick={() => change(p)}>
-                            {action === 'close' ? 'إقفال' : 'إعادة فتح'}
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  },
-                }))}
-                />
+                {narrow ? (
+                  block.rows.length ? (
+                    <ul className="books-cards" aria-label={block.title}>
+                      {block.rows.map((r) => (
+                        <li className="books-card" key={r.cells.join('|') + block.rows.indexOf(r)}>
+                          {block.headers.map((label, i) => (
+                            <div className="books-card-row" key={label}>
+                              <span>{label}</span>
+                              <div>{cell(r, i, block)}</div>
+                            </div>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Notice kind="empty">لا توجد نتائج للعرض.</Notice>
+                  )
+                ) : (
+                  <DataTable
+                    label={block.title}
+                    empty="لا توجد نتائج للعرض."
+                    rows={block.rows}
+                    rowKey={(r) => r.cells.join('|') + block.rows.indexOf(r)}
+                    columns={block.headers.map((label, i) => ({
+                      label,
+                      cell: (r: Row) => cell(r, i, block),
+                    }))}
+                  />
+                )}
               </div>
             </Panel>
           ))}
@@ -353,15 +441,42 @@ function View({
           )}
         </div>
       )}
-      {journal && <Journal id={journal} branch={branch} close={() => open('')} />}
-      {period !== undefined && (
+      {dialog?.kind === 'details' && (
+        <Journal
+          id={dialog.id}
+          branch={branch}
+          permissions={permissions}
+          close={() => open(undefined)}
+          changed={done}
+          edit={(journalId) => open({ kind: 'editor', id: journalId })}
+          reverse={(journal) => open({ kind: 'reverse', journal })}
+          open={(journalId) => open({ kind: 'details', id: journalId })}
+        />
+      )}
+      {dialog?.kind === 'editor' && (
+        <JournalEditor
+          branch={branch}
+          base={{ code: visible?.currency ?? '', scale: visible?.scale ?? 2 }}
+          journalId={dialog.id}
+          permissions={permissions}
+          close={() => open(undefined)}
+          done={done}
+        />
+      )}
+      {dialog?.kind === 'reverse' && (
+        <ReverseJournal branch={branch} journal={dialog.journal} close={() => open({ kind: 'details', id: dialog.journal.id })} done={done} />
+      )}
+      {dialog?.kind === 'account' && (
+        <AccountEditor branch={branch} account={dialog.account} close={() => open(undefined)} done={done} />
+      )}
+      {dialog?.kind === 'period' && (
         <ChangePeriod
-          period={period}
+          period={dialog.period}
           branch={branch}
           name={name}
-          close={() => change(undefined)}
+          close={() => open(undefined)}
           done={() => {
-            change(undefined);
+            open(undefined);
             notify('تم تحديث الفترات المحاسبية.');
             bump((n) => n + 1);
           }}
@@ -369,4 +484,26 @@ function View({
       )}
     </>
   );
+}
+
+/** Codes, numbers and dates are read left-to-right even inside Arabic text. */
+function isLtrToken(value: string): boolean {
+  return /^[\x00-\x7F\s]+$/.test(value) && /\d/.test(value);
+}
+
+/** One layout per viewport: tables above 820px, stacked cards at or below it. */
+function useNarrowScreen(): boolean {
+  const query = '(max-width: 820px)';
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return narrow;
 }

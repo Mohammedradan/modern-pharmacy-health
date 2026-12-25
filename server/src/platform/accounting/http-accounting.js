@@ -2,7 +2,9 @@ import { authorizePlatformRequest,PlatformPolicyError } from '../runtime/request
 import { AuthorizationError,assertPermission } from '../services/authorization.js';
 import { AccountingConflictError,readLedger,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
   closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
-  reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation } from './service.js';
+  reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation,
+  createManualJournal,updateManualJournal,discardManualJournal,postManualJournal } from './service.js';
+import { AccountingRuleError } from './journal.js';
 import { getInventoryValuation,reconcileInventoryValuation } from './wac.js';
 
 function response(status,body) { return {status,headers:{'cache-control':'no-store','content-type':'application/json; charset=utf-8'},body}; }
@@ -16,8 +18,9 @@ function mapError(error,onError) {
   if(error instanceof PlatformPolicyError) return response(error.status,{error:error.code,message:error.message});
   if(error instanceof AuthorizationError) return response(403,{error:error.code,message:error.message});
   if(error instanceof AccountingConflictError) return response(409,{error:error.code,message:error.message});
+  if(error instanceof AccountingRuleError) return response(error.status,{error:error.code,message:error.message});
   if(error instanceof TypeError||error instanceof RangeError) return response(400,{error:'INVALID_ACCOUNTING_REQUEST',message:error.message});
-  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|accounting periods cannot overlap/.test(String(error?.message||'')))
+  if(/UNIQUE constraint|FOREIGN KEY constraint|CHECK constraint|accounting periods cannot overlap|journal lines are immutable|posted journals are immutable|journals cannot be deleted|draft journals can only be posted|journal must balance|journals must be created as drafts/.test(String(error?.message||'')))
     return response(409,{error:'ACCOUNTING_CONFLICT'});
   return response(500,{error:'INTERNAL_ERROR'});
 }
@@ -41,6 +44,9 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
     const periodReopen=/^\/api\/v1\/accounting\/periods\/([^/]+)\/reopen$/.exec(path);
     const journalReverse=/^\/api\/v1\/accounting\/journals\/([^/]+)\/reverse$/.exec(path);
     const journalItem=/^\/api\/v1\/accounting\/journals\/([^/]+)$/.exec(path);
+    const journalPost=/^\/api\/v1\/accounting\/journals\/([^/]+)\/post$/.exec(path);
+    const journalDiscard=/^\/api\/v1\/accounting\/journals\/([^/]+)\/discard$/.exec(path);
+    const journalExists=(database,branchId,journalId)=>Boolean(database.prepare('SELECT 1 FROM journal_entries WHERE id=? AND branch_id=?').get(journalId,branchId));
     try {
       const fromDate=query.fromDate??body.fromDate??null,toDate=query.toDate??body.toDate??null;
       if(method==='GET' && fromDate && toDate && fromDate>toDate) throw new TypeError('Invalid range.');
@@ -101,7 +107,38 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
       if(path==='/api/v1/accounting/journals'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.journal.read');
         return read(branch,{journals:listJournals(db,{branchId:branch.id,fromDate,toDate,
-          sourceType:body.sourceType??null,status:body.status??'posted',limit:workspace?31:body.limit??50,offset:Number(query.offset??body.offset??0)})});
+          sourceType:query.sourceType??body.sourceType??null,status:query.status??body.status??'posted',
+          limit:workspace?31:Number(query.limit??body.limit??50),offset:Number(query.offset??body.offset??0)})});
+      }
+      if(path==='/api/v1/accounting/journals'&&method==='POST') {
+        const {identity,branch}=authorize(method,headers,'accounting.journal.draft');
+        checkBranch(branch);
+        return response(201,{journal:createManualJournal(db,{...body,actorUserId:identity.userId,branchId:branch.id,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(journalItem&&method==='PATCH') {
+        const journalId=decodeURIComponent(journalItem[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.journal.draft',
+          ({db:database,branchId})=>journalExists(database,branchId,journalId));
+        checkBranch(branch);
+        return response(200,{journal:updateManualJournal(db,{...body,actorUserId:identity.userId,branchId:branch.id,journalId,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(journalDiscard&&method==='POST') {
+        const journalId=decodeURIComponent(journalDiscard[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.journal.draft',
+          ({db:database,branchId})=>journalExists(database,branchId,journalId));
+        checkBranch(branch);
+        return response(200,{result:discardManualJournal(db,{actorUserId:identity.userId,branchId:branch.id,journalId,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
+      }
+      if(journalPost&&method==='POST') {
+        const journalId=decodeURIComponent(journalPost[1]);
+        const {identity,branch}=authorize(method,headers,'accounting.journal.post',
+          ({db:database,branchId})=>journalExists(database,branchId,journalId));
+        checkBranch(branch);
+        return response(200,{journal:postManualJournal(db,{actorUserId:identity.userId,branchId:branch.id,journalId,
+          idempotencyKey:key(headers),now:clock().toISOString()})});
       }
       if(journalReverse&&method==='POST') {
         const journalId=decodeURIComponent(journalReverse[1]);

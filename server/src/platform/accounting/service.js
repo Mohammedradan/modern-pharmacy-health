@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { appendAuditEvent } from '../services/audit.js';
 import { assertPermission } from '../services/authorization.js';
-import { reverseJournalInTransaction,getJournal } from './journal.js';
+import { reverseJournalInTransaction,getJournal,createDraftJournal,updateDraftJournal,discardDraftJournal,postDraftJournal } from './journal.js';
 import { reconcileInventoryValuation,planInventoryValuationRebuild,applyInventoryValuationRebuild } from './wac.js';
 import { roundHalfEven } from './fx.js';
 
@@ -188,6 +188,7 @@ export function listJournals(db,{branchId,fromDate=null,toDate=null,sourceType=n
   if(sourceType){clauses.push('j.source_type=?');args.push(required(sourceType,'sourceType',80));}
   if(status){clauses.push('j.status=?');args.push(required(status,'status',16));}
   const stmt=readBig(db.prepare('SELECT j.id,j.journal_number,j.posting_date,j.source_type,j.source_id,j.posting_kind,j.status,j.description,j.posted_at,'+
+    "CASE WHEN EXISTS(SELECT 1 FROM journal_entries r WHERE r.branch_id=j.branch_id AND r.reversal_of_id=j.id AND r.status='posted') THEN 'yes' ELSE 'no' END AS reversal_state,"+
     'CAST(COALESCE(SUM(l.debit_base_minor),0) AS TEXT) AS debit_base_minor,CAST(COALESCE(SUM(l.credit_base_minor),0) AS TEXT) AS credit_base_minor '+
     'FROM journal_entries j LEFT JOIN journal_lines l ON l.journal_entry_id=j.id AND l.branch_id=j.branch_id WHERE '+clauses.join(' AND ')+
     ' GROUP BY j.id ORDER BY j.posting_date DESC,j.journal_number DESC LIMIT ? OFFSET ?'));
@@ -310,7 +311,8 @@ export function reverseAccountingJournal(db,{actorUserId,branchId,journalId,post
 }
 
 // Use the same posted lines and debit-minus-credit convention as the trial balance.
-// Compute the running balance before filtering the displayed dates or page.
+// Compute the running balance before filtering the displayed dates or page. The opening
+// balance and range totals are aggregated over every posted line, not only the returned page.
 export function readLedger(db,{branchId,accountId,fromDate,toDate,offset=0}) {
   const start=dateOnly(fromDate,'fromDate'),end=dateOnly(toDate,'toDate');
   if(start>end||!Number.isSafeInteger(offset)||offset<0) throw new RangeError('Invalid ledger range.');
@@ -323,5 +325,56 @@ export function readLedger(db,{branchId,accountId,fromDate,toDate,offset=0}) {
     WHERE j.branch_id=? AND l.account_id=? AND j.status='posted' AND j.posting_date<=?
   ) SELECT * FROM movements WHERE posting_date>=?
     ORDER BY posting_date,journal_number,id,line_no LIMIT 31 OFFSET ?`).all(branchId,accountId,end,start,offset);
-  return {accountId,rows};
+  const opening=db.prepare(`SELECT CAST(COALESCE(SUM(l.debit_base_minor-l.credit_base_minor),0) AS TEXT) AS balance
+    FROM journal_entries j JOIN journal_lines l ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id
+    WHERE j.branch_id=? AND l.account_id=? AND j.status='posted' AND j.posting_date<?`).get(branchId,accountId,start);
+  const totals=db.prepare(`SELECT CAST(COALESCE(SUM(l.debit_base_minor),0) AS TEXT) AS debit,CAST(COALESCE(SUM(l.credit_base_minor),0) AS TEXT) AS credit
+    FROM journal_entries j JOIN journal_lines l ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id
+    WHERE j.branch_id=? AND l.account_id=? AND j.status='posted' AND j.posting_date>=? AND j.posting_date<=?`).get(branchId,accountId,start,end);
+  const openingBalanceMinor=BigInt(opening.balance);
+  const closingBalanceMinor=openingBalanceMinor+BigInt(totals.debit)-BigInt(totals.credit);
+  return {accountId,rows,
+    openingBalanceMinor:String(openingBalanceMinor),
+    totalDebitMinor:totals.debit,totalCreditMinor:totals.credit,
+    closingBalanceMinor:String(closingBalanceMinor)};
+}
+
+// ---- Manual journal drafts: permission, idempotency and audit wrappers ----------------
+export function createManualJournal(db,{actorUserId,branchId,postingDate,description,lines,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),date=dateOnly(postingDate,'postingDate');
+  return command(db,{actorUserId,branchId,operation:'accounting.journal.draft.create',idempotencyKey,
+    request:{postingDate:date,description:String(description??''),lines:lines??null},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'accounting.journal.draft',branchId});
+    const result=createDraftJournal(db,{actorUserId,branchId,postingDate:date,description,lines,now:at});
+    audit(db,{actorUserId,branchId,action:'accounting.journal.draft_created',entityType:'journal_entry',entityId:result.id,
+      after:{journalNumber:result.journalNumber,postingDate:date,debitBaseMinor:result.debitBaseMinor,creditBaseMinor:result.creditBaseMinor},now:at});
+    return result;
+  });
+}
+export function updateManualJournal(db,{actorUserId,branchId,journalId,postingDate,description,lines,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),id=required(journalId,'journalId'),date=dateOnly(postingDate,'postingDate');
+  return command(db,{actorUserId,branchId,operation:'accounting.journal.draft.update',idempotencyKey,
+    request:{journalId:id,postingDate:date,description:String(description??''),lines:lines??null},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'accounting.journal.draft',branchId});
+    const result=updateDraftJournal(db,{branchId,journalId:id,postingDate:date,description,lines,now:at});
+    audit(db,{actorUserId,branchId,action:'accounting.journal.draft_updated',entityType:'journal_entry',entityId:id,
+      after:{postingDate:date,debitBaseMinor:result.debitBaseMinor,creditBaseMinor:result.creditBaseMinor},now:at});
+    return result;
+  });
+}
+export function discardManualJournal(db,{actorUserId,branchId,journalId,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),id=required(journalId,'journalId');
+  return command(db,{actorUserId,branchId,operation:'accounting.journal.draft.discard',idempotencyKey,request:{journalId:id},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'accounting.journal.draft',branchId});
+    const result=discardDraftJournal(db,{branchId,journalId:id});
+    audit(db,{actorUserId,branchId,action:'accounting.journal.draft_discarded',entityType:'journal_entry',entityId:id,after:{discarded:true},now:at});
+    return result;
+  });
+}
+export function postManualJournal(db,{actorUserId,branchId,journalId,idempotencyKey,now=new Date().toISOString()}) {
+  const at=iso(now),id=required(journalId,'journalId');
+  return command(db,{actorUserId,branchId,operation:'accounting.journal.draft.post',idempotencyKey,request:{journalId:id},now:at},()=>{
+    assertPermission(db,{userId:actorUserId,permissionCode:'accounting.journal.post',branchId});
+    return postDraftJournal(db,{actorUserId,branchId,journalId:id,now:at});
+  });
 }

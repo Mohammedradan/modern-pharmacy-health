@@ -106,7 +106,7 @@ test('P3 migration creates integration tables with strict scopes and append-only
   const f = fixture(t);
   const { db } = f;
   const version = db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get().version;
-  assert.equal(version, '0037_order_plan_versions.sql');
+  assert.equal(version, '0038_manual_journal_drafts.sql');
   for (const table of ['partner_api_keys', 'partner_webhooks', 'partner_webhook_deliveries', 'partner_item_map']) {
     assert.ok(db.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get('table', table), table);
   }
