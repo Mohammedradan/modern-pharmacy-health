@@ -92,12 +92,14 @@ export type Period = z.infer<typeof period>;
 export type Row = {
   cells: (string | number)[];
   journal?: string;
+  state?: string;
   period?: Period;
   account?: string;
   share?: number;
 };
 export type Sheet = {
   currency: string;
+  scale?: number;
   stats: [string, string | number][];
   blocks: { title: string; headers: string[]; rows: Row[] }[];
   more?: boolean;
@@ -126,6 +128,8 @@ const account = z.object({
   account_type: text,
   normal_balance: text,
   is_active: count,
+  is_system: count,
+  version_no: count,
 });
 export type Account = z.infer<typeof account>;
 const entry = z.object({
@@ -135,9 +139,29 @@ const entry = z.object({
   description: text.nullable(),
 });
 const line = z.object({ debit_base_minor: minor, credit_base_minor: minor });
+export const journalStatus = z.enum(['draft', 'posted', 'reversed']);
+export type JournalStatus = z.infer<typeof journalStatus>;
 const journal = entry.extend({
-  lines: z.array(line.extend({ account_code: text, account_name: text, memo: text.nullable() })),
+  status: journalStatus,
+  reversedBy: z.object({ id: text, journalNumber: text }).nullable(),
+  reversalOf: z.object({ id: text, journalNumber: text }).nullable(),
+  posting_kind: text,
+  source_type: text,
+  source_id: text,
+  posted_at: text.nullable(),
+  created_at: text,
+  created_by_name: text.nullable(),
+  posted_by_name: text.nullable(),
+  lines: z.array(
+    line.extend({
+      account_id: text,
+      account_code: text,
+      account_name: text,
+      memo: text.nullable(),
+    }),
+  ),
 });
+export type JournalDetail = z.infer<typeof journal>;
 const trial = z.object({
   id: text,
   accountCode: text,
@@ -156,7 +180,7 @@ const check = z.object({
     glNetBaseMinor: minor.optional(),
   }),
 });
-const types: Record<string, string> = {
+export const types: Record<string, string> = {
   asset: 'أصول',
   liability: 'التزامات',
   equity: 'حقوق الملكية',
@@ -201,6 +225,7 @@ export async function accounting(
   range: Range,
   page: number,
   accountId: string,
+  journalState: JournalStatus = 'posted',
 ): Promise<Sheet> {
   const dates = { fromDate: range.from, toDate: range.to },
     paging = { ...dates, offset: String((page - 1) * 30) };
@@ -253,15 +278,25 @@ export async function accounting(
     };
   }
   if (tab === 'journals') {
-    const { journals, base } = await read(branch, tab, { journals: z.array(entry.merge(line)) }, paging);
+    const { journals, base } = await read(
+      branch,
+      tab,
+      { journals: z.array(entry.merge(line).extend({ status: journalStatus, reversal_state: text })) },
+      { ...paging, status: journalState },
+    );
     const fmt = formatter(base);
+    const drafts = journalState === 'draft';
     return {
       currency: base.code,
+      scale: base.scale,
       stats: [],
       more: journals.length > 30,
+      note: drafts
+        ? 'المسودات لم تُرحَّل بعد، ولا تدخل في ميزان المراجعة أو الأستاذ العام.'
+        : 'القيود المرحلة فقط. المسودات تظهر عند اختيار حالة المسودة.',
       blocks: [
         {
-          title: 'القيود المرحلة',
+          title: drafts ? 'مسودات القيود' : 'القيود المرحلة',
           headers: ['رقم القيد', 'التاريخ', 'البيان', 'مدين', 'دائن'],
           rows: journals
             .slice(0, 30)
@@ -274,6 +309,7 @@ export async function accounting(
                 fmt(j.debit_base_minor),
                 fmt(j.credit_base_minor),
               ],
+              state: j.reversal_state === 'yes' && j.status === 'posted' ? 'reversed' : j.status,
             })),
         },
       ],
@@ -286,6 +322,10 @@ export async function accounting(
       {
         ledger: z.object({
           accountId: z.literal(accountId),
+          openingBalanceMinor: minor,
+          totalDebitMinor: minor,
+          totalCreditMinor: minor,
+          closingBalanceMinor: minor,
           rows: z.array(entry.extend({ debit: minor, credit: minor, balance: minor })),
         }),
       },
@@ -294,9 +334,15 @@ export async function accounting(
     const fmt = formatter(base);
     return {
       currency: base.code,
-      stats: [],
+      scale: base.scale,
+      stats: [
+        ['الرصيد الافتتاحي', fmt(ledger.openingBalanceMinor)],
+        ['إجمالي المدين', fmt(ledger.totalDebitMinor)],
+        ['إجمالي الدائن', fmt(ledger.totalCreditMinor)],
+        ['الرصيد الختامي', fmt(ledger.closingBalanceMinor)],
+      ],
       more: ledger.rows.length > 30,
-      note: 'الرصيد المتحرك يشمل ما سبق الفترة. الموجب مدين والسالب دائن.',
+      note: 'الرصيد المتحرك يشمل ما سبق الفترة. الموجب مدين والسالب دائن. الإجماليات تغطي المدى كاملًا.',
       blocks: [
         {
           title: 'حركات الحساب المرحلة',
