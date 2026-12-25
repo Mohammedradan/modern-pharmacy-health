@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { actionError, api, changePassword, logout } from '../dashboard';
 import { authPath, sessionUser } from '../lib/session';
 import type { SessionUser } from '../../../server/contracts/auth.js';
-import { Button, Icon, Notice } from '../ui/controls';
-import { DialogActions, DialogFrame } from '../ui/dialog';
+import { Button, Icon, Notice, SearchField } from '../ui/controls';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { confirmDiscard, useUnsavedChanges, useUnsavedGuard } from '../ui/unsaved';
 import { entityStatuses, offerStatuses, statusLabel } from '../lib/statuses';
 import { currencyDisplay, formatDateTime } from '../lib/formatters';
@@ -149,9 +149,14 @@ export function EntityPortal() {
   const [partnerNotice, setPartnerNotice] = useState('');
   const isPartner = (profile?.enabledModules ?? []).includes('partner_inbound')
     && (profile?.enabledModules ?? []).includes('partner_purchasing');
-  // Which inline form holds typed data; opening, saving or cancelling one clears it.
-  const [dirtyForm, setDirtyForm] = useState<'offer' | 'edit' | 'profile'>();
+  // Only the inline profile form carries page-level dirty state; each offer
+  // dialog owns a guard so a close path can never prompt twice.
+  const [dirtyForm, setDirtyForm] = useState<'profile'>();
   useUnsavedChanges(dirtyForm !== undefined);
+  const createOfferGuard = useUnsavedGuard(creating ? 'create' : null);
+  const editOfferGuard = useUnsavedGuard(editing?.offerId ?? null);
+  const [offerFilter, setOfferFilter] = useState<'all' | Offer['status']>('all');
+  const [offerQuery, setOfferQuery] = useState('');
 
   async function load() {
     setError('');
@@ -369,7 +374,6 @@ export function EntityPortal() {
         },
       });
       setCreating(false);
-      setDirtyForm(undefined);
       setNotice(profile?.autoPublishOffers
         ? 'تم نشر العرض مباشرة حسب سياسة فئة شركتك.'
         : 'تم إرسال العرض إلى إدارة المنصة للمراجعة قبل ظهوره للعملاء.');
@@ -381,10 +385,12 @@ export function EntityPortal() {
     }
   }
 
-  /** Close or swap an inline form; ask first when one holds typed data. */
+  /** Close or swap an open form; ask first when one holds typed data. */
   async function leaveForm() {
     if (dirtyForm && !(await confirmDiscard())) return false;
     setDirtyForm(undefined);
+    if (!(await createOfferGuard.leave())) return false;
+    if (!(await editOfferGuard.leave())) return false;
     return true;
   }
 
@@ -442,7 +448,7 @@ export function EntityPortal() {
       await api.request('/entity/offers/' + encodeURIComponent(editing.offerId), { method: 'PATCH', body: {
         title: String(values.get('title') ?? '').trim(), description: String(values.get('description') ?? '').trim(),
       } });
-      setEditing(undefined); setDirtyForm(undefined); setNotice('تم تحديث العرض؛ قد يتطلب مراجعة قبل نشره.'); await load();
+      setEditing(undefined); setNotice('تم تحديث العرض؛ قد يتطلب مراجعة قبل نشره.'); await load();
     } catch (cause) { setError(problem(cause)); }
     finally { setBusy(false); }
   }
@@ -466,6 +472,18 @@ export function EntityPortal() {
   const totalOffers = offerCounts.draft !== undefined
     ? Object.values(offerCounts).reduce((sum, count) => sum + count, 0)
     : offers.length;
+  const filterChips: Array<{ key: 'all' | Offer['status']; label: string }> = [
+    { key: 'all', label: 'الكل' },
+    ...(['published', 'pending_review', 'paused', 'draft', 'rejected'] as const)
+      .map((key) => ({ key, label: statusLabel(offerStatuses, key) })),
+  ];
+  const chipCount = (key: 'all' | Offer['status']) => key === 'all'
+    ? offers.length
+    : offers.filter((row) => row.status === key).length;
+  const needle = offerQuery.trim();
+  const visibleOffers = offers.filter((row) =>
+    (offerFilter === 'all' || row.status === offerFilter)
+    && (!needle || row.title.includes(needle) || (row.description ?? '').includes(needle)));
 
   return (
     <div className="entity-app-shell">
@@ -513,7 +531,7 @@ export function EntityPortal() {
           </div>
         </section>
 
-        {error && <Notice kind="error">{error}</Notice>}
+        {error && !creating && !editing && <Notice kind="error">{error}</Notice>}
         {notice && <Notice kind="success">{notice}</Notice>}
 
         {loading && !profile && <Notice kind="loading">جارٍ تحميل بيانات شركتك…</Notice>}
@@ -600,32 +618,58 @@ export function EntityPortal() {
                   <div><span>بانتظار المراجعة</span><strong>{numberText(offerCounts.pending_review ?? offers.filter((offer) => offer.status === 'pending_review').length)}</strong></div>
                   <div><span>موقوفة</span><strong>{numberText(offerCounts.paused ?? offers.filter((offer) => offer.status === 'paused').length)}</strong></div>
                 </div>
-                {creating && (
-                  <form className="management-form entity-create-form" onChange={() => setDirtyForm('offer')} onSubmit={(event) => {
-                    event.preventDefault();
-                    void createOffer(new FormData(event.currentTarget));
-                  }}>
-                    <h3>إضافة عرض أو خدمة</h3>
-                    <p className="entity-form-hint">{profile.autoPublishOffers
-                      ? 'سيُنشر العرض مباشرة وفق سياسة فئة شركتك.'
-                      : 'سيصل العرض إلى إدارة المنصة للمراجعة قبل نشره.'}</p>
-                    <div className="management-fields">
-                      <label>عنوان العرض<input name="title" required minLength={2} maxLength={160} /></label>
-                      <label>نوع المحتوى<select name="kind"><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
-                      <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
-                      <label>تاريخ بداية العرض<input type="datetime-local" name="startsAt" required /></label>
-                      <label>السعر بوحدة العملة الصغرى · ر.ي (اختياري)<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
-                      <label>نسبة الخصم % (اختياري)<input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></label>
+                {offers.length > 0 && (
+                  <div className="management-filters entity-offer-toolbar">
+                    <div className="entity-offer-chips" role="group" aria-label="تصفية العروض حسب الحالة">
+                      {filterChips.map((chip) => (
+                        <button key={chip.key} type="button" aria-pressed={offerFilter === chip.key} onClick={() => setOfferFilter(chip.key)}>
+                          {chip.label} · <bdi>{numberText(chipCount(chip.key))}</bdi>
+                        </button>
+                      ))}
                     </div>
-                    <div className="management-actions">
-                      <Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}</Button>
-                      <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) setCreating(false); }}>إلغاء</Button>
-                    </div>
-                  </form>
+                    <SearchField label="بحث في العروض" value={offerQuery} onChange={setOfferQuery} />
+                  </div>
                 )}
-                {offers.length ? (
+                {creating && (
+                  <DialogFrame
+                    className="management-dialog management-dialog-wide"
+                    title="إضافة عرض أو خدمة"
+                    busy={busy}
+                    guard={createOfferGuard}
+                    onClose={() => setCreating(false)}
+                    footer={(
+                      <DialogActions>
+                        <Button type="submit" form="entity-offer-create-form" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}</Button>
+                        <DialogCancel disabled={busy} />
+                      </DialogActions>
+                    )}
+                  >
+                    <form
+                      id="entity-offer-create-form"
+                      onChange={() => createOfferGuard.mark()}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void createOffer(new FormData(event.currentTarget));
+                      }}
+                    >
+                      <p className="entity-form-hint">{profile.autoPublishOffers
+                        ? 'سيُنشر العرض مباشرة وفق سياسة فئة شركتك.'
+                        : 'سيصل العرض إلى إدارة المنصة للمراجعة قبل نشره.'}</p>
+                      <div className="management-fields">
+                        <label>عنوان العرض<input name="title" required minLength={2} maxLength={160} /></label>
+                        <label>نوع المحتوى<select name="kind"><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
+                        <label className="wide">التفاصيل<textarea name="description" maxLength={1000} rows={3} /></label>
+                        <label>تاريخ بداية العرض<bdi dir="ltr"><input type="datetime-local" name="startsAt" required /></bdi></label>
+                        <label>السعر (ر.ي) — اختياري<bdi dir="ltr"><input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" /></bdi><small>أدخل المبلغ عددًا صحيحًا بالوحدة الصغرى للريال (بدون كسور عشرية).</small></label>
+                        <label>نسبة الخصم % — اختياري<bdi dir="ltr"><input name="discount" type="number" min="1" max="100" step="1" inputMode="numeric" /></bdi></label>
+                      </div>
+                      {error && <Notice kind="error">{error}</Notice>}
+                    </form>
+                  </DialogFrame>
+                )}
+                {visibleOffers.length ? (
                   <div className="entity-offer-list">
-                    {offers.map((offer) => (
+                    {visibleOffers.map((offer) => (
                       <article className="entity-offer" key={offer.offerId}>
                         <div className="entity-offer-main">
                           <div className="entity-offer-title-row">
@@ -641,12 +685,6 @@ export function EntityPortal() {
                           {offer.description && <p>{offer.description}</p>}
                           <p className="entity-offer-guidance">{offerStatusHelp[offer.status]}</p>
                         </div>
-                        {editing?.offerId === offer.offerId && <form className="management-form" onChange={() => setDirtyForm('edit')} onSubmit={event => void updateOffer(event)}>
-                          <label>عنوان العرض<input name="title" defaultValue={offer.title} required minLength={2} maxLength={160} /></label>
-                          <label>تفاصيل العرض<textarea name="description" defaultValue={offer.description ?? ''} maxLength={1000} /></label>
-                          <Button type="submit" disabled={busy}>حفظ التعديل</Button>
-                          <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) setEditing(undefined); }}>إلغاء التعديل</Button>
-                        </form>}
                         <div className="management-actions entity-offer-actions">
                           {offer.status !== 'rejected' && <Button className="quiet" disabled={busy} onClick={async () => { if (await leaveForm()) { setProfileEditing(false); setCreating(false); setEditing(offer); } }}>تعديل</Button>}
                           {offer.status === 'draft' && <Button className="negative" disabled={busy} onClick={() => void deleteDraft(offer)}>حذف المسودة</Button>}
@@ -656,8 +694,33 @@ export function EntityPortal() {
                       </article>
                     ))}
                   </div>
+                ) : offers.length ? (
+                  <Notice kind="empty">لا توجد عروض مطابقة للبحث أو التصفية.</Notice>
                 ) : (
                   <Notice kind="empty">لا توجد عروض حتى الآن. اضغط «إضافة عرض جديد» للبدء.</Notice>
+                )}
+                {editing && (
+                  <DialogFrame
+                    className="management-dialog management-dialog-wide"
+                    title="تعديل العرض"
+                    busy={busy}
+                    guard={editOfferGuard}
+                    onClose={() => setEditing(undefined)}
+                    footer={(
+                      <DialogActions>
+                        <Button type="submit" form="entity-offer-edit-form" disabled={busy}>حفظ التعديل</Button>
+                        <DialogCancel disabled={busy} />
+                      </DialogActions>
+                    )}
+                  >
+                    <form id="entity-offer-edit-form" onChange={() => editOfferGuard.mark()} onSubmit={(event) => void updateOffer(event)}>
+                      <div className="management-fields">
+                        <label>عنوان العرض<input name="title" defaultValue={editing.title} required minLength={2} maxLength={160} /></label>
+                        <label>تفاصيل العرض<textarea name="description" defaultValue={editing.description ?? ''} maxLength={1000} /></label>
+                      </div>
+                      {error && <Notice kind="error">{error}</Notice>}
+                    </form>
+                  </DialogFrame>
                 )}
               </section>
             ) : profile.status === 'approved' ? (

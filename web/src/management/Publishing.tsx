@@ -6,6 +6,7 @@ import type { Workspace } from '../dashboard';
 import { Button, Notice, SearchField, SelectField } from '../ui/controls';
 import { confirmAction } from '../ui/confirm';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { useUnsavedGuard } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
 import { formatOfferPrice, numberText, offerList, pageCount, pageSize, priceMinorInput, problem, type Offer } from './model';
 
@@ -29,6 +30,7 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Offer | null>(null);
   const [reviewing, setReviewing] = useState<{ offer: Offer; action: 'approve' | 'reject' } | null>(null);
+  const editGuard = useUnsavedGuard(editing?.offerId ?? null);
   const [error, setError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [notice, setNotice] = useState('');
@@ -92,6 +94,11 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
     const discountPercent = discountRaw ? Number(discountRaw) : null;
     if (discountPercent !== null && (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100)) { setDialogError('أدخل خصمًا صحيحًا بين 1 و100٪.'); return; }
     if (!['offer', 'service', 'package'].includes(kind)) { setDialogError('اختر نوع عرض صالحًا.'); return; }
+    const startsTime = new Date(startsAt).getTime();
+    const endsTime = endsAt ? new Date(endsAt).getTime() : null;
+    if (!Number.isFinite(startsTime)) { setDialogError('تاريخ البداية غير صالح.'); return; }
+    if (endsTime !== null && !Number.isFinite(endsTime)) { setDialogError('تاريخ الانتهاء غير صالح.'); return; }
+    if (endsTime !== null && endsTime < startsTime) { setDialogError('تاريخ الانتهاء يجب ألا يسبق تاريخ البداية.'); return; }
     setBusy(true); setDialogError('');
     try {
       await api.request('/admin/offers/' + encodeURIComponent(editing.offerId), { method: 'PATCH', body: { action: 'edit', title, description, kind, priceMinor, discountPercent, startsAt: new Date(startsAt).toISOString(), endsAt: endsAt ? new Date(endsAt).toISOString() : null, targetCategories: targets } });
@@ -124,31 +131,29 @@ export function Publishing({ workspace }: { workspace: Workspace }) {
         { label: 'العرض', cell: (row) => <><strong>{row.title}</strong><small>{row.kind === 'service' ? 'خدمة' : row.kind === 'package' ? 'باقة' : 'عرض'}</small></> },
         { label: 'الجهة', cell: (row) => <>{row.entity?.businessName ?? '—'}<small>{row.entity?.categoryName ?? ''}</small></> },
         { label: 'السعر / الخصم', cell: (row) => <span className="tabular-nums">{amount(row)}</span> },
-        { label: 'الحالة', cell: (row) => <span className={'management-status status-badge ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
+        { label: 'الحالة', cell: (row) => <span className={'management-status status-badge offer-row-status ' + row.status}>{statusLabel(offerStatuses, row.status)}</span> },
         { label: 'ترتيب الظهور', cell: (row) => <span className="tabular-nums">{row.isFeatured ? 'مميزة · ' : ''}{numberText(row.displayOrder ?? 0)}</span> },
         { label: 'الإجراء', cell: (row) => actions(row) },
       ]} />
     <Pagination page={page} pages={pageCount(total, page, rows.length)} onChange={setPage} />
-    {editing && <DialogFrame className="management-dialog" title="تعديل العرض" busy={busy} onClose={() => setEditing(null)}><form onSubmit={(event) => { event.preventDefault(); void saveEdit(new FormData(event.currentTarget)); }}>
+    {editing && <DialogFrame className="management-dialog management-dialog-wide" title="تعديل العرض" busy={busy} guard={editGuard} onClose={() => setEditing(null)} footer={<DialogActions><Button type="submit" form="publishing-offer-edit-form" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ التعديلات'}</Button><DialogCancel disabled={busy} /></DialogActions>}><form id="publishing-offer-edit-form" onChange={() => editGuard.mark()} onSubmit={(event) => { event.preventDefault(); void saveEdit(new FormData(event.currentTarget)); }}>
       <div className="management-fields">
         <label className="wide">العنوان<input name="title" required minLength={2} maxLength={160} defaultValue={editing.title} /></label>
         <label>النوع<select name="kind" defaultValue={editing.kind}><option value="offer">عرض</option><option value="service">خدمة</option><option value="package">باقة</option></select></label>
-        <label>السعر بوحدة العملة الصغرى ({editing.currencyCode ? currencyDisplay(editing.currencyCode) : 'العملة غير محددة'})<input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /><small>أدخل عدد الوحدات الصغرى الصحيح كما يرسله API؛ لا تُدخل كسورًا عشرية.</small></label>
-        <label>نسبة الخصم %<input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></label>
-        <label>يبدأ في<input name="startsAt" type="datetime-local" required defaultValue={localDateTime(editing.startsAt)} /></label>
-        <label>ينتهي في<input name="endsAt" type="datetime-local" defaultValue={localDateTime(editing.endsAt)} /></label>
-        <label>ترتيب الظهور<input name="displayOrder" type="number" min={0} step={1} className="tabular-nums" defaultValue={editing.displayOrder ?? 0} /></label>
-        <label className="wide">الفئات المستهدفة (مفصولة بفواصل)<input name="targetCategories" maxLength={500} defaultValue={editing.targetCategories?.join(', ') ?? ''} /></label>
+        <label>السعر ({editing.currencyCode ? currencyDisplay(editing.currencyCode) : 'العملة غير محددة'})<bdi dir="ltr"><input name="price" type="number" min="0" max="1000000000" step="1" inputMode="numeric" defaultValue={editing.priceMinor == null ? '' : String(editing.priceMinor)} /></bdi><small>أدخل المبلغ عددًا صحيحًا بالوحدة الصغرى (بدون كسور عشرية).</small></label>
+        <label>نسبة الخصم %<bdi dir="ltr"><input name="discountPercent" type="number" min="1" max="100" step="1" inputMode="numeric" defaultValue={editing.discountPercent ?? ''} /></bdi></label>
+        <label>يبدأ في<bdi dir="ltr"><input name="startsAt" type="datetime-local" required defaultValue={localDateTime(editing.startsAt)} /></bdi></label>
+        <label>ينتهي في<bdi dir="ltr"><input name="endsAt" type="datetime-local" defaultValue={localDateTime(editing.endsAt)} /></bdi></label>
+        <label>ترتيب الظهور<bdi dir="ltr"><input name="displayOrder" type="number" min={0} step={1} className="tabular-nums" defaultValue={editing.displayOrder ?? 0} /></bdi></label>
+        <label className="wide">الفئات المستهدفة (مفصولة بفواصل)<bdi dir="ltr"><input name="targetCategories" maxLength={500} defaultValue={editing.targetCategories?.join(', ') ?? ''} /></bdi></label>
         <label className="wide">الوصف<textarea name="description" maxLength={1000} rows={4} defaultValue={editing.description ?? ''} /></label>
       </div>
       {dialogError && <Notice kind="error">{dialogError}</Notice>}
-      <DialogActions><Button type="submit" disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'حفظ التعديلات'}</Button><DialogCancel disabled={busy} /></DialogActions>
     </form></DialogFrame>}
-    {reviewing && <DialogFrame className="management-dialog" title={labels[reviewing.action] + ' · ' + reviewing.offer.title} busy={busy} onClose={() => setReviewing(null)}><form onSubmit={(event) => { event.preventDefault(); void reviewDecision(new FormData(event.currentTarget)); }}>
+    {reviewing && <DialogFrame className="management-dialog" title={labels[reviewing.action] + ' · ' + reviewing.offer.title} busy={busy} onClose={() => setReviewing(null)} footer={<DialogActions><Button type="submit" form="publishing-offer-review-form" className={reviewing.action === 'reject' ? 'negative' : ''} disabled={busy}>{busy ? 'جارٍ الإرسال…' : labels[reviewing.action]}</Button><DialogCancel disabled={busy} initialFocus={reviewing.action === 'reject'} /></DialogActions>}><form id="publishing-offer-review-form" onSubmit={(event) => { event.preventDefault(); void reviewDecision(new FormData(event.currentTarget)); }}>
       <p>أدخل ملاحظة موثقة للقرار (8 أحرف على الأقل).</p>
       <label>ملاحظة القرار<textarea name="note" rows={4} minLength={8} maxLength={500} required /></label>
       {dialogError && <Notice kind="error">{dialogError}</Notice>}
-      <DialogActions><Button type="submit" className={reviewing.action === 'reject' ? 'negative' : ''} disabled={busy}>{busy ? 'جارٍ الإرسال…' : labels[reviewing.action]}</Button><DialogCancel disabled={busy} initialFocus={reviewing.action === 'reject'} /></DialogActions>
     </form></DialogFrame>}
   </section>;
 }
