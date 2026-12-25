@@ -9,7 +9,13 @@ export class ReportError extends Error {
   }
 }
 
-export const REPORT_TABS = Object.freeze(['sales', 'purchasing', 'inventory', 'activity']);
+export const REPORT_TABS = Object.freeze(['sales', 'purchasing', 'inventory', 'activity', 'financial']);
+
+/** Order states a manager may filter by; mirrors the orders table CHECK list. */
+export const REPORT_ORDER_STATUSES = Object.freeze([
+  'submitted', 'under_review', 'accepted', 'preparing', 'ready', 'dispatched',
+  'delivered', 'rejected', 'cancelled', 'delivery_failed', 'needs_revalidation'
+]);
 
 function dateRange(from, to, now) {
   const today = now.slice(0, 10);
@@ -25,8 +31,75 @@ function dateRange(from, to, now) {
   return { from: start, to: end, fromTs: `${start}T00:00:00.000Z`, toTs: `${end}T23:59:59.999Z` };
 }
 
+/**
+ * SQLite hands back INTEGER aggregates as BigInt-safe values, but a connection-local
+ * fixture (or a driver that binds numbers as REAL) may return 9000.0. Normalise
+ * both shapes so a huge money column never silently leaves BigInt arithmetic.
+ */
+function toBig(value) {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') return BigInt(Math.trunc(value));
+  const text = String(value ?? '0');
+  const integer = text.includes('.') ? text.slice(0, text.indexOf('.')) : text;
+  return BigInt(integer === '' || integer === '-' ? '0' : integer);
+}
+
 function shiftDays(date, days) {
   return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+function daysBetween(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86400000);
+}
+
+/**
+ * Optional report filters. Every value is an opaque identifier that is only ever
+ * bound to a prepared statement after the permission and branch checks ran, so a
+ * forged identifier can at most select nothing.
+ */
+function reportFilters(raw) {
+  const query = raw && typeof raw === 'object' ? raw : {};
+  const pick = key => {
+    const value = query[key];
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 64) return null;
+    return trimmed;
+  };
+  const orderStatus = pick('orderStatus');
+  if (orderStatus !== null && !REPORT_ORDER_STATUSES.includes(orderStatus)) {
+    throw new ReportError('INVALID_FILTER', 'حالة الطلب المطلوبة غير معروفة.');
+  }
+  return {
+    employeeId: pick('employeeId'),
+    supplierId: pick('supplierId'),
+    categoryId: pick('categoryId'),
+    paymentMethodId: pick('paymentMethodId'),
+    orderStatus
+  };
+}
+
+/**
+ * Filter option lists travel inside the report payload: the accountant role holds
+ * `reports.read` only, so the staff, supplier, category and payment-method
+ * endpoints (each guarded by another permission) must never be called from the
+ * reports screen. Every list below is scoped to the requested branch.
+ */
+function reportOptions(db, branchId) {
+  const employees = db.prepare(`
+    SELECT u.id, u.display_name AS name
+    FROM branch_users bu JOIN users u ON u.id = bu.user_id
+    WHERE bu.branch_id = ? AND bu.is_active = 1 AND u.is_active = 1
+    ORDER BY u.display_name, u.id`).all(branchId);
+  const suppliers = db.prepare(`
+    SELECT id, supplier_code AS code, name FROM suppliers
+    WHERE branch_id = ? ORDER BY supplier_code, name`).all(branchId);
+  const categories = db.prepare(`
+    SELECT id, code, name FROM categories WHERE is_active = 1 ORDER BY code, name`).all();
+  const paymentMethods = db.prepare(`
+    SELECT id, code, name FROM payment_methods
+    WHERE branch_id = ? AND is_active = 1 ORDER BY code, name`).all(branchId);
+  return { employees, suppliers, categories, paymentMethods, orderStatuses: [...REPORT_ORDER_STATUSES] };
 }
 
 // Preserve the historical half-up rounding per non-negative order line without
@@ -39,13 +112,20 @@ function prepareQuote(db) {
   prepared.add(db);
 }
 
-function salesReport(db, branchId, range) {
+function salesReport(db, branchId, range, filters) {
+  // Predicates are appended only when the filter is set: a report with no
+  // filters must run exactly the historical SQL (frozen by its own tests).
+  const orderPredicates = [];
+  const orderParams = [];
+  if (filters.orderStatus) { orderPredicates.push('AND o.status = ?'); orderParams.push(filters.orderStatus); }
+  if (filters.employeeId) { orderPredicates.push('AND o.created_by = ?'); orderParams.push(filters.employeeId); }
   const perOrder = db.prepare(`
     SELECT o.id, o.status,
       (SELECT CAST(COALESCE(sum(report_quote(ol.quoted_unit_price_minor, ol.entered_quantity_numerator, ol.entered_quantity_denominator)), 0) AS TEXT)
        FROM order_lines ol WHERE ol.order_id = o.id AND ol.quoted_unit_price_minor IS NOT NULL) AS valueMinor
-    FROM orders o WHERE o.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?`)
-    .all(branchId, range.fromTs, range.toTs);
+    FROM orders o WHERE o.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?
+      ${orderPredicates.join(' ')}`)
+    .all(branchId, range.fromTs, range.toTs, ...orderParams);
   const byStatus = {};
   let ordersCount = 0, ordersValueMinor = 0n;
   for (const row of perOrder) {
@@ -53,15 +133,73 @@ function salesReport(db, branchId, range) {
     ordersCount += 1;
     ordersValueMinor += BigInt(row.valueMinor);
   }
+  const salePredicates = [];
+  const saleParams = [];
+  if (filters.employeeId) { salePredicates.push('AND s.created_by = ?'); saleParams.push(filters.employeeId); }
+  if (filters.paymentMethodId) {
+    // Only sales that a posted payment of the requested method actually settled.
+    salePredicates.push(`AND EXISTS (SELECT 1 FROM payments p
+        JOIN payment_allocations pa ON pa.payment_id = p.id AND pa.branch_id = p.branch_id
+        JOIN invoices i ON i.id = pa.invoice_id AND i.branch_id = pa.branch_id
+        WHERE i.sale_id = s.id AND p.branch_id = s.branch_id
+          AND p.payment_method_id = ? AND p.status = 'posted')`);
+    saleParams.push(filters.paymentMethodId);
+  }
+  // gross = total + discount − tax, which equals the subtotal without selecting a
+  // column the frozen sales-report fixture does not declare.
   const sales = db.prepare(`
-    SELECT status, count(*) AS count,
-      CAST(COALESCE(sum(total_minor), 0) AS TEXT) AS totalMinor,
-      CAST(COALESCE(sum(discount_minor), 0) AS TEXT) AS discountMinor,
-      CAST(COALESCE(sum(tax_minor), 0) AS TEXT) AS taxMinor
-    FROM sales WHERE branch_id = ?
-      AND COALESCE(posted_at, created_at) >= ? AND COALESCE(posted_at, created_at) <= ?
-    GROUP BY status`).all(branchId, range.fromTs, range.toTs);
+    SELECT s.status, count(*) AS count,
+      CAST(COALESCE(sum(s.total_minor), 0) AS TEXT) AS totalMinor,
+      CAST(COALESCE(sum(s.discount_minor), 0) AS TEXT) AS discountMinor,
+      CAST(COALESCE(sum(s.tax_minor), 0) AS TEXT) AS taxMinor
+    FROM sales s WHERE s.branch_id = ?
+      AND COALESCE(s.posted_at, s.created_at) >= ? AND COALESCE(s.posted_at, s.created_at) <= ?
+      ${salePredicates.join(' ')}
+    GROUP BY s.status`).all(branchId, range.fromTs, range.toTs, ...saleParams);
   const posted = sales.find(row => row.status === 'posted');
+  const cancelled = sales.find(row => row.status === 'cancelled');
+  const postedTotal = BigInt(posted?.totalMinor ?? 0);
+  const postedDiscount = BigInt(posted?.discountMinor ?? 0);
+  const postedTax = BigInt(posted?.taxMinor ?? 0);
+  const postedGross = postedTotal + postedDiscount - postedTax;
+  const revenue = {
+    // `total_minor` is already net of the discount (subtotal − discount + tax), so
+    // the net figure is the posted total itself and the gross one adds the discount back.
+    grossMinor: String(postedGross),
+    discountMinor: String(postedDiscount),
+    taxMinor: String(postedTax),
+    netMinor: String(postedTotal),
+    cancelledCount: cancelled?.count ?? 0,
+    cancelledMinor: String(BigInt(cancelled?.totalMinor ?? 0)),
+    discountRatePermille: postedGross > 0n
+      ? Number((postedDiscount * 1000n + postedGross / 2n) / postedGross)
+      : 0
+  };
+  // Only what the schema really stores: cancelled sales and inventory return
+  // movements. There is no customer-refund table, so no refund figure is invented.
+  const returns = db.prepare(`
+    SELECT
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'return_in' THEN 1 ELSE 0 END), 0) AS INTEGER) AS returnInCount,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'return_in' THEN l.quantity_base ELSE 0 END), 0) AS INTEGER) AS returnInQuantity,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'return_out' THEN 1 ELSE 0 END), 0) AS INTEGER) AS returnOutCount,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'return_out' THEN l.quantity_base ELSE 0 END), 0) AS INTEGER) AS returnOutQuantity
+    FROM stock_movements m
+    JOIN stock_movement_lines l ON l.movement_id = m.id AND l.branch_id = m.branch_id
+    WHERE m.branch_id = ? AND m.status = 'posted'
+      AND m.occurred_at >= ? AND m.occurred_at <= ?`).get(branchId, range.fromTs, range.toTs);
+  const collectionPredicates = [];
+  const collectionParams = [];
+  if (filters.paymentMethodId) { collectionPredicates.push('AND pm.id = ?'); collectionParams.push(filters.paymentMethodId); }
+  const collections = db.prepare(`
+    SELECT pm.id AS methodId, pm.code, pm.name, count(*) AS count,
+      CAST(COALESCE(sum(p.amount_minor), 0) AS TEXT) AS totalMinor
+    FROM payments p JOIN payment_methods pm ON pm.id = p.payment_method_id AND pm.branch_id = p.branch_id
+    WHERE p.branch_id = ? AND p.status = 'posted'
+      AND p.posted_at >= ? AND p.posted_at <= ?
+      ${collectionPredicates.join(' ')}
+    GROUP BY pm.id ORDER BY totalMinor DESC`).all(branchId, range.fromTs, range.toTs, ...collectionParams)
+    .map(row => ({ ...row, totalMinor: String(row.totalMinor) }));
+  const collectionsTotalMinor = collections.reduce((total, row) => total + toBig(row.totalMinor), 0n);
   return {
     range,
     orders: { count: ordersCount, byStatus, valueMinor: String(ordersValueMinor) },
@@ -69,11 +207,18 @@ function salesReport(db, branchId, range) {
       totalMinor: String(row.totalMinor), discountMinor: String(row.discountMinor),
       taxMinor: String(row.taxMinor) })),
     postedTotalMinor: String(posted?.totalMinor ?? 0),
-    postedCount: posted?.count ?? 0
+    postedCount: posted?.count ?? 0,
+    revenue,
+    returns,
+    collections: { count: collections.reduce((n, row) => n + row.count, 0),
+      totalMinor: String(collectionsTotalMinor), byMethod: collections }
   };
 }
 
-function purchasingReport(db, branchId, range) {
+function purchasingReport(db, branchId, range, filters) {
+  const supplierPredicate = filters.supplierId ? 'AND supplier_id = ?' : '';
+  const invoiceParams = [range.to, range.to, branchId, range.from, range.to];
+  if (filters.supplierId) invoiceParams.push(filters.supplierId);
   const invoices = db.prepare(`
     SELECT count(*) AS count,
       CAST(COALESCE(sum(total_base_minor), 0) AS TEXT) AS totalMinor,
@@ -82,12 +227,17 @@ function purchasingReport(db, branchId, range) {
       CAST(COALESCE(sum(CASE WHEN due_date IS NOT NULL AND due_date < ? AND status='posted'
         THEN 1 ELSE 0 END), 0) AS INTEGER) AS overdueCount
     FROM supplier_invoices WHERE branch_id = ?
-      AND invoice_date >= ? AND invoice_date <= ?`)
-    .get(range.to, range.to, branchId, range.from, range.to);
+      AND invoice_date >= ? AND invoice_date <= ? ${supplierPredicate}`)
+    .get(...invoiceParams);
+  const paymentParams = [branchId, range.fromTs, range.toTs];
+  if (filters.supplierId) paymentParams.push(filters.supplierId);
   const payments = db.prepare(`
     SELECT count(*) AS count, CAST(COALESCE(sum(amount_minor), 0) AS TEXT) AS totalMinor
     FROM supplier_payments WHERE branch_id = ? AND status = 'posted'
-      AND paid_at >= ? AND paid_at <= ?`).get(branchId, range.fromTs, range.toTs);
+      AND paid_at >= ? AND paid_at <= ? ${supplierPredicate}`).get(...paymentParams);
+  const supplierParams = [branchId];
+  let supplierWhere = 's.branch_id = ?';
+  if (filters.supplierId) { supplierWhere += ' AND s.id = ?'; supplierParams.push(filters.supplierId); }
   const suppliers = db.prepare(`
     SELECT s.id, s.supplier_code AS code, s.name,
       CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_ledger_entries l
@@ -96,22 +246,31 @@ function purchasingReport(db, branchId, range) {
         WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS TEXT) AS paidMinor,
       CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_return_ledger_entries l
         WHERE l.supplier_id = s.id AND l.branch_id = s.branch_id), 0) AS TEXT) AS returnMinor
-    FROM suppliers s WHERE s.branch_id = ? ORDER BY s.supplier_code`).all(branchId)
+    FROM suppliers s WHERE ${supplierWhere} ORDER BY s.supplier_code`).all(...supplierParams)
     .map(row => ({ id: row.id, code: row.code, name: row.name,
       invoiceMinor: String(row.invoiceMinor), paidMinor: String(row.paidMinor),
       returnMinor: String(row.returnMinor),
       balanceMinor: String(BigInt(row.invoiceMinor) - BigInt(row.paidMinor) - BigInt(row.returnMinor)) }));
+  const settlement = {
+    dueMinor: String(BigInt(invoices.totalMinor) - BigInt(payments.totalMinor)),
+    overdueMinor: String(invoices.overdueMinor),
+    overdueCount: invoices.overdueCount,
+    balanceMinor: String(suppliers.reduce((total, row) => total + toBig(row.balanceMinor), 0n))
+  };
   return {
     range,
     invoices: { count: invoices.count, totalMinor: String(invoices.totalMinor),
       overdueMinor: String(invoices.overdueMinor), overdueCount: invoices.overdueCount },
     payments: { count: payments.count, totalMinor: String(payments.totalMinor) },
-    suppliers
+    suppliers,
+    settlement
   };
 }
 
-function inventoryReport(db, branchId, range, settings, now) {
+function inventoryReport(db, branchId, range, settings, now, filters) {
   const today = now.slice(0, 10);
+  const categoryPredicate = filters.categoryId ? 'AND p.category_id = ?' : '';
+  const categoryParam = filters.categoryId ? [filters.categoryId] : [];
   const lowStock = db.prepare(`
     WITH available AS (
       SELECT p.id, p.sku, p.name, u.name AS unit,
@@ -126,10 +285,11 @@ function inventoryReport(db, branchId, range, settings, now) {
       JOIN products p ON p.id = ib.product_id AND p.is_active = 1
       JOIN units u ON u.id = p.base_unit_id
       WHERE ib.branch_id = ? AND sl.location_type = 'saleable' AND sl.is_active = 1
+        ${categoryPredicate}
       GROUP BY p.id
     ) SELECT sku, name, unit, quantity FROM available
       WHERE quantity <= ? ORDER BY quantity, sku LIMIT 200`)
-    .all(now, branchId, settings.lowStockThreshold);
+    .all(now, branchId, ...categoryParam, settings.lowStockThreshold);
   const until = shiftDays(today, settings.expiryAlertDays);
   const nearExpiry = db.prepare(`
     SELECT p.sku, p.name, b.expiry_date AS expiryDate, b.batch_number AS batchNumber,
@@ -142,8 +302,9 @@ function inventoryReport(db, branchId, range, settings, now) {
     WHERE ib.branch_id = ? AND sl.location_type = 'saleable' AND sl.is_active = 1
       AND b.status = 'active' AND b.expiry_date IS NOT NULL
       AND b.expiry_date >= ? AND b.expiry_date <= ?
+      ${categoryPredicate}
     GROUP BY b.id HAVING sum(ib.on_hand_base) > 0
-    ORDER BY b.expiry_date, p.sku LIMIT 200`).all(branchId, today, until);
+    ORDER BY b.expiry_date, p.sku LIMIT 200`).all(branchId, today, until, ...categoryParam);
   const expired = db.prepare(`
     SELECT CAST(COALESCE(sum(ib.on_hand_base), 0) AS INTEGER) AS quantity, count(*) AS batchCount
     FROM inventory_balances ib
@@ -152,24 +313,78 @@ function inventoryReport(db, branchId, range, settings, now) {
     WHERE ib.branch_id = ? AND sl.location_type = 'saleable' AND sl.is_active = 1
       AND b.expiry_date IS NOT NULL AND b.expiry_date < ? AND ib.on_hand_base > 0`)
     .get(branchId, today);
+  // 30/60/90 day windows over every saleable batch that still holds stock.
+  const expiring = db.prepare(`
+    SELECT bt.expiry_date AS expiryDate, CAST(sum(ib.on_hand_base) AS INTEGER) AS quantity
+    FROM batches bt
+    JOIN inventory_balances ib ON ib.batch_id = bt.id AND ib.branch_id = bt.branch_id
+      AND ib.product_id = bt.product_id
+    JOIN stock_locations sl ON sl.id = ib.location_id AND sl.branch_id = ib.branch_id
+    JOIN products p ON p.id = ib.product_id AND p.is_active = 1
+    WHERE bt.branch_id = ? AND bt.status = 'active' AND bt.expiry_date IS NOT NULL
+      AND sl.location_type = 'saleable' AND sl.is_active = 1
+      ${categoryPredicate}
+    GROUP BY bt.id HAVING sum(ib.on_hand_base) > 0`).all(branchId, ...categoryParam);
+  const buckets = [
+    { days: 30, batchCount: 0, quantity: 0 },
+    { days: 60, batchCount: 0, quantity: 0 },
+    { days: 90, batchCount: 0, quantity: 0 }
+  ];
+  let expiredBatchCount = 0, expiredQuantity = 0;
+  for (const row of expiring) {
+    const left = daysBetween(today, row.expiryDate);
+    if (left < 0) { expiredBatchCount += 1; expiredQuantity += row.quantity; continue; }
+    for (const bucket of buckets) {
+      if (left <= bucket.days) { bucket.batchCount += 1; bucket.quantity += row.quantity; break; }
+      }
+  }
+  // Blocked and quarantined batches are counted in every location: they are not
+  // sellable, so restricting the figure to saleable locations would hide them.
+  const blocked = db.prepare(`
+    SELECT count(DISTINCT bt.id) AS batchCount, CAST(COALESCE(sum(ib.on_hand_base), 0) AS INTEGER) AS quantity
+    FROM batches bt
+    JOIN inventory_balances ib ON ib.batch_id = bt.id AND ib.branch_id = bt.branch_id
+      AND ib.product_id = bt.product_id
+    JOIN products p ON p.id = ib.product_id
+    WHERE bt.branch_id = ? AND bt.status IN ('quarantine', 'blocked') AND ib.on_hand_base > 0
+      ${categoryPredicate}`).get(branchId, ...categoryParam);
+  const writeOff = db.prepare(`
+    SELECT count(DISTINCT m.id) AS movementCount,
+      CAST(COALESCE(sum(l.quantity_base), 0) AS INTEGER) AS quantity
+    FROM stock_movements m
+    JOIN stock_movement_lines l ON l.movement_id = m.id AND l.branch_id = m.branch_id
+    WHERE m.branch_id = ? AND m.movement_type = 'adjustment_loss' AND m.status = 'posted'
+      AND m.occurred_at >= ? AND m.occurred_at <= ?`).get(branchId, range.fromTs, range.toTs);
   return {
     range,
     thresholds: { lowStockThreshold: settings.lowStockThreshold, expiryAlertDays: settings.expiryAlertDays },
     lowStock, nearExpiry,
-    expired: { batchCount: expired.batchCount, quantity: String(expired.quantity) }
+    expired: { batchCount: expired.batchCount, quantity: String(expired.quantity) },
+    expiry: {
+      today,
+      buckets,
+      expired: { batchCount: expiredBatchCount, quantity: expiredQuantity },
+      blocked: { batchCount: blocked.batchCount, quantity: blocked.quantity }
+    },
+    writeOff: { movementCount: writeOff.movementCount, quantity: writeOff.quantity }
   };
 }
 
-function activityReport(db, branchId, range) {
+function activityReport(db, branchId, range, filters) {
+  const categoryPredicate = filters.categoryId ? 'AND p.category_id = ?' : '';
+  const categoryParam = filters.categoryId ? [filters.categoryId] : [];
   const topProducts = db.prepare(`
     SELECT ol.sku_snapshot AS sku, ol.product_name_snapshot AS name,
       count(DISTINCT ol.order_id) AS orderCount,
       CAST(sum(ol.base_quantity) AS INTEGER) AS quantity,
       CAST(COALESCE(sum(report_quote(ol.quoted_unit_price_minor, ol.entered_quantity_numerator, ol.entered_quantity_denominator)), 0) AS TEXT) AS valueMinor
     FROM order_lines ol JOIN orders o ON o.id = ol.order_id AND o.branch_id = ol.branch_id
+    JOIN products p ON p.id = ol.product_id
     WHERE ol.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?
+      ${categoryPredicate}
     GROUP BY ol.sku_snapshot, ol.product_name_snapshot
-    ORDER BY quantity DESC, CAST(valueMinor AS INTEGER) DESC LIMIT 20`).all(branchId, range.fromTs, range.toTs)
+    ORDER BY quantity DESC, CAST(valueMinor AS INTEGER) DESC LIMIT 20`)
+    .all(branchId, range.fromTs, range.toTs, ...categoryParam)
     .map(row => ({ ...row, quantity: String(row.quantity), valueMinor: String(row.valueMinor) }));
   const fulfillmentStatus = db.prepare(`
     SELECT status, delivery_method AS deliveryMethod, count(*) AS count
@@ -188,7 +403,147 @@ function activityReport(db, branchId, range) {
     SELECT substr(submitted_at, 1, 10) AS day, count(*) AS count
     FROM orders WHERE branch_id = ? AND submitted_at >= ? AND submitted_at <= ?
     GROUP BY day ORDER BY day`).all(branchId, range.fromTs, range.toTs);
-  return { range, topProducts, fulfillmentStatus, couriers, dailyOrders };
+  // Items with no order line in the period but stock on hand: slow movers, not
+  // "dead stock" judged by inventory value, which this module does not own.
+  const leastMoving = db.prepare(`
+    SELECT p.sku, p.name, c.name AS category,
+      CAST(COALESCE((SELECT sum(ib.on_hand_base) FROM inventory_balances ib
+        WHERE ib.branch_id = ? AND ib.product_id = p.id), 0) AS INTEGER) AS quantity
+    FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE p.is_active = 1
+      AND NOT EXISTS (SELECT 1 FROM order_lines ol
+        JOIN orders o ON o.id = ol.order_id AND o.branch_id = ol.branch_id
+        WHERE ol.product_id = p.id AND ol.branch_id = ?
+          AND o.submitted_at >= ? AND o.submitted_at <= ?)
+      ${categoryPredicate}
+    ORDER BY quantity DESC, p.sku LIMIT 20`)
+    .all(branchId, branchId, range.fromTs, range.toTs, ...categoryParam);
+  // Margin comes from the WAC cost actually recorded for each issue (scale 1e6);
+  // lines without a recorded issue cost report no margin instead of an invented one.
+  const margins = db.prepare(`
+    SELECT p.sku, p.name,
+      CAST(sum(sl.base_quantity) AS INTEGER) AS quantity,
+      CAST(COALESCE(sum(sl.line_total_minor), 0) AS TEXT) AS revenueMinor,
+      CAST(COALESCE(sum(ic.cogs_value_scaled), 0) AS TEXT) AS cogsScaled,
+      CAST(COALESCE(sum(CASE WHEN ic.id IS NULL THEN sl.base_quantity ELSE 0 END), 0) AS INTEGER) AS uncostedQuantity
+    FROM sale_lines sl
+    JOIN sales s ON s.id = sl.sale_id AND s.branch_id = sl.branch_id
+    JOIN products p ON p.id = sl.product_id
+    LEFT JOIN sale_issue_lines sil ON sil.sale_line_id = sl.id AND sil.branch_id = sl.branch_id
+    LEFT JOIN inventory_issue_costs ic ON ic.sale_issue_line_id = sil.id
+    WHERE s.branch_id = ? AND s.status = 'posted'
+      AND COALESCE(s.posted_at, s.created_at) >= ? AND COALESCE(s.posted_at, s.created_at) <= ?
+      ${categoryPredicate}
+    GROUP BY p.id ORDER BY revenueMinor DESC LIMIT 20`)
+    .all(branchId, range.fromTs, range.toTs, ...categoryParam);
+  const base = db.prepare('SELECT minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+  const divisor = 10n ** BigInt(Math.max(0, 6 - Number(base?.scale ?? 2)));
+  const productMargins = margins.map(row => {
+    const cogsMinor = (BigInt(row.cogsScaled) + divisor / 2n) / divisor;
+    const revenueMinor = BigInt(row.revenueMinor);
+    const marginMinor = revenueMinor - cogsMinor;
+    return {
+      sku: row.sku, name: row.name, quantity: row.quantity,
+      revenueMinor: String(revenueMinor), cogsMinor: String(cogsMinor),
+      marginMinor: String(marginMinor),
+      marginPermille: revenueMinor > 0n ? Number((marginMinor * 1000n + revenueMinor / 2n) / revenueMinor) : 0,
+      uncostedQuantity: row.uncostedQuantity
+    };
+  });
+  return { range, topProducts, leastMoving, productMargins, fulfillmentStatus, couriers, dailyOrders };
+}
+
+/**
+ * Financial performance summary. It aggregates the operational tables the reports
+ * module already reads (sales, payments, supplier invoices, cash movements) and
+ * never posts, reverses or reconciles anything in the accounting module.
+ */
+function financialReport(db, branchId, range, filters) {
+  const sales = db.prepare(`
+    SELECT count(*) AS count,
+      CAST(COALESCE(sum(total_minor), 0) AS TEXT) AS totalMinor,
+      CAST(COALESCE(sum(discount_minor), 0) AS TEXT) AS discountMinor,
+      CAST(COALESCE(sum(tax_minor), 0) AS TEXT) AS taxMinor
+    FROM sales WHERE branch_id = ? AND status = 'posted'
+      AND COALESCE(posted_at, created_at) >= ? AND COALESCE(posted_at, created_at) <= ?`)
+    .get(branchId, range.fromTs, range.toTs);
+  const cancelled = db.prepare(`
+    SELECT count(*) AS count, CAST(COALESCE(sum(total_minor), 0) AS TEXT) AS totalMinor
+    FROM sales WHERE branch_id = ? AND status = 'cancelled'
+      AND COALESCE(posted_at, created_at) >= ? AND COALESCE(posted_at, created_at) <= ?`)
+    .get(branchId, range.fromTs, range.toTs);
+  const collectionPredicates = [];
+  const collectionParams = [];
+  if (filters.paymentMethodId) { collectionPredicates.push('AND pm.id = ?'); collectionParams.push(filters.paymentMethodId); }
+  const collections = db.prepare(`
+    SELECT pm.id AS methodId, pm.code, pm.name,
+      CASE WHEN pm.method_type = 'cash' THEN 'نقدي' ELSE 'تحويل بنكي' END AS methodType,
+      count(*) AS count, CAST(COALESCE(sum(p.amount_minor), 0) AS TEXT) AS totalMinor
+    FROM payments p JOIN payment_methods pm ON pm.id = p.payment_method_id AND pm.branch_id = p.branch_id
+    WHERE p.branch_id = ? AND p.status = 'posted'
+      AND p.posted_at >= ? AND p.posted_at <= ?
+      ${collectionPredicates.join(' ')}
+    GROUP BY pm.id ORDER BY totalMinor DESC`).all(branchId, range.fromTs, range.toTs, ...collectionParams)
+    .map(row => ({ ...row, totalMinor: String(row.totalMinor) }));
+  const cash = db.prepare(`
+    SELECT
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'opening_float' THEN m.amount_minor ELSE 0 END), 0) AS TEXT) AS openingMinor,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'payment_receipt' THEN m.amount_minor ELSE 0 END), 0) AS TEXT) AS receiptMinor,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'variance_in' THEN m.amount_minor ELSE 0 END), 0) AS TEXT) AS varianceInMinor,
+      CAST(COALESCE(sum(CASE WHEN m.movement_type = 'variance_out' THEN m.amount_minor ELSE 0 END), 0) AS TEXT) AS varianceOutMinor,
+      count(DISTINCT m.cash_shift_id) AS shiftCount
+    FROM cash_movements m
+    WHERE m.branch_id = ? AND m.occurred_at >= ? AND m.occurred_at <= ?`)
+    .get(branchId, range.fromTs, range.toTs);
+  const shifts = db.prepare(`
+    SELECT CAST(COALESCE(sum(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) AS INTEGER) AS openCount,
+      CAST(COALESCE(sum(CASE WHEN status = 'closed' THEN 1 ELSE 0 END), 0) AS INTEGER) AS closedCount,
+      CAST(COALESCE(sum(CASE WHEN status = 'closed' THEN variance_minor ELSE 0 END), 0) AS TEXT) AS varianceMinor
+    FROM cash_shifts WHERE branch_id = ? AND opened_at >= ? AND opened_at <= ?`)
+    .get(branchId, range.fromTs, range.toTs);
+  const payables = db.prepare(`
+    SELECT count(*) AS invoiceCount,
+      CAST(COALESCE(sum(total_base_minor), 0) AS TEXT) AS invoiceMinor,
+      CAST(COALESCE(sum(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN total_base_minor ELSE 0 END), 0) AS TEXT) AS overdueMinor
+    FROM supplier_invoices WHERE branch_id = ? AND status = 'posted'
+      AND invoice_date >= ? AND invoice_date <= ?`).get(range.to, branchId, range.from, range.to);
+  const supplierPayments = db.prepare(`
+    SELECT count(*) AS count, CAST(COALESCE(sum(amount_minor), 0) AS TEXT) AS totalMinor
+    FROM supplier_payments WHERE branch_id = ? AND status = 'posted'
+      AND paid_at >= ? AND paid_at <= ?`).get(branchId, range.fromTs, range.toTs);
+  const collectedMinor = collections.reduce((total, row) => total + toBig(row.totalMinor), 0n);
+  return {
+    range,
+    revenue: {
+      grossMinor: String(BigInt(sales.totalMinor) + BigInt(sales.discountMinor) - BigInt(sales.taxMinor)),
+      discountMinor: String(BigInt(sales.discountMinor)),
+      taxMinor: String(BigInt(sales.taxMinor)),
+      netMinor: String(BigInt(sales.totalMinor)),
+      salesCount: sales.count,
+      cancelledCount: cancelled.count,
+      cancelledMinor: String(BigInt(cancelled.totalMinor))
+    },
+    collections: { count: collections.reduce((n, row) => n + row.count, 0),
+      totalMinor: String(collectedMinor), byMethod: collections },
+    cash: {
+      openingMinor: String(BigInt(cash.openingMinor)),
+      receiptMinor: String(BigInt(cash.receiptMinor)),
+      varianceInMinor: String(BigInt(cash.varianceInMinor)),
+      varianceOutMinor: String(BigInt(cash.varianceOutMinor)),
+      shiftCount: cash.shiftCount,
+      openShifts: shifts.openCount,
+      closedShifts: shifts.closedCount,
+      shiftVarianceMinor: String(BigInt(shifts.varianceMinor))
+    },
+    payables: {
+      invoiceCount: payables.invoiceCount,
+      invoiceMinor: String(BigInt(payables.invoiceMinor)),
+      paidMinor: String(BigInt(supplierPayments.totalMinor)),
+      paymentCount: supplierPayments.count,
+      overdueMinor: String(BigInt(payables.overdueMinor)),
+      outstandingMinor: String(BigInt(payables.invoiceMinor) - BigInt(supplierPayments.totalMinor))
+    }
+  };
 }
 
 // The summary has one money column, not an exchange rate. Never label mixed
@@ -196,11 +551,13 @@ function activityReport(db, branchId, range) {
 function checkCurrency(db,branchId,tab,range,base) {
   const incompatible=(sql,...params)=>db.prepare(sql).get(branchId,base.code,...params);
   const {fromTs,toTs}=range;
-  if ((['sales','activity'].includes(tab) && incompatible(`SELECT 1 FROM order_lines l
+  if ((['sales','activity','financial'].includes(tab) && incompatible(`SELECT 1 FROM order_lines l
     JOIN orders o ON o.id=l.order_id AND o.branch_id=l.branch_id WHERE o.branch_id=? AND l.currency_code<>?
     AND l.quoted_unit_price_minor IS NOT NULL AND o.submitted_at BETWEEN ? AND ?`,fromTs,toTs)) ||
-    (tab==='sales' && incompatible(`SELECT 1 FROM sales WHERE branch_id=? AND (currency_code<>? OR currency_minor_scale<>?)
+    (['sales','financial'].includes(tab) && incompatible(`SELECT 1 FROM sales WHERE branch_id=? AND (currency_code<>? OR currency_minor_scale<>?)
       AND COALESCE(posted_at,created_at) BETWEEN ? AND ?`,base.scale,fromTs,toTs)) ||
+    (tab==='financial' && incompatible(`SELECT 1 FROM payments WHERE branch_id=? AND (currency_code<>? OR currency_minor_scale<>?)
+      AND status='posted' AND posted_at BETWEEN ? AND ?`,base.scale,fromTs,toTs)) ||
     (tab==='purchasing' && (incompatible(`SELECT 1 FROM supplier_payments WHERE branch_id=? AND
       (currency_code<>? OR currency_minor_scale<>?) AND status='posted' AND paid_at BETWEEN ? AND ?`,base.scale,fromTs,toTs) ||
       incompatible(`SELECT 1 FROM (SELECT branch_id,currency_code FROM supplier_ledger_entries
@@ -211,24 +568,55 @@ function checkCurrency(db,branchId,tab,range,base) {
   }
 }
 
-/** Runs one report tab for a branch after the reports.read permission check. */
-export function runReport(db, { actorUserId, branchId, tab, from, to, workspace=false, now = new Date().toISOString() }) {
+/**
+ * Runs one report tab for a branch after the reports.read permission check.
+ * Optional `filters` narrow the read queries (employee, supplier, category,
+ * payment method, order status) and `includeOptions` controls whether the filter
+ * option lists travel with the payload — never for a CSV download.
+ */
+export function runReport(db, {
+  actorUserId, branchId, tab, from, to, workspace = false,
+  filters: rawFilters, includeOptions = true, now = new Date().toISOString()
+}) {
   assertPermission(db, { userId: actorUserId, permissionCode: 'reports.read', branchId });
   if (!REPORT_TABS.includes(tab)) {
     throw new ReportError('UNKNOWN_TAB', 'التقرير المطلوب غير معروف.');
   }
   const range = dateRange(from, to, now);
-  if (tab === 'sales' || tab === 'activity') prepareQuote(db);
+  const filters = reportFilters(rawFilters);
+  if (tab === 'sales' || tab === 'activity' || tab === 'financial') prepareQuote(db);
   const settings = readStoreSettings(db);
-  const meta={tab,branchId};
-  if(workspace) {
+  const meta = { tab, branchId };
+  // The pharmacy name belongs on the printed header; it travels with the report
+  // so an accountant holding reports.read alone never needs settings.manage.
+  if (includeOptions !== false) meta.pharmacyName = settings.pharmacyName ?? '';
+  if (workspace) {
     meta.base=db.prepare('SELECT code,minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get();
     checkCurrency(db,branchId,tab,range,meta.base);
+    if (includeOptions !== false) meta.options = reportOptions(db, branchId);
   }
-  if (tab === 'sales') return { ...meta, ...salesReport(db, branchId, range) };
-  if (tab === 'purchasing') return { ...meta, ...purchasingReport(db, branchId, range) };
-  if (tab === 'inventory') return { ...meta, ...inventoryReport(db, branchId, range, settings, now) };
-  return { ...meta, ...activityReport(db, branchId, range) };
+  meta.filters = filters;
+  if (tab === 'sales') return { ...meta, ...salesReport(db, branchId, range, filters) };
+  if (tab === 'purchasing') return { ...meta, ...purchasingReport(db, branchId, range, filters) };
+  if (tab === 'inventory') return { ...meta, ...inventoryReport(db, branchId, range, settings, now, filters) };
+  if (tab === 'financial') return { ...meta, ...financialReport(db, branchId, range, filters) };
+  return { ...meta, ...activityReport(db, branchId, range, filters) };
+}
+
+/**
+ * Escapes one CSV cell and neutralises spreadsheet formulas. Pure numeric values
+ * (including negative balances such as -1500) are left untouched so Excel still
+ * sorts them as numbers; anything else starting with = + - @ or a control
+ * whitespace character is prefixed with an apostrophe, exactly like the shared
+ * browser helper `csvCell`.
+ */
+function csvCell(value) {
+  if (value === null || value === undefined) return '';
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const numeric = /^-?\d+(?:\.\d+)?$/.test(text);
+  const guarded = !numeric && /^[\s]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
+  return /[",\n\r]|^\s|\s$/.test(guarded) || guarded.startsWith("'")
+    ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
 
 /** Flattens a report into CSV rows with Arabic labels for export. */
@@ -265,6 +653,29 @@ export function reportCsvRows(report) {
       الوحدة: '', التاريخ: `دفعات: ${report.expired.batchCount}` });
     return rows;
   }
+  if (report.tab === 'financial') {
+    const rows = [
+      { القسم: 'الإيرادات', البيان: 'إجمالي المبيعات قبل الخصم', العدد: report.revenue.salesCount,
+        المبلغ: report.revenue.grossMinor },
+      { القسم: 'الإيرادات', البيان: 'الخصومات', العدد: '', المبلغ: report.revenue.discountMinor },
+      { القسم: 'الإيرادات', البيان: 'صافي المبيعات المرحلة', العدد: '', المبلغ: report.revenue.netMinor },
+      { القسم: 'التحصيل', البيان: 'إجمالي المحصل', العدد: report.collections.count,
+        المبلغ: report.collections.totalMinor }
+    ];
+    for (const row of report.collections.byMethod) {
+      rows.push({ القسم: 'التحصيل', البيان: row.name, العدد: row.count, المبلغ: row.totalMinor });
+    }
+    rows.push(
+      { القسم: 'الصندوق', البيان: 'الرصيد الافتتاحي', العدد: '', المبلغ: report.cash.openingMinor },
+      { القسم: 'الصندوق', البيان: 'المقبوضات النقدية', العدد: '', المبلغ: report.cash.receiptMinor },
+      { القسم: 'الصندوق', البيان: 'فروقات الإقفال', العدد: '', المبلغ: report.cash.shiftVarianceMinor },
+      { القسم: 'الموردون', البيان: 'فواتير الموردين', العدد: report.payables.invoiceCount,
+        المبلغ: report.payables.invoiceMinor },
+      { القسم: 'الموردون', البيان: 'مدفوعات الموردين', العدد: report.payables.paymentCount,
+        المبلغ: report.payables.paidMinor }
+    );
+    return rows;
+  }
   const rows = report.topProducts.map(row => ({ القسم: 'أصناف مطلوبة', الصنف: row.name,
     الكمية: row.quantity, الطلبات: row.orderCount, القيمة: row.valueMinor }));
   for (const row of report.fulfillmentStatus) {
@@ -280,17 +691,14 @@ export function reportCsvRows(report) {
 
 /**
  * Renders rows as CSV with a UTF-8 BOM so Arabic headers open correctly in
- * Excel and LibreOffice without extra configuration.
+ * Excel and LibreOffice without extra configuration. The first line is always
+ * the header row: no title or comment line precedes it.
  */
 export function toCsv(rows) {
   const BOM = '\uFEFF';
   if (!Array.isArray(rows) || rows.length === 0) return BOM;
   const headers = Object.keys(rows[0]);
-  const escape = value => {
-    if (value === null || value === undefined) return '';
-    const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
+  const escape = value => csvCell(value);
   const lines = [headers.map(escape).join(',')];
   for (const row of rows) lines.push(headers.map(key => escape(row[key])).join(','));
   return BOM + lines.join('\r\n') + '\r\n';

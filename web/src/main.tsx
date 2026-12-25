@@ -47,6 +47,8 @@ const Settings = lazy(() => import('./settings/Settings'));
 const Support = lazy(() => import('./support/Support'));
 const Care = lazy(() => import('./care/Care'));
 const Books = lazy(() => import('./books/Books'));
+// Isolated seam: the reports screen lives in its own module and owns no accounting code.
+const ReportsScreen = lazy(() => import('./reports/ReportsScreen'));
 const Pos = lazy(() => import('./pos/Pos').then((m) => ({ default: m.Pos })));
 function Navigation({ pages }: { pages: Page[] }) {
   const groups = groupNavigation(pages);
@@ -175,13 +177,23 @@ function Dashboard({
           </>
         ) : booksRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل السجلات…</Notice>}>
-            <Books
-              mode={booksRoute}
-              key={workspace.activeBranchId}
-              branch={workspace.activeBranchId}
-              name={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
-              permissions={workspace.permissions ?? []}
-            />
+            {booksRoute === 'reports' ? (
+              <ReportsScreen
+                key={workspace.activeBranchId}
+                branch={workspace.activeBranchId}
+                name={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+                permissions={workspace.permissions ?? []}
+                branches={workspace.branches.map(({ id, name }) => ({ id, name }))}
+              />
+            ) : (
+              <Books
+                mode={booksRoute}
+                key={workspace.activeBranchId}
+                branch={workspace.activeBranchId}
+                name={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name ?? ''}
+                permissions={workspace.permissions ?? []}
+              />
+            )}
           </Suspense>
         ) : posRoute ? (
           <Suspense fallback={<Notice kind="loading">تحميل نقطة البيع…</Notice>}>
