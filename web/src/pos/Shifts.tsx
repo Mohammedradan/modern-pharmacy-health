@@ -142,46 +142,55 @@ function OpenShift({ ctx, target, close, saved }: DialogProps<Box>) {
     }
   }
   return (
-    <Modal title="فتح وردية" close={close} busy={busy}>
+    <Modal
+      title="فتح وردية"
+      close={close}
+      busy={busy}
+      footer={
+        <DialogActions>
+          {review ? (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => send(() => review.command, 'shift', () => saved('فُتحت الوردية.'))}
+              >
+                تأكيد العملية
+              </Button>
+              <Button
+                className="quiet"
+                disabled={busy}
+                onClick={() => {
+                  show(undefined);
+                  fail('');
+                }}
+              >
+                رجوع
+              </Button>
+            </>
+          ) : (
+            <Button disabled={busy} onClick={prepare}>
+              مراجعة العملية
+            </Button>
+          )}
+        </DialogActions>
+      }
+    >
       <p>
         {ctx.name} · {target.name} · {target.currency}
       </p>
       {review ? (
-        <>
-          <p className="till-alert">{review.description}</p>
-          <DialogActions>
-            <Button
-              disabled={busy}
-              onClick={() => send(() => review.command, 'shift', () => saved('فُتحت الوردية.'))}
-            >
-              تأكيد العملية
-            </Button>
-            <Button
-              className="quiet"
-              disabled={busy}
-              onClick={() => {
-                show(undefined);
-                fail('');
-              }}
-            >
-              رجوع
-            </Button>
-          </DialogActions>
-        </>
+        <p className="till-alert">{review.description}</p>
       ) : (
-        <>
-          <label>
-            العهدة الافتتاحية
-            <input
-              dir="ltr"
-              inputMode="decimal"
-              maxLength={26}
-              value={input}
-              onChange={(e) => set(e.target.value)}
-            />
-          </label>
-          <Button onClick={prepare}>مراجعة العملية</Button>
-        </>
+        <label>
+          العهدة الافتتاحية
+          <input
+            dir="ltr"
+            inputMode="decimal"
+            maxLength={26}
+            value={input}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
       )}
       {error && <Notice kind="error">{error}</Notice>}
     </Modal>
@@ -235,14 +244,70 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
     }
   }
   const variance = result ? BigInt(result.counted) - BigInt(result.shift.expected) : 0n,
-    size = String(variance < 0n ? -variance : variance);
+    size = String(variance < 0n ? -variance : variance),
+    // Both the running total and the action live in the dialog footer so the
+    // count can never scroll the total away from the button that commits it.
+    countFooter = (
+      <DialogActions className="till-count-actions">
+        <div className="till-sum" role="status">
+          إجمالي المعدود
+          <strong>
+            <bdi>{running ? format(target, running) : '—'}</bdi>
+          </strong>
+        </div>
+        <Button type="submit" form="pos-shift-count" disabled={reading || busy}>
+          {reading ? 'جارٍ المقارنة…' : 'اعتماد العدّ وكشف الفرق'}
+        </Button>
+      </DialogActions>
+    ),
+    resultFooter = (
+      <DialogActions>
+        {(!variance || canVary) && (
+          <Button
+            disabled={busy || (!!variance && (!accepted || !reason.trim()))}
+            onClick={() =>
+              send(
+                () =>
+                  closeShift(
+                    result!.shift,
+                    displayMinor(result!.counted, target.scale),
+                    reason,
+                    canVary,
+                  ).command,
+                'result',
+                () => saved('أُغلقت الوردية.'),
+              )
+            }
+          >
+            {variance ? 'تأكيد الفرق وإغلاق الوردية' : 'تأكيد إغلاق الوردية'}
+          </Button>
+        )}
+        <Button
+          className="quiet"
+          disabled={busy}
+          onClick={() => {
+            reveal(undefined);
+            accept(false);
+            fail('');
+          }}
+        >
+          إعادة العدّ
+        </Button>
+      </DialogActions>
+    );
   return (
-    <Modal title="إغلاق الوردية" close={close} busy={busy || reading}>
+    <Modal
+      title="إغلاق الوردية"
+      close={close}
+      busy={busy || reading}
+      footer={result ? resultFooter : countFooter}
+    >
       <p>
         {ctx.name} · {target.name} · {target.currency}
       </p>
       {!result ? (
         <form
+          id="pos-shift-count"
           onSubmit={(e) => {
             e.preventDefault();
             void compare();
@@ -286,18 +351,6 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
               />
             </label>
           </fieldset>
-          <DialogActions className="till-count-actions">
-            {/* The running total stays next to the action so it is never scrolled away. */}
-            <div className="till-sum" role="status">
-              إجمالي المعدود
-              <strong>
-                <bdi>{running ? format(target, running) : '—'}</bdi>
-              </strong>
-            </div>
-            <Button type="submit" disabled={reading}>
-              {reading ? 'جارٍ المقارنة…' : 'اعتماد العدّ وكشف الفرق'}
-            </Button>
-          </DialogActions>
         </form>
       ) : (
         <>
@@ -358,39 +411,6 @@ function CloseShift({ ctx, target, close, saved }: DialogProps<Shift>) {
               </label>
             </>
           )}
-          <DialogActions>
-            {(!variance || canVary) && (
-              <Button
-                disabled={busy || (!!variance && (!accepted || !reason.trim()))}
-                onClick={() =>
-                  send(
-                    () =>
-                      closeShift(
-                        result.shift,
-                        displayMinor(result.counted, target.scale),
-                        reason,
-                        canVary,
-                      ).command,
-                    'result',
-                    () => saved('أُغلقت الوردية.'),
-                  )
-                }
-              >
-                {variance ? 'تأكيد الفرق وإغلاق الوردية' : 'تأكيد إغلاق الوردية'}
-              </Button>
-            )}
-            <Button
-              className="quiet"
-              disabled={busy}
-              onClick={() => {
-                reveal(undefined);
-                accept(false);
-                fail('');
-              }}
-            >
-              إعادة العدّ
-            </Button>
-          </DialogActions>
         </>
       )}
       {error && <Notice kind="error">{error}</Notice>}

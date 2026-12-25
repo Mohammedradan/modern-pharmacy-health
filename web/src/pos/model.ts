@@ -5,6 +5,7 @@ import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
 import { list, toMinor } from '../catalog/model';
 import { formatCurrency, formatDateTime } from '../lib/formatters';
 import type { Change } from '../command';
+import { markRx, rememberPrice } from './memo';
 const text = z.string(),
   digits = text.regex(/^\d+$/),
   scale = z.int().min(0).max(6),
@@ -42,6 +43,8 @@ const options = z.object({
 });
 const line = z.object({
   id: text,
+  /** Server sends it on sale and invoice lines; used only to flag prescriptions. */
+  product_id: text.nullish(),
   product_name_snapshot: text,
   sku_snapshot: text,
   entered_quantity_numerator: digits,
@@ -210,7 +213,8 @@ export const catalog = (branch: string, search: string, afterSku: string) =>
     '/catalog/products?' +
       new URLSearchParams({
         active: '1',
-        limit: '13',
+        // 16 cards plus one probe row for the next-page cursor.
+        limit: '17',
         search: search.trim(),
         ...(afterSku ? { afterSku } : {}),
       }),
@@ -231,6 +235,8 @@ export async function barcode(term: string) {
 }
 export async function choose(branch: string, id: string, scanned?: string) {
   const data = await read(branch, '/catalog/products/' + encodeURIComponent(id), product);
+  // Remember before rejecting so the grid can flag the prescription item.
+  if (data.product.requiresPrescription) markRx(id);
   if (data.product.id !== id || !data.product.isActive || data.product.requiresPrescription)
     throw new Error('الصنف غير متاح للبيع المباشر.');
   const now = new Date().toISOString();
@@ -244,6 +250,14 @@ export async function choose(branch: string, id: string, scanned?: string) {
       ),
   );
   if (!rows.length) throw new Error('لا توجد وحدة بيع بسعر ساري بالريال اليمني.');
+  // The price is now known from an existing request, so the card may show it.
+  const first = rows[0];
+  if (first)
+    rememberPrice(id, {
+      amountMinor: first.amountMinor,
+      minorUnitScale: first.minorUnitScale,
+      currencyCode: first.currencyCode,
+    });
   return rows.map((p): Row => {
     const unit = data.units.find((u) => u.id === p.productUnitId);
     return {
@@ -277,7 +291,37 @@ export async function readDoc(branch: string, id: string) {
     )
       throw new Error('الفاتورة لا تطابق البيع.');
   }
+  // Prices already on screen become known prices for the grid; no extra request.
+  for (const line of s.lines)
+    if (line.product_id)
+      rememberPrice(line.product_id, {
+        amountMinor: line.unit_price_minor,
+        minorUnitScale: s.currency_minor_scale,
+        currencyCode: s.currency_code,
+      });
   return { sale: s, invoice: i };
+}
+const rxFlag = z.object({ product: z.object({ requiresPrescription: z.boolean() }) });
+/**
+ * Which of these products need a prescription? Only used by the dispense review,
+ * one silent request per unique product, aborted when the document changes.
+ */
+export async function readRx(ids: string[], signal?: AbortSignal): Promise<Set<string>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const found = new Set<string>();
+  await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const value = rxFlag.parse(
+          await api.request('/catalog/products/' + encodeURIComponent(id), { signal }),
+        );
+        if (value.product.requiresPrescription) found.add(id);
+      } catch {
+        // A badge is decoration; failing to learn it never changes the document.
+      }
+    }),
+  );
+  return found;
 }
 export const post = (path: string, body: Change['body'] = {}): Change => ({
   path,

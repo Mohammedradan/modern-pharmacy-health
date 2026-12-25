@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Notice, SelectField } from '../ui/controls';
+import { DialogActions } from '../ui/dialog';
 import { isNearExpiry } from '../lib/expiry';
 import { toMinor } from '../catalog/model';
 import { Modal, useCommand } from './shared';
-import { BatchLine, StockAlert } from './StockInfo';
+import { BatchLine, RxBadge, StockAlert } from './StockInfo';
 import { count } from './stock';
 import {
   choices,
@@ -17,14 +18,21 @@ import {
   post,
   readDoc,
   readOptions,
+  readRx,
   type Context,
   type Dispense,
   type Sale,
   type Invoice,
   type Choice,
 } from './model';
-type SnapshotProps = { sale: Sale; invoice: Invoice | null; branch: string };
-function Snapshot({ sale, invoice, branch }: SnapshotProps) {
+type SnapshotProps = {
+  sale: Sale;
+  invoice: Invoice | null;
+  branch: string;
+  /** Product ids the server says need a prescription; empty until known. */
+  rx: ReadonlySet<string>;
+};
+function Snapshot({ sale, invoice, branch, rx }: SnapshotProps) {
   const doc = invoice ?? sale,
     amount = (v: string) => money(v, doc.currency_minor_scale, doc.currency_code);
   return (
@@ -48,6 +56,7 @@ function Snapshot({ sale, invoice, branch }: SnapshotProps) {
           <article key={l.id}>
             <div>
               <strong>{l.product_name_snapshot}</strong>
+              {l.product_id && rx.has(l.product_id) && <RxBadge />}
               <small>
                 <bdi>{l.sku_snapshot}</bdi> ·{' '}
                 <bdi>
@@ -86,54 +95,71 @@ function Snapshot({ sale, invoice, branch }: SnapshotProps) {
     </div>
   );
 }
-function Payment({
-  sale,
-  busy,
-  submit,
-}: {
-  sale: Sale;
-  busy: boolean;
-  submit: (c: Choice | null, ref: string, confirmed: boolean, received?: string) => void;
-}) {
-  const [items, show] = useState<Choice[]>(),
-    [error, fail] = useState(''),
-    [key, set] = useState(''),
-    [ref, reference] = useState(''),
-    [received, setReceived] = useState(''),
-    [confirmed, check] = useState(false);
-  useEffect(() => {
-    let live = true;
-    readOptions(sale.branch_id)
-      .then((o) => {
-        if (live) show(choices(sale, o));
-      })
-      .catch((e) => {
-        if (live) fail(message(e));
-      });
-    return () => {
-      live = false;
-    };
-  }, [sale]);
+/** Everything the payment form and its footer button both need to agree on. */
+type PayState = {
+  items: Choice[] | undefined;
+  error: string;
+  method: string;
+  reference: string;
+  received: string;
+  confirmed: boolean;
+};
+const freshPay = (): PayState => ({
+  items: undefined,
+  error: '',
+  method: '',
+  reference: '',
+  received: '',
+  confirmed: false,
+});
+function payView(sale: Sale, state: PayState) {
   const credit = sale.creditCustomer,
     eligible =
-      credit &&
+      !!credit &&
       credit.currency === sale.currency_code &&
-      BigInt(credit.available) >= BigInt(sale.total_minor);
-  const item = key && key !== 'credit' ? items?.[Number(key)] : null;
-  const cash = !!item?.shift,
+      BigInt(credit.available) >= BigInt(sale.total_minor),
+    item =
+      state.method && state.method !== 'credit'
+        ? (state.items?.[Number(state.method)] ?? null)
+        : null,
+    cash = !!item?.shift,
     total = BigInt(sale.total_minor);
   let change: bigint | null = null;
-  if (cash && received.trim()) {
+  if (cash && state.received.trim()) {
     try {
-      const paid = BigInt(toMinor(received, sale.currency_minor_scale));
+      const paid = BigInt(toMinor(state.received, sale.currency_minor_scale));
       if (paid >= total) change = paid - total;
     } catch {
       // The field stays marked invalid until a readable amount is typed.
     }
   }
-  const render = (n: bigint) => money(String(n), sale.currency_minor_scale, sale.currency_code);
-  if (error) return <Notice kind="error">{error}</Notice>;
-  if (!items) return <Notice kind="loading">تحميل وسائل التحصيل…</Notice>;
+  return {
+    credit,
+    eligible,
+    item,
+    cash,
+    total,
+    change,
+    blocked: !state.confirmed || (!item && state.method !== 'credit') || (cash && change === null),
+    label: state.method === 'credit' ? 'إصدار فاتورة آجلة' : 'تسجيل التحصيل وإصدار الفاتورة',
+    render: (n: bigint) => money(String(n), sale.currency_minor_scale, sale.currency_code),
+  };
+}
+function Payment({
+  sale,
+  busy,
+  state,
+  update,
+}: {
+  sale: Sale;
+  busy: boolean;
+  state: PayState;
+  update: (patch: Partial<PayState>) => void;
+}) {
+  const { credit, eligible, item, cash, change, total, render } = payView(sale, state);
+  if (state.error) return <Notice kind="error">{state.error}</Notice>;
+  if (!state.items) return <Notice kind="loading">تحميل وسائل التحصيل…</Notice>;
+  const items = state.items;
   return (
     <fieldset disabled={busy} className="till-pay">
       <legend>إصدار الفاتورة</legend>
@@ -148,13 +174,10 @@ function Payment({
       )}
       <SelectField
         label="طريقة التحصيل"
-        value={key}
-        onChange={(v) => {
-          set(v);
-          reference('');
-          setReceived('');
-          check(false);
-        }}
+        value={state.method}
+        onChange={(v) =>
+          update({ method: v, reference: '', received: '', confirmed: false })
+        }
         options={[
           { value: '', label: 'اختر طريقة التحصيل' },
           ...items.map((i, n) => ({ value: String(n), label: i.name })),
@@ -169,11 +192,8 @@ function Payment({
               inputMode="decimal"
               dir="ltr"
               maxLength={30}
-              value={received}
-              onChange={(e) => {
-                setReceived(e.target.value);
-                check(false);
-              }}
+              value={state.received}
+              onChange={(e) => update({ received: e.target.value, confirmed: false })}
             />
           </label>
           <div className={change === null ? 'till-sum till-charge' : 'till-sum'}>
@@ -193,28 +213,23 @@ function Payment({
           <input
             maxLength={120}
             dir="auto"
-            value={ref}
-            onChange={(e) => {
-              reference(e.target.value);
-              check(false);
-            }}
+            value={state.reference}
+            onChange={(e) => update({ reference: e.target.value, confirmed: false })}
           />
         </label>
       )}
-      {key && (
+      {state.method && (
         <label className="till-check">
-          <input type="checkbox" checked={confirmed} onChange={(e) => check(e.target.checked)} />
-          {key === 'credit'
+          <input
+            type="checkbox"
+            checked={state.confirmed}
+            onChange={(e) => update({ confirmed: e.target.checked })}
+          />
+          {state.method === 'credit'
             ? 'أؤكد تحميل المبلغ كاملًا على حساب العميل دون تحصيل'
             : 'أؤكد استلام كامل المبلغ بهذه الطريقة'}
         </label>
       )}
-      <Button
-        disabled={!confirmed || (!item && key !== 'credit') || (cash && change === null)}
-        onClick={() => submit(item ?? null, ref, confirmed, cash ? received : undefined)}
-      >
-        {key === 'credit' ? 'إصدار فاتورة آجلة' : 'تسجيل التحصيل وإصدار الفاتورة'}
-      </Button>
     </fieldset>
   );
 }
@@ -253,7 +268,9 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     [reason, explain] = useState(''),
     [problem, warn] = useState(''),
     [reviewed, accept] = useState(false),
-    [short, explainShort] = useState(false);
+    [short, explainShort] = useState(false),
+    [pay, setPay] = useState<PayState>(freshPay),
+    [rx, flag] = useState<ReadonlySet<string>>(() => new Set());
   const { busy, send, error, fail, shortage } = useCommand(ctx.branch);
   useEffect(() => explainShort(!!shortage), [shortage]);
   useEffect(() => {
@@ -283,6 +300,36 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     payable =
       !!sale && sale.status === 'posted' && sale.invoiceId === null && can('finance.invoice.issue'),
     path = '/sales/' + encodeURIComponent(id);
+  /**
+   * The prescription flag is server knowledge the till does not carry, so it is
+   * read for order sales only, once per unique product, and abandoned with the
+   * document. A failure leaves the review exactly as it was.
+   */
+  useEffect(() => {
+    if (sale?.source_type !== 'order') return;
+    const ids = sale.lines.flatMap((l) => (l.product_id ? [l.product_id] : []));
+    if (!ids.length) return;
+    const controller = new AbortController();
+    void readRx(ids, controller.signal).then((found) => {
+      if (!controller.signal.aborted && found.size) flag(found);
+    });
+    return () => controller.abort();
+  }, [sale]);
+  useEffect(() => {
+    if (!sale || !payable) return;
+    let live = true;
+    setPay(freshPay());
+    readOptions(sale.branch_id)
+      .then((options) => {
+        if (live) setPay((current) => ({ ...current, items: choices(sale, options) }));
+      })
+      .catch((e) => {
+        if (live) setPay((current) => ({ ...current, error: message(e) }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [sale, payable]);
   const plan = sale?.dispense,
     lacking = (plan?.items ?? [])
       .filter((i) => BigInt(i.requestedBase) > BigInt(i.availableBase))
@@ -296,9 +343,92 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     expiring = !!plan?.items.some((i) =>
       i.batches.some((b) => isNearExpiry(b.expiryDate, plan.today, plan.expiryAlertDays)),
     );
-  const snapshot = data && <Snapshot {...data} branch={ctx.name} />;
+  const snapshot = data && <Snapshot {...data} branch={ctx.name} rx={rx} />;
+  const view = sale ? payView(sale, pay) : undefined;
+  let footer: ReactNode = undefined;
+  if (invoice) {
+    footer = (
+      <Button icon="print" onClick={() => window.print()}>
+        طباعة الفاتورة
+      </Button>
+    );
+  } else if (sale && sale.status === 'draft') {
+    footer = step ? (
+      <>
+        <Button
+          disabled={busy || (step === 'cancel' ? !reason.trim() : expiring && !reviewed)}
+          onClick={() =>
+            send(
+              () => post(path + '/' + step, step === 'cancel' ? { reason: reason.trim() } : {}),
+              'result',
+              refresh,
+            )
+          }
+        >
+          {step === 'cancel' ? 'تأكيد الإلغاء' : 'تأكيد الترحيل'}
+        </Button>
+        <Button
+          className="quiet"
+          disabled={busy}
+          onClick={() => {
+            select('');
+            accept(false);
+            fail('');
+          }}
+        >
+          رجوع
+        </Button>
+      </>
+    ) : (
+      <>
+        {can('sales.sale.post') && (
+          <Button onClick={() => (lacking.length ? explainShort(true) : select('post'))}>
+            ترحيل البيع وخصم المخزون
+          </Button>
+        )}
+        {can('sales.sale.create') && (
+          <Button className="quiet" onClick={() => select('cancel')}>
+            إلغاء المسودة
+          </Button>
+        )}
+      </>
+    );
+  } else if (payable && view) {
+    footer = (
+      <Button type="submit" form="pos-payment" disabled={busy || view.blocked}>
+        {view.label}
+      </Button>
+    );
+  } else if (problem || error) {
+    footer = (
+      <Button disabled={busy} className="quiet" onClick={refresh}>
+        تحديث المستند
+      </Button>
+    );
+  }
+  // The shortage window replaces the document dialog instead of stacking on it.
+  if (short)
+    return (
+      <StockAlert
+        {...(shortage ? { text: error } : { items: lacking })}
+        close={() => explainShort(false)}
+        action={{
+          label: 'تحديث المستند',
+          run: () => {
+            explainShort(false);
+            refresh();
+          },
+        }}
+      />
+    );
   return (
-    <Modal title={invoice ? 'فاتورة صادرة' : 'تفاصيل البيع'} busy={busy} close={close} resetKey={version}>
+    <Modal
+      title={invoice ? 'فاتورة صادرة' : 'تفاصيل البيع'}
+      busy={busy}
+      close={close}
+      resetKey={version}
+      footer={footer ? <DialogActions>{footer}</DialogActions> : undefined}
+    >
       {problem ? (
         <Notice kind="error">{problem}</Notice>
       ) : !sale ? (
@@ -308,9 +438,6 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
           {snapshot}
           {invoice ? (
             <>
-              <Button icon="print" onClick={() => window.print()}>
-                طباعة الفاتورة
-              </Button>
               {createPortal(<div className="till-print">{snapshot}</div>, document.body)}
             </>
           ) : sale.source_type !== 'pos' && !payable ? (
@@ -323,82 +450,39 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
               <p>راجع أسعار الخادم. ترحيل البيع يخصم المخزون ولا يسجّل تحصيلًا.</p>
               {plan && step !== 'cancel' && <Dispensing plan={plan} />}
               {step ? (
-                <>
-                  {step === 'cancel' ? (
-                    <label>
-                      سبب الإلغاء
-                      <input
-                        value={reason}
-                        disabled={busy}
-                        maxLength={500}
-                        onChange={(e) => explain(e.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <>
-                      {expiring && (
-                        <div className="till-alert" role="alert">
-                          <strong>تنبيه: أصناف قريبة من انتهاء الصلاحية</strong>
-                          <p>تحقق من التاريخ المطبوع على العبوة وأبلغ العميل قبل التسليم.</p>
-                          <label className="till-check">
-                            <input
-                              type="checkbox"
-                              checked={reviewed}
-                              disabled={busy}
-                              onChange={(e) => accept(e.target.checked)}
-                            />
-                            راجعت الدفعات القريبة من الانتهاء وأؤكد صرفها
-                          </label>
-                        </div>
-                      )}
-                      <p className={expiring ? undefined : 'till-alert'}>
-                        هل تؤكد صرف بنود البيع من المخزون؟ لا يمكن إلغاء المسودة بعد الترحيل.
-                      </p>
-                    </>
-                  )}
-                  <div className="till-actions">
-                    <Button
-                      disabled={
-                        busy || (step === 'cancel' ? !reason.trim() : expiring && !reviewed)
-                      }
-                      onClick={() =>
-                        send(
-                          () =>
-                            post(path + '/' + step, step === 'cancel' ? { reason: reason.trim() } : {}),
-                          'result',
-                          refresh,
-                        )
-                      }
-                    >
-                      {step === 'cancel' ? 'تأكيد الإلغاء' : 'تأكيد الترحيل'}
-                    </Button>
-                    <Button
-                      className="quiet"
+                step === 'cancel' ? (
+                  <label>
+                    سبب الإلغاء
+                    <input
+                      value={reason}
                       disabled={busy}
-                      onClick={() => {
-                        select('');
-                        accept(false);
-                        fail('');
-                      }}
-                    >
-                      رجوع
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <div className="till-actions">
-                  {can('sales.sale.post') && (
-                    <Button onClick={() => (lacking.length ? explainShort(true) : select('post'))}>
-                      ترحيل البيع وخصم المخزون
-                    </Button>
-                  )}
-                  {can('sales.sale.create') && (
-                    <Button className="quiet" onClick={() => select('cancel')}>
-                      إلغاء المسودة
-                    </Button>
-                  )}
-                </div>
-              )}
+                      maxLength={500}
+                      onChange={(e) => explain(e.target.value)}
+                    />
+                  </label>
+                ) : (
+                  <>
+                    {expiring && (
+                      <div className="till-alert" role="alert">
+                        <strong>تنبيه: أصناف قريبة من انتهاء الصلاحية</strong>
+                        <p>تحقق من التاريخ المطبوع على العبوة وأبلغ العميل قبل التسليم.</p>
+                        <label className="till-check">
+                          <input
+                            type="checkbox"
+                            checked={reviewed}
+                            disabled={busy}
+                            onChange={(e) => accept(e.target.checked)}
+                          />
+                          راجعت الدفعات القريبة من الانتهاء وأؤكد صرفها
+                        </label>
+                      </div>
+                    )}
+                    <p className={expiring ? undefined : 'till-alert'}>
+                      هل تؤكد صرف بنود البيع من المخزون؟ لا يمكن إلغاء المسودة بعد الترحيل.
+                    </p>
+                  </>
+                )
+              ) : null}
             </>
           ) : payable ? (
             <>
@@ -408,35 +492,33 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
                   وخصم المخزون عند التحويل، وأصدرت الفاتورة التحصيل.
                 </small>
               )}
-              <Payment
-                sale={sale}
-                busy={busy}
-                submit={(c, r, ok, cash) => send(() => issue(sale, c, r, ok, cash), 'invoice', refresh)}
-              />
+              <form
+                id="pos-payment"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const now = payView(sale, pay);
+                  if (busy || now.blocked) return;
+                  send(
+                    () =>
+                      issue(sale, now.item ?? null, pay.reference, pay.confirmed, now.cash ? pay.received : undefined),
+                    'invoice',
+                    refresh,
+                  );
+                }}
+              >
+                <Payment
+                  sale={sale}
+                  busy={busy}
+                  state={pay}
+                  update={(patch) => setPay((current) => ({ ...current, ...patch }))}
+                />
+              </form>
             </>
           ) : null}
         </>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
-      {short && (
-        <StockAlert
-          {...(shortage ? { text: error } : { items: lacking })}
-          close={() => explainShort(false)}
-          action={{
-            label: 'تحديث المستند',
-            run: () => {
-              explainShort(false);
-              refresh();
-            },
-          }}
-        />
-      )}
+      {error && !short && <Notice kind="error">{error}</Notice>}
       {busy && <Notice kind="loading">جارٍ التنفيذ…</Notice>}
-      {(problem || error) && (
-        <Button disabled={busy} className="quiet" onClick={refresh}>
-          تحديث المستند
-        </Button>
-      )}
     </Modal>
   );
 }

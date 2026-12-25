@@ -1,15 +1,24 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { DialogFrame } from '../ui/dialog';
 import { writer, type Change } from '../command';
 import { isApiError, isRecord } from '../lib/errors';
 import { message } from './model';
+
+/**
+ * The till keeps at most one of its own dialogs open: a dialog that opens
+ * while another is mounted closes the previous one, so `dialog[open]` can
+ * never stack on any path (document conflicts, alerts, choosers alike).
+ */
+let activeModal: { close: () => void } | null = null;
+
 export function Modal({
   title,
   busy,
   dismissible,
   resetKey,
   close,
+  footer,
   children,
 }: {
   title: string;
@@ -17,8 +26,21 @@ export function Modal({
   dismissible?: boolean;
   resetKey?: unknown;
   close: () => void;
+  /** Sticky action row outside the padded body, per DialogFrame. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
+  const holder = useRef({ close });
+  holder.current.close = close;
+  useEffect(() => {
+    const self = holder.current,
+      previous = activeModal;
+    activeModal = self;
+    if (previous && previous !== self) previous.close();
+    return () => {
+      if (activeModal === self) activeModal = null;
+    };
+  }, []);
   return (
     <DialogFrame
       title={title}
@@ -26,6 +48,7 @@ export function Modal({
       busy={busy === true}
       dismissible={dismissible === true}
       resetKey={resetKey}
+      footer={footer}
       onClose={close}
     >
       {children}
