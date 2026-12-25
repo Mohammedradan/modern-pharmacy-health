@@ -38,10 +38,22 @@ export function BatchLine({
   );
 }
 
+/** The nearest expiry of what is sellable now, always on the card and the row. */
+export function ExpiryChip({ stock }: { stock: Stock }) {
+  const first = stock.batches[0]?.expiryDate;
+  if (!first) return null;
+  const near = isNearExpiry(first, stock.today, stock.expiryAlertDays);
+  return (
+    <small className={'till-expiry' + (near ? ' near' : '')}>
+      <Icon name={near ? 'warning' : 'calendar'} />
+      تنتهي <bdi dir="ltr">{expiryDay(first)}</bdi>
+    </small>
+  );
+}
+
 export function StockBadge({ stock }: { stock: Stock | undefined }) {
   if (!stock) return null;
-  const available = BigInt(stock.availableBase),
-    first = stock.batches[0]?.expiryDate ?? null;
+  const available = BigInt(stock.availableBase);
   return (
     <>
       <small
@@ -51,10 +63,18 @@ export function StockBadge({ stock }: { stock: Stock | undefined }) {
       >
         {available ? 'المتاح ' + count(available, stock.unitName) : 'نفد المخزون'}
       </small>
-      {first && isNearExpiry(first, stock.today, stock.expiryAlertDays) && (
-        <small className="till-stock low">تنتهي {expiryDay(first)}</small>
-      )}
+      <ExpiryChip stock={stock} />
     </>
+  );
+}
+
+/** An item that may not be sold without a prescription; never colour alone. */
+export function RxBadge() {
+  return (
+    <span className="till-rx">
+      <Icon name="prescription" />
+      يتطلب وصفة
+    </span>
   );
 }
 
@@ -73,7 +93,17 @@ export function StockAlert({
 }) {
   const empty = !!items?.length && items.every((i) => !i.available);
   return (
-    <Modal title={empty ? 'نفد المخزون' : 'المخزون غير كافٍ'} dismissible close={close}>
+    <Modal
+      title={empty ? 'نفد المخزون' : 'المخزون غير كافٍ'}
+      dismissible
+      close={close}
+      footer={
+        <DialogActions>
+          {action && <Button onClick={action.run}>{action.label}</Button>}
+          <DialogCancel>{action ? 'تعديل يدوي' : 'حسنًا'}</DialogCancel>
+        </DialogActions>
+      }
+    >
       <div role="alert" className="till-short">
         {text && <p>{text}</p>}
         {items?.map((i) => (
@@ -87,10 +117,6 @@ export function StockAlert({
         ))}
       </div>
       <small>يشمل المتاح الدفعات الصالحة غير المحجوزة في مواقع البيع بهذا الفرع فقط.</small>
-      <DialogActions>
-        {action && <Button onClick={action.run}>{action.label}</Button>}
-        <DialogCancel>{action ? 'تعديل يدوي' : 'حسنًا'}</DialogCancel>
-      </DialogActions>
     </Modal>
   );
 }
@@ -113,7 +139,19 @@ export function ExpiryAlert({
 }) {
   const [reviewed, accept] = useState(false);
   return (
-    <Modal title="صلاحية قريبة من الانتهاء" busy={busy} close={close}>
+    <Modal
+      title="صلاحية قريبة من الانتهاء"
+      busy={busy}
+      close={close}
+      footer={
+        <DialogActions>
+          <Button disabled={busy || !reviewed} onClick={confirm}>
+            تأكيد ومتابعة الحفظ
+          </Button>
+          <DialogCancel disabled={busy}>مراجعة السلة</DialogCancel>
+        </DialogActions>
+      }
+    >
       <div role="alert" className="till-alert">
         <strong>ستُصرف الدفعات التالية لأنها الأقرب انتهاءً (FEFO)</strong>
         {items.map((item) => (
@@ -142,12 +180,6 @@ export function ExpiryAlert({
         </label>
       </div>
       <small>حد التنبيه المعتمد لهذا الفرع: {items[0]?.alertDays ?? 0} يومًا.</small>
-      <DialogActions>
-        <Button disabled={busy || !reviewed} onClick={confirm}>
-          تأكيد ومتابعة الحفظ
-        </Button>
-        <DialogCancel disabled={busy}>مراجعة السلة</DialogCancel>
-      </DialogActions>
     </Modal>
   );
 }

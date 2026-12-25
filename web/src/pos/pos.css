@@ -45,8 +45,8 @@
 }
 .till svg {
   vertical-align: middle;
-  width: 19px;
-  height: 19px;
+  inline-size: 19px;
+  block-size: 19px;
 }
 .till-tabs {
   padding: 5px;
@@ -79,7 +79,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(172px, 100%), 1fr));
   gap: var(--s-sm);
-  margin-bottom: 16px;
+  margin-block-end: 16px;
 }
 .till-products button {
   display: flex;
@@ -106,8 +106,8 @@
 }
 .till-products span svg:first-child {
   padding: 7px;
-  width: 32px;
-  height: 32px;
+  inline-size: 32px;
+  block-size: 32px;
   background: var(--brand-soft);
   color: var(--brand);
   border-radius: var(--radius-control);
@@ -135,19 +135,50 @@
   color: var(--danger);
 }
 .till .checkout-layout > section:last-child {
-  top: 90px;
-  max-height: calc(100dvh - 110px);
+  display: grid;
+  inset-block-start: 90px;
+  block-size: calc(100dvh - 110px);
+  max-block-size: none;
   border-radius: var(--radius-dialog);
+  overflow: clip;
 }
+/*
+ * The basket is a three-row shell: a fixed head, the only scrolling region,
+ * and a foot that keeps the total and the hold button in view.
+ */
 .till-basket {
   display: grid;
-  gap: var(--s-md);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--s-sm);
+  block-size: 100%;
+  min-block-size: 0;
+}
+.till-basket-head,
+.till-basket-lines,
+.till-basket-foot {
+  min-inline-size: 0;
+}
+.till-basket-lines {
+  display: grid;
+  align-content: start;
+  gap: var(--s-xs);
+  min-block-size: 0;
+  padding-inline-end: var(--s-2xs);
+  overflow: auto;
+  overflow-block: auto;
+  overscroll-behavior: contain;
+}
+.till-basket-foot {
+  display: grid;
+  gap: var(--s-xs);
+  padding-block-start: var(--s-sm);
+  border-block-start: 1px solid var(--line);
 }
 .till-basket h2 {
   color: var(--brand);
 }
 .till-empty {
-  min-height: 170px;
+  min-block-size: 170px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -155,8 +186,8 @@
   gap: var(--s2);
 }
 .till-empty svg {
-  width: 58px;
-  height: 58px;
+  inline-size: 58px;
+  block-size: 58px;
   background: var(--brand-soft);
   color: var(--brand);
   border-radius: var(--radius-card);
@@ -174,14 +205,14 @@
 }
 .till-basket article button {
   padding: 0;
-  min-width: 44px;
+  min-inline-size: 44px;
 }
 .till-qty {
-  margin-top: 9px;
+  margin-block-start: 9px;
   gap: var(--s-xs);
 }
 .till-qty input {
-  width: 84px;
+  inline-size: 84px;
   text-align: center;
 }
 .till-sum,
@@ -207,21 +238,25 @@
   color: var(--warning);
 }
 .till-account .ui-button {
-  margin-top: 6px;
+  margin-block-start: 6px;
   background: var(--surface);
 }
 .till .till-mobile,
 .till-print {
   display: none;
 }
+/* On wide screens the two phone controls keep their place in the flow. */
+.till-mobile-bar {
+  display: contents;
+}
 .till-tools {
   padding: 16px;
 }
 .till-modal.ui-dialog {
-  width: min(550px, 94vw);
+  inline-size: min(550px, 94vw);
 }
 .till-modal .till-head {
-  margin-bottom: 12px;
+  margin-block-end: 12px;
 }
 .till-modal p,
 .till-modal label,
@@ -236,23 +271,23 @@
 .till-modal .ui-select,
 .till-modal input:not([type='checkbox'], [type='search']),
 .till-qty input {
-  max-width: 100%;
+  max-inline-size: 100%;
   border-radius: var(--radius-control);
   border: 1px solid var(--line-control);
-  min-height: 44px;
+  min-block-size: 44px;
   padding: 6px 10px;
 }
 .till-modal .ui-select,
 .till-modal input:not([type='checkbox'], [type='search']) {
   display: block;
-  width: 100%;
+  inline-size: 100%;
 }
 .till-option {
   padding: 12px;
-  width: 100%;
+  inline-size: 100%;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
-  margin-top: 8px;
+  margin-block-start: 8px;
 }
 .till-option bdi {
   color: var(--brand);
@@ -265,36 +300,36 @@
   margin: 4px 0 10px;
 }
 .till-snapshot article small {
-  margin-bottom: 0;
+  margin-block-end: 0;
 }
 .till-pay {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   margin: 14px 0 0;
-  min-width: 0;
+  min-inline-size: 0;
   padding: 14px;
 }
 .till-pay legend {
   font-weight: 600;
 }
 .till-pay button {
-  width: 100%;
+  inline-size: 100%;
 }
 .till-check {
   flex-wrap: nowrap;
   font-size: var(--text-sm);
-  min-height: 44px;
+  min-block-size: 44px;
 }
 .till-check input {
   flex: none;
-  width: 22px;
-  height: 22px;
+  inline-size: 22px;
+  block-size: 22px;
   accent-color: var(--brand);
 }
 /* Stock and expiry: orange for low or near expiry, red for unavailable. */
 .till .till-stock,
 .till-modal .till-stock {
-  width: fit-content;
+  inline-size: fit-content;
   padding: 1px 8px;
   border-radius: var(--radius-control);
   font-size: var(--text-2xs);
@@ -317,27 +352,83 @@
   background: var(--danger-soft);
 }
 .till-basket .till-stock {
-  margin-top: 8px;
+  margin-block-start: 8px;
 }
 .till .till-batch,
 .till-modal .till-batch {
   display: flex;
   align-items: flex-start;
   gap: var(--s1);
-  margin-top: 6px;
+  margin-block-start: 6px;
   line-height: 1.8;
 }
 .till .till-batch svg,
 .till-modal .till-batch svg {
   flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 3px;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: 3px;
 }
 .till .till-batch.near,
 .till-modal .till-batch.near {
   color: var(--warning);
   font-weight: 600;
+}
+/* The nearest expiry is part of the item itself, not only of a near one. */
+.till .till-expiry,
+.till-modal .till-expiry {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  inline-size: fit-content;
+  padding: 1px 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.8;
+  color: var(--muted);
+  background: var(--surface-muted);
+}
+.till .till-expiry.near,
+.till-modal .till-expiry.near {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.till .till-expiry svg,
+.till-modal .till-expiry svg,
+.till .till-rx svg,
+.till-modal .till-rx svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+/* A prescription is a fact about the item, so the badge carries its own text. */
+.till .till-rx,
+.till-modal .till-rx {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  inline-size: fit-content;
+  padding: 1px 8px;
+  border: 1px solid var(--purple-line);
+  border-radius: var(--radius-control);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 1.8;
+  color: var(--purple);
+  background: var(--purple-soft);
+}
+.till .till-products .till-rx svg,
+.till .till-products .till-rx svg:first-child {
+  padding: 0;
+  background: transparent;
+  color: var(--purple);
+  border-radius: 0;
+}
+.till .till-price {
+  color: var(--ink);
+  font-size: var(--text-2xs);
+  font-weight: 700;
 }
 .till-qty input[aria-invalid='true'] {
   border-color: var(--danger);
@@ -348,10 +439,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-xs);
-  margin-bottom: 4px;
+  margin-block-end: 4px;
 }
 .till-available .till-batch {
-  width: 100%;
+  inline-size: 100%;
   margin: 0;
 }
 .till-short {
@@ -366,14 +457,14 @@
   margin: 0;
 }
 .till-modal .till-short p + p {
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
 .till-short strong,
 .till-short p > span {
   display: block;
 }
 .till-short + small {
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
 .till-dispense {
   margin: 14px 0;
@@ -387,7 +478,7 @@
   font-size: var(--text-sm);
 }
 .till-dispense > div {
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
 .till-modal .till-alert p {
   margin: 4px 0;
@@ -402,11 +493,11 @@
 }
 .till .till-blind svg {
   flex: none;
-  width: 15px;
-  height: 15px;
+  inline-size: 15px;
+  block-size: 15px;
 }
 .till-count {
-  min-width: 0;
+  min-inline-size: 0;
   margin: 12px 0;
   padding: 6px 14px 12px;
   border: 1px solid var(--line);
@@ -450,7 +541,7 @@
   padding: var(--s-sm) var(--s-md);
 }
 .till-modal .till-count-actions > button {
-  width: 100%;
+  inline-size: 100%;
 }
 .till-variance {
   margin: 0;
@@ -498,13 +589,13 @@
     font-size: var(--text-display);
   }
   .till > .till-head > div:first-child {
-    width: 100%;
+    inline-size: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
   .till-tabs {
-    width: 100%;
+    inline-size: 100%;
     padding: 4px;
     gap: var(--s-2xs);
   }
@@ -515,16 +606,45 @@
     flex: 1 0 auto;
   }
   .till-tabs button svg {
-    width: 16px;
+    inline-size: 16px;
   }
   .till .till-mobile {
     display: flex;
     width: 100%;
-    margin-bottom: 10px;
+    margin-block-end: 10px;
   }
   .till .checkout-layout > section:last-child {
     position: static;
-    max-height: none;
+    block-size: auto;
+    max-block-size: none;
+    overflow: visible;
+  }
+  .till .till-basket {
+    block-size: auto;
+  }
+  .till .till-basket-lines {
+    overflow: visible;
+  }
+  /* The cart and customer controls float above the app dock, clear of the safe area. */
+  .till-mobile-bar {
+    display: grid;
+    gap: var(--s2);
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: calc(64px + env(safe-area-inset-bottom, 0px));
+    z-index: calc(var(--z-mobile-dock) - 1);
+    padding-inline: var(--s-sm);
+    padding-block-start: var(--s2);
+    padding-block-end: var(--s2);
+    background: var(--page);
+    border-block-start: 1px solid var(--line);
+  }
+  .till .till-mobile-bar .till-mobile {
+    margin-block-end: 0;
+  }
+  .till-catalog-view,
+  .till-cart-view {
+    padding-block-end: calc(70px + env(safe-area-inset-bottom, 0px));
   }
   .till-cart-view .checkout-layout > section:first-child,
   .till-catalog-view .checkout-layout > section:last-child {
@@ -549,7 +669,7 @@
     flex-basis: 100%;
   }
   .till-tools .ui-select {
-    max-width: 100%;
+    max-inline-size: 100%;
     flex: 1;
   }
   .till td {
@@ -585,7 +705,7 @@
     break-inside: avoid;
   }
   .till-print h2 {
-    margin-bottom: 8px;
+    margin-block-end: 8px;
   }
   .till-print p {
     margin-block: 12px;

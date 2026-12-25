@@ -2,6 +2,7 @@ import { confirmAction } from '../ui/confirm';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, Icon, Notice, SearchField } from '../ui/controls';
 import { CheckoutLayout } from '../ui/layouts';
+import { DialogActions } from '../ui/dialog';
 import { useUnsavedChanges } from '../ui/unsaved';
 import { Modal, useCommand } from './shared';
 import {
@@ -22,7 +23,8 @@ import {
 } from './model';
 import type { Product } from '../catalog/model';
 import { getErrorMessage, isApiError } from '../lib/errors';
-import { BatchLine, ExpiryAlert, StockAlert, StockBadge } from './StockInfo';
+import { BatchLine, ExpiryAlert, ExpiryChip, RxBadge, StockAlert, StockBadge } from './StockInfo';
+import { isRx, knownPrice } from './memo';
 import {
   count,
   demand,
@@ -108,9 +110,39 @@ function Accounts({
     }
   }
   return (
-    <Modal title={creating ? 'عميل جديد' : 'حساب العميل'} dismissible close={close}>
+    <Modal
+      title={creating ? 'عميل جديد' : 'حساب العميل'}
+      dismissible
+      close={close}
+      footer={
+        <DialogActions>
+          {creating ? (
+            <>
+              <Button type="submit" form="till-customer-create" icon="user" disabled={busy}>
+                {busy ? 'جارٍ الإنشاء…' : 'إنشاء واختيار العميل'}
+              </Button>
+              <Button
+                className="quiet"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  create(false);
+                  fail('');
+                }}
+              >
+                رجوع للبحث
+              </Button>
+            </>
+          ) : canCreate ? (
+            <Button className="quiet" icon="plus" onClick={() => create(true)}>
+              عميل جديد
+            </Button>
+          ) : null}
+        </DialogActions>
+      }
+    >
       {creating ? (
-        <form onSubmit={(e) => void save(e)}>
+        <form id="till-customer-create" onSubmit={(e) => void save(e)}>
           <label>
             الاسم الكامل
             <input name="displayName" required maxLength={160} autoFocus />
@@ -128,21 +160,6 @@ function Accounts({
             للعميل، ويمكن إتمام البيع نقدًا الآن.
           </small>
           {error && <Notice kind="error">{error}</Notice>}
-          <Button type="submit" icon="user" disabled={busy}>
-            {busy ? 'جارٍ الإنشاء…' : 'إنشاء واختيار العميل'}
-          </Button>
-          {!busy && (
-            <Button
-              className="quiet"
-              type="button"
-              onClick={() => {
-                create(false);
-                fail('');
-              }}
-            >
-              رجوع للبحث
-            </Button>
-          )}
         </form>
       ) : (
         <>
@@ -161,11 +178,6 @@ function Accounts({
                 <bdi>{format(c, c.available)}</bdi>
               </button>
             ))
-          )}
-          {canCreate && (
-            <Button className="quiet" icon="plus" onClick={() => create(true)}>
-              عميل جديد
-            </Button>
           )}
         </>
       )}
@@ -208,7 +220,7 @@ export function Counter({
   const input = useRef<HTMLInputElement>(null),
     { send, busy: saving, error, fail } = useCommand(branch),
     busy = saving || checking;
-  const shown = (products ?? []).slice(0, 12);
+  const shown = (products ?? []).slice(0, 16);
   const { stock, failed: stockFailed, refresh } = useStock(
     branch,
     permissions.includes('sales.sale.create'),
@@ -498,22 +510,32 @@ export function Counter({
         <Notice kind="empty">لا توجد أصناف مطابقة.</Notice>
       ) : (
         <div className="till-products">
-          {shown.map((p) => (
-            <button
-              key={p.id}
-              disabled={busy || p.requiresPrescription || !p.isActive}
-              onClick={() => find(p.id)}
-            >
-              <span>
-                <Icon name={p.requiresPrescription ? 'prescription' : 'pill'} />
-                <bdi>{p.sku}</bdi>
-                {!p.requiresPrescription && <Icon name="plus" />}
-              </span>
-              <strong>{p.name}</strong>
-              <small>{p.requiresPrescription ? 'يتطلب وصفة' : p.genericName}</small>
-              <StockBadge stock={stock.get(p.id)} />
-            </button>
-          ))}
+          {shown.map((p) => {
+            // A price appears only when an existing request already taught it to us;
+            // the grid never calls the server per card.
+            const price = knownPrice(p.id);
+            return (
+              <button
+                key={p.id}
+                disabled={busy || p.requiresPrescription || !p.isActive}
+                onClick={() => find(p.id)}
+              >
+                <span>
+                  <Icon name={p.requiresPrescription ? 'prescription' : 'pill'} />
+                  <bdi>{p.sku}</bdi>
+                  {!p.requiresPrescription && <Icon name="plus" />}
+                </span>
+                <strong>{p.name}</strong>
+                {p.requiresPrescription ? <RxBadge /> : <small>{p.genericName}</small>}
+                {price && (
+                  <small className="till-price">
+                    <bdi>{money(price.amountMinor, price.minorUnitScale, price.currencyCode)}</bdi>
+                  </small>
+                )}
+                <StockBadge stock={stock.get(p.id)} />
+              </button>
+            );
+          })}
         </div>
       )}
       {stockFailed && (
@@ -526,8 +548,8 @@ export function Counter({
         <small>صفحة {stack.length + 1}</small>
         <Button
           className="quiet"
-          disabled={!products || products.length < 13}
-          onClick={() => products && pages([...stack, products[11]?.sku ?? ''])}
+          disabled={!products || products.length < 17}
+          onClick={() => products && pages([...stack, products[15]?.sku ?? ''])}
         >
           التالي
         </Button>
@@ -536,181 +558,208 @@ export function Counter({
   );
   const basket = (
     <div className="panel till-basket">
-      <div className="till-head">
-        <h2>
-          <Icon name="cart" /> سلة البيع ({rows.length})
-        </h2>
-        {!!rows.length && (
-          <Button
-            className="quiet"
-            disabled={busy}
-            onClick={async () => {
-              if (await confirmAction('تفريغ السلة الحالية؟', {
-                title: 'تفريغ سلة البيع',
-                confirmLabel: 'تفريغ السلة',
-                destructive: true,
-              })) {
-                cart([]);
-                assign(null);
-                fail('');
-              }
-            }}
-          >
-            تفريغ
-          </Button>
+      <div className="till-basket-head">
+        <div className="till-head">
+          <h2>
+            <Icon name="cart" /> سلة البيع ({rows.length})
+          </h2>
+          {!!rows.length && (
+            <Button
+              className="quiet"
+              disabled={busy}
+              onClick={async () => {
+                if (await confirmAction('تفريغ السلة الحالية؟', {
+                  title: 'تفريغ سلة البيع',
+                  confirmLabel: 'تفريغ السلة',
+                  destructive: true,
+                })) {
+                  cart([]);
+                  assign(null);
+                  fail('');
+                }
+              }}
+            >
+              تفريغ
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="till-basket-lines">
+        {rows.length ? (
+          rows.map((r) => {
+            const known = stock.get(r.productId),
+              most = known ? inUnit(BigInt(known.availableBase), r) : null,
+              over = short.some((s) => s.productId === r.productId);
+            return (
+              <article key={r.productUnitId}>
+                <div className="till-head">
+                  <strong>{r.name}</strong>
+                  <div className="till-row-actions">
+                    <Button
+                      aria-label={'دفعات ' + r.name}
+                      className="quiet"
+                      disabled={busy}
+                      onClick={() => inspectBatches(r.productId)}
+                    >
+                      الدفعات
+                    </Button>
+                    <Button
+                      aria-label={'حذف ' + r.name}
+                      className="quiet"
+                      icon="close"
+                      disabled={busy}
+                      onClick={() => {
+                        fail('');
+                        cart(rows.filter((x) => x !== r));
+                      }}
+                    />
+                  </div>
+                </div>
+                <small>
+                  {r.unitName} · <bdi>{money(r.amountMinor, r.minorUnitScale, r.currencyCode)}</bdi>
+                </small>
+                {isRx(r.productId) && <RxBadge />}
+                <div className="till-qty">
+                  <Button
+                    className="quiet"
+                    aria-label="زيادة"
+                    disabled={busy}
+                    onClick={() => adjust(r, 1)}
+                  >
+                    +
+                  </Button>
+                  <input
+                    aria-label={'كمية ' + r.name}
+                    aria-invalid={over || undefined}
+                    inputMode="numeric"
+                    maxLength={19}
+                    disabled={busy}
+                    value={r.quantity}
+                    onChange={(e) => update(r.productUnitId, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      // Otherwise the same key press would activate the alert it opens.
+                      e.preventDefault();
+                      exceeds(rows, r.productId);
+                    }}
+                    onBlur={(e) => {
+                      // Moving to this line's own buttons is already a correction.
+                      const next = e.relatedTarget;
+                      if (!(next && e.currentTarget.closest('article')?.contains(next)))
+                        exceeds(rows, r.productId);
+                    }}
+                  />
+                  <Button
+                    aria-label="إنقاص"
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() => adjust(r, -1)}
+                  >
+                    −
+                  </Button>
+                </div>
+                {known && most !== null && (
+                  <small className={'till-stock ' + (over ? 'out' : 'ok')}>
+                    {over ? 'الكمية تتجاوز المتاح: ' : 'المتاح للبيع: '}
+                    {count(most, r.unitName)}
+                  </small>
+                )}
+                {known && <ExpiryChip stock={known} />}
+                {known &&
+                  issued(known, demand(rows, r.productId) ?? 0n)
+                    .slice(0, 3)
+                    .map((b, i) => (
+                      <BatchLine
+                        key={i}
+                        batch={b}
+                        today={known.today}
+                        alertDays={known.expiryAlertDays}
+                      />
+                    ))}
+              </article>
+            );
+          })
+        ) : (
+          <div className="till-empty">
+            <Icon name="cart" />
+            <strong>السلة فارغة</strong>
+            <small>اختر صنفًا ثم وحدة البيع</small>
+          </div>
+        )}
+        {expiring && (
+          <div className="till-alert" role="status">
+            في السلة أصناف قريبة من انتهاء الصلاحية. راجع الدفعة مع العميل؛ سيُطلب منك تأكيدها قبل حفظ
+            المسودة.
+          </div>
         )}
       </div>
-      {canCredit &&
-        (customer ? (
-          <div className="till-account">
-            {customer.name} · {customer.lastFour}
-            <small>
-              المتاح للآجل: <bdi>{format(customer, customer.available)}</bdi>
-            </small>
-            <Button className="quiet" disabled={busy} onClick={() => assign(null)}>
-              إزالة العميل
-            </Button>
-          </div>
-        ) : (
-          <Button className="quiet" icon="user" disabled={busy} onClick={() => pick(true)}>
-            اختيار عميل للآجل
-          </Button>
-        ))}
-      {rows.length ? (
-        rows.map((r) => {
-          const known = stock.get(r.productId),
-            most = known ? inUnit(BigInt(known.availableBase), r) : null,
-            over = short.some((s) => s.productId === r.productId);
-          return (
-          <article key={r.productUnitId}>
-            <div className="till-head">
-              <strong>{r.name}</strong>
-              <div className="till-row-actions">
-                <Button
-                  aria-label={'دفعات ' + r.name}
-                  className="quiet"
-                  disabled={busy}
-                  onClick={() => inspectBatches(r.productId)}
-                >
-                  الدفعات
-                </Button>
-                <Button
-                  aria-label={'حذف ' + r.name}
-                  className="quiet"
-                  icon="close"
-                  disabled={busy}
-                  onClick={() => {
-                    fail('');
-                    cart(rows.filter((x) => x !== r));
-                  }}
-                />
-              </div>
-            </div>
-            <small>
-              {r.unitName} · <bdi>{money(r.amountMinor, r.minorUnitScale, r.currencyCode)}</bdi>
-            </small>
-            <div className="till-qty">
-              <Button className="quiet" aria-label="زيادة" disabled={busy} onClick={() => adjust(r, 1)}>
-                +
-              </Button>
-              <input
-                aria-label={'كمية ' + r.name}
-                aria-invalid={over || undefined}
-                inputMode="numeric"
-                maxLength={19}
-                disabled={busy}
-                value={r.quantity}
-                onChange={(e) => update(r.productUnitId, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  // Otherwise the same key press would activate the alert it opens.
-                  e.preventDefault();
-                  exceeds(rows, r.productId);
-                }}
-                onBlur={(e) => {
-                  // Moving to this line's own buttons is already a correction.
-                  const next = e.relatedTarget;
-                  if (!(next && e.currentTarget.closest('article')?.contains(next)))
-                    exceeds(rows, r.productId);
-                }}
-              />
-              <Button aria-label="إنقاص" className="quiet" disabled={busy} onClick={() => adjust(r, -1)}>
-                −
-              </Button>
-            </div>
-            {known && most !== null && (
-              <small className={'till-stock ' + (over ? 'out' : 'ok')}>
-                {over ? 'الكمية تتجاوز المتاح: ' : 'المتاح للبيع: '}
-                {count(most, r.unitName)}
+      <div className="till-basket-foot">
+        {canCredit &&
+          (customer ? (
+            <div className="till-account">
+              {customer.name} · {customer.lastFour}
+              <small>
+                المتاح للآجل: <bdi>{format(customer, customer.available)}</bdi>
               </small>
-            )}
-            {known &&
-              issued(known, demand(rows, r.productId) ?? 0n)
-                .slice(0, 3)
-                .map((b, i) => (
-                  <BatchLine
-                    key={i}
-                    batch={b}
-                    today={known.today}
-                    alertDays={known.expiryAlertDays}
-                  />
-                ))}
-          </article>
-          );
-        })
-      ) : (
-        <div className="till-empty">
-          <Icon name="cart" />
-          <strong>السلة فارغة</strong>
-          <small>اختر صنفًا ثم وحدة البيع</small>
+              <Button className="quiet" disabled={busy} onClick={() => assign(null)}>
+                إزالة العميل
+              </Button>
+            </div>
+          ) : (
+            <Button className="quiet" icon="user" disabled={busy} onClick={() => pick(true)}>
+              اختيار عميل للآجل
+            </Button>
+          ))}
+        <div className="till-sum">
+          الإجمالي التقديري
+          <strong>
+            <bdi>{total}</bdi>
+          </strong>
         </div>
-      )}
-      {expiring && (
-        <div className="till-alert" role="status">
-          في السلة أصناف قريبة من انتهاء الصلاحية. راجع الدفعة مع العميل؛ سيُطلب منك تأكيدها قبل حفظ
-          المسودة.
-        </div>
-      )}
-      <div className="till-sum">
-        الإجمالي التقديري
-        <strong>
-          <bdi>{total}</bdi>
-        </strong>
+        <small>
+          الحفظ لا يخصم من المخزون. تراجع الأسعار عند استعادة السلة وعلى الخادم قبل الترحيل. لا يُحفظ
+          اختيار العميل.
+        </small>
+        {storageError && (
+          <Notice kind="error">
+            تعذّر حفظ السلة محليًا. فعّل التخزين المحلي قبل حفظ المسودة لتجنب تكرار عملية غير مؤكدة.
+          </Notice>
+        )}
+        <Button
+          icon="clipboard"
+          disabled={busy || lookup || storageError || !rows.length || !value}
+          onClick={() => void save()}
+        >
+          {checking ? 'جارٍ مراجعة المخزون…' : busy ? 'جارٍ الحفظ…' : 'حفظ المسودة ومراجعتها'}
+        </Button>
       </div>
-      <small>الحفظ لا يخصم من المخزون. تراجع الأسعار عند استعادة السلة وعلى الخادم قبل الترحيل. لا يُحفظ اختيار العميل.</small>
-      {storageError && <Notice kind="error">تعذّر حفظ السلة محليًا. فعّل التخزين المحلي قبل حفظ المسودة لتجنب تكرار عملية غير مؤكدة.</Notice>}
-      <Button
-        icon="clipboard"
-        disabled={busy || lookup || storageError || !rows.length || !value}
-        onClick={() => void save()}
-      >
-        {checking ? 'جارٍ مراجعة المخزون…' : busy ? 'جارٍ الحفظ…' : 'حفظ المسودة ومراجعتها'}
-      </Button>
     </div>
   );
   return (
     <div className={mobile ? 'till-cart-view' : 'till-catalog-view'}>
-      <Button
-        className="till-mobile"
-        icon={mobile ? 'arrow' : 'cart'}
-        onClick={() => {
-          toggle(!mobile);
-          window.scrollTo(0, 0);
-        }}
-      >
-        {mobile ? (
-          'العودة للأصناف'
-        ) : (
-          <>
-            السلة ({rows.length}) · <bdi>{total}</bdi>
-          </>
-        )}
-      </Button>
-      {canCredit && !mobile && (
-        <Button className="till-mobile quiet" icon="user" disabled={busy} onClick={() => pick(true)}>
-          {customer ? 'العميل: ' + customer.name : 'اختيار العميل'}
+      <div className="till-mobile-bar">
+        <Button
+          className="till-mobile"
+          icon={mobile ? 'arrow' : 'cart'}
+          onClick={() => {
+            toggle(!mobile);
+            window.scrollTo(0, 0);
+          }}
+        >
+          {mobile ? (
+            'العودة للأصناف'
+          ) : (
+            <>
+              السلة ({rows.length}) · <bdi>{total}</bdi>
+            </>
+          )}
         </Button>
-      )}
+        {canCredit && !mobile && (
+          <Button className="till-mobile quiet" icon="user" disabled={busy} onClick={() => pick(true)}>
+            {customer ? 'العميل: ' + customer.name : 'اختيار العميل'}
+          </Button>
+        )}
+      </div>
       {customerNote && !customer && (
         <Notice kind="success">{customerNote} لم يُفتح له حساب آجل بعد؛ يمكن البيع نقدًا.</Notice>
       )}
