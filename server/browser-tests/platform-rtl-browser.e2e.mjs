@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -301,6 +301,80 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
   browser = await chromium.launch({ headless: true, ...(process.env.PHARMACY_TEST_CHROMIUM ? { executablePath: process.env.PHARMACY_TEST_CHROMIUM, args: ['--no-sandbox'] } : {}) });
   const ownerState = await signIn(browser, baseUrl, owner);
   const customerState = await signIn(browser, baseUrl, customer);
+
+  await t.test('customer account dialog fits, traps focus and restores its trigger', async suite => {
+    for (const viewport of [
+      { name: 'phone', width: 390, height: 844, mobile: true },
+      { name: 'desktop', width: 1440, height: 900, mobile: false }
+    ]) for (const theme of ['light', 'dark']) {
+      await suite.test(viewport.name + ' / ' + theme, async () => {
+        const context = await browser.newContext({
+          storageState: customerState,
+          viewport: { width: viewport.width, height: viewport.height },
+          isMobile: viewport.mobile,
+          hasTouch: viewport.mobile,
+          deviceScaleFactor: 1,
+          locale: 'ar-YE',
+          reducedMotion: 'reduce'
+        });
+        try {
+          await context.addInitScript(value => localStorage.setItem('pharmacy-theme', value), theme);
+          const page = await context.newPage();
+          const errors = [];
+          page.on('pageerror', error => errors.push(error.message));
+          await checkPage(page, baseUrl, '/app/store', errors);
+          const trigger = page.locator('.customer-layout .shop-dock-account');
+          await trigger.waitFor({ state: 'visible' });
+          await trigger.click();
+          const dialog = page.locator('dialog.care-account-dialog[open]');
+          await dialog.waitFor({ state: 'visible' });
+          await dialog.getByRole('heading', { name: 'حسابي' }).waitFor({ state: 'visible' });
+          assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+          const metrics = await dialog.evaluate(node => {
+            const r = node.getBoundingClientRect();
+            const root = document.documentElement;
+            const close = node.querySelector('.ui-dialog-close')?.getBoundingClientRect();
+            return {
+              width: r.width, height: r.height, left: r.left, right: r.right,
+              top: r.top, bottom: r.bottom, viewportWidth: root.clientWidth,
+              viewportHeight: root.clientHeight, scrollWidth: node.scrollWidth,
+              direction: getComputedStyle(node).direction,
+              labelled: Boolean(node.getAttribute('aria-labelledby')),
+              closeVisible: Boolean(close && close.width >= 40 && close.height >= 40 &&
+                close.top >= r.top - 1 && close.bottom <= r.bottom + 1),
+              focusedInside: node.contains(document.activeElement)
+            };
+          });
+          assert.ok(metrics.labelled, 'dialog must have an accessible name');
+          assert.equal(metrics.direction, 'rtl');
+          assert.ok(metrics.width > 0 && metrics.height > 0);
+          assert.ok(metrics.left >= -1 && metrics.right <= metrics.viewportWidth + 1,
+            'dialog escapes horizontal viewport: ' + JSON.stringify(metrics));
+          assert.ok(metrics.top >= -1 && metrics.bottom <= metrics.viewportHeight + 1,
+            'dialog escapes vertical viewport: ' + JSON.stringify(metrics));
+          assert.ok(metrics.scrollWidth <= metrics.width + 2, 'dialog horizontal overflow: ' + JSON.stringify(metrics));
+          assert.ok(metrics.closeVisible, 'close control must be visible and usable');
+          assert.ok(metrics.focusedInside, 'opening moves focus inside');
+          for (let i = 0; i < 12; i++) {
+            await page.keyboard.press('Tab');
+            assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)),
+              'Tab must not escape modal');
+          }
+          await page.keyboard.press('Shift+Tab');
+          assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)));
+          const artifactDir = process.env.PHARMACY_DIALOG_ARTIFACT_DIR || join(temporaryRoot, 'dialog-audit');
+          await mkdir(artifactDir, { recursive: true });
+          await page.screenshot({ path: join(artifactDir, 'customer-account-' + viewport.name + '-' + theme + '.png'), animations: 'disabled' });
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+          assert.equal(await trigger.evaluate(node => document.activeElement === node), true,
+            'Escape must restore focus to the opening control');
+          assert.deepEqual(errors, [], 'no browser errors');
+        } finally { await context.close(); }
+      });
+    }
+  });
 
   await t.test('logout revokes server sessions for all protected portals at both phone sizes', async suite => {
     for (const width of [360, 412]) for (const portal of ['owner', 'supplier', 'customer']) {
