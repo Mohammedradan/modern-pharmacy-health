@@ -114,6 +114,12 @@ export function readDashboard(db, { userId, now = new Date().toISOString() }) {
     result.pendingPrescriptions = db.prepare(`SELECT count(*) AS n FROM prescriptions
       WHERE branch_id=? AND status IN ('pending_review','in_review')`).get(branchId).n;
   }
+  if (can('treatment_requests.read')) {
+    // Same workload definition as the notification bell's treatment summary
+    // (summary.new + summary.awaitingPatient): submitted and quoted requests.
+    result.pendingTreatmentRequests = db.prepare(`SELECT count(*) AS n FROM treatment_requests
+      WHERE branch_id=? AND status IN ('submitted','quoted')`).get(branchId).n;
+  }
   if (can('customers.account.link')) {
     result.activeCustomers = db.prepare(`SELECT count(*) AS n FROM customer_user_links l
       JOIN customers c ON c.id=l.customer_id AND c.is_active=1

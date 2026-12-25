@@ -60,6 +60,7 @@ const summary = z.object({
     .optional(),
   activeCustomers: count.optional(),
   pendingPrescriptions: count.optional(),
+  pendingTreatmentRequests: count.optional(),
   openTickets: count.optional(),
 });
 
