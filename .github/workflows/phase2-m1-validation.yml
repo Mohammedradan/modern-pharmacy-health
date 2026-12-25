@@ -1,4 +1,4 @@
-name: Phase 2 platform validation
+name: Pharmacy Full Audit
 
 on:
   push:
@@ -39,6 +39,8 @@ on:
       - "web/**"
       - "docs/planning/phase-2/**"
       - ".github/workflows/phase2-m1-validation.yml"
+
+  workflow_dispatch:
 
 jobs:
   validate-platform:
