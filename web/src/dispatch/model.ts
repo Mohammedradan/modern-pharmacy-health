@@ -24,6 +24,26 @@ export type Order = OrderDetail;
 export type { Courier, OrderDecisionActor, OrderResponsibilitySummary, OrderResponsiblePerson };
 export type Filter = { search: string; status: string; method: string; page: number };
 export const tasks: Record<string, string> = { dispatched: 'في الطريق', ready: 'بانتظار الإطلاق' };
+
+export type StatusCard = { key: string; label: string; icon: string; tone: string };
+/** Staff queue counters: `counts` from workspace.js is keyed by order status, pre-filter. */
+export const staffCards: StatusCard[] = [
+  { key: '', label: 'كل الطلبات', icon: 'orders', tone: 'teal' },
+  { key: 'under_review', label: 'قيد المراجعة', icon: 'eye', tone: 'warning' },
+  { key: 'needs_revalidation', label: 'يتطلب إعادة تحقق', icon: 'rotate', tone: 'warning' },
+  { key: 'ready', label: 'جاهزة', icon: 'check', tone: 'success' },
+  { key: 'dispatched', label: 'خرجت للتوصيل', icon: 'courier', tone: 'info' },
+  { key: 'delivery_failed', label: 'تعذّر التسليم', icon: 'warning', tone: 'danger' },
+];
+/** Courier scope exposes only its own assignments, never internal queue counters. */
+export const courierCards: StatusCard[] = [
+  { key: '', label: 'مهامي', icon: 'courier', tone: 'teal' },
+  { key: 'dispatched', label: 'في الطريق', icon: 'courier', tone: 'info' },
+  { key: 'ready', label: 'بانتظار الإطلاق', icon: 'clipboard', tone: 'success' },
+];
+/** Only destructive/sensitive decisions enter the danger zone; revalidation is recovery. */
+export const dangerActions: readonly string[] = ['reject', 'fail', 'cancel'];
+
 export const actions = {
   accept: 'قبول وحجز المخزون',
   reject: 'رفض الطلب',
@@ -57,6 +77,17 @@ export const resultCount = (value: number) => formatArabicCount(value, {
   other: '{count} نتيجة',
 });
 export const methodName = (v: string) => (v === 'delivery' ? 'توصيل' : 'استلام من الفرع');
+/** Pre-filter operational summary built strictly from the server `counts` map. */
+export function operationalSummary(counts: Record<string, number>): string {
+  const parts = [
+    ['قيد المراجعة', 'under_review'],
+    ['يتطلب إعادة تحقق', 'needs_revalidation'],
+    ['جاهزة', 'ready'],
+  ] as const;
+  return parts
+    .map(([label, key]) => `${label} ${formatNumber(counts[key] ?? 0)}`)
+    .join(' · ');
+}
 export const quantity = (n: string, d: string) => (d === '1' ? n : n + '/' + d);
 export const WAITING_OVERDUE_MINUTES = 120;
 

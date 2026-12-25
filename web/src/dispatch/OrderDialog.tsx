@@ -10,6 +10,7 @@ import {
   actions,
   available,
   command,
+  dangerActions,
   formatAcceptSuccessNotice,
   message,
   methodName,
@@ -106,7 +107,83 @@ function formatPeopleInline(people: { displayName: string; roleLabel: string }[]
   return people.map((p) => `${p.displayName} (${p.roleLabel})`).join('، ');
 }
 
-function ResponsibilityCard({ order: o }: { order: Order }) {
+function OperationalBadges({
+  order: o,
+  row,
+  waitingSince,
+  decisionKicker,
+  rxPending,
+}: {
+  order: Order;
+  row: Row;
+  waitingSince?: string | null | undefined;
+  decisionKicker?: string;
+  rxPending?: boolean;
+}) {
+  const waiting = waitingInfo(
+    waitingSince ?? (o.status === 'submitted' || o.status === 'under_review' ? o.submitted_at : null),
+  );
+  const returnBadge = o.partnerReturnBadge ?? row.partnerReturnBadge;
+  const partnerRejected = returnBadge?.includes('رفض') === true;
+  const wholesale = row.partnerWholesale === true;
+  return (
+    <div className="dispatch-resp-badges" aria-label="شارات الطلب التشغيلية">
+      {decisionKicker && (
+        <span className="dispatch-resp-decision-kicker">
+          <Icon name={o.responsibility?.awaitingApproval ? 'clock' : 'user'} />
+          <span>{decisionKicker}</span>
+        </span>
+      )}
+      {waiting && (
+        <span
+          className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
+          data-overdue={waiting.overdue ? 'true' : undefined}
+        >
+          <Icon name={waiting.overdue ? 'warning' : 'calendar'} />
+          <span>{waiting.text}</span>
+        </span>
+      )}
+      {rxPending && (
+        <small className="dispatch-flag">
+          <Icon name="prescription" />
+          <span>وصفة بانتظار الاعتماد</span>
+        </small>
+      )}
+      {(o.partnerRouting?.status === 'pending' || o.partnerRouting?.status === 'accepted') && (
+        <small className="dispatch-flag dispatch-flag-partner">
+          <Icon name="branches" />
+          <span>موجَّه لشريك</span>
+        </small>
+      )}
+      {returnBadge && (
+        <small
+          className={
+            'dispatch-flag partner-return-badge ' + (partnerRejected ? 'is-rejected' : 'is-no-reply')
+          }
+        >
+          <Icon name={partnerRejected ? 'warning' : 'clock'} />
+          <span>{returnBadge}</span>
+        </small>
+      )}
+      {wholesale && (
+        <small className="dispatch-flag dispatch-flag-wholesale" data-testid="partner-wholesale-badge">
+          <Icon name="store" />
+          <span>جملة شريك</span>
+        </small>
+      )}
+    </div>
+  );
+}
+
+function ResponsibilityCard({
+  order: o,
+  row,
+  waitingSince,
+}: {
+  order: Order;
+  row: Row;
+  waitingSince?: string | null | undefined;
+}) {
   const resp = o.responsibility;
   if (!resp) return null;
   const next = resp.next;
@@ -148,10 +225,18 @@ function ResponsibilityCard({ order: o }: { order: Order }) {
           <span className="dispatch-resp-icon" aria-hidden="true">
             <Icon name={resp.awaitingApproval ? 'clock' : isClosed ? 'check' : 'user'} />
           </span>
-          <h3 className="dispatch-section-title">مسؤولية الطلب والموافقة</h3>
+          <h3 className="dispatch-section-title">المسؤولية والخطوة التالية</h3>
         </div>
         <span className="dispatch-resp-state-pill">{stateBadgeText}</span>
       </div>
+
+      <OperationalBadges
+        order={o}
+        row={row}
+        waitingSince={waitingSince}
+        rxPending={resp.rxPending}
+        decisionKicker={isClosed ? 'اكتمل مسار القرار' : 'من يملك القرار الآن؟'}
+      />
 
       {resp.rxPending && (
         <p className="dispatch-resp-alert">
@@ -316,11 +401,13 @@ function OrderNoteCard({ order: o }: { order: Order }) {
 
 function Details({
   order: o,
+  row,
   canOpenPos,
   branchName,
   waitingSince,
 }: {
   order: Order;
+  row: Row;
   canOpenPos: boolean;
   branchName: string;
   waitingSince?: string | null | undefined;
@@ -336,9 +423,10 @@ function Details({
   );
   return (
     <div className="dispatch-details">
+      <ResponsibilityCard order={o} row={row} waitingSince={waitingSince} />
+      {!o.responsibility && <OperationalBadges order={o} row={row} waitingSince={waitingSince} />}
       <div className="dispatch-summary">
         <div className="dispatch-summary-top">
-          <span className={'status status-badge ' + o.status}>{statusLabel(o.status)}</span>
           {waiting && (
             <span
               className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
@@ -374,20 +462,44 @@ function Details({
         events={o.events}
         approvalRequired={o.approvalRequired ?? (o.approval_required === undefined ? undefined : o.approval_required === 1)}
       />
-      <ResponsibilityCard order={o} />
       <OrderNoteCard order={o} />
-      {o.partnerReturnBadge && <p className="notice partner-return-badge">{o.partnerReturnBadge}</p>}
-      {o.partnerRouting?.status === 'pending' && (
-        <p className="notice partner-routing-status" data-testid="partner-routing-pending">
-          موجَّه إلى صيدلي شريك — بانتظار الرد، تنتهي المهلة في{' '}
-          <bdi dir="ltr">{formatOrderMoment(o.partnerRouting.expiresAt)}</bdi> ويعود الطلب للطابور
-          الداخلي.
-        </p>
-      )}
-      {o.partnerRouting?.status === 'accepted' && (
-        <p className="notice partner-routing-status" data-testid="partner-routing-accepted">
-          قَبِل الصيدلي الشريك الطلب الوارد؛ يستمر المسار الداخلي مع الإدارة كما هو.
-        </p>
+      {(o.partnerReturnBadge || row.partnerReturnBadge || o.partnerRouting || row.partnerWholesale) && (
+        <section className="dispatch-partner-card" aria-label="حالة الشريك والتوجيه">
+          <div className="dispatch-section-head">
+            <h3 className="dispatch-section-title">حالة الشريك والتوجيه</h3>
+            <Icon name="branches" />
+          </div>
+          {(o.partnerReturnBadge ?? row.partnerReturnBadge) && (
+            <p
+              className={
+                'notice partner-return-badge ' +
+                ((o.partnerReturnBadge ?? row.partnerReturnBadge)?.includes('رفض')
+                  ? 'is-rejected'
+                  : 'is-no-reply')
+              }
+            >
+              {o.partnerReturnBadge ?? row.partnerReturnBadge}
+            </p>
+          )}
+          {o.partnerRouting?.status === 'pending' && (
+            <p className="notice partner-routing-status" data-testid="partner-routing-pending">
+              موجَّه إلى صيدلي شريك — بانتظار الرد، تنتهي المهلة في{' '}
+              <bdi dir="ltr">{formatOrderMoment(o.partnerRouting.expiresAt)}</bdi> ويعود الطلب للطابور
+              الداخلي.
+            </p>
+          )}
+          {o.partnerRouting?.status === 'accepted' && (
+            <p className="notice partner-routing-status" data-testid="partner-routing-accepted">
+              قَبِل الصيدلي الشريك الطلب الوارد؛ يستمر المسار الداخلي مع الإدارة كما هو.
+            </p>
+          )}
+          {row.partnerWholesale && (
+            <p className="notice dispatch-partner-wholesale-note">
+              <Icon name="store" />
+              <span>جملة شريك: طُلب عبر كتالوج الصيدلية الشريكة.</span>
+            </p>
+          )}
+        </section>
       )}
       <Contact
         name={o.contact_name}
@@ -506,43 +618,47 @@ function Details({
             : 'التسليم معلّق حتى تحويل الطلب إلى بيع وإصدار فاتورة مسوّاة نقدًا أو آجلًا.'}
         </p>
       )}
-      <details className="dispatch-log">
-        <summary>
+      <section className="dispatch-log dispatch-timeline" aria-label="سجل الطلب">
+        <div className="dispatch-section-head dispatch-timeline-head">
           <span className="dispatch-log-title">
             <Icon name="audit" />
-            <span>سجل الطلب</span>
+            <h3 className="dispatch-section-title">سجل الطلب</h3>
           </span>
-          <span className="dispatch-log-tools">
-            <span className="dispatch-count-badge">{o.events.length}</span>
-            <span className="dispatch-log-chevron" aria-hidden="true">
-              <Icon name="chevron" />
-            </span>
-          </span>
-        </summary>
-        <ul className="dispatch-log-list">
-          {o.events.map((e, i) => (
-            <li key={i} className="dispatch-log-item">
-              <div className="dispatch-log-line">
-                <strong>{eventActionLabel(e.eventType, e.toStatus)}</strong>
-                <time dateTime={e.occurredAt}>
-                  <bdi dir="ltr">{formatOrderMoment(e.occurredAt)}</bdi>
-                </time>
-              </div>
-              {e.actorName && (
-                <small className="dispatch-log-actor">
-                  بواسطة: {e.actorName}
-                  {e.actorRoleLabel ? ` (${e.actorRoleLabel})` : ''}
-                </small>
-              )}
-              {e.reason && (
-                <small className="dispatch-log-reason">
-                  {e.reason === 'reservation_expired' ? 'انتهى الحجز' : e.reason}
-                </small>
-              )}
-            </li>
-          ))}
-        </ul>
-      </details>
+          <span className="dispatch-count-badge">{o.events.length}</span>
+        </div>
+        {o.events.length ? (
+          <ol className="dispatch-timeline-list">
+            {o.events.map((e, i) => (
+              <li key={i} className="dispatch-timeline-item">
+                <span className="dispatch-timeline-marker" aria-hidden="true">
+                  {i === o.events.length - 1 ? <Icon name="check" /> : <Icon name="audit" />}
+                </span>
+                <div className="dispatch-timeline-body">
+                  <div className="dispatch-log-line">
+                    <strong>{eventActionLabel(e.eventType, e.toStatus)}</strong>
+                    <time dateTime={e.occurredAt}>
+                      <bdi dir="ltr">{formatOrderMoment(e.occurredAt)}</bdi>
+                    </time>
+                  </div>
+                  {e.actorName && (
+                    <small className="dispatch-log-actor">
+                      بواسطة: {e.actorName}
+                      {e.actorRoleLabel ? ` (${e.actorRoleLabel})` : ''}
+                    </small>
+                  )}
+                  {e.reason && (
+                    <small className="dispatch-log-reason">
+                      {e.reason === 'reservation_expired' ? 'انتهى الحجز' : e.reason}
+                    </small>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="dispatch-empty-lines">لا توجد أحداث مسجّلة لهذا الطلب بعد.</p>
+        )}
+      </section>
     </div>
   );
 }
@@ -664,49 +780,77 @@ export function OrderDialog({
     if (negative) cancel.current?.focus();
   }, [negative]);
   const viewActions = order && !action ? available(order, rights) : [];
+  const operationalActions = viewActions.filter((a) => !dangerActions.includes(a));
+  const sensitiveActions = viewActions.filter((a) => dangerActions.includes(a));
   const footer = action || viewActions.length > 0 ? (
-    <DialogActions className="dispatch-actions">
-      {action ? (
-        <>
-          <Button
-            disabled={
-              busy ||
-              (action === 'assign-courier' && !courier) ||
-              (action === 'route-partner' && !partner)
-            }
-            className={negative ? 'negative' : ''}
-            onClick={submit}
-          >
-            {busy ? 'جارٍ الحفظ…' : 'تأكيد العملية'}
-          </Button>
-          <Button
-            ref={cancel}
-            disabled={busy}
-            className="quiet"
-            onClick={async () => {
-              if (await guard.leave()) outcome ? close() : reset();
-            }}
-          >
-            إلغاء
-          </Button>
-        </>
-      ) : (
-        viewActions.map((a, index) => (
-          <Button
-            key={a}
-            className={a === 'reject' ? 'negative' : index === 0 ? '' : 'quiet'}
-            onClick={() => {
-              reset();
-              choose(a);
-            }}
-          >
-            {a === 'assign-courier' && order?.fulfillment?.courierUserId
-              ? 'تغيير المندوب'
-              : actions[a]}
-          </Button>
-        ))
+    <>
+      {sensitiveActions.length > 0 && (
+        <div
+          className="dispatch-danger-zone dispatch-footer-danger"
+          role="group"
+          aria-label="منطقة الإجراءات الحساسة"
+          data-testid="danger-zone"
+        >
+          <span className="dispatch-danger-zone-label">منطقة إجراءات حساسة</span>
+          <div className="dispatch-danger-actions">
+            {sensitiveActions.map((a) => (
+              <Button
+                key={a}
+                className="negative"
+                onClick={() => {
+                  reset();
+                  choose(a);
+                }}
+              >
+                {actions[a]}
+              </Button>
+            ))}
+          </div>
+        </div>
       )}
-    </DialogActions>
+      <DialogActions className="dispatch-actions">
+        {action ? (
+          <>
+            <Button
+              disabled={
+                busy ||
+                (action === 'assign-courier' && !courier) ||
+                (action === 'route-partner' && !partner)
+              }
+              className={negative ? 'negative' : ''}
+              onClick={submit}
+            >
+              {busy ? 'جارٍ الحفظ…' : 'تأكيد العملية'}
+            </Button>
+            <Button
+              ref={cancel}
+              disabled={busy}
+              className="quiet"
+              onClick={async () => {
+                if (await guard.leave()) outcome ? close() : reset();
+              }}
+            >
+              إلغاء
+            </Button>
+          </>
+        ) : (
+          operationalActions.map((a, index) => (
+            <Button
+              key={a}
+              className={index === 0 ? '' : 'quiet'}
+              onClick={() => {
+                reset();
+                choose(a);
+              }}
+            >
+              {a === 'assign-courier' && order?.fulfillment?.courierUserId
+                ? 'تغيير المندوب'
+                : actions[a]}
+            </Button>
+          ))
+        )}
+      </DialogActions>
+    </>
   ) : undefined;
   return (
     <DialogFrame
@@ -715,7 +859,25 @@ export function OrderDialog({
       icon="orders"
       title={
         <span className="dispatch-dialog-title">
-          طلب <bdi className="dispatch-ltr-id" dir="ltr">{row.orderNumber}</bdi>
+          <span className="dispatch-dialog-title-row">
+            <span>
+              طلب <bdi className="dispatch-ltr-id" dir="ltr">{row.orderNumber}</bdi>
+            </span>
+            <span className={'status status-badge ' + (order?.status ?? row.status)}>
+              {statusLabel(order?.status ?? row.status)}
+            </span>
+          </span>
+          <small className="dispatch-dialog-title-meta">
+            <span className="dispatch-method-tag">
+              <Icon
+                name={(order?.delivery_method ?? row.deliveryMethod) === 'delivery' ? 'courier' : 'building'}
+              />
+              {methodName(order?.delivery_method ?? row.deliveryMethod)}
+            </span>
+            <time dateTime={order?.submitted_at ?? row.sortAt}>
+              <bdi dir="ltr">{formatOrderMoment(order?.submitted_at ?? row.sortAt)}</bdi>
+            </time>
+          </small>
         </span>
       }
       headerAction={
@@ -858,25 +1020,49 @@ export function OrderDialog({
                 الطلبات. يستمر الطلب في الطابور الداخلي حتى رد الشريك أو انتهاء المهلة.
               </p>
             )}
-            {(negative || action === 'revalidate') && (
-        <label className="dispatch-field">
-          <span>
-            السبب <bdi dir="ltr">(3–500)</bdi> حرف
-          </span>
-                <textarea
-                  maxLength={500}
-                  value={reason}
-                  disabled={busy}
-                  onChange={(e) => explain(e.target.value)}
-                />
-              </label>
+            {negative && (
+              <div
+                className="dispatch-danger-zone"
+                role="group"
+                aria-label="منطقة الإجراءات الحساسة"
+                data-testid="danger-zone"
+              >
+                <span className="dispatch-danger-zone-label">منطقة إجراءات حساسة — يلزم سبب للرفض أو التعذّر</span>
+                <label className="dispatch-field">
+                  <span>
+                    السبب <bdi dir="ltr">(3–500)</bdi> حرف
+                  </span>
+                  <textarea
+                    maxLength={500}
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => explain(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+            {action === 'revalidate' && (
+              <div className="dispatch-recovery-card" role="group" aria-label="إعادة التحقق">
+                <span className="dispatch-recovery-label">إجراء استرداد تشغيلي — يعيد الطلب للمراجعة</span>
+                <label className="dispatch-field">
+                  <span>
+                    السبب <bdi dir="ltr">(3–500)</bdi> حرف
+                  </span>
+                  <textarea
+                    maxLength={500}
+                    value={reason}
+                    disabled={busy}
+                    onChange={(e) => explain(e.target.value)}
+                  />
+                </label>
+              </div>
             )}
             {(action === 'deliver' || action === 'collect') && (
               <p className="dispatch-info-note">أكّد فقط بعد استلام العميل للطلب فعليًا.</p>
             )}
           </div>
         ) : order ? (
-          <Details order={order} canOpenPos={canOpenPos} branchName={branchName} waitingSince={row.waitingSince} />
+          <Details order={order} row={row} canOpenPos={canOpenPos} branchName={branchName} waitingSince={row.waitingSince} />
         ) : (
           !error && <Notice kind="loading">تحميل الطلب…</Notice>
         )}

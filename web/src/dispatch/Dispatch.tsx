@@ -4,11 +4,14 @@ import { DataTable, Pagination } from '../ui/data';
 import { statuses, statusLabel } from '../orders';
 import {
   actions,
+  courierCards,
   date,
   message,
   methodName,
+  operationalSummary,
   readQueue,
   resultCount,
+  staffCards,
   tasks,
   waitingInfo,
   type Filter,
@@ -88,19 +91,7 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     say(text);
     reload((n) => n + 1);
   }
-  const cards: [string, string, string][] = courier && scope === 'mine'
-    ? [
-        ['', 'مهامي', 'courier'],
-        ['dispatched', 'في الطريق', 'courier'],
-        ['ready', 'بانتظار الإطلاق', 'clipboard'],
-      ]
-    : [
-        ['', 'كل الطلبات', 'orders'],
-        ['under_review', 'قيد المراجعة', 'eye'],
-        ['ready', 'جاهزة', 'check'],
-        ['dispatched', 'خرجت للتوصيل', 'courier'],
-        ['delivery_failed', 'تعذّر التسليم', 'warning'],
-      ];
+  const cards = courier && scope === 'mine' ? courierCards : staffCards;
   const all = Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0);
   const filtered = !!(filters.search.trim() || filters.status || filters.method);
   const empty = filtered
@@ -110,13 +101,21 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
   return (
     <div className={'dispatch-page ui-page-grid ' + mode}>
       <div className="dispatch-head">
-        <div>
+        <div className="dispatch-head-identity">
           <h1>{title}</h1>
-          <small>
-            <Icon name="pin" />
-            {branchName}
-            {courier && scope === 'mine' ? (scope === 'mine' ? ' · المهام المسندة إليك' : ' · طلبات الفرع') : ''}
-          </small>
+          <div className="dispatch-head-context">
+            <small className="ui-page-meta dispatch-branch-line">
+              <Icon name="pin" />
+              <span className="dispatch-branch-badge">{branchName}</span>
+              {courier && scope === 'mine' ? ' · المهام المسندة إليك' : ''}
+            </small>
+            {data && !(courier && scope === 'mine') && (
+              <small className="dispatch-ops-summary">
+                <Icon name="clipboard" />
+                <span>{operationalSummary(data.counts)}</span>
+              </small>
+            )}
+          </div>
         </div>
         <Button className="quiet dispatch-refresh" icon="refresh" onClick={() => refresh()}>
           تحديث
@@ -130,18 +129,19 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
         </div>
       )}
       {data && (
-        <div className="dispatch-metrics">
-          {cards.map(([key, label, icon]) => (
+        <div className="dispatch-metrics" role="group" aria-label="بطاقات حالة الطلبات">
+          {cards.map(({ key, label, icon, tone }) => (
             <button
               key={key}
+              className={'dispatch-metric tone-' + tone}
               aria-pressed={filters.status === key}
               onClick={() => change({ status: key, method: '', search: '' })}
             >
-              <span>
+              <span className="dispatch-metric-icon">
                 <Icon name={icon} />
               </span>
-              <div>
-                {label}
+              <div className="dispatch-metric-text">
+                <span className="dispatch-metric-label">{label}</span>
                 <strong>{formatNumber(key ? (data.counts[key] ?? 0) : all)}</strong>
               </div>
             </button>
@@ -179,10 +179,16 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
               onChange={(method) => change({ method })}
             />
           )}
+          {filtered && (
+            <Button
+              className="quiet dispatch-clear-filters"
+              icon="close"
+              onClick={() => change({ search: '', status: '', method: '' })}
+            >
+              إعادة ضبط التصفية
+            </Button>
+          )}
         </div>
-        {!pending && data && !data.rows.length && filtered && (
-          <div className="dispatch-note"><Button className="quiet" onClick={() => change({ search: '', status: '', method: '' })}>إعادة ضبط التصفية</Button></div>
-        )}
         {error ? (
           <Notice kind="error">{error}</Notice>
         ) : pending || !data ? (
@@ -215,17 +221,23 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                         notes={row.notes}
                       />
                       {row.status === 'dispatched' ? (
-                        <div className="dispatch-actions">
-                          {(['deliver', 'fail'] as const).map((action) => (
-                            <Button
-                              key={action}
-                              className={action === 'fail' ? 'negative' : ''}
-                              onClick={() => select({ row, action })}
-                            >
-                              {actions[action]}
+                        <>
+                          <div className="dispatch-actions">
+                            <Button onClick={() => select({ row, action: 'deliver' })}>
+                              {actions.deliver}
                             </Button>
-                          ))}
-                        </div>
+                          </div>
+                          <div
+                            className="dispatch-danger-zone dispatch-courier-danger"
+                            role="group"
+                            aria-label="منطقة الإجراءات الحساسة"
+                          >
+                            <span className="dispatch-danger-zone-label">منطقة إجراءات حساسة</span>
+                            <Button className="negative" onClick={() => select({ row, action: 'fail' })}>
+                              {actions.fail}
+                            </Button>
+                          </div>
+                        </>
                       ) : (
                         <small>تتاح إجراءات التسليم بعد إطلاق الطلب من الفرع.</small>
                       )}
@@ -273,31 +285,56 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                     ),
                   },
                   {
-                    label: 'الحالة',
+                    label: 'الحالة والمسؤول',
                     cell: (r) => {
                       const waiting = waitingInfo(r.waitingSince);
+                      const rejectedReturn = r.partnerReturnBadge?.includes('رفض') === true;
                       return (
                         <div className="dispatch-status-stack">
-                          <span className={'status status-badge ' + r.status}>{statusLabel(r.status)}</span>
-                          {waiting && (
-                            <span
-                              className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
-                              data-overdue={waiting.overdue ? 'true' : undefined}
-                            >
-                              <Icon name={waiting.overdue ? 'warning' : 'calendar'} />
-                              <span>{waiting.text}</span>
-                            </span>
-                          )}
-                          {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
-                            <small className="dispatch-flag">وصفة بانتظار الاعتماد</small>
-                          )}
-                          {r.routedToPartner &&
-                            ['submitted', 'under_review', 'needs_revalidation'].includes(r.status) && (
-                              <small className="dispatch-flag dispatch-flag-partner">موجَّه لشريك</small>
+                          <div className="dispatch-status-primary">
+                            <span className={'status status-badge ' + r.status}>{statusLabel(r.status)}</span>
+                            {waiting && (
+                              <span
+                                className={'dispatch-waiting-badge' + (waiting.overdue ? ' is-overdue' : '')}
+                                data-overdue={waiting.overdue ? 'true' : undefined}
+                              >
+                                <Icon name={waiting.overdue ? 'warning' : 'calendar'} />
+                                <span>{waiting.text}</span>
+                              </span>
                             )}
-                          {r.partnerReturnBadge && (
-                            <small className="dispatch-flag partner-return-badge">{r.partnerReturnBadge}</small>
-                          )}
+                          </div>
+                          <div className="dispatch-status-flags">
+                            {r.rxPending && (r.status === 'submitted' || r.status === 'under_review') && (
+                              <small className="dispatch-flag">
+                                <Icon name="prescription" />
+                                <span>وصفة بانتظار الاعتماد</span>
+                              </small>
+                            )}
+                            {r.routedToPartner &&
+                              ['submitted', 'under_review', 'needs_revalidation'].includes(r.status) && (
+                                <small className="dispatch-flag dispatch-flag-partner">
+                                  <Icon name="branches" />
+                                  <span>موجَّه لشريك</span>
+                                </small>
+                              )}
+                            {r.partnerReturnBadge && (
+                              <small
+                                className={
+                                  'dispatch-flag partner-return-badge ' +
+                                  (rejectedReturn ? 'is-rejected' : 'is-no-reply')
+                                }
+                              >
+                                <Icon name={rejectedReturn ? 'warning' : 'clock'} />
+                                <span>{r.partnerReturnBadge}</span>
+                              </small>
+                            )}
+                            {r.partnerWholesale && (
+                              <small className="dispatch-flag dispatch-flag-wholesale" data-testid="partner-wholesale-badge">
+                                <Icon name="store" />
+                                <span>جملة شريك</span>
+                              </small>
+                            )}
+                          </div>
                           {r.responsibility?.queueSummary && (
                             <small
                               className="dispatch-responsible-line"
