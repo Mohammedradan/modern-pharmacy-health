@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { createPlatformApi, type PlatformRequestOptions } from './lib/api-client';
+import type { PlatformRequestOptions } from './lib/api-client';
+import { api } from './lib/platform-api';
 import { isApiError, isRecord } from './lib/errors';
 import { activateSummaryContext, beginSummaryRead, clearSummaryCache, currentSummaryGeneration, invalidateSummaryCache, isLatestSummaryRead, readSummary, summaryContextKey, writeSummary } from './summary-cache';
 import {
@@ -8,8 +9,9 @@ import {
   accountingPage,
   pagesFor,
   roleLabel,
-  sessionUser,
 } from './lib/session';
+import { currentSession, invalidateSignedInSession } from './lib/session-store';
+import { navigateClient } from './lib/navigation';
 
 const count = z.int().nonnegative();
 const timestamp = z.iso.datetime();
@@ -95,7 +97,9 @@ export type Workspace = Profile & {
   summaryRevalidate?: boolean;
   contextError?: boolean;
 };
-export const api = createPlatformApi();
+// Re-exported for the feature screens; the instance itself lives in
+// lib/platform-api.ts so the access screen never imports this module.
+export { api };
 export function getRoutes(pathname: string) {
 const adminRoute =
   pathname === '/app/settings' ? 'settings' : pathname === '/app/audit' ? 'audit' : null;
@@ -138,28 +142,32 @@ const managementRoute =
 }
 export const login = () => {
   clearSummaryCache();
+  // A rejected session is dropped; a guest answer is kept so the login screen
+  // reuses it instead of re-reading /api/v1/auth/session.
+  invalidateSignedInSession();
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
-  location.replace(
-    authPath(
-      '/app/login',
-      dispatchRoute
-        ? location.pathname + location.search
-        : adminRoute ||
-            supportRoute ||
-            reviewRoute ||
-            booksRoute ||
-            posRoute ||
-            supplyRoute ||
-            teamRoute ||
-            directoryRoute
-          ? location.pathname
-          : inventoryRoute
-            ? '/app/inventory' + location.hash
-            : catalogRoute
-              ? '/app/catalog'
-              : '/app/dashboard',
-    ),
+  const target = authPath(
+    '/app/login',
+    dispatchRoute
+      ? location.pathname + location.search
+      : adminRoute ||
+          supportRoute ||
+          reviewRoute ||
+          booksRoute ||
+          posRoute ||
+          supplyRoute ||
+          teamRoute ||
+          directoryRoute
+        ? location.pathname
+        : inventoryRoute
+          ? '/app/inventory' + location.hash
+          : catalogRoute
+            ? '/app/catalog'
+            : '/app/dashboard',
   );
+  // Router first: the signed-out transition must not reload the document.
+  // `location.replace` stays as the documented fallback when no renderer is mounted.
+  if (!navigateClient(target)) location.replace(target);
 };
 
 function unifiedPage(page: Page): Page {
@@ -186,7 +194,7 @@ async function verifyDashboardContext(
   branchId: string,
   expectedKey: string,
 ): Promise<'ok' | 'unauthenticated' | 'changed'> {
-  const currentUser = await sessionUser(api);
+  const currentUser = await currentSession({ fresh: true });
   if (!currentUser) {
     clearSummaryCache();
     return 'unauthenticated';
@@ -222,7 +230,7 @@ export async function verifyWorkspaceContext(workspace: Workspace) {
 
 export async function loadWorkspace(pathname = location.pathname): Promise<Workspace | void> {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(pathname);
-  const user = await sessionUser(api);
+  const user = await currentSession();
   if (pathname !== location.pathname) return;
   if (!user) return login();
   const pages: Page[] = pagesFor(user).filter((page) => page !== undefined).map(unifiedPage);
@@ -343,7 +351,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
     if (fresh.branchId !== branchId) throw new Error('Branch context changed');
 
     // Re-check session, permissions and branch after the read to reject stale async responses.
-    const currentUser = await sessionUser(api);
+    const currentUser = await currentSession({ fresh: true });
     if (!currentUser) {
       clearSummaryCache();
       window.dispatchEvent(new Event('pharmacy:workspace-changed'));
@@ -374,7 +382,7 @@ export async function revalidateDashboardSummary(workspace: Workspace) {
     // A stale summary must not survive a permission or branch change detected
     // by the session check, even when the summary endpoint itself was denied.
     try {
-      const currentUser = await sessionUser(api);
+      const currentUser = await currentSession({ fresh: true });
       const currentBranch = currentUser
         ? context.parse(await api.request('/admin/branch-context'))
         : null;

@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { api } from '../dashboard';
+import { api } from '../lib/platform-api';
 import { isApiError, isRecord } from '../lib/errors';
 import type { PlatformRequestOptions } from '../lib/api-client';
 import { normalizeYemeniPhone } from '../lib/phone';
 import { destinationFor, safeReturnTo } from '../lib/session';
+import { currentSession, invalidateSession } from '../lib/session-store';
 import { registrationOutcomeViewSchema, sessionIdentitySchema } from '../contracts/auth';
 
 export type Mode = 'login' | 'register' | 'enroll';
@@ -58,7 +59,11 @@ export function destination(raw: unknown, target: string) {
   return (routes[name] ?? pathname) + path.slice(pathname.length);
 }
 export async function resume(target: string) {
-  return destination(await api.session(), target);
+  // Reuses the boot answer when the guard just read the session, so arriving at
+  // `/app/login` never issues a second `/api/v1/auth/session` call. `destination`
+  // still receives the same `{ authenticated, user }` shape as the API payload.
+  const user = await currentSession();
+  return destination(user ? { authenticated: true, user } : { authenticated: false }, target);
 }
 export class Invalid extends Error {}
 function ascii(value: string) {
@@ -140,6 +145,8 @@ export async function submit(mode: Mode, data: FormData, selected?: Category) {
   try {
     const opts: PlatformRequestOptions = { method: 'POST', body };
     const result = await api.request(path, opts);
+    // The credentials just changed: the next session read must hit the network.
+    invalidateSession();
     const outcome = registrationOutcomeViewSchema.safeParse(result);
     if (mode === 'register' && outcome.success && !outcome.data.authenticated) return 'pending';
     return outcome.success && outcome.data.authenticated ? 'verify' : 'uncertain';

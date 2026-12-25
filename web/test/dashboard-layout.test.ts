@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = resolve(process.cwd(), 'src');
-const main = readFileSync(resolve(root, 'main.tsx'), 'utf8');
+// The staff shell moved to its own lazy route module for code splitting.
+const main = readFileSync(resolve(root, 'app/App.tsx'), 'utf8');
 const overview = readFileSync(resolve(root, 'dashboard/DashboardOverview.tsx'), 'utf8');
 const overviewCss = readFileSync(resolve(root, 'dashboard/dashboard-overview.css'), 'utf8');
 const styleCss = readFileSync(resolve(root, 'style.css'), 'utf8');

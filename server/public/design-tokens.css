@@ -1,9 +1,29 @@
-/* Cairo variable font (OFL) — covers weights 200–1000 in one file. */
+/* Cairo variable font (OFL) — weights 200–1000 in one file.
+   Served as a woff2 subset (Arabic + Latin + digits + punctuation, 116 kB vs
+   the 586 kB TTF) so the critical text asset is no longer the largest request.
+   The TTF stays as the last-resort source for browsers without woff2 support.
+   Subset command is documented in docs/performance/asset-pipeline.md. */
 @font-face {
   font-family: 'Cairo';
-  src: url('/Cairo-Variable.ttf') format('truetype-variations');
+  src: url('/Cairo-Variable.woff2') format('woff2-variations'),
+       url('/Cairo-Variable.woff2') format('woff2'),
+       url('/Cairo-Variable.ttf') format('truetype-variations');
   font-weight: 200 1000;
+  font-style: normal;
   font-display: swap;
+}
+
+/* Metric-matched local fallback used while Cairo is still loading.
+   Cairo metrics: unitsPerEm 1000, hhea ascender 1303, descender -571.
+   size-adjust 98% matches Cairo's Latin advance width to Arial's (474 vs 484
+   per 1000 em), so the swap does not reflow text. */
+@font-face {
+  font-family: 'Cairo Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('Segoe UI');
+  size-adjust: 98%;
+  ascent-override: 130.3%;
+  descent-override: 57.1%;
+  line-gap-override: 0%;
 }
 
 /* ==========================================================================
@@ -73,7 +93,7 @@
   --s8: 32px;
 
   /* Typography — Cairo is the primary webfont; Alexandria remains as fallback. */
-  --font-sans: 'Cairo', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Cairo', 'Cairo Fallback', Alexandria, system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* Type scale (UI audit: spacing & typography) — every readable size maps
      onto one of these rungs; sizes above 1.03rem are display-only.
      Arabic needs a slightly larger floor than Latin for comfortable reading. */

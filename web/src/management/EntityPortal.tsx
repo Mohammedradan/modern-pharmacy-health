@@ -1,3 +1,4 @@
+import './management.css';
 import { confirmAction } from '../ui/confirm';
 import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';

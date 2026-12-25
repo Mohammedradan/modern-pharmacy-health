@@ -1,3 +1,4 @@
+import './management.css';
 import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { api } from '../dashboard';

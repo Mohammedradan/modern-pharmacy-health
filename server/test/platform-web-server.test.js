@@ -129,7 +129,11 @@ test('platform launcher starts an isolated API and platform-only web origin end 
   assert.equal(legacyLogin.headers.get('location'),'/app/login');
   const login=await fetch(base+'/app/login');
   assert.equal(login.status,200);
-  assert.equal(login.headers.get('cache-control'),'no-store');
+  assert.equal(login.headers.get('cache-control'),'no-cache, no-store, must-revalidate');
+  // Signed-out staff navigation is answered before any bundle is sent.
+  const signedOut=await fetch(base+'/app/dashboard',{redirect:'manual'});
+  assert.equal(signedOut.status,302);
+  assert.equal(signedOut.headers.get('location'),'/app/login?returnTo=%2Fapp%2Fdashboard');
   assert.match(login.headers.get('content-security-policy'),/script-src 'self'/);
   assert.match(await login.text(),/id="root"/);
  }else{
@@ -190,22 +194,37 @@ test('optional dashboard serves SPA routes and immutable fingerprinted assets wi
  writeFileSync(join(dashboardDir,'index-123.woff2'),'font-bytes');
  writeFileSync(join(dashboardDir,'private.js'),'not public');
  symlinkSync(join(root,'index.html'),join(dashboardDir,'index-link.js'));
+ // A signed-in browser keeps receiving the SPA shell for every app route.
+ const session={headers:{cookie:'pharmacy_session=active'}};
+ const publicPages=new Set(['store','care','help','login','enroll','register']);
  for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register','categories','publishing','entities','entity']) {
-  assert.equal(await (await fetch(base+'/app/'+name)).text(),'pilot');
+  assert.equal(await (await fetch(base+'/app/'+name,session)).text(),'pilot');
   assert.equal((await fetch(base+'/app/'+name+'/other')).status,404);
+  if(publicPages.has(name)){
+   assert.equal((await fetch(base+'/app/'+name,{redirect:'manual'})).status,200,name);
+  }else{
+   // Signed-out staff navigation is redirected before any bundle is downloaded.
+   const signedOut=await fetch(base+'/app/'+name,{redirect:'manual'});
+   assert.equal(signedOut.status,302,name);
+   assert.equal(signedOut.headers.get('location'),'/app/login?returnTo='+encodeURIComponent('/app/'+name),name);
+  }
  }
- assert.equal(await (await fetch(base+'/app/inventory')).text(),'pilot');
- assert.equal(await (await fetch(base+'/app/catalog')).text(),'pilot');
- assert.equal((await fetch(base+'/app/catalog/other')).status,404);
- const page=await fetch(base+'/app/dashboard?direct=1');
+ // The `__Host-` production cookie is accepted as well.
+ assert.equal((await fetch(base+'/app/dashboard',{redirect:'manual',headers:{cookie:'__Host-pharmacy_session=prod'}})).status,200);
+ const deepLink=await fetch(base+'/app/pos?tab=shift&x=1',{redirect:'manual'});
+ assert.equal(deepLink.status,302);
+ assert.equal(deepLink.headers.get('location'),'/app/login?returnTo='+encodeURIComponent('/app/pos?tab=shift&x=1'));
+ assert.equal(await (await fetch(base+'/app/inventory',session)).text(),'pilot');
+ assert.equal(await (await fetch(base+'/app/catalog',session)).text(),'pilot');
+ const page=await fetch(base+'/app/dashboard?direct=1',session);
  assert.equal(await page.text(),'pilot');
- assert.equal(page.headers.get('cache-control'),'no-store');
+ assert.equal(page.headers.get('cache-control'),'no-cache, no-store, must-revalidate');
  assert.match(page.headers.get('content-security-policy'),/script-src 'self';/);
- assert.equal((await fetch(base+'/app/unknown/administrative/path')).status,404);
- const unknownRoute=await fetch(base+'/app/not-a-real-screen');
+ assert.equal((await fetch(base+'/app/unknown/administrative/path',session)).status,404);
+ const unknownRoute=await fetch(base+'/app/not-a-real-screen',session);
  assert.equal(unknownRoute.status,200);
  assert.equal(unknownRoute.headers.get('content-type'),'text/html; charset=utf-8');
- assert.equal(unknownRoute.headers.get('cache-control'),'no-store');
+ assert.equal(unknownRoute.headers.get('cache-control'),'no-cache, no-store, must-revalidate');
  assert.equal(await unknownRoute.text(),'pilot');
  assert.equal((await fetch(base+'/app/not-a-real-screen.html')).status,404);
  const rootRedirect=await fetch(base+'/',{redirect:'manual'});
@@ -239,6 +258,33 @@ test('optional dashboard serves SPA routes and immutable fingerprinted assets wi
   assert.equal(bundle.status,200);
   assert.equal(bundle.headers.get('cache-control'),'public, max-age=31536000, immutable');
  }
+ // Fonts, the icon sprite and the brand mark are revalidated weekly instead of
+ // being re-fetched on every boot with `no-store`.
+ writeFileSync(join(root,'icons.svg'),'<svg xmlns=\"http://www.w3.org/2000/svg\"/>');
+ writeFileSync(join(root,'Cairo-Variable.woff2'),'font-bytes');
+ for(const path of ['/icons.svg','/Cairo-Variable.woff2']){
+  const asset=await fetch(base+path);
+  assert.equal(asset.status,200,path);
+  assert.equal(asset.headers.get('cache-control'),'public, max-age=604800, stale-while-revalidate=86400',path);
+ }
+ // Text assets are compressed for clients that negotiate it, once per file.
+ const longCss='body{color:#000}\n'.repeat(400);
+ writeFileSync(join(dashboardDir,'index-long.css'),longCss);
+ const brotli=await fetch(base+'/app/index-long.css',{headers:{'accept-encoding':'br'}});
+ assert.equal(brotli.status,200);
+ assert.equal(brotli.headers.get('content-encoding'),'br');
+ assert.equal(brotli.headers.get('vary'),'Accept-Encoding');
+ assert.match(brotli.headers.get('cache-control'),/immutable/);
+ assert.equal(await brotli.text(),longCss);
+ const gzip=await fetch(base+'/app/index-long.css',{headers:{'accept-encoding':'gzip'}});
+ assert.equal(gzip.headers.get('content-encoding'),'gzip');
+ assert.equal(await gzip.text(),longCss);
+ const identity=await fetch(base+'/app/index-long.css',{headers:{'accept-encoding':'identity'}});
+ assert.equal(identity.headers.get('content-encoding'),null);
+ assert.equal(await identity.text(),longCss);
+ // API responses are never cached.
+ const api=await fetch(base+'/api/v1/auth/session');
+ assert.equal(api.headers.get('cache-control'),'no-store');
 });
 
 const pilotBuild = new URL('../../web/dist/', import.meta.url);
@@ -252,9 +298,12 @@ test('built dashboard uses only accessible same-origin bundles', {
  const assets=[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(match=>match[1]).filter(path=>path!=='/admin.html');
  assert.ok(assets.some(path=>path.endsWith('.js')));
  assert.ok(assets.some(path=>path.endsWith('.css')));
+ // The Cairo woff2 subset is preloaded from the document and is not fingerprinted.
+ assert.match(html,/rel="preload" href="\/Cairo-Variable\.woff2" as="font" type="font\/woff2" crossorigin/);
+ assert.equal((await fetch(base+'/Cairo-Variable.woff2')).status,200);
  // Include lazy route chunks that the HTML does not preload.
  for(const file of readdirSync(pilotBuild).filter(name=>/\.(css|js)$/.test(name))) assets.push('/app/'+file);
- for(const path of assets){
+ for(const path of assets.filter((asset)=>!asset.endsWith('.woff2'))){
   assert.match(path,/^\/app\/index-[\w-]+\.(css|js)$/);
   assert.equal((await fetch(base+path)).status,200);
  }
