@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
-import { useUnsavedGuard } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
 import type { Workspace } from '../dashboard';
 import { isApiError } from '../lib/errors';
@@ -18,7 +17,10 @@ import {
   readMatrix,
   readStaff,
   roleName,
+  roleOrder,
+  roleVisual,
   staffRoleFilterOptions,
+  useTeamDialogGuard,
   type Action,
   type Branch,
   type Member,
@@ -28,6 +30,14 @@ import {
 import { MatrixDialog } from './Matrix';
 import './team.css';
 type Editor = { action?: Action; member?: Member };
+function Status({ active, account = false }: { active: boolean; account?: boolean }) {
+  return (
+    <span className={'team-status ' + (active ? 'is-active' : account ? 'off' : 'is-paused')}>
+      <i aria-hidden="true" />
+      {account ? (active ? 'نشط' : 'معطّل') : (active ? 'نشطة' : 'موقوفة')}
+    </span>
+  );
+}
 function RoleChips({
   codes,
   onPick,
@@ -38,25 +48,27 @@ function RoleChips({
   if (!codes.length) return <span className="team-no-role">بدون دور</span>;
   return (
     <div className="team-role-chips">
-      {codes.map((code) =>
-        onPick ? (
+      {codes.map((code) => {
+        const visual = roleVisual(code);
+        return onPick ? (
           <button
             type="button"
-            className="team-role-chip is-action"
+            className={'team-role-chip is-action team-tone-' + visual.tone}
             key={code}
             title={'عرض صلاحيات ' + roleName(code)}
             aria-label={'عرض صلاحيات ' + roleName(code)}
             onClick={() => onPick(code)}
           >
+            <Icon name={visual.icon} />
             <span>{roleName(code)}</span>
-            <Icon name="lock" />
           </button>
         ) : (
-          <span className="team-role-chip" key={code}>
+          <span className={'team-role-chip team-tone-' + visual.tone} key={code}>
+            <Icon name={visual.icon} />
             {roleName(code)}
           </span>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }
@@ -68,6 +80,7 @@ function TeamDialog({
   close,
   saved,
   viewPermissions,
+  staff,
 }: {
   editor: Editor;
   context: string;
@@ -75,23 +88,65 @@ function TeamDialog({
   close: () => void;
   saved: () => void;
   viewPermissions?: ((roleCode: string) => void) | undefined;
+  staff: boolean;
 }) {
   const { member } = editor;
   const [action, choose] = useState(editor.action);
-  const guard = useUnsavedGuard();
+  const inProgress = useRef(false);
+  const { guard, suspended, confirm } = useTeamDialogGuard(staff ? 'dialog.team-dialog' : '');
   const [busy, wait] = useState(false),
     [error, fail] = useState(''),
     [locked, lock] = useState(false);
+  const roles = actions.filter((item) => item.group === 'roles');
+  const routine = actions.filter((item) => item.group === 'routine');
+  const danger = actions.filter((item) => item.group === 'danger');
+  async function send(item: Action, values: FormData) {
+    if (inProgress.current || locked) return;
+    inProgress.current = true;
+    try {
+      if (member && item.destructive) {
+        const role = values.get('roleCode');
+        const accepted = await confirm(
+          [member.displayName, item.note, role ? 'الدور: ' + roleName(String(role)) : '', context].filter(Boolean).join('\n'),
+          { title: item.title, confirmLabel: item.title, cancelLabel: 'إلغاء', destructive: true },
+        );
+        if (!accepted) return;
+      }
+      wait(true);
+      fail('');
+      await item.send(values);
+      guard.reset();
+      saved();
+    } catch (e) {
+      wait(false);
+      fail(message(e));
+      lock(isApiError(e) && (!e.status || e.status >= 500 || e.code === 'ROLE_CHANGED'));
+    } finally {
+      inProgress.current = false;
+    }
+  }
+  const actionButton = (item: Action) => (
+    <Button
+      key={item.title}
+      className={'quiet' + (item.group === 'danger' && item.destructive ? ' team-danger-action' : '') +
+        (item.title === 'سحب دور' ? ' team-role-revoke' : '')}
+      icon={item.icon ?? ''}
+      disabled={busy}
+      onClick={() => item.fields ? choose(item) : void send(item, new FormData())}
+    >
+      {item.title}
+    </Button>
+  );
   return (
     <DialogFrame
-      className="team-dialog"
+      className={'team-dialog' + (staff ? ' team-staff-dialog' : '')}
       title={action?.title ?? member?.displayName}
       icon={member ? 'user' : 'clipboard'}
       busy={busy}
       dismissible={!action}
       guard={guard}
       scrollKey={action}
-      onClose={close}
+      onClose={() => { if (!suspended.current) close(); }}
       headerAction={
         action &&
         member && (
@@ -113,9 +168,21 @@ function TeamDialog({
       {!action && member ? (
         <div className="team-dialog-body">
           <dl className="team-detail-list">
-            <div>
-              <dt>الفرع</dt>
-              <dd>{context || '—'}</dd>
+            <div className="team-detail-identity">
+              <dt>الفرع والهوية</dt>
+              <dd>
+                <div className="team-identity">
+                  <span className="team-identity-avatar" aria-hidden="true">{member.displayName[0] || <Icon name="user" />}</span>
+                  <div className="team-identity-name">
+                    <strong>{member.displayName}</strong>
+                    <span><Icon name="pin" />{context || '—'}</span>
+                  </div>
+                  <div className="team-identity-statuses">
+                    <span><small>حالة الحساب</small><Status active={member.accountActive} account /></span>
+                    <span><small>عضوية الفرع</small><Status active={member.memberActive} /></span>
+                  </div>
+                </div>
+              </dd>
             </div>
             <div>
               <dt>الهاتف</dt>
@@ -129,62 +196,41 @@ function TeamDialog({
               <dt>تاريخ العضوية</dt>
               <dd>{formatDate(member.assignedAt)}</dd>
             </div>
-            <div>
-              <dt>حالة الحساب</dt>
-              <dd>
-                <span className={'team-status' + (member.accountActive ? '' : ' off')}>
-                  {member.accountActive ? 'نشط' : 'معطّل'}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>عضوية الفرع</dt>
-              <dd>
-                <span className={'team-status' + (member.memberActive ? '' : ' off')}>
-                  {member.memberActive ? 'نشطة' : 'موقوفة'}
-                </span>
-              </dd>
-            </div>
           </dl>
           <section className="team-detail-roles" aria-label="أدوار الفرع">
             <div className="team-detail-roles-head">
-              <h3>أدوار الفرع</h3>
+              <h3><Icon name="lock" />أدوار الفرع</h3>
               <span className="team-role-count">{member.roleCodes.length}</span>
             </div>
             <RoleChips codes={member.roleCodes} onPick={viewPermissions} />
             {viewPermissions && member.roleCodes.length > 0 && (
               <small className="team-roles-hint">اضغط على الدور لعرض صلاحياته</small>
             )}
+            {roles.length > 0 && <div className="team-role-actions">{roles.map(actionButton)}</div>}
           </section>
-          {actions.length > 0 && (
-            <div className="team-choices">
-              {actions.map((a) => (
-                <Button className="quiet" key={a.title} onClick={() => choose(a)}>
-                  {a.title}
-                </Button>
-              ))}
-            </div>
+          {routine.length > 0 && (
+            <section className="team-routine" aria-label="إجراءات الموظف">
+              <h3><Icon name="edit" />إجراءات الموظف</h3>
+              <div className="team-choices">{routine.map(actionButton)}</div>
+            </section>
           )}
+          {danger.length > 0 && (
+            <section className="team-danger-zone" aria-label="منطقة الإجراءات الحساسة">
+              <div className="team-danger-heading">
+                <Icon name="warning" />
+                <div><h3>منطقة الإجراءات الحساسة</h3><p>إيقاف العضوية يخص هذا الفرع؛ تعطيل الحساب يؤثر في جميع الفروع.</p></div>
+              </div>
+              <div className="team-danger-actions">{danger.map(actionButton)}</div>
+            </section>
+          )}
+          {error && <Notice kind="error">{error}</Notice>}
         </div>
       ) : (
         action && (
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              if (busy || locked) return;
-              wait(true);
-              fail('');
-              try {
-                await action.send(new FormData(e.currentTarget));
-                saved();
-              } catch (e) {
-                wait(false);
-                fail(message(e));
-                lock(
-                  isApiError(e) &&
-                    (!e.status || e.status >= 500 || e.code === 'ROLE_CHANGED'),
-                );
-              }
+              void send(action, new FormData(e.currentTarget));
             }}
           >
             <div className="team-dialog-body team-form-body">
@@ -333,11 +379,18 @@ export function Team({
     [matrixRole, setMatrixRole] = useState<string>();
   const deepLinked = useRef(false);
   useEffect(() => {
-    if (!deepLinked.current && matrix && location.hash === '#permissions') {
-      deepLinked.current = true;
-      openMatrix(true);
-    }
-  }, [matrix]);
+    if (!staff) return;
+    const followHash = () => {
+      if (location.hash !== '#permissions') deepLinked.current = false;
+      else if (matrix && !deepLinked.current) {
+        deepLinked.current = true;
+        openMatrix(true);
+      }
+    };
+    followHash();
+    window.addEventListener('hashchange', followHash);
+    return () => window.removeEventListener('hashchange', followHash);
+  }, [matrix, staff]);
   const [error, fail] = useState(''),
     [notice, say] = useState(''),
     [matrixError, setMatrixError] = useState(''),
@@ -413,10 +466,16 @@ export function Team({
       new Set([...(matrix?.roles.map((r) => r.code) ?? []), ...members.flatMap((m) => m.roleCodes)]),
     ),
   );
+  const roleCounts = roles.map((code) => ({ code, count: members.filter((m) => m.roleCodes.includes(code)).length }))
+    .sort((a, b) => {
+      const ai = roleOrder.indexOf(a.code), bi = roleOrder.indexOf(b.code);
+      return (ai < 0 ? roleOrder.length : ai) - (bi < 0 ? roleOrder.length : bi) || a.code.localeCompare(b.code);
+    });
+  const withoutRole = members.filter((m) => !m.roleCodes.length).length;
   const choices = [
-    { value: '', label: staff ? 'كل الموظفين' : 'كل الفروع' },
-    { value: 'active', label: 'نشط' },
-    { value: 'inactive', label: 'غير نشط' },
+    { value: '', label: staff ? 'إجمالي الموظفين' : 'كل الفروع' },
+    { value: 'active', label: staff ? 'النشطون' : 'نشط' },
+    { value: 'inactive', label: staff ? 'غير النشطين' : 'غير نشط' },
   ];
   const statusChoices = [
     { value: '', label: 'كل الحالات' },
@@ -424,8 +483,10 @@ export function Team({
     { value: 'inactive', label: 'غير نشط' },
   ];
   const ready = staff ? !!team : !!sites;
+  function chooseStatus(value: string) { status(value); go(1); }
+  function chooseRole(value: string) { pick(value); go(1); }
   return (
-    <div className="team-page">
+    <div className={'team-page' + (staff ? ' team-staff' : '')}>
       <div className="team-head">
         <div>
           <h1>{title}</h1>
@@ -463,30 +524,41 @@ export function Team({
         <Notice kind="loading">جارٍ تحميل البيانات…</Notice>
       ) : (
         <>
-          <div className="team-stats">
-            {choices.map(({ value, label }, i) => (
-              <button
-                key={value}
-                aria-pressed={filter === value}
-                onClick={() => {
-                  status(value);
-                  go(1);
-                }}
-              >
-                <span className="team-symbol">
-                  <Icon
-                    name={i === 0 ? (staff ? 'staff' : 'branches') : i === 1 ? 'check' : 'pause'}
-                  />
-                </span>
-                <div>
-                  {label}
-                  <strong>{[total, active, total - active][i]}</strong>
+          <div className="team-overview">
+            <div className="team-stats">
+              {choices.map(({ value, label }, i) => (
+                <button
+                  key={value}
+                  aria-pressed={filter === value}
+                  onClick={() => chooseStatus(value)}
+                >
+                  <span className="team-symbol">
+                    <Icon name={i === 0 ? (staff ? 'staff' : 'branches') : i === 1 ? 'check' : 'pause'} />
+                  </span>
+                  <div>{label}<strong>{[total, active, total - active][i]}</strong></div>
+                </button>
+              ))}
+            </div>
+            {staff && (roleCounts.length > 0 || withoutRole > 0) && (
+              <section className="team-role-distribution" aria-label="توزيع الأدوار">
+                <div><Icon name="staff" /><strong>توزيع الأدوار</strong></div>
+                <div className="team-distribution-chips">
+                  {roleCounts.map(({ code, count }) => {
+                    const visual = roleVisual(code);
+                    return (
+                      <button key={code} type="button" className={'team-distribution-chip team-tone-' + visual.tone}
+                        aria-pressed={role === code} onClick={() => chooseRole(role === code ? '' : code)}>
+                        <Icon name={visual.icon} /><span>{roleName(code)}</span><b>{count}</b>
+                      </button>
+                    );
+                  })}
+                  {withoutRole > 0 && <span className="team-distribution-chip team-without-role"><Icon name="user" />بدون دور<b>{withoutRole}</b></span>}
                 </div>
-              </button>
-            ))}
+              </section>
+            )}
           </div>
-          <section className="panel">
-            <div className="team-tools">
+          <section className="panel team-directory">
+            <div className={'team-tools' + (staff ? ' team-staff-tools' : '')}>
               <SearchField
                 label="بحث"
                 placeholder={
@@ -500,29 +572,25 @@ export function Team({
                   go(1);
                 }}
               />
-              {staff && (
-                <SelectField
-                  label="الدور"
-                  options={[
-                    { value: '', label: 'كل الأدوار' },
-                    ...roles.map((code) => ({ value: code, label: roleName(code) })),
-                  ]}
-                  value={role}
-                  onChange={(v) => {
-                    pick(v);
-                    go(1);
-                  }}
-                />
+              {staff ? (
+                <>
+                  <div className="team-status-tabs" role="group" aria-label="تصفية حسب الحالة">
+                    {[['', 'الكل', total], ['active', 'نشط', active], ['inactive', 'غير نشط', total - active]].map(([value, label, amount]) => (
+                      <button key={value} type="button" aria-pressed={filter === value} onClick={() => chooseStatus(String(value))}>
+                        {label}<span>{amount}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="team-role-select">
+                    <Icon name="lock" />
+                    <SelectField label="الدور" options={[{ value: '', label: 'كل الأدوار' }, ...roles.map((code) => ({ value: code, label: roleName(code) }))]}
+                      value={role} onChange={chooseRole} />
+                  </div>
+                  <SelectField label="الحالة" value={filter} options={statusChoices} onChange={chooseStatus} />
+                </>
+              ) : (
+                <SelectField label="الحالة" value={filter} options={statusChoices} onChange={chooseStatus} />
               )}
-              <SelectField
-                label="الحالة"
-                value={filter}
-                options={statusChoices}
-                onChange={(v) => {
-                  status(v);
-                  go(1);
-                }}
-              />
             </div>
             {team ? (
               <DataTable
@@ -535,12 +603,16 @@ export function Team({
                     label: 'الموظف',
                     cell: (m) => (
                       <div className="team-person">
-                        <span className="team-symbol">{m.displayName[0]}</span>
+                        <span className="team-symbol" aria-hidden="true">{m.displayName[0] || <Icon name="user" />}</span>
                         <div>
-                          {m.displayName}
-                          {m.userId === team.access.actor && ' (أنت)'}
-                          <small>
-                            <bdi dir="ltr">{m.phone || m.email}</bdi>
+                          <div className="team-person-name">
+                            <strong>{m.displayName}</strong>
+                            {m.userId === team.access.actor && <span className="team-self">أنت</span>}
+                          </div>
+                          <small className="team-person-contact">
+                            {m.phone && <bdi dir="ltr">{m.phone}</bdi>}
+                            {m.email && <bdi dir="ltr">{m.email}</bdi>}
+                            {!m.phone && !m.email && <span>لا توجد بيانات تواصل</span>}
                           </small>
                         </div>
                       </div>
@@ -552,30 +624,31 @@ export function Team({
                   },
                   {
                     label: 'الحساب',
-                    cell: (m) => (
-                      <span className={'team-status' + (m.accountActive ? '' : ' off')}>
-                        {m.accountActive ? 'نشط' : 'معطّل'}
-                      </span>
-                    ),
+                    cell: (m) => <Status active={m.accountActive} account />,
                   },
                   {
                     label: 'عضوية الفرع',
-                    cell: (m) => (
-                      <span className={'team-status' + (m.memberActive ? '' : ' off')}>
-                        {m.memberActive ? 'نشطة' : 'موقوفة'}
-                      </span>
-                    ),
+                    cell: (m) => <Status active={m.memberActive} />,
                   },
                   {
                     label: 'الإجراءات',
                     cell: (m) => (
-                      <Button
-                        className="quiet team-detail-trigger"
-                        icon="eye"
-                        onClick={() => edit({ member: m })}
-                      >
-                        التفاصيل
-                      </Button>
+                      <div className="team-row-actions">
+                        <Button className="quiet team-detail-trigger" icon="eye" onClick={() => edit({ member: m })}>
+                          التفاصيل
+                        </Button>
+                        {matrix && m.roleCodes.length > 0 && (
+                          <Button className="quiet team-row-permissions" icon="lock"
+                            aria-label={m.roleCodes.length === 1 ? 'عرض صلاحيات الدور لـ ' + m.displayName : 'عرض أدوار ' + m.displayName}
+                            title={m.roleCodes.length === 1 ? 'عرض صلاحيات ' + roleName(m.roleCodes[0]!) : 'عرض أدوار الموظف'}
+                            onClick={() => {
+                              if (m.roleCodes.length === 1) { setMatrixRole(m.roleCodes[0]); openMatrix(true); }
+                              else edit({ member: m });
+                            }}>
+                            {m.roleCodes.length === 1 ? 'الصلاحيات' : 'الأدوار'}
+                          </Button>
+                        )}
+                      </div>
                     ),
                   },
                 ]}
@@ -597,6 +670,7 @@ export function Team({
         <TeamDialog
           editor={editor}
           context={context}
+          staff={staff}
           close={() => edit(undefined)}
           saved={saved}
           actions={team && editor.member ? memberActions(team, editor.member, matrix) : []}

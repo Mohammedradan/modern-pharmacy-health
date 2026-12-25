@@ -1,7 +1,10 @@
+import { useCallback, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import { invalidateSummaryCache } from '../summary-cache';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError, isRecord } from '../lib/errors';
+import { confirmAction, type ConfirmActionOptions } from '../ui/confirm';
+import { useUnsavedGuard, type UnsavedGuard } from '../ui/unsaved';
 const text = z.string(),
   flag = z.boolean();
 const branch = z.object({
@@ -59,10 +62,55 @@ export const roleNames: Record<string, string> = {
   customer: 'عميل',
 };
 export const roleName = (code: string) => roleNames[code] ?? code;
+const roleVisuals: Record<string, { tone: string; icon: string }> = {
+  owner: { tone: 'purple', icon: 'lock' },
+  branch_manager: { tone: 'teal', icon: 'branches' },
+  pharmacist: { tone: 'success', icon: 'pill' },
+  cashier: { tone: 'info', icon: 'cart' },
+  inventory_officer: { tone: 'warning', icon: 'inventory' },
+  accountant: { tone: 'purple', icon: 'bank' },
+  courier: { tone: 'info', icon: 'courier' },
+  support_agent: { tone: 'teal', icon: 'support' },
+  customer: { tone: 'info', icon: 'user' },
+};
+export const roleVisual = (code: string) => roleVisuals[code] ?? { tone: 'teal', icon: 'user' };
+export const roleOrder = Object.keys(roleNames);
 export const enabled = (m: Member) => m.memberActive && m.accountActive;
 export const assignable = (matrix?: MatrixData) =>
   matrix?.roles.filter((r) => r.isActive && !['owner', 'customer'].includes(r.code)) ?? [];
 export const enc = encodeURIComponent;
+
+/** Close the feature frame before a shared confirmation; retain its DOM and restore focus on cancel. */
+export function useTeamDialogGuard(selector: string) {
+  const raw = useUnsavedGuard();
+  const suspended = useRef(false);
+  const sequential = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+    if (!selector) return work();
+    const frame = document.querySelector<HTMLDialogElement>(selector);
+    if (!frame?.open) return work();
+    const focused = document.activeElement;
+    suspended.current = true;
+    frame.close();
+    try {
+      return await work();
+    } finally {
+      if (frame.isConnected && !frame.open) {
+        frame.showModal();
+        if (focused instanceof HTMLElement && frame.contains(focused)) focused.focus();
+      }
+      suspended.current = false;
+    }
+  }, [selector]);
+  const guard = useMemo<UnsavedGuard>(() => ({
+    isDirty: () => !suspended.current && raw.isDirty(),
+    mark: raw.mark,
+    reset: raw.reset,
+    leave: () => raw.isDirty() ? sequential(raw.leave) : Promise.resolve(true),
+  }), [raw, sequential]);
+  const confirm = useCallback((text: string, options: ConfirmActionOptions) =>
+    sequential(() => confirmAction(text, options)), [sequential]);
+  return { guard, suspended, confirm };
+}
 export async function readBranches() {
   return z.object({ branches: z.array(branch) }).parse(await api.request('/admin/branches')).branches;
 }
@@ -88,6 +136,8 @@ export type Action = {
   title: string;
   /** Removes access; the dialog uses the danger colour and starts on cancel. */
   destructive?: boolean;
+  group?: 'routine' | 'roles' | 'danger';
+  icon?: string;
   note?: string;
   fields?: Field[];
   send: (values: FormData) => Promise<void>;
@@ -194,6 +244,7 @@ export function profile(team: TeamData, matrix?: MatrixData, m?: Member): Action
   }
   return {
     title: m ? 'تعديل بيانات الموظف' : 'إضافة موظف',
+    ...(m ? { group: 'routine' as const, icon: 'edit' } : {}),
     note:
       'أدخل هاتفًا أو بريدًا إلكترونيًا. ' +
       (m ? 'البيانات مرتبطة بالحساب في جميع الفروع.' : 'كلمة المرور 12 حرفًا على الأقل.'),
@@ -228,6 +279,8 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
   if (access.manage && enabled(m))
     actions.push({
       title: 'إعادة تعيين كلمة المرور',
+      group: 'routine',
+      icon: 'lock',
       note: 'ستنتهي جلسات الموظف. استخدم 12 حرفًا على الأقل.',
       fields: passwords,
       async send(form) {
@@ -241,20 +294,25 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
       const choices = assignable(matrix)
         .filter((r) => m.roleCodes.includes(r.code) === (action === 'revoke'))
         .map((r) => ({ value: r.code, label: roleName(r.code) }));
-      if (choices.length)
-        actions.push({
-          title: action === 'assign' ? 'إسناد دور' : 'سحب دور',
-          destructive: action !== 'assign',
-          fields: [{ name: 'roleCode', label: 'الدور في هذا الفرع', choices }],
-          async send(form) {
-            await write(path + '/roles', 'POST', { action, roleCode: value(form, 'roleCode') });
-          },
-        });
+      if (choices.length) actions.push({
+        title: action === 'assign' ? 'إسناد دور' : 'سحب دور',
+        group: 'roles',
+        icon: action === 'assign' ? 'plus' : 'close',
+        destructive: action !== 'assign',
+        fields: [{ name: 'roleCode', label: 'الدور في هذا الفرع', choices }],
+        async send(form) {
+          const roleCode = value(form, 'roleCode');
+          if (!choices.some((choice) => choice.value === roleCode)) throw new Error('اختر دورًا متاحًا.');
+          await write(path + '/roles', 'POST', { action, roleCode });
+        },
+      });
     }
   }
   if (access.manage && enabled(m) && access.destinations.length)
     actions.push({
       title: 'ربط بفرع آخر',
+      group: 'routine',
+      icon: 'branches',
       note: 'إضافة عضوية أو إعادة تفعيلها دون نقل الأدوار أو إلغاء العضوية الحالية.',
       fields: [
         {
@@ -272,6 +330,8 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
   if (access.manage && m.accountActive)
     actions.push({
       title: m.memberActive ? 'إيقاف العضوية' : 'تفعيل العضوية',
+      group: 'danger',
+      icon: m.memberActive ? 'pause' : 'play',
       destructive: m.memberActive,
       note: m.memberActive
         ? 'ستُسحب كل أدوار الموظف في هذا الفرع. لا تعود تلقائيًا عند التفعيل.'
@@ -283,6 +343,8 @@ export function memberActions(team: TeamData, m: Member, matrix?: MatrixData): A
   if (access.accounts)
     actions.push({
       title: m.accountActive ? 'تعطيل الحساب' : 'تفعيل الحساب',
+      group: 'danger',
+      icon: m.accountActive ? 'warning' : 'check',
       destructive: m.accountActive,
       note: m.accountActive
         ? 'سيُعطّل الحساب في جميع الفروع وتنتهي جلساته.'
