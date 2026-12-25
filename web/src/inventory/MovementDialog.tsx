@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, Notice } from '../ui/controls';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { writer } from '../command';
@@ -64,6 +64,41 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
       setBusy(false);
     }
   }
+  const formId = useId();
+  // The action row lives in the dialog frame footer, never inside the body, so
+  // it stays visible while the fields scroll and the submit button is attached
+  // to the form by id (the reference pattern from books/Dialogs.tsx).
+  const footer = (
+    <DialogActions>
+      {review ? (
+        <>
+          <Button className={op === 'block' ? 'negative' : ''} disabled={busy} onClick={confirm}>
+            {busy ? 'جارٍ التنفيذ…' : uncertain ? 'إعادة نفس الطلب' : 'تأكيد التنفيذ'}
+          </Button>
+          <Button
+            className="quiet"
+            disabled={busy}
+            onClick={() => {
+              if (uncertain) dismiss();
+              else {
+                setError('');
+                setReview(undefined);
+              }
+            }}
+          >
+            {uncertain ? 'تحديث السجل' : 'تعديل'}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button icon="eye" type="submit" form={formId}>
+            مراجعة العملية
+          </Button>
+          <DialogCancel />
+        </>
+      )}
+    </DialogActions>
+  );
   return (
     <DialogFrame
       className="stock-dialog"
@@ -72,6 +107,7 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
       busy={busy}
       resetKey={uncertain}
       scrollKey={review}
+      footer={footer}
       onClose={dismiss}
     >
       <small>{branchName}</small>
@@ -83,27 +119,10 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
           ))}
           {!status && <small>الأرصدة المتوقعة حسب آخر تحديث. يتحقق الخادم من الرصيد عند التنفيذ.</small>}
           {error && <Notice kind="error">{error}</Notice>}
-          <DialogActions>
-            <Button className={op === 'block' ? 'negative' : ''} disabled={busy} onClick={confirm}>
-              {busy ? 'جارٍ التنفيذ…' : uncertain ? 'إعادة نفس الطلب' : 'تأكيد التنفيذ'}
-            </Button>
-            <Button
-              className="quiet"
-              disabled={busy}
-              onClick={() => {
-                if (uncertain) dismiss();
-                else {
-                  setError('');
-                  setReview(undefined);
-                }
-              }}
-            >
-              {uncertain ? 'تحديث السجل' : 'تعديل'}
-            </Button>
-          </DialogActions>
         </div>
       ) : (
         <form
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault();
             try {
@@ -214,12 +233,6 @@ export function MovementDialog({ data, branchName, action, close, refresh }: Pro
             />
           </label>
           {error && <Notice kind="error">{error}</Notice>}
-          <DialogActions>
-            <Button icon="eye" type="submit">
-              مراجعة العملية
-            </Button>
-            <DialogCancel />
-          </DialogActions>
         </form>
       )}
     </DialogFrame>

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { InventoryPage } from '../src/inventory/InventoryPage';
 import { prepare, movements, readStock, type Draft, type Stock } from '../src/inventory/model';
 import { writer } from '../src/command';
@@ -135,6 +136,110 @@ it('uses correct Arabic location-count forms and disables transfer with one acti
   expect((screen.getByRole('button', { name: 'تحويل مخزون' }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole('button', { name: 'تحويل' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText('يلزم موقعان نشطان في الفرع لإجراء تحويل.')).toBeTruthy();
+  // The silent line became the action the contract already allows.
+  expect(screen.getByRole('button', { name: 'إضافة موقع مخزني' })).toBeTruthy();
+});
+
+it('creates the missing stock location in place and reloads the overview', async () => {
+  const oneLocation = { ...data, locations: [data.locations[0]!] };
+  request
+    .mockResolvedValueOnce(oneLocation)
+    .mockResolvedValueOnce({
+      location: {
+        id: 'C',
+        branchId: 'a',
+        code: 'MAIN',
+        name: 'المخزن الرئيسي',
+        locationType: 'saleable',
+      },
+    })
+    .mockResolvedValueOnce(data);
+  const user = userEvent.setup();
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust />);
+
+  await user.click(await screen.findByRole('button', { name: 'إضافة موقع مخزني' }));
+  const dialog = await screen.findByRole('dialog', { name: 'موقع مخزني جديد' });
+  // One open dialog, and the submit button lives in the frame footer.
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  const submit = within(dialog).getByRole('button', { name: 'إنشاء الموقع' });
+  expect(submit.closest('.ui-dialog-body')).toBeNull();
+  expect(submit.getAttribute('form')).toBeTruthy();
+
+  await user.type(within(dialog).getByLabelText('رمز الموقع'), 'main');
+  await user.type(within(dialog).getByLabelText('اسم الموقع'), 'المخزن الرئيسي');
+  await user.click(submit);
+
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  const [path, options] = request.mock.calls[1]!;
+  expect(path).toBe('/inventory/locations');
+  expect(options).toMatchObject({
+    method: 'POST',
+    body: {
+      code: 'MAIN',
+      name: 'المخزن الرئيسي',
+      locationType: 'saleable',
+      expectedBranchId: 'a',
+    },
+  });
+  expect(String(options.idempotencyKey).length).toBeGreaterThanOrEqual(8);
+  // The refreshed overview clears the one-location notice.
+  expect(await screen.findByText(/موقعان نشطان/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'إضافة موقع مخزني' })).toBeNull();
+});
+
+it('opens one product panel per read with no per-row requests', async () => {
+  const batch = { ...data.batches[0]!, original_unit_cost_scaled: '1250000' };
+  request
+    .mockResolvedValueOnce(data)
+    .mockResolvedValueOnce({ batches: [batch] })
+    .mockResolvedValueOnce({ branchId: 'a', hasMore: false, rows: [] });
+  const user = userEvent.setup();
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+
+  await user.click(await screen.findByRole('button', { name: 'تفاصيل الصنف' }));
+  const dialog = await screen.findByRole('dialog', { name: 'تفاصيل الصنف' });
+  expect(await within(dialog).findByText('1.25')).toBeTruthy();
+  expect(within(dialog).getByText(/سعر الشراء من سجل الدفعة الأصلي/)).toBeTruthy();
+  expect(within(dialog).getByText('لا توجد حركات مسجلة لهذا الصنف.')).toBeTruthy();
+  const calls = request.mock.calls.map(([path]) => String(path));
+  expect(calls.filter((path) => path.startsWith('/inventory/batches'))).toEqual([
+    '/inventory/batches?productId=p',
+  ]);
+  expect(calls.filter((path) => path.startsWith('/inventory/movements'))).toHaveLength(1);
+});
+
+it('mounts a single card layout below 820px and keeps the table above it', async () => {
+  const media = {
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  } as unknown as MediaQueryList;
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn(() => media);
+  try {
+    request.mockResolvedValueOnce(data);
+    render(<InventoryPage branchId="a" branchName="فرع" canAdjust={false} />);
+    expect(await screen.findByRole('list', { name: 'الأرصدة' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'الأرصدة' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'جدول الأرصدة' })).toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
+it('keeps the movement action row in the dialog footer, attached to the form', async () => {
+  request.mockResolvedValueOnce(data);
+  const user = userEvent.setup();
+  render(<InventoryPage branchId="a" branchName="فرع" canAdjust />);
+
+  await user.click(await screen.findByRole('button', { name: 'تحويل مخزون' }));
+  const dialog = await screen.findByRole('dialog', { name: 'تحويل بين المواقع' });
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  const submit = within(dialog).getByRole('button', { name: 'مراجعة العملية' });
+  expect(submit.closest('.ui-dialog-body')).toBeNull();
+  expect(submit.getAttribute('form')).toBeTruthy();
+  expect(submit.form?.tagName).toBe('FORM');
+  expect(within(dialog).getByRole('button', { name: 'إلغاء' }).closest('.ui-dialog-body')).toBeNull();
 });
 
 

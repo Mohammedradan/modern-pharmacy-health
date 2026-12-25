@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { Supply } from '../src/purchasing/Supply';
 import { LineForm } from '../src/purchasing/Forms';
+import { DialogFrame } from '../src/ui/dialog';
 import {
   calculateLine,
   isShortDated,
@@ -179,6 +180,11 @@ it('reopens the newly persisted draft, without posting inventory', async () => {
   await user.type(screen.getByLabelText('رقم السند'), 'GR1');
   await user.click(screen.getByText('مراجعة العملية'));
   expect(request).toHaveBeenCalledTimes(1);
+  // Review actions sit in the frame footer, outside the padded body.
+  const confirm = screen.getByText('تأكيد العملية');
+  expect(confirm.closest('.ui-actions')).toBeTruthy();
+  expect(confirm.closest('.ui-dialog-body')).toBeNull();
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
   await user.click(screen.getByText('تأكيد العملية'));
   await screen.findByText('إضافة بند');
   expect(request.mock.calls[1][0]).toBe('/inventory/receipts');
@@ -191,7 +197,7 @@ it('uses the configured alert window for short-dated goods', () => {
   expect(isShortDated(inDays(31), { ...stock, expiryAlertDays: 30 })).toBe(false);
   expect(isShortDated(null, stock)).toBe(false);
 });
-it('asks before accepting a short expiry and keeps the entry when the date is reviewed', async () => {
+it('asks inside the same dialog before accepting a short expiry and keeps the entry when the date is reviewed', async () => {
   const user = userEvent.setup(), review = vi.fn();
   request.mockImplementation((path: string) =>
     Promise.resolve(
@@ -202,8 +208,12 @@ it('asks before accepting a short expiry and keeps the entry when the date is re
             trackingPolicy: 'batch_expiry_required', isSplittable: true, isActive: true, requiresPrescription: false }] },
     ),
   );
-  render(<LineForm branch="A" receipt={receipt} review={review}
-    stock={{ ...stock, expiryAlertDays: 60, locations: [{ id: 'loc', code: 'M', name: 'المخزن' }] }} />);
+  render(
+    <DialogFrame title="إضافة بند" onClose={() => {}}>
+      <LineForm branch="A" receipt={receipt} review={review}
+        stock={{ ...stock, expiryAlertDays: 60, locations: [{ id: 'loc', code: 'M', name: 'المخزن' }] }} />
+    </DialogFrame>,
+  );
   await user.selectOptions(await screen.findByLabelText('الصنف'), 'p');
   await user.type(await screen.findByLabelText('الكمية بوحدة الشراء'), '5');
   await user.type(screen.getByLabelText(/تكلفة وحدة الشراء/), '10');
@@ -211,11 +221,11 @@ it('asks before accepting a short expiry and keeps the entry when the date is re
   fireEvent.change(screen.getByLabelText('تاريخ الانتهاء'), { target: { value: inDays(20) } });
   const submit = screen.getByRole('button', { name: 'مراجعة العملية' });
   await user.click(submit);
-  let warning = await screen.findByRole('alertdialog', { name: 'صلاحية قصيرة' });
+  let warning = await screen.findByRole('alert', { name: 'صلاحية قصيرة' });
   expect(warning.textContent).toMatch(/زنك.*LOT.*20 يومًا/);
-  // A short expiry is a caution: the shared orange tone, never a red action,
-  // and the safe button keeps the keyboard.
-  expect(warning.classList.contains('ui-confirm-warning')).toBe(true);
+  // Inline confirmation only: no second dialog is ever opened for a caution.
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  // A short expiry is a caution: never a red action, and the safe button keeps the keyboard.
   expect(
     within(warning).getByRole('button', { name: 'قبول الصلاحية القصيرة' }).className,
   ).not.toContain('negative');
@@ -224,13 +234,87 @@ it('asks before accepting a short expiry and keeps the entry when the date is re
   expect(review).not.toHaveBeenCalled();
   expect(screen.getByLabelText<HTMLInputElement>('رقم الدفعة').value).toBe('LOT');
   await user.click(submit);
-  warning = await screen.findByRole('alertdialog', { name: 'صلاحية قصيرة' });
+  warning = await screen.findByRole('alert', { name: 'صلاحية قصيرة' });
   await user.click(within(warning).getByRole('button', { name: 'قبول الصلاحية القصيرة' }));
   await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
   expect(review.mock.calls[0]?.[0].change.body.expiryDate).toBe(inDays(20));
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(screen.queryByRole('alert', { name: 'صلاحية قصيرة' })).toBeNull();
   // A comfortable date goes straight to the review step.
   fireEvent.change(screen.getByLabelText('تاريخ الانتهاء'), { target: { value: inDays(61) } });
   await user.click(submit);
   await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(2));
-  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('alert', { name: 'صلاحية قصيرة' })).toBeNull();
+});
+
+it('surfaces posted receipts that still need an invoice inside receiving', async () => {
+  request.mockImplementation((path: string) => {
+    if (path === '/inventory/receiving-context?workspace=1')
+      return Promise.resolve({ ...stock, locations: [{ id: 'loc', code: 'MAIN', name: 'المخزن' }], receipts: [] });
+    if (path === '/purchase-receipts?workspace=1')
+      return Promise.resolve({
+        branchId: 'A',
+        currency: { code: 'YER', scale: 2 },
+        receipts: [
+          { id: 'r1', receiptNumber: 'GR9', receivedAt: '2026-01-02T09:00:00.000Z', lineCount: 2, totalMinor: '123456' },
+        ],
+      });
+    return Promise.reject(new Error('unexpected ' + path));
+  });
+  render(
+    <Supply
+      mode="receiving"
+      branchId="A"
+      branchName="فرع"
+      permissions={['inventory.receipt.post', 'inventory.read', 'purchasing.invoice.post']}
+    />,
+  );
+  expect(await screen.findByText('سندات مرحّلة جاهزة للفوترة')).toBeTruthy();
+  expect(screen.getByText('GR9')).toBeTruthy();
+  expect(screen.getByText('1,234.56 ر.ي')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'إصدار الفاتورة من المشتريات' });
+  expect(link.getAttribute('href')).toBe('/app/purchasing');
+  // Read-only: the queue never posts an invoice from the receiving page.
+  expect(screen.queryByRole('button', { name: /فاتورة/ })).toBeNull();
+});
+
+it('badges each invoice with its paid and returned shares from the list contract', async () => {
+  request.mockImplementation((path: string) => {
+    if (path === '/purchase-invoices?workspace=1')
+      return Promise.resolve({ branchId: 'A', invoices: [b] });
+    return Promise.reject(new Error('unexpected ' + path));
+  });
+  render(
+    <Supply mode="purchasing" branchId="A" branchName="فرع" permissions={['purchasing.invoice.read']} />,
+  );
+  await screen.findByText('A1');
+  const settle = document.querySelector('.su-settle');
+  expect(settle?.textContent).toContain('2.00 ر.ي');
+  expect(settle?.textContent).toContain('0.50 ر.ي');
+  expect(screen.queryByText(/حركة المخزون للمرتجع/)).toBeNull();
+});
+
+it('mounts one card layout per register below 820px', async () => {
+  const media = {
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  } as unknown as MediaQueryList;
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn(() => media);
+  try {
+    request.mockImplementation((path: string) => {
+      if (path === '/purchase-invoices?workspace=1')
+        return Promise.resolve({ branchId: 'A', invoices: [b] });
+      return Promise.reject(new Error('unexpected ' + path));
+    });
+    render(
+      <Supply mode="purchasing" branchId="A" branchName="فرع" permissions={['purchasing.invoice.read']} />,
+    );
+    expect(await screen.findByRole('list', { name: 'الفواتير' })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'الفواتير' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'جدول الفواتير' })).toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
 });

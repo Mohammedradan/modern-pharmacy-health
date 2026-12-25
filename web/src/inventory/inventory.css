@@ -19,8 +19,8 @@
 .stock-tools .quiet {
   background: var(--surface);
   border: 1px solid var(--line-control);
-  min-height: var(--touch);
-  min-width: var(--touch);
+  min-block-size: var(--touch);
+  min-inline-size: var(--touch);
 }
 .stock-cards {
   display: grid;
@@ -49,8 +49,8 @@
   border-radius: var(--radius-panel);
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  inline-size: 48px;
+  block-size: 48px;
 }
 /* Low stock and near expiry warn; expired or out of stock is danger. */
 .stock-cards button:nth-child(2) span,
@@ -70,33 +70,33 @@
 .stock-tabs {
   padding: 12px 18px 0;
   gap: var(--s1);
-  border-bottom: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
 }
 .stock-tabs button {
   padding: 10px 19px;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
-  border-bottom: 3px solid transparent;
+  border-block-end: 3px solid transparent;
 }
 .stock-filters {
   padding: 18px 18px 10px;
   font-size: var(--text-xs);
 }
 .stock-filters select {
-  width: 22%;
-  max-width: 100%;
+  inline-size: 22%;
+  max-inline-size: 100%;
 }
 .stock-hint {
   padding: 0 18px 14px;
 }
 .stock-product {
   color: var(--ink);
-  max-width: 220px;
+  max-inline-size: 220px;
 }
 .stock-product > svg {
-  width: 36px;
-  height: 36px;
+  inline-size: 36px;
+  block-size: 36px;
   padding: 8px;
   border-radius: var(--radius-control);
 }
@@ -135,8 +135,8 @@
   color: var(--brand);
   cursor: pointer;
   padding: 0 var(--s1);
-  min-height: var(--touch);
-  min-width: var(--touch);
+  min-block-size: var(--touch);
+  min-inline-size: var(--touch);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -146,13 +146,20 @@
   cursor: not-allowed;
 }
 .stock-page details {
-  max-width: 148px;
+  max-inline-size: 148px;
+}
+/* Arabic-Indic digits align column-wise once wrapped in a bidi isolate. */
+.stock-page bdi,
+.stock-records dd,
+.stock-records dt,
+.stock-detail-value b {
+  font-variant-numeric: tabular-nums;
 }
 .stock-dialog {
-  width: min(94vw, 490px);
+  inline-size: min(94vw, 490px);
 }
 .stock-dialog .ui-dialog-body > small {
-  margin: 0 0 15px;
+  margin-block: 0 15px;
 }
 .stock-dialog form {
   display: grid;
@@ -161,33 +168,160 @@
 .stock-dialog label {
   font-size: var(--text-sm);
   font-weight: 500;
-  min-width: 0;
+  min-inline-size: 0;
 }
 .stock-dialog input,
 .stock-dialog select {
   display: block;
-  width: 100%;
-  height: 46px;
+  inline-size: 100%;
+  block-size: 46px;
   border-radius: var(--radius-control);
   border: 1px solid var(--line-control);
   font: inherit;
   color: var(--ink);
   background: var(--surface);
   padding: 0 10px;
-  margin-top: 5px;
+  margin-block-start: 5px;
 }
 .stock-review h3 {
   color: var(--brand);
   font-size: var(--text-base);
 }
 .stock-review p {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
   font-size: var(--text-sm);
 }
 .stock-review small {
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
+
+/* The one-location warning is an action, not a silent line: the contract allows
+   creating a location with `inventory.adjust`, so the page offers it in place. */
+.stock-location-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-sm);
+  padding: 12px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+.stock-location-hint small {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+.stock-location-hint .ui-button {
+  min-block-size: var(--touch);
+  min-inline-size: var(--touch);
+}
+
+/* Below 820px the same columns mount as one stacked card per record. */
+.stock-records {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-sm);
+}
+.stock-records > li {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+.stock-records dl {
+  display: grid;
+  gap: var(--s-xs);
+  margin: 0;
+}
+.stock-records dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-sm);
+}
+.stock-records dt {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  flex: none;
+}
+.stock-records dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-align: end;
+  min-inline-size: 0;
+}
+.stock-records .stock-link {
+  background: var(--brand-soft);
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  min-block-size: var(--touch);
+}
+
+/* Read-only product panel: balances, batch costs and recent movements. */
+.stock-detail {
+  inline-size: min(96vw, 560px);
+}
+.stock-detail-block {
+  margin-block-start: var(--s-md);
+  min-inline-size: 0;
+}
+.stock-detail-block h3 {
+  color: var(--brand);
+  font-size: var(--text-base);
+  margin-block: 0 var(--s-xs);
+}
+.stock-detail-list {
+  list-style: none;
+  display: grid;
+  gap: var(--s-xs);
+  margin: 0;
+  padding: 0;
+}
+.stock-detail-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-sm);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.stock-detail-list > li > span:first-child {
+  flex: 1 1 100%;
+  display: grid;
+  gap: var(--s-2xs);
+  min-inline-size: 0;
+}
+.stock-detail-list > li small {
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  display: block;
+}
+.stock-detail-value {
+  display: grid;
+  gap: var(--s-2xs);
+  min-inline-size: 0;
+}
+.stock-detail-empty {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin-block: var(--s-xs);
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 1220px) {
   .stock-cards button {
     padding: 12px;
@@ -195,8 +329,8 @@
     font-size: var(--text-2xs);
   }
   .stock-cards span {
-    width: 36px;
-    height: 36px;
+    inline-size: 36px;
+    block-size: 36px;
   }
   .stock-page th,
   .stock-page td {
@@ -211,7 +345,7 @@
     font-size: var(--text-display);
   }
   .stock-tools {
-    width: 100%;
+    inline-size: 100%;
     gap: var(--s-xs);
   }
   .stock-tools button {
@@ -244,8 +378,8 @@
   }
   .stock-tabs button {
     flex: 0 0 auto;
-    min-width: 5.5rem;
-    min-height: 48px;
+    min-inline-size: 5.5rem;
+    min-block-size: 48px;
     padding: 9px 14px;
     font-size: var(--text-xs);
     white-space: nowrap;
@@ -265,7 +399,7 @@
     grid-column: 1/-1;
   }
   .stock-filters select {
-    width: 100%;
+    inline-size: 100%;
   }
   .stock-hint {
     padding-inline: 12px;
@@ -277,7 +411,7 @@
     display: none;
   }
   .stock-product {
-    max-width: none;
+    max-inline-size: none;
     padding: 8px;
     background: var(--surface-muted);
     border-radius: var(--radius-control);
@@ -295,6 +429,12 @@
   }
   .stock-page .ui-table tr {
     gap: var(--s-sm);
+  }
+  .stock-location-hint {
+    padding-inline: 12px;
+  }
+  .stock-location-hint .ui-button {
+    flex: 1 1 100%;
   }
 }
 
@@ -319,7 +459,7 @@
   font-size: var(--text-lg);
 }
 .stock-expiry-heading p {
-  margin: 5px 0 0;
+  margin-block: 5px 0;
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -337,7 +477,7 @@
   gap: var(--s-md);
 }
 .stock-expiry-range {
-  min-width: 0;
+  min-inline-size: 0;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
@@ -348,16 +488,18 @@
   font-size: var(--text-sm);
 }
 .stock-expiry-range-head bdi {
-  min-width: 28px;
+  min-inline-size: 28px;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
   background: var(--surface);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-/* Every range here is still valid: near expiry is orange, only expired is red. */
+/* Every range here is still valid: near expiry is orange, only expired is red.
+   The border stays on --line-strong because the *-line tokens are not
+   redefined in the dark block and would paint a bright low-contrast edge. */
 .stock-expiry-range:is(.urgent, .soon) .stock-expiry-range-head { color: var(--warning); }
-.stock-expiry-range.urgent { border-color: var(--warning-line); background: var(--warning-soft); }
+.stock-expiry-range.urgent { border-color: var(--line-strong); background: var(--warning-soft); }
 .stock-expiry-range ul {
   display: grid;
   gap: var(--s-xs);
@@ -367,23 +509,24 @@
 }
 .stock-expiry-range li button {
   display: flex;
-  width: 100%;
-  min-height: 48px;
+  inline-size: 100%;
+  min-block-size: 48px;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-sm);
-  padding: 7px 0;
+  padding-block: 7px;
+  padding-inline: 0;
   color: var(--ink);
   text-align: start;
-  border-top: 1px solid var(--line);
+  border-block-start: 1px solid var(--line);
 }
 .stock-expiry-range li button span {
-  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 .stock-expiry-range li button small {
   display: block;
-  margin-top: 3px;
+  margin-block-start: 3px;
   color: var(--muted);
   font-size: var(--text-2xs);
 }
@@ -423,15 +566,15 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--s-xs);
-  min-width: 0;
+  min-inline-size: 0;
 }
 .stock-filter-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--s-xs);
-  max-width: 100%;
-  min-height: 36px;
+  max-inline-size: 100%;
+  min-block-size: 36px;
   padding: 4px 10px;
   border: 1px solid var(--brand-line);
   border-radius: var(--radius-pill);
@@ -440,19 +583,19 @@
   font-size: var(--text-xs);
 }
 .stock-filter-chip span {
-  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 .stock-filter-chip svg {
-  width: 14px;
-  height: 14px;
+  inline-size: 14px;
+  block-size: 14px;
 }
 .stock-no-filters {
   color: var(--muted);
   font-size: var(--text-xs);
 }
 .stock-active-filters .stock-clear-filters {
-  min-height: 36px;
+  min-block-size: 36px;
   padding-inline: 12px;
   border: 1px solid var(--line-control);
   color: var(--brand);
@@ -470,7 +613,7 @@
     gap: var(--s-xs);
   }
   .stock-filter-chip {
-    min-height: 40px;
+    min-block-size: 40px;
   }
   .stock-active-filters .stock-clear-filters {
     align-self: flex-start;
@@ -481,17 +624,17 @@
 /* Movement history becomes readable cards on narrow screens; long references wrap
    instead of forcing the whole page wider than the device viewport. */
 .stock-movement-history {
-  min-width: 0;
+  min-inline-size: 0;
 }
 .stock-movement-history .ui-table td {
-  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 .stock-movement-history .stock-product {
-  min-width: 0;
+  min-inline-size: 0;
 }
 .stock-movement-history details {
-  max-width: 100%;
+  max-inline-size: 100%;
 }
 .stock-movement-history details > bdi,
 .stock-movement-history details > small {
@@ -504,7 +647,7 @@
     align-items: start;
   }
   .stock-movement-history .ui-table td {
-    min-width: 0;
+    min-inline-size: 0;
     overflow-wrap: anywhere;
   }
   .stock-movement-history .ui-table td:nth-child(4),
@@ -514,15 +657,15 @@
     background: var(--surface-muted);
   }
   .stock-movement-history details {
-    width: 100%;
-    max-width: none;
+    inline-size: 100%;
+    max-inline-size: none;
   }
   .stock-movement-history details[open] > bdi {
-    margin-top: var(--s-xs);
+    margin-block-start: var(--s-xs);
     font-size: var(--text-2xs);
   }
   .stock-movement-history details[open] > small {
-    margin-top: var(--s-xs);
+    margin-block-start: var(--s-xs);
     white-space: normal;
   }
 }

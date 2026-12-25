@@ -1,10 +1,15 @@
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import { api, login } from '../dashboard';
 import { getErrorMessage, isApiError } from '../lib/errors';
 import { formatNumber } from '../lib/formatters';
 import {
   inventoryOverviewSchema,
+  stockBatchSchema,
   stockMovementHistorySchema,
+  storageLocationType,
 } from '../contracts/inventory';
+import { digits } from '../contracts/shared';
 import type {
   BatchStatus,
   InventoryOverview,
@@ -144,4 +149,98 @@ export function prepare(data: Stock, draft: Draft): { change: Change; review: st
       body: { ...body, locationId, direction: op },
     },
   };
+}
+
+/**
+ * One layout per viewport: the media query result is mirrored into state so a
+ * screen mounts either the table or the card list — never both. Mirrors the
+ * reports workspace hook so every page switches at the same 820px step.
+ */
+export function useNarrow(query = '(max-width: 820px)') {
+  const [narrow, setNarrow] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(query).matches,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return narrow;
+}
+
+/** The two stock location kinds the platform contract accepts. */
+export const locationKinds = { saleable: 'مخزون بيع', quarantine: 'موقع حجر' } as const;
+export type LocationKind = keyof typeof locationKinds;
+
+/** `POST /inventory/locations` returns the created row with a camel-case kind. */
+export const createdLocationSchema = z.object({
+  id: z.string(),
+  branchId: z.string(),
+  code: z.string(),
+  name: z.string(),
+  locationType: storageLocationType,
+});
+export const createdLocationResponse = z.object({ location: createdLocationSchema });
+export type CreatedLocation = z.infer<typeof createdLocationSchema>;
+
+/**
+ * Local plan for the one write this page adds: the server accepts `inventory.adjust`
+ * and an idempotency key, normalises the code to upper case, and audits the creation.
+ */
+export function locationPlan(kind: string, code: string, name: string) {
+  const normalizedCode = code.trim().toUpperCase();
+  const displayName = name.trim();
+  if (!normalizedCode || normalizedCode.length > 64)
+    throw new Error('أدخل رمزًا للموقع لا يقل عن حرف ولا يتجاوز 64 حرفًا.');
+  if (!displayName || displayName.length > 128)
+    throw new Error('أدخل اسمًا للموقع لا يتجاوز 128 حرفًا.');
+  if (!Object.hasOwn(locationKinds, kind)) throw new Error('اختر نوع الموقع المخزني.');
+  return {
+    change: {
+      method: 'POST' as const,
+      path: '/inventory/locations',
+      body: { code: normalizedCode, name: displayName, locationType: kind },
+    },
+    review: [
+      `${displayName} · ${normalizedCode}`,
+      `النوع: ${locationKinds[kind as LocationKind]}`,
+      normalizedCode === code.trim()
+        ? 'سيُسجَّل الموقع في سجل الفرع ويظهر فورًا في القوائم.'
+        : `سيُسجَّل الرمز بحروف كبيرة: ${normalizedCode}`,
+    ],
+  };
+}
+
+/** `GET /inventory/batches?productId=` also carries the batch purchase cost. */
+export const productBatchSchema = stockBatchSchema.extend({
+  original_unit_cost_scaled: digits,
+});
+export const productBatchesSchema = z.object({ batches: z.array(productBatchSchema) });
+export type ProductBatch = z.infer<typeof productBatchSchema>;
+
+/** One request per opened product, never one per table row. */
+export async function batchesFor(productId: string) {
+  const result = productBatchesSchema.parse(
+    await api.request('/inventory/batches?productId=' + encodeURIComponent(productId)),
+  );
+  if (result.batches.some((batch) => batch.product_id !== productId))
+    throw new Error('تغيّر الصنف المعروض. أعد تحميل الصفحة.');
+  return result.batches;
+}
+
+/** Six-decimal scaled unit cost shown without inventing a currency for the branch. */
+export function scaledCost(value: string) {
+  const scaled = BigInt(value);
+  const whole = scaled / 1000000n;
+  const fraction = (scaled % 1000000n)
+    .toString()
+    .padStart(6, '0')
+    .replace(/0+$/, '');
+  return fraction ? `${formatNumber(whole)}.${fraction}` : formatNumber(whole);
 }

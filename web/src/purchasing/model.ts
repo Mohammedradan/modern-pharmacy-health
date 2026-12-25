@@ -192,13 +192,24 @@ async function read<T extends { branchId: string }>(branch: string, path: string
 export async function load(mode: Mode, branch: string, permissions: string[]) {
   const can = (code: string) => permissions.includes(code);
   const finance = mode === 'purchasing';
-  const [stock, i, p, r] = await Promise.all([
+  // Receiving also surfaces the posted supplier receipts that still have no
+  // invoice. The server gates that workspace on `inventory.read` plus
+  // `purchasing.invoice.post`, so the page asks only when both are granted.
+  const invoicing = !finance && can('inventory.read') && can('purchasing.invoice.post');
+  const [stock, awaiting, i, p, r] = await Promise.all([
     finance ? null : read(branch, '/inventory/receiving-context', receiving),
+    invoicing ? read(branch, '/purchase-receipts', eligible) : null,
     finance && can('purchasing.invoice.read') ? read(branch, '/purchase-invoices', bills) : null,
     finance && can('purchasing.payment.read') ? read(branch, '/supplier-payments', payments) : null,
     finance && can('purchasing.return.read') ? read(branch, '/supplier-returns', returns) : null,
   ]);
-  return { stock, bills: i?.invoices, payments: p?.payments, returns: r?.returns };
+  return {
+    stock,
+    ready: awaiting,
+    bills: i?.invoices,
+    payments: p?.payments,
+    returns: r?.returns,
+  };
 }
 export type Data = Awaited<ReturnType<typeof load>>;
 export async function invoiceOptions(branch: string) {
@@ -209,6 +220,9 @@ export async function invoiceOptions(branch: string) {
   return { ...result, suppliers: directory.suppliers.filter((s) => s.isActive) };
 }
 export const paymentOptions = (branch: string) => read(branch, '/payment-methods', methods);
+/** Minor units in the branch currency, for the read-only receiving summary. */
+export const moneyText = (currency: { code: string; scale: number }, minor: string) =>
+  amount(minor, currency.scale, currency.code);
 /** Six-decimal scaled unit cost expressed in the currency's minor units. */
 export function baseCost(scaled: string, scale: number) {
   const divisor = 10n ** BigInt(6 - scale);
