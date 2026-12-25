@@ -323,7 +323,11 @@ export function createAdminHttpHandlers(db, {
           workspace:query.workspace==='1',
           actorUserId: identity.userId, branchId: branch.id,
           tab: typeof query.tab === 'string' ? query.tab : '',
-          from: query.from, to: query.to, now: clock().toISOString()
+          from: query.from, to: query.to, now: clock().toISOString(),
+          // Optional read filters (employee, supplier, category, payment method,
+          // order status) and the option lists that only a JSON response carries:
+          // a CSV download never pays for them.
+          filters: query, includeOptions: query.format !== 'csv'
         });
         if (query.format === 'csv') {
           const csv = toCsv(reportCsvRows(report));
