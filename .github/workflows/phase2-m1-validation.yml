@@ -84,9 +84,20 @@ jobs:
         working-directory: server
         run: node --test browser-tests/react-rtl-browser.e2e.mjs
 
-      - name: Run T6 RTL responsive browser acceptance
+      - name: Run T6 RTL responsive browser acceptance and dialog audit
         working-directory: server
+        env:
+          PHARMACY_DIALOG_ARTIFACT_DIR: ${{ runner.temp }}/pharmacy-dialog-audit
         run: node --test browser-tests/platform-rtl-browser.e2e.mjs
+
+      - name: Upload dialog screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pharmacy-dialog-audit
+          path: ${{ runner.temp }}/pharmacy-dialog-audit/*.png
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Security suite evidence (M10.3 named list)
         working-directory: server
