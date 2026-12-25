@@ -1,22 +1,25 @@
 import { afterEach, it, expect, vi } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   actions,
   base,
   changes,
   connection,
+  matchesQuick,
   needsReply,
   parseInbox,
+  quickCounts,
   type Context,
   type Detail,
 } from '../src/support/model';
-import { Thread } from '../src/support/Support';
+import { Board, Thread, TicketRow } from '../src/support/Support';
 import { api } from '../src/dashboard';
 vi.mock('../src/dashboard', () => ({ api: { request: vi.fn() } }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  Reflect.deleteProperty(window, 'matchMedia');
 });
 const patient: Context = { viewer: 'patient', branch: null, permissions: [] };
 const agent: Context = { viewer: 'agent', branch: 'b', permissions: ['support.manage', 'support.reply'] };
@@ -118,4 +121,146 @@ it('keeps resolved tickets read-only for the customer', () => {
   render(<Thread ctx={patient} ticket={{ ...ticket, status: 'resolved' }} busy={false} submit={vi.fn()} />);
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
+});
+
+const row = (id: string, status: Detail['status'], extra: Partial<Detail> = {}): Detail => ({
+  ...ticket,
+  id,
+  status,
+  subject: 'Subject ' + id,
+  messages: [],
+  ...extra,
+});
+function deskInbox() {
+  return {
+    viewerId: 'agent',
+    branchId: 'b',
+    treatmentUnread: null,
+    detail: null,
+    tickets: [
+      row('a', 'open'),
+      row('w', 'in_progress'),
+      row('c', 'waiting_customer'),
+      row('r', 'resolved'),
+      row('x', 'closed'),
+    ],
+  };
+}
+function narrowViewport() {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }),
+  });
+}
+it('counts the quick filters from the payload and keeps the session marker honest', () => {
+  const tickets = deskInbox().tickets;
+  expect(quickCounts(tickets, true, [])).toEqual({
+    all: 5,
+    needs: 1,
+    in_progress: 1,
+    waiting_customer: 1,
+    done: 2,
+    fresh: 0,
+  });
+  // A customer needs to act on tickets the staff is waiting on, never on 'open'.
+  expect(quickCounts(tickets, false, [])).toMatchObject({ needs: 1 });
+  expect(matchesQuick(tickets[0]!, 'needs', true, [])).toBe(true);
+  expect(matchesQuick(tickets[0]!, 'needs', false, [])).toBe(false);
+  expect(matchesQuick(tickets[3]!, 'done', true, [])).toBe(true);
+  expect(matchesQuick(tickets[4]!, 'done', true, [])).toBe(true);
+  expect(quickCounts(tickets, true, ['c'])).toMatchObject({ fresh: 1 });
+  expect(matchesQuick(tickets[0]!, 'fresh', true, ['c'])).toBe(false);
+  expect(matchesQuick(tickets[1]!, '', true, ['c'])).toBe(true);
+});
+it('shows the linked customer, order and phone on the queue row', () => {
+  const ui = render(
+    <TicketRow
+      ticket={{ ...ticket, customerName: 'سالم', orderNumber: 'ORD-2026-0001', customerPhone: '+967 777 123 456' }}
+      selected={false}
+      busy={false}
+      fresh
+      onSelect={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('سالم')).toBeTruthy();
+  expect(screen.getByText('ORD-2026-0001').closest('bdi')?.getAttribute('dir')).toBe('ltr');
+  expect(screen.getByText('+967 777 123 456').closest('bdi')?.getAttribute('dir')).toBe('ltr');
+  expect(screen.getByText('تحديث')).toBeTruthy();
+  const button = screen.getByRole('button');
+  expect(button.getAttribute('aria-pressed')).toBe('false');
+  expect(button.textContent).toContain('Training');
+  ui.rerender(
+    <TicketRow ticket={{ ...ticket, customerName: 'سالم' }} selected busy={false} fresh={false} onSelect={vi.fn()} />,
+  );
+  // The phone is optional: the customer view keeps the row without it.
+  expect(screen.queryByText(/هاتف/)).toBeNull();
+  expect(screen.getByRole('button').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByText('تحديث')).toBeNull();
+});
+it('shows the same linkage and an isolated date in the conversation header', () => {
+  render(
+    <Thread
+      ctx={agent}
+      ticket={{ ...ticket, customerName: 'سالم', orderNumber: 'ORD-1', customerPhone: '+967 700 000 001' }}
+      busy={false}
+      submit={vi.fn()}
+    />,
+  );
+  const meta = document.querySelector('.desk-meta');
+  expect(meta?.textContent).toContain('سالم');
+  expect(screen.getByText('ORD-1').closest('bdi')?.getAttribute('dir')).toBe('ltr');
+  expect(screen.getByText('+967 700 000 001').closest('bdi')?.getAttribute('dir')).toBe('ltr');
+  expect(document.querySelector('.desk-bubble small bdi')?.getAttribute('dir')).toBe('ltr');
+});
+it('filters the queue with in-memory chips without asking the server again', async () => {
+  const user = userEvent.setup(),
+    payload = deskInbox();
+  const request = vi.mocked(api.request).mockResolvedValue(payload);
+  render(<Board ctx={agent} />);
+  const group = await screen.findByRole('group', { name: 'فلاتر سريعة' });
+  expect(request).toHaveBeenCalledTimes(1);
+  const chip = (label: string) => within(group).getByRole('button', { name: new RegExp(label) });
+  expect(chip('الكل').textContent).toContain('5');
+  expect(chip('بحاجة لردّي').textContent).toContain('1');
+  expect(chip('قيد المتابعة').textContent).toContain('1');
+  expect(chip('بانتظار العميل').textContent).toContain('1');
+  expect(chip('منتهية').textContent).toContain('2');
+  expect(chip('تحديثات جديدة').textContent).toContain('0');
+  await user.click(chip('منتهية'));
+  expect(chip('منتهية').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Subject r')).toBeTruthy();
+  expect(screen.getByText('Subject x')).toBeTruthy();
+  expect(screen.queryByText('Subject a')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByText('مسح الفلاتر'));
+  expect(screen.getByText('Subject a')).toBeTruthy();
+  expect(chip('الكل').getAttribute('aria-pressed')).toBe('true');
+  expect(request).toHaveBeenCalledTimes(1);
+});
+it('mounts one organised pane below 820px instead of duplicating the board', async () => {
+  narrowViewport();
+  const user = userEvent.setup(),
+    payload = deskInbox();
+  vi.mocked(api.request).mockImplementation(async (path: string) => {
+    const selected = /selected=([^&]+)/.exec(String(path))?.[1] ?? '';
+    return { ...payload, detail: selected ? (payload.tickets.find((t) => t.id === selected) ?? null) : null };
+  });
+  render(<Board ctx={agent} />);
+  await screen.findByRole('group', { name: 'فلاتر سريعة' });
+  expect(screen.queryByText('اختر تذكرة لعرض المحادثة')).toBeNull();
+  await user.click(screen.getByRole('button', { name: /Subject a/ }));
+  expect(await screen.findByRole('button', { name: 'العودة للقائمة' })).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'فلاتر سريعة' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'العودة للقائمة' }));
+  expect(await screen.findByRole('group', { name: 'فلاتر سريعة' })).toBeTruthy();
 });
