@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { Button, Notice, SelectField, SearchField } from '../ui/controls';
-import { confirmAction } from '../ui/confirm';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
 import { writer } from '../command';
 import { amount } from '../directory/model';
@@ -252,38 +251,62 @@ export function Entry({
   children,
 }: Review & { build: (f: Record<string, string>) => Plan; children: ReactNode }) {
   const [error, fail] = useState('');
+  const [pending, setPending] = useState<Plan>();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const fields: Record<string, string> = {};
+      new FormData(event.currentTarget).forEach((v, k) => {
+        fields[k] = String(v).trim();
+        if (String(v) && !fields[k]) throw new Error('أدخل قيمة غير فارغة.');
+      });
+      fail('');
+      const plan = build(fields);
+      // A caution such as a short expiry is confirmed inside this dialog body,
+      // never by a second modal: `dialog[open]` stays at one throughout.
+      if (plan.warning) {
+        setPending(plan);
+        return;
+      }
+      review(plan);
+    } catch (cause) {
+      fail(message(cause));
+    }
+  }
   return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        try {
-          const fields: Record<string, string> = {};
-          new FormData(e.currentTarget).forEach((v, k) => {
-            fields[k] = String(v).trim();
-            if (String(v) && !fields[k]) throw new Error('أدخل قيمة غير فارغة.');
-          });
-          fail('');
-          const plan = build(fields);
-          if (
-            plan.warning &&
-            !(await confirmAction(plan.warning.message, {
-              title: plan.warning.title,
-              confirmLabel: plan.warning.confirmLabel,
-              cancelLabel: 'مراجعة التاريخ',
-              ...(plan.warning.tone ? { tone: plan.warning.tone } : {}),
-            }))
-          )
-            return;
-          review(plan);
-        } catch (e) {
-          fail(message(e));
-        }
-      }}
-    >
-      <div className="su-fields">{children}</div>
-      {error && <Notice kind="error">{error}</Notice>}
-      <Button type="submit">مراجعة العملية</Button>
-    </form>
+    <>
+      <form
+        onSubmit={submit}
+        onChange={() => {
+          if (pending) setPending(undefined);
+        }}
+      >
+        <div className="su-fields">{children}</div>
+        {error && <Notice kind="error">{error}</Notice>}
+        <Button type="submit">مراجعة العملية</Button>
+      </form>
+      {pending?.warning && (
+        <section className="su-guard" role="alert" aria-label={pending.warning.title}>
+          <strong>{pending.warning.title}</strong>
+          <p>{pending.warning.message}</p>
+          <div className="su-actions">
+            <Button
+              onClick={() => {
+                const plan = pending;
+                setPending(undefined);
+                review(plan);
+              }}
+            >
+              {pending.warning.confirmLabel}
+            </Button>
+            {/* An accidental Enter must review the date, never accept it. */}
+            <Button className="quiet" autoFocus onClick={() => setPending(undefined)}>
+              مراجعة التاريخ
+            </Button>
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 export function Field({

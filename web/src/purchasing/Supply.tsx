@@ -5,6 +5,7 @@ import {
   load,
   message,
   format,
+  moneyText,
   totals,
   sources,
   today,
@@ -15,6 +16,7 @@ import {
   type Payment,
   type Returned,
 } from './model';
+import { useNarrow } from '../inventory/model';
 import { Editor, type Task } from './Editor';
 import { formatDateTime } from '../lib/formatters';
 import { pageTitleForPath } from '../lib/page-titles';
@@ -41,27 +43,65 @@ const status = (s: string) => (
     {s}
   </span>
 );
+/**
+ * Below 820px the same columns mount as one stacked card per record, so a single
+ * layout exists in the DOM at any width and no value is announced twice.
+ */
+function Cards<T extends { id: string }>({
+  name,
+  rows,
+  columns,
+}: {
+  name: string;
+  rows: T[];
+  columns: Column<T>[];
+}) {
+  if (!rows.length) return <Notice kind="empty">لا توجد سجلات مطابقة.</Notice>;
+  return (
+    <ul className="su-cards" aria-label={name}>
+      {rows.map((row) => (
+        <li key={row.id}>
+          <dl>
+            {columns.map((column) => (
+              <div key={column.label}>
+                <dt>{column.label}</dt>
+                <dd>{column.cell(row)}</dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
 function Register<T extends { id: string }>({
   rows,
   columns,
   name,
+  narrow,
 }: {
   rows: T[];
   columns: Column<T>[];
   name: string;
+  narrow: boolean;
 }) {
   const [page, set] = useState(1);
   const pages = Math.ceil(rows.length / 10),
-    current = Math.min(page, pages || 1);
+    current = Math.min(page, pages || 1),
+    visible = rows.slice((current - 1) * 10, current * 10);
   return (
     <>
-      <DataTable
-        label={name}
-        empty="لا توجد سجلات مطابقة."
-        rows={rows.slice((current - 1) * 10, current * 10)}
-        rowKey={(r) => r.id}
-        columns={columns}
-      />
+      {narrow ? (
+        <Cards name={name} rows={visible} columns={columns} />
+      ) : (
+        <DataTable
+          label={name}
+          empty="لا توجد سجلات مطابقة."
+          rows={visible}
+          rowKey={(r) => r.id}
+          columns={columns}
+        />
+      )}
       <Pagination page={current} pages={pages} onChange={set} />
     </>
   );
@@ -127,7 +167,9 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
   }
   const matches = (...parts: (string | null)[]) =>
     parts.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  const narrow = useNarrow();
   const stock = data?.stock,
+    ready = data?.ready ?? null,
     all = data?.bills ?? [],
     bills = all.filter(
       (b) => matches(b.invoice_number, b.supplier_name) && (!filter || state(b) === filter),
@@ -213,6 +255,43 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
               ))}
             </section>
           )}
+          {receiving && ready && (
+            <section className="su-ready" aria-label="سندات مرحّلة جاهزة للفوترة">
+              <div className="su-ready-head">
+                <div>
+                  <h2>سندات مرحّلة جاهزة للفوترة</h2>
+                  <small>
+                    سندات مورد رُحّلت ولم تصدر لها فاتورة · قراءة فقط من صفحة الاستلام.
+                  </small>
+                </div>
+                <a href="/app/purchasing">إصدار الفاتورة من المشتريات</a>
+              </div>
+              {ready.receipts.length ? (
+                <ul className="su-ready-list">
+                  {ready.receipts.map((row) => (
+                    <li key={row.id}>
+                      <span>
+                        <b>
+                          <bdi>{row.receiptNumber}</bdi>
+                        </b>
+                        <small>
+                          <bdi>{row.receivedAt.slice(0, 10)}</bdi> · {row.lineCount} بنود
+                        </small>
+                      </span>
+                      <span className="su-ready-value">
+                        <small>قيمة المقبول</small>
+                        <b>
+                          <bdi>{moneyText(ready.currency, row.totalMinor)}</bdi>
+                        </b>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="su-note">لا توجد سندات بانتظار الفوترة.</p>
+              )}
+            </section>
+          )}
           <section className="panel">
             <div className="su-tabs">
               {tabs.map((t) => (
@@ -254,6 +333,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
             <div key={tab + query + filter}>
               {stock ? (
                 <Register<Receipt>
+                  narrow={narrow}
                   name={labels[tab]}
                   rows={receipts}
                   columns={[
@@ -274,6 +354,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                 />
               ) : tab === 'bills' ? (
                 <Register<Bill>
+                  narrow={narrow}
                   name={labels[tab]}
                   rows={bills}
                   columns={[
@@ -289,6 +370,20 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                     { label: 'المورد', cell: (b) => b.supplier_name },
                     { label: 'الإجمالي', cell: (b) => price(b, b.total_minor) },
                     { label: 'المتبقي', cell: (b) => price(b, b.outstanding_minor) },
+                    {
+                      // Both figures are already on the invoice list contract.
+                      label: 'التسوية',
+                      cell: (b) => (
+                        <span className="su-settle">
+                          <small>
+                            مسدّد <bdi>{format(b, b.paid_minor)}</bdi>
+                          </small>
+                          <small>
+                            مرتجع <bdi>{format(b, b.returned_minor)}</bdi>
+                          </small>
+                        </span>
+                      ),
+                    },
                     { label: 'الحالة', cell: (b) => status(state(b)) },
                     {
                       label: 'الإجراء',
@@ -302,6 +397,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                 />
               ) : tab === 'payments' ? (
                 <Register<Payment>
+                  narrow={narrow}
                   name={labels[tab]}
                   rows={(data.payments ?? []).filter((p) =>
                     matches(p.supplier_name, p.external_reference),
@@ -323,6 +419,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                 />
               ) : (
                 <Register<Returned>
+                  narrow={narrow}
                   name={labels[tab]}
                   rows={(data.returns ?? []).filter((r) =>
                     matches(r.supplier_name, r.invoice_number, r.return_number, r.reason),
@@ -347,6 +444,12 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                     },
                   ]}
                 />
+              )}
+              {tab === 'returns' && (
+                <p className="su-note">
+                  المرتجع يخرج المخزون فور الترحيل ويُسجَّل في سجل المورد؛ ولا يتضمن عقد قائمة
+                  المرتجعات رقم حركة المخزون، فيُتابع أثرها من صفحة المخزون.
+                </p>
               )}
             </div>
           </section>

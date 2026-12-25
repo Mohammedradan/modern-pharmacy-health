@@ -1,16 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination, type Column } from '../ui/data';
+import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
+import { writer } from '../command';
+import { isApiError } from '../lib/errors';
 import {
   type Balance,
   type Batch,
   type History,
+  type LocationKind,
+  type ProductBatch,
   type Stock,
-  readStock,
-  movements,
+  batchesFor,
+  createdLocationResponse,
   fmt,
-  types,
+  locationKinds,
+  locationPlan,
   message,
+  movements,
+  readStock,
+  scaledCost,
+  types,
+  useNarrow,
 } from './model';
 import { MovementDialog, type Action } from './MovementDialog';
 import { formatArabicCount, formatDateTime } from '../lib/formatters';
@@ -208,6 +219,300 @@ function Log({
   );
 }
 
+/**
+ * One mounted layout per viewport: the same columns render as a table at 1440
+ * and as stacked cards below 820px, never both, so no value is announced twice.
+ */
+function Records<T>({
+  narrow,
+  label,
+  rows,
+  columns,
+  rowKey,
+  empty,
+}: {
+  narrow: boolean;
+  label: string;
+  rows: readonly T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string;
+  empty: string;
+}) {
+  if (!rows.length) return <Notice kind="empty">{empty}</Notice>;
+  if (!narrow)
+    return <DataTable label={label} rows={rows} columns={columns} rowKey={rowKey} empty={empty} />;
+  return (
+    <ul className="stock-records" aria-label={label}>
+      {rows.map((row) => (
+        <li key={rowKey(row)}>
+          <dl>
+            {columns.map((column) => (
+              <div key={column.label}>
+                <dt>{column.label}</dt>
+                <dd>{column.cell(row)}</dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The stock-location creation the contract already supports for
+ * `inventory.adjust`. The action row sits in the frame footer and the submit
+ * button is attached to the form by id, so the dialog never stacks a second one.
+ */
+function LocationDialog({
+  branchId,
+  close,
+  done,
+}: {
+  branchId: string;
+  close: () => void;
+  done: () => void;
+}) {
+  const formId = useId();
+  const [draft, setDraft] = useState({ code: '', name: '', type: 'saleable' as LocationKind });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [write] = useState(() => writer(branchId));
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const plan = locationPlan(draft.type, draft.code, draft.name);
+      await write(plan.change, (value) => {
+        const { location } = createdLocationResponse.parse(value);
+        if (location.branchId !== branchId) throw new Error('تغيّر الفرع النشط. أعد تحميل الصفحة.');
+      });
+      done();
+    } catch (cause) {
+      setError(
+        isApiError(cause) && cause.status === 409
+          ? 'يوجد موقع مخزني بالرمز نفسه في الفرع. اختر رمزًا آخر.'
+          : message(cause),
+      );
+      setBusy(false);
+    }
+  }
+  return (
+    <DialogFrame
+      className="stock-dialog"
+      title="موقع مخزني جديد"
+      icon="branches"
+      busy={busy}
+      onClose={close}
+      footer={
+        <DialogActions>
+          <Button icon="check" type="submit" form={formId} disabled={busy}>
+            {busy ? 'جارٍ الحفظ…' : 'إنشاء الموقع'}
+          </Button>
+          <DialogCancel disabled={busy} />
+        </DialogActions>
+      }
+    >
+      <small>الموقع يظهر مباشرة في أرصدة الفرع وقوائم الاستلام والتحويل.</small>
+      <form id={formId} onSubmit={submit}>
+        <label>
+          رمز الموقع
+          <input
+            name="code"
+            required
+            maxLength={64}
+            dir="ltr"
+            value={draft.code}
+            onChange={(event) => {
+              setError('');
+              setDraft({ ...draft, code: event.target.value });
+            }}
+          />
+        </label>
+        <label>
+          اسم الموقع
+          <input
+            name="name"
+            required
+            maxLength={128}
+            value={draft.name}
+            onChange={(event) => {
+              setError('');
+              setDraft({ ...draft, name: event.target.value });
+            }}
+          />
+        </label>
+        <label>
+          نوع الموقع
+          <select
+            name="type"
+            value={draft.type}
+            onChange={(event) => {
+              setError('');
+              setDraft({ ...draft, type: event.target.value as LocationKind });
+            }}
+          >
+            {Object.entries(locationKinds).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+      </form>
+    </DialogFrame>
+  );
+}
+
+/**
+ * One read-only panel per opened product: the balances already loaded with the
+ * overview, the batch purchase cost in a single `batches?productId=` request,
+ * and the existing movement history. Nothing is fetched per row.
+ */
+function ItemDetail({
+  data,
+  productId,
+  name,
+  sku,
+  close,
+}: {
+  data: Stock;
+  productId: string;
+  name: string;
+  sku: string;
+  close: () => void;
+}) {
+  const [batches, setBatches] = useState<ProductBatch[]>();
+  const [history, setHistory] = useState<History>();
+  const [error, setError] = useState('');
+  const branchId = data.branchId;
+  useEffect(() => {
+    let live = true;
+    setBatches(undefined);
+    setHistory(undefined);
+    setError('');
+    Promise.all([batchesFor(productId), movements(branchId, sku, '', '', 1)])
+      .then(([rows, log]) => {
+        if (!live) return;
+        setBatches(rows);
+        setHistory(log);
+      })
+      .catch((cause) => {
+        if (live) setError(message(cause));
+      });
+    return () => {
+      live = false;
+    };
+  }, [branchId, productId, sku]);
+  const balances = data.balances.filter((row) => row.product_id === productId);
+  return (
+    <DialogFrame
+      className="stock-dialog stock-detail"
+      title="تفاصيل الصنف"
+      icon="pill"
+      dismissible
+      onClose={close}
+    >
+      <small>
+        {name} · <bdi>{sku}</bdi>
+      </small>
+      {error ? (
+        <Notice kind="error">{error}</Notice>
+      ) : !batches || !history ? (
+        <Notice kind="loading">تحميل تفاصيل الصنف…</Notice>
+      ) : (
+        <>
+          <section className="stock-detail-block">
+            <h3>أرصدة المواقع</h3>
+            {balances.length ? (
+              <ul className="stock-detail-list">
+                {balances.map((row) => (
+                  <li key={row.batch_id + ':' + row.location_id}>
+                    <span>
+                      {row.location_name}
+                      <small>
+                        <bdi>{row.location_code}</bdi>
+                      </small>
+                    </span>
+                    <span className="stock-detail-value">
+                      <small>المتاح</small>
+                      <b>
+                        <bdi>{fmt(row.available_base)}</bdi>
+                      </b>
+                    </span>
+                    <span className={'stock-status ' + stateOf(row)}>{states[stateOf(row)]}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="stock-detail-empty">لا يوجد رصيد لهذا الصنف في مواقع الفرع.</p>
+            )}
+          </section>
+          <section className="stock-detail-block">
+            <h3>الدفعات وسعر الشراء</h3>
+            <p className="stock-detail-empty">
+              سعر الشراء من سجل الدفعة الأصلي للوحدة الأساس، بست خانات عشرية، ولا يُعاد حسابه هنا.
+            </p>
+            <ul className="stock-detail-list">
+              {batches.map((row) => (
+                <li key={row.id}>
+                  <span>
+                    <b>
+                      <bdi>{row.batch_number ?? 'بلا رقم'}</bdi>
+                    </b>
+                    <small>
+                      <bdi>{row.expiry_date ?? 'دون تاريخ'}</bdi>
+                    </small>
+                  </span>
+                  <span className="stock-detail-value">
+                    <small>المتاح</small>
+                    <b>
+                      <bdi>{fmt(row.available_base)}</bdi> {row.unit}
+                    </b>
+                  </span>
+                  <span className="stock-detail-value">
+                    <small>سعر الشراء</small>
+                    <b>
+                      <bdi>{scaledCost(row.original_unit_cost_scaled)}</bdi>
+                    </b>
+                  </span>
+                  <span className={'stock-status ' + stateOf(row)}>{states[stateOf(row)]}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="stock-detail-block">
+            <h3>آخر الحركات</h3>
+            {history.rows.length ? (
+              <ul className="stock-detail-list">
+                {history.rows.slice(0, 5).map((row) => (
+                  <li key={row.id}>
+                    <span>
+                      {types[row.type]}
+                      <small>{formatDateTime(row.postedAt)}</small>
+                    </span>
+                    <span className="stock-detail-value">
+                      <small>الكمية</small>
+                      <b>
+                        <bdi>{fmt(row.quantity)}</bdi> {row.unit}
+                      </b>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="stock-detail-empty">لا توجد حركات مسجلة لهذا الصنف.</p>
+            )}
+          </section>
+        </>
+      )}
+    </DialogFrame>
+  );
+}
+
 type Props = { branchId: string; branchName: string; canAdjust: boolean };
 export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
   const [data, setData] = useState<Stock>();
@@ -215,6 +520,9 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
   const [notice, setNotice] = useState('');
   const [version, reload] = useState(0);
   const [action, setAction] = useState<Action>();
+  const [adding, setAdding] = useState(false);
+  const [detail, setDetail] = useState<{ productId: string; name: string; sku: string }>();
+  const narrow = useNarrow();
   const [tab, setTab] = useState<Tab>('balances');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
@@ -254,6 +562,7 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
   }, [branchId, version]);
   function refresh(success: string) {
     setAction(undefined);
+    setAdding(false);
     setNotice(success);
     setData(undefined);
     setPage(1);
@@ -320,13 +629,24 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
       label: 'الفعلي',
       cell: (r) => (
         <>
-          {fmt(r.on_hand_base)}
+          <bdi>{fmt(r.on_hand_base)}</bdi>
           <small>{'id' in r ? r.unit : byBatch.get(r.batch_id)?.unit}</small>
         </>
       ),
     },
-    { label: 'المحجوز', cell: (r) => fmt(r.reserved_base) },
-    { label: 'المتاح', cell: (r) => <b className="stock-count">{fmt(r.available_base)}</b> },
+    { label: 'المحجوز', cell: (r) => <bdi>{fmt(r.reserved_base)}</bdi> },
+    { label: 'المتاح', cell: (r) => <b className="stock-count"><bdi>{fmt(r.available_base)}</bdi></b> },
+    {
+      label: 'التفاصيل',
+      cell: (r) => (
+        <button
+          className="stock-link"
+          onClick={() => setDetail({ productId: r.product_id, name: r.product_name, sku: r.sku })}
+        >
+          تفاصيل الصنف
+        </button>
+      ),
+    },
   ];
   if (canAdjust)
     columns.push({
@@ -435,7 +755,17 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         </div>
       </div>
       {notice && <Notice kind="success">{notice}</Notice>}
-      {canAdjust && data.locations.length < 2 && <small>يلزم موقعان نشطان في الفرع لإجراء تحويل.</small>}
+      {canAdjust && data.locations.length < 2 && (
+        <div className="stock-location-hint" role="group" aria-label="إنشاء موقع مخزني">
+          <small>
+            يلزم موقعان نشطان في الفرع لإجراء تحويل.
+            {data.locations.length < 1 && ' لا يوجد موقع نشط بعد؛ أنشئ أول موقع لبدء الاستلام.'}
+          </small>
+          <Button icon="plus" className="quiet" onClick={() => setAdding(true)}>
+            إضافة موقع مخزني
+          </Button>
+        </div>
+      )}
       <div className="stock-cards">
         {cards.map(([key, icon, label, value]) => (
           <button
@@ -562,7 +892,8 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
         ) : (
           <>
             {tab === 'alerts' ? (
-              <DataTable
+              <Records
+                narrow={narrow}
                 label="التنبيهات"
                 rows={alerts.slice((page - 1) * 12, page * 12)}
                 rowKey={(r) => r.kind + ':' + (r.batchId ?? r.sku)}
@@ -607,7 +938,8 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
                 ]}
               />
             ) : (
-              <DataTable
+              <Records
+                narrow={narrow}
                 label={tabs[tab]}
                 rows={stockRows.slice((page - 1) * 12, page * 12)}
                 rowKey={(r) => ('id' in r ? r.id : r.batch_id + ':' + r.location_id)}
@@ -619,6 +951,22 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
           </>
         )}
       </section>
+      {adding && canAdjust && (
+        <LocationDialog
+          branchId={branchId}
+          close={() => setAdding(false)}
+          done={() => refresh('تم إنشاء الموقع المخزني.')}
+        />
+      )}
+      {detail && (
+        <ItemDetail
+          data={data}
+          productId={detail.productId}
+          name={detail.name}
+          sku={detail.sku}
+          close={() => setDetail(undefined)}
+        />
+      )}
       {action && canAdjust && (
         <MovementDialog
           action={action}

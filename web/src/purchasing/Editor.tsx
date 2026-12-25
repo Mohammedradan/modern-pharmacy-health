@@ -255,6 +255,8 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
     );
   else if (kind === 'invoice' || kind === 'payment' || kind === 'return')
     content = <FinanceForm branch={branch} kind={kind} bill={b} review={review} can={can} />;
+  // Review actions live in the frame footer so they stay visible while the
+  // summary scrolls; a confirmation never opens a second dialog.
   return (
     <DialogFrame
       title={plan ? 'مراجعة العملية' : titles[kind]}
@@ -263,6 +265,25 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
       dismissible={(kind === 'bill' || kind === 'receipt') && !plan}
       guard={guard}
       scrollKey={plan ?? step}
+      footer={
+        plan ? (
+          <DialogActions>
+            <Button disabled={busy} onClick={submit}>
+              {busy ? 'جارٍ التنفيذ…' : error ? 'إعادة المحاولة' : 'تأكيد العملية'}
+            </Button>
+            <Button
+              className="quiet"
+              disabled={busy}
+              onClick={() => {
+                review(undefined);
+                fail('');
+              }}
+            >
+              رجوع
+            </Button>
+          </DialogActions>
+        ) : undefined
+      }
       onClose={close}
     >
       <small>
@@ -305,21 +326,6 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
             </p>
           ))}
           {error && <Notice kind="error">{error}</Notice>}
-          <DialogActions>
-            <Button disabled={busy} onClick={submit}>
-              {busy ? 'جارٍ التنفيذ…' : error ? 'إعادة المحاولة' : 'تأكيد العملية'}
-            </Button>
-            <Button
-              className="quiet"
-              disabled={busy}
-              onClick={() => {
-                review(undefined);
-                fail('');
-              }}
-            >
-              رجوع
-            </Button>
-          </DialogActions>
         </>
       )}
     </DialogFrame>

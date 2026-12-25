@@ -19,7 +19,7 @@
 }
 .supply h1,
 .su-head h2 {
-  margin: 0 0 6px;
+  margin-block: 0 6px;
   font-size: var(--text-display);
   font-weight: 800;
 }
@@ -32,8 +32,8 @@
   font-size: var(--text-xs);
 }
 .supply svg {
-  width: 20px;
-  height: 20px;
+  inline-size: 20px;
+  block-size: 20px;
   vertical-align: middle;
 }
 .su-metrics {
@@ -52,8 +52,8 @@
 .su-metrics span {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  inline-size: 38px;
+  block-size: 38px;
   background: var(--info-soft);
   color: var(--info);
   border-radius: var(--radius-panel);
@@ -72,22 +72,22 @@
   background: var(--warning-soft);
 }
 .su-metrics strong {
-  width: 100%;
+  inline-size: 100%;
   font-size: clamp(16px, 1.4vw, 21px);
 }
 .su-tabs {
-  border-bottom: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
   padding: 4px 18px 0;
 }
 .su-tabs button {
   background: none;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-block-end: 3px solid transparent;
   color: var(--muted);
   font: inherit;
   cursor: pointer;
   padding: 14px 8px;
-  min-height: 48px;
+  min-block-size: 48px;
 }
 .su-tabs b {
   background: var(--surface-muted);
@@ -120,15 +120,15 @@
   background: var(--danger-soft);
 }
 .su-dialog.ui-dialog {
-  width: min(620px, 94vw);
+  inline-size: min(620px, 94vw);
 }
 .su-dialog small {
   color: var(--muted);
   display: block;
-  margin-bottom: 10px;
+  margin-block-end: 10px;
 }
 .su-dialog .su-actions {
-  padding-top: 16px;
+  padding-block-start: 16px;
 }
 .su-dialog .su-line,
 .su-chip {
@@ -144,16 +144,16 @@
   display: grid;
   gap: var(--s-xs);
   font-size: var(--text-sm);
-  margin: 10px 0;
-  min-width: 0;
+  margin-block: 10px;
+  min-inline-size: 0;
 }
 .su-dialog input:not([type='search']),
 .su-dialog select {
   border: 1px solid var(--line-control);
   border-radius: var(--radius-panel);
-  min-width: 0;
-  width: 100%;
-  height: 46px;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 46px;
   color: var(--ink);
   background: var(--surface);
   padding: 0 10px;
@@ -165,11 +165,11 @@
   gap: 0 var(--s3);
 }
 .su-dialog form {
-  margin: 14px 0;
+  margin-block: 14px;
 }
 .su-dialog form button {
-  margin-top: 12px;
-  width: 100%;
+  margin-block-start: 12px;
+  inline-size: 100%;
 }
 .su-dialog dl div {
   justify-content: space-between;
@@ -179,8 +179,161 @@
   font-weight: 600;
 }
 .su-dialog .ui-notice {
-  margin-top: 10px;
+  margin-block-start: 10px;
 }
+
+/* Settlement badge: the paid and returned shares of each invoice, both taken
+   from the invoice list contract rather than recomputed here. */
+.su-settle {
+  display: grid;
+  gap: var(--s-2xs);
+}
+.su-settle small {
+  color: var(--ink-2);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The read-only queue of posted supplier receipts that still need an invoice. */
+.su-ready {
+  display: grid;
+  gap: var(--s-sm);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.su-ready-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  flex-wrap: wrap;
+}
+.su-ready-head h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-lg);
+}
+.su-ready-head a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch);
+  padding: 10px;
+  color: var(--brand);
+  font-size: var(--text-sm);
+}
+.su-ready-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-xs);
+}
+.su-ready-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.su-ready-list > li > span:first-child {
+  display: grid;
+  gap: var(--s-2xs);
+  min-inline-size: 0;
+}
+.su-ready-value {
+  display: grid;
+  gap: var(--s-2xs);
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+.su-note {
+  padding: 0 18px 14px;
+  margin-block: var(--s-xs);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+/* Short-expiry confirmation inside the open dialog (never a second modal).
+   The amber pair is locked at ≥4.5:1 in both themes; the border stays on
+   --line-strong because the light-only *-line tokens are not redefined for
+   dark mode. */
+.su-guard {
+  display: grid;
+  gap: var(--s-xs);
+  margin-block: var(--s-md) 0;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.su-guard strong {
+  font-size: var(--text-sm);
+}
+.su-guard p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.85;
+}
+.su-guard .su-actions {
+  padding-block-start: var(--s-xs);
+  flex-wrap: wrap;
+}
+.su-guard .ui-button {
+  min-block-size: var(--touch);
+}
+
+/* Below 820px each register row mounts as one stacked card. */
+.su-cards {
+  list-style: none;
+  margin: 0;
+  padding: 16px 18px;
+  display: grid;
+  gap: var(--s-sm);
+}
+.su-cards > li {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+.su-cards dl {
+  display: grid;
+  gap: var(--s-xs);
+  margin: 0;
+}
+.su-cards dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-sm);
+}
+.su-cards dt {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+.su-cards dd {
+  margin: 0;
+  min-inline-size: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.su-cards .ui-button {
+  min-block-size: var(--touch);
+}
+
 @media (max-width: 1220px) {
   .su-metrics {
     grid-template-columns: 1fr 1fr;
@@ -202,8 +355,8 @@
     padding: 10px;
   }
   .su-metrics span {
-    width: 31px;
-    height: 31px;
+    inline-size: 31px;
+    block-size: 31px;
   }
   .su-metrics small {
     font-size: var(--text-2xs);
@@ -239,13 +392,13 @@
     flex-basis: 100%;
   }
   .su-tools select {
-    width: 100%;
+    inline-size: 100%;
   }
   .su-dialog .su-fields {
     grid-template-columns: 1fr;
   }
   .su-dialog label:not(.ui-search) {
-    margin: 7px 0;
+    margin-block: 7px;
   }
   .su-dialog .su-actions .ui-button {
     flex: 1;
@@ -253,11 +406,24 @@
   .supply td {
     padding-inline: 14px;
   }
+  .su-cards,
+  .su-ready {
+    padding-inline: 12px;
+  }
+  .su-ready-head a {
+    inline-size: 100%;
+  }
+  .su-note {
+    padding-inline: 12px;
+  }
+  .su-guard .ui-button {
+    flex: 1 1 100%;
+  }
 }
 
 .su-dialog .ui-select,
 .su-tools .ui-select {
-  max-width: 100%;
+  max-inline-size: 100%;
 }
 .su-dialog .su-line,
 .su-dialog .su-chip {
@@ -267,7 +433,7 @@
   margin-block: 8px;
 }
 .su-dialog .ui-search {
-  margin-top: 14px;
+  margin-block-start: 14px;
 }
 .su-dialog .ui-search input {
   font: inherit;
