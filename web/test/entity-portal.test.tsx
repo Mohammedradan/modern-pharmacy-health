@@ -154,7 +154,7 @@ it('requests review after creating an offer when the category does not auto-publ
   await actor.type(screen.getByLabelText('عنوان العرض'), 'عرض تجريبي');
   await actor.selectOptions(screen.getByLabelText('نوع المحتوى'), 'offer');
   fireEvent.change(screen.getByLabelText('تاريخ بداية العرض'), { target: { value: '2026-12-20T10:00' } });
-  await actor.type(screen.getByLabelText(/السعر بوحدة العملة الصغرى · ر\.ي/), '25');
+  await actor.type(screen.getByLabelText(/السعر \(ر\.ي\)/), '25');
   await actor.click(screen.getByRole('button', { name: 'حفظ وإرسال العرض' }));
   expect(await screen.findByText(/تم إرسال العرض إلى إدارة المنصة للمراجعة/)).toBeTruthy();
   expect(mocks.request).toHaveBeenCalledWith('/entity/offers', expect.objectContaining({

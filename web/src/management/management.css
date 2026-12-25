@@ -22,6 +22,8 @@
 .management-status.approved,.management-status.published,.management-status.active,.status-badge.approved,.status-badge.published,.status-badge.active,.entity-account-status.approved,.entity-offer-status.published{background:var(--success-soft);color:var(--success);border-color:var(--success-line)}
 .management-status.pending,.management-status.pending_review,.management-status.paused,.management-status.needs_revalidation,.status-badge.pending,.status-badge.pending_review,.status-badge.paused,.status-badge.needs_revalidation,.entity-account-status.pending,.entity-offer-status.pending_review,.entity-offer-status.paused{background:var(--warning-soft);color:var(--warning);border-color:var(--warning-line)}
 .management-status.suspended,.management-status.rejected,.management-status.inactive,.status-badge.suspended,.status-badge.rejected,.status-badge.inactive,.entity-account-status.suspended,.entity-account-status.rejected,.entity-offer-status.rejected{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-line)}
+/* Offer badges alone move to dark-safe borders; shared .status-badge rules stay intact for Categories and Entities. */
+.entity-offer-status.published,.entity-offer-status.pending_review,.entity-offer-status.paused,.offer-row-status.published,.offer-row-status.pending_review,.offer-row-status.paused{border-color:var(--line-strong)}
 .management-form{display:grid;gap:var(--s-md);padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}
 .management-form h2{margin:0;font-size:var(--text-lg)}
 .management-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
@@ -30,7 +32,8 @@
 .management-fields input,.management-fields textarea,.management-fields select,.management-dialog input,.management-dialog textarea{width:100%;min-width:0;min-height:42px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:var(--radius-control);background: var(--surface);color:var(--ink);font:inherit}
 .management-checks{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s5)}
 .management-checks label{display:flex;align-items:center;gap:var(--s2);min-height:40px;color:var(--ink-2);font-size:var(--text-sm)}
-.management-dialog{width:min(540px,calc(100vw - 24px))}
+.management-dialog{inline-size:min(540px,calc(100vw - 24px))}
+.management-dialog-wide{inline-size:min(720px,calc(100vw - 24px))}
 .management-dialog form{display:grid;gap:var(--s-md)}
 .management-dialog p{margin:0;color:var(--muted)}
 .entity-portal{width:min(1100px,100%);margin:0 auto;padding:20px}
@@ -270,9 +273,15 @@
 }
 .entity-offer-metrics span { color: var(--muted); font-size: var(--text-xs); }
 .entity-offer-metrics strong { color: var(--ink); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
-.entity-create-form { margin-top: var(--s2); }
-.entity-create-form h3 { margin: 0; font-size: var(--text-md); }
 .entity-form-hint { color: var(--muted); font-size: var(--text-sm); }
+/* Quick status chips and instant search above the entity offer list. */
+.entity-offer-toolbar { flex-wrap: wrap; row-gap: var(--s2); }
+.entity-offer-chips { display: flex; flex-wrap: wrap; gap: var(--s-xs); min-width: 0; }
+.entity-offer-chips button { min-height: var(--touch); padding-inline: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.entity-offer-chips button:hover { background: var(--surface-muted); }
+.entity-offer-chips button[aria-pressed="true"] { border-color: var(--line-strong); background: var(--brand-action-bg); color: var(--brand-action-text); }
+.entity-offer-toolbar .ui-search { flex: 1 1 240px; max-width: 420px; }
+.entity-offer-toolbar .ui-search input { min-block-size: var(--touch); }
 .entity-offer-list { display: grid; gap: var(--s3); }
 .entity-offer {
   display: flex;
