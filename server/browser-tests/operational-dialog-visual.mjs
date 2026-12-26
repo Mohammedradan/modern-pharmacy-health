@@ -70,6 +70,15 @@ const scenarios = [
     }
   },
   {
+    key: 'receiving-new', route: '/app/receiving',
+    open: async page => {
+      const trigger = page.getByRole('button', { name: 'سند جديد', exact: true });
+      await trigger.waitFor({ state: 'visible', timeout: 15000 });
+      await trigger.click();
+      await page.getByRole('dialog', { name: 'سند استلام جديد' }).waitFor({ state: 'visible' });
+    }
+  },
+  {
     key: 'receiving-detail', route: '/app/receiving',
     open: async page => {
       const trigger = page.getByRole('button', { name: /^(التفاصيل|متابعة السند)$/ }).first();
@@ -81,13 +90,21 @@ const scenarios = [
   {
     key: 'supplier-return', route: '/app/purchasing',
     open: async page => {
-      const trigger = page.getByRole('button', { name: 'التفاصيل', exact: true }).first();
-      await trigger.waitFor({ state: 'visible', timeout: 15000 });
-      await trigger.click();
-      const action = page.getByRole('button', { name: 'إرجاع بضاعة', exact: true });
-      await action.waitFor({ state: 'visible', timeout: 15000 });
-      await action.click();
-      await page.getByRole('dialog', { name: 'مرتجع للمورد' }).waitFor({ state: 'visible' });
+      const rows = page.getByRole('button', { name: 'التفاصيل', exact: true });
+      await rows.first().waitFor({ state: 'visible', timeout: 15000 });
+      const count = await rows.count();
+      for (let i = 0; i < count; i++) {
+        await rows.nth(i).click();
+        const action = page.getByRole('button', { name: 'إرجاع بضاعة', exact: true });
+        if (await action.isVisible()) {
+          await action.click();
+          await page.getByRole('dialog', { name: 'مرتجع للمورد' }).waitFor({ state: 'visible' });
+          return;
+        }
+        await page.locator('dialog[open] .ui-dialog-close').click();
+        await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+      }
+      throw new Error('No posted supplier invoice with outstanding balance and return permission');
     }
   }
 ];
