@@ -267,11 +267,29 @@
   align-items: center;
   gap: var(--s3);
   width: 100%;
-  min-height: 48px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
   border-radius: var(--radius-control);
   text-align: start;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.care-account-dialog .care-account-link > svg {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: var(--radius-control);
+  color: var(--brand-hover);
+  background: var(--brand-soft);
+}
+
+.care-account-dialog .care-account-link:hover,
+.care-account-dialog .care-account-link:focus-visible {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 
 .care-account-dialog .care-account-logout {
