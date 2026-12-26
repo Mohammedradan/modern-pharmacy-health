@@ -496,7 +496,7 @@
     z-index: var(--z-mobile-dock);
     border-top: 1px solid var(--line);
   }
-  .market .customer-layout > [role='navigation'] :is(a, .shop-dock-account) {
+  .market .customer-layout > [role='navigation'] > :is(a, .shop-dock-account) {
     display: flex;
     position: relative;
     flex-direction: column;

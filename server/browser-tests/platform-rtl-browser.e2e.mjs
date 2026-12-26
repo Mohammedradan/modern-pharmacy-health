@@ -343,6 +343,8 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
               top: r.top, bottom: r.bottom, viewportWidth: root.clientWidth,
               viewportHeight: root.clientHeight, scrollWidth: node.scrollWidth,
               direction: getComputedStyle(node).direction,
+              accountLinkDirection: getComputedStyle(node.querySelector('.care-account-link')).flexDirection,
+              position: getComputedStyle(node).position,
               labelled: Boolean(node.getAttribute('aria-labelledby')),
               closeVisible: Boolean(close && close.width >= 40 && close.height >= 40 &&
                 close.top >= r.top - 1 && close.bottom <= r.bottom + 1),
@@ -351,6 +353,9 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           });
           assert.ok(metrics.labelled, 'dialog must have an accessible name');
           assert.equal(metrics.direction, 'rtl');
+          assert.equal(metrics.accountLinkDirection, 'row',
+            'mobile dock layout must not leak into account dialog navigation');
+          if (viewport.mobile) assert.equal(metrics.position, 'fixed', 'phone dialogs use the bottom-sheet presentation');
           assert.ok(metrics.width > 0 && metrics.height > 0);
           assert.ok(metrics.left >= -1 && metrics.right <= metrics.viewportWidth + 1,
             'dialog escapes horizontal viewport: ' + JSON.stringify(metrics));
