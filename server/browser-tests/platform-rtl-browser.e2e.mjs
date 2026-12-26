@@ -303,9 +303,13 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
   const customerState = await signIn(browser, baseUrl, customer);
 
   await t.test('customer account dialog fits, traps focus and restores its trigger', async suite => {
+    // The store dock trigger is display:none above 991px (the desktop header
+    // links to the profile view instead), so the desktop pass opens the same
+    // PatientMenu dialog from its care-page header trigger, visible at every
+    // width. Both triggers render the identical care-account-dialog.
     for (const viewport of [
-      { name: 'phone', width: 390, height: 844, mobile: true },
-      { name: 'desktop', width: 1440, height: 900, mobile: false }
+      { name: 'phone', width: 390, height: 844, mobile: true, route: '/app/store', trigger: '.customer-layout .shop-dock-account' },
+      { name: 'desktop', width: 1440, height: 900, mobile: false, route: '/app/care', trigger: '.care-menu-trigger' }
     ]) for (const theme of ['light', 'dark']) {
       await suite.test(viewport.name + ' / ' + theme, async () => {
         const context = await browser.newContext({
@@ -322,8 +326,8 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           const page = await context.newPage();
           const errors = [];
           page.on('pageerror', error => errors.push(error.message));
-          await checkPage(page, baseUrl, '/app/store', errors);
-          const trigger = page.locator('.customer-layout .shop-dock-account');
+          await checkPage(page, baseUrl, viewport.route, errors);
+          const trigger = page.locator(viewport.trigger);
           await trigger.waitFor({ state: 'visible' });
           await trigger.click();
           const dialog = page.locator('dialog.care-account-dialog[open]');
@@ -358,13 +362,18 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
           const artifactDir = process.env.PHARMACY_DIALOG_ARTIFACT_DIR || join(temporaryRoot, 'dialog-audit');
           await mkdir(artifactDir, { recursive: true });
           await page.screenshot({ path: join(artifactDir, 'customer-account-' + viewport.name + '-' + theme + '.png'), animations: 'disabled' });
+          // At the wrap boundary headless Chrome puts one sequential stop on
+          // the browser UI (activeElement === body) before the next Tab
+          // re-enters the dialog at its first control. That stop is not an
+          // escape into the page: landing on any background control fails.
+          const focusContained = () => dialog.evaluate(node =>
+            node.contains(document.activeElement) || document.activeElement === document.body);
           for (let i = 0; i < 12; i++) {
             await page.keyboard.press('Tab');
-            assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)),
-              'Tab must not escape modal');
+            assert.ok(await focusContained(), 'Tab must not escape modal to a background control');
           }
           await page.keyboard.press('Shift+Tab');
-          assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)));
+          assert.ok(await focusContained());
           await page.keyboard.press('Escape');
           await dialog.waitFor({ state: 'hidden' });
           assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
