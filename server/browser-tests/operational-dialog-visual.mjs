@@ -7,7 +7,7 @@ const scenarios = [
   {
     key: 'sales-shift', route: '/app/pos',
     open: async page => {
-      await page.getByRole('button', { name: 'الوردية', exact: true }).click();
+      await page.getByRole('button', { name: 'وردياتي', exact: true }).click();
       const open = page.getByRole('button', { name: 'فتح وردية', exact: true }).first();
       const close = page.getByRole('button', { name: 'إغلاق الوردية', exact: true }).first();
       await open.or(close).first().waitFor({ state: 'visible', timeout: 15000 });
@@ -100,7 +100,7 @@ export async function auditOperationalDialogs({ suite, browser, ownerState, base
             scrollWidth: node.scrollWidth, direction: getComputedStyle(node).direction,
             labelled: !!node.getAttribute('aria-labelledby') && !!document.getElementById(node.getAttribute('aria-labelledby')),
             focusedInside: node.contains(document.activeElement), close: closeRect && { width: closeRect.width, height: closeRect.height },
-            body: !!body, actions: !!actions, clipped, overlap
+            clipped, overlap
           };
         });
         const label = JSON.stringify(metrics);
