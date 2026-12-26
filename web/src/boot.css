@@ -26,6 +26,16 @@
   padding: 32px 18px;
 }
 
+/* `.message` centers a short notice with a 25vh margin. The placeholder paints
+ * the card itself, so it keeps the viewport centering and drops that margin. */
+.boot-screen.message {
+  margin: 0;
+}
+
+.boot-screen.message .boot-card p {
+  margin: 0;
+}
+
 .boot-card {
   display: grid;
   place-items: center;

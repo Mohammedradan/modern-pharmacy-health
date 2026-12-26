@@ -11,9 +11,12 @@
   </head>
   <body>
     <!-- Boot placeholder: the same box as the access card, so replacing it with
-         the rendered route produces no layout shift. -->
+         the rendered route produces no layout shift. It also carries the
+         `message` loading marker the app uses for every not-yet-ready screen,
+         so nothing (assistive tech or the end-to-end readiness check) mistakes
+         the placeholder for a mounted workspace. -->
     <div id="root" role="status">
-      <div class="boot-screen">
+      <div class="boot-screen message">
         <div class="boot-card">
           <p>جارٍ تحميل التطبيق… إذا استمر التحميل، تحقق من الاتصال ثم أعد تحميل الصفحة.</p>
         </div>

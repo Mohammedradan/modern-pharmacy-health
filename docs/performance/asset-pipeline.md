@@ -96,6 +96,11 @@ transient `.ui-notice`.
   session" pane no longer grows the centred card when the form appears.
 - The Suspense fallback for the access route is the boot card, not a `Notice`
   (which used to mount and unmount a `.ui-notice` and shift the frame).
+- The placeholder also carries `message`, the class every not-yet-ready screen
+  uses, so a document that already has content in `#root` but has not mounted
+  its screen still reports itself as loading to assistive technology and to the
+  browser acceptance suites. `boot.css` cancels the `.message` centering margin
+  so the marker never moves the reserved box.
 
 ## 5. Cache and compression policy
 
@@ -118,15 +123,15 @@ transient `.ui-notice`.
 
 | Asset | Before | After |
 | --- | --- | --- |
-| Entry JS (`index-*.js`) | 312.30 kB (87.7% unused on login) | **7.56 kB** |
+| Entry JS (`index-*.js`) | 312.30 kB (87.7% unused on login) | **7.57 kB** |
 | React vendor (`vendor-react`) | 218.38 kB | 218.38 kB (unchanged, unavoidable) |
 | Validation (`vendor-validation`, zod) | 111.78 kB shared with the dashboard loader | 95.36 kB (auth contracts only) |
 | Platform helpers (`platform`) | 7.72 kB | 7.73 kB |
 | Shared API client + errors | inside the entry | 6.97 kB |
 | Access chunk (`access/Access.tsx`) | part of the entry | **14.76 kB** + 4.21 kB CSS |
 | Total JS on `/app/login` | ≈ 650 kB | **351.4 kB** (108.4 kB gzip) |
-| Entry CSS | 189.28 kB (97.35% unused on login) | **43.47 kB** (8.8 kB brotli on the wire) |
-| Total CSS on `/app/login` | 189.28 kB | **47.68 kB** (10.6 kB gzip) |
+| Entry CSS | 189.28 kB (97.35% unused on login) | **43.53 kB** (8.8 kB brotli on the wire) |
+| Total CSS on `/app/login` | 189.28 kB | **47.74 kB** (10.6 kB gzip) |
 | Cairo font | 586 kB TTF | **116.7 kB WOFF2** (−80%) |
 
 Remaining budget note: `vendor-validation` (zod) is still part of the login
