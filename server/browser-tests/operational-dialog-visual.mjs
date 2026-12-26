@@ -35,6 +35,60 @@ const scenarios = [
       await trigger.waitFor({ state: 'visible', timeout: 15000 });
       await trigger.click();
     }
+  },
+  {
+    key: 'checkout-review', route: '/app/pos',
+    open: async page => {
+      await page.getByRole('button', { name: 'سجل المبيعات' }).click();
+      await page.getByLabel('حالة البيع').selectOption('draft');
+      const detail = page.getByRole('button', { name: 'التفاصيل', exact: true }).first();
+      await detail.waitFor({ state: 'visible', timeout: 15000 });
+      await detail.click();
+      const review = page.getByRole('button', { name: 'ترحيل البيع وخصم المخزون' });
+      await review.waitFor({ state: 'visible', timeout: 15000 });
+      await review.click();
+      // Never confirm or submit the sale.
+      await page.getByRole('button', { name: 'تأكيد الترحيل' }).waitFor({ state: 'visible' });
+    }
+  },
+  {
+    key: 'inventory-item-detail', route: '/app/inventory',
+    open: async page => {
+      const trigger = page.getByRole('button', { name: 'تفاصيل الصنف', exact: true }).first();
+      await trigger.waitFor({ state: 'visible', timeout: 15000 });
+      await trigger.click();
+      await page.getByRole('dialog', { name: 'تفاصيل الصنف' }).waitFor({ state: 'visible' });
+    }
+  },
+  {
+    key: 'supplier-add', route: '/app/suppliers',
+    open: async page => {
+      const trigger = page.getByRole('button', { name: 'إضافة مورد', exact: true });
+      await trigger.waitFor({ state: 'visible', timeout: 15000 });
+      await trigger.click();
+      await page.getByRole('dialog', { name: 'إضافة مورد' }).waitFor({ state: 'visible' });
+    }
+  },
+  {
+    key: 'receiving-detail', route: '/app/receiving',
+    open: async page => {
+      const trigger = page.getByRole('button', { name: /^(التفاصيل|متابعة السند)$/ }).first();
+      await trigger.waitFor({ state: 'visible', timeout: 15000 });
+      await trigger.click();
+      await page.getByRole('dialog', { name: 'تفاصيل السند' }).waitFor({ state: 'visible' });
+    }
+  },
+  {
+    key: 'supplier-return', route: '/app/purchasing',
+    open: async page => {
+      const trigger = page.getByRole('button', { name: 'التفاصيل', exact: true }).first();
+      await trigger.waitFor({ state: 'visible', timeout: 15000 });
+      await trigger.click();
+      const action = page.getByRole('button', { name: 'إرجاع بضاعة', exact: true });
+      await action.waitFor({ state: 'visible', timeout: 15000 });
+      await action.click();
+      await page.getByRole('dialog', { name: 'مرتجع للمورد' }).waitFor({ state: 'visible' });
+    }
   }
 ];
 
