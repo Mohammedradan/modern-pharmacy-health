@@ -11,6 +11,10 @@ main.access {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   width: min(100%, 1030px);
+  /* Reserved from the first paint: the session check renders a shorter pane than
+     the ready form, and growing the centred card moved it (CLS 0.057). The value
+     comes from boot.css so the boot placeholder and the card stay identical. */
+  min-block-size: var(--auth-card-block-size, 36rem);
   background: var(--surface);
   border-radius: var(--radius-dialog);
   overflow: hidden;
@@ -183,6 +187,9 @@ main.access {
     grid-template-columns: minmax(0, 1fr);
     max-width: 510px;
     border-radius: var(--radius-card);
+  }
+  .ac-art {
+    min-height: 0;
   }
   .ac-art {
     display: none;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api } from '../dashboard';
+import { api } from '../lib/platform-api';
 import { Icon } from '../ui/controls';
 import { authPath, safeReturnTo } from '../../../server/public/platform-session.js';
 import { branches, choices, resume, submit, issue, type Category, type Mode } from './model';

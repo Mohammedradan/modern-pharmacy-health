@@ -1,0 +1,62 @@
+/*
+ * Boot placeholder geometry.
+ *
+ * Kept in its own tiny file so the first paint of the document (before any route
+ * chunk resolves) already reserves the exact box the access card will occupy.
+ * Together with the same custom property in access.css this removes the
+ * `main.access > div.ac-frame` layout shift measured at 0.057.
+ *
+ * The values mirror the tallest desktop/mobile auth pane (login, ready state).
+ */
+:root {
+  --auth-card-block-size: 36rem;
+}
+
+@media (max-width: 740px), (max-height: 500px) {
+  :root {
+    --auth-card-block-size: 29rem;
+  }
+}
+
+.boot-screen {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100vh;
+  padding: 32px 18px;
+}
+
+/* `.message` centers a short notice with a 25vh margin. The placeholder paints
+ * the card itself, so it keeps the viewport centering and drops that margin. */
+.boot-screen.message {
+  margin: 0;
+}
+
+.boot-screen.message .boot-card p {
+  margin: 0;
+}
+
+.boot-card {
+  display: grid;
+  place-items: center;
+  width: min(100%, 1030px);
+  min-block-size: var(--auth-card-block-size);
+  background: var(--surface);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--shadow-lg);
+  padding: clamp(28px, 4vw, 52px);
+}
+
+.boot-card p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+  max-width: 42ch;
+}
+
+@media (max-width: 740px), (max-height: 500px) {
+  .boot-card {
+    border-radius: var(--radius-card);
+    padding: 24px 20px;
+  }
+}

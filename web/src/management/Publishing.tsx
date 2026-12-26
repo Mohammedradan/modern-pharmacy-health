@@ -1,3 +1,4 @@
+import './management.css';
 import { useEffect, useMemo, useState } from 'react';
 import { offerStatuses, statusLabel, statusLabels as labelsFor } from '../lib/statuses';
 import { currencyDisplay } from '../lib/formatters';

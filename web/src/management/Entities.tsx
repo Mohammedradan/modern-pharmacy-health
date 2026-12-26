@@ -1,3 +1,4 @@
+import './management.css';
 import { useEffect, useMemo, useState } from 'react';
 import { entityStatuses, statusLabels } from '../lib/statuses';
 import { api } from '../dashboard';

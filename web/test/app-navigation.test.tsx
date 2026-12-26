@@ -7,7 +7,7 @@ vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) })
 vi.mock('../src/dashboard', async (original) => ({ ...(await original<typeof import('../src/dashboard')>()), loadWorkspace: load, verifyWorkspaceContext: verify }));
 vi.mock('../src/account', () => ({ AccountControls: () => <span>الفرع</span> }));
 vi.mock('../src/dispatch/Dispatch', () => ({ Dispatch: () => <><p>محتوى الطلبات</p><input aria-label="مسودة" /></> }));
-import { App } from '../src/main';
+import { App } from '../src/app/App';
 const workspace = {
   name: 'اختبار', role: 'موظف', viewerId: 'u', activeBranchId: 'b', branches: [{ id: 'b', name: 'الفرع', code: 'B' }],
   pages: [{path: '/app/dashboard', label: 'الرئيسية', icon: 'dashboard'}, {path: '/app/orders', label: 'الطلبات', icon: 'orders'}],

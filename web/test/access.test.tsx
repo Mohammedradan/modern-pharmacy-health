@@ -1,11 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { PlatformApiError } from '../../server/public/platform-api.js';
-import { api } from '../src/dashboard';
+import { api } from '../src/lib/platform-api';
 import Access from '../src/access/Access';
 import { choices, command, destination, issue, submit, type Category } from '../src/access/model';
-vi.mock('../src/dashboard', () => ({ api: { session: vi.fn(), request: vi.fn() } }));
-const session = vi.mocked(api.session),
+import { currentSession, invalidateSession } from '../src/lib/session-store';
+vi.mock('../src/lib/platform-api', () => ({ api: { session: vi.fn(), request: vi.fn() } }));
+// The access screen reads the session through the shared store so the boot
+// answer is reused instead of re-fetched (see lib/session-store.ts).
+vi.mock('../src/lib/session-store', () => ({
+  currentSession: vi.fn(),
+  invalidateSession: vi.fn(),
+}));
+const session = vi.mocked(currentSession),
   request = vi.mocked(api.request);
 afterEach(() => {
   cleanup();
@@ -29,6 +36,8 @@ const entity: Category = {
 };
 const guest = { authenticated: false },
   user = { id: 'demo', roles: ['customer'], permissions: ['customer.self.read'] };
+// The session store hands the screen a user or `null`, not the raw payload.
+const noSession = null;
 function data(extra: Record<string, string> = {}) {
   const form = new FormData();
   for (const [key, value] of Object.entries({
@@ -135,7 +144,7 @@ it('does not treat pending or malformed responses as an active session', async (
   expect(session).not.toHaveBeenCalled();
 });
 it('blocks the form on a failed session check and retries only the read', async () => {
-  session.mockRejectedValueOnce(Error()).mockResolvedValueOnce(guest);
+  session.mockRejectedValueOnce(Error()).mockResolvedValueOnce(noSession);
   render(<Access mode="login" />);
   await screen.findByRole('alert');
   expect(document.querySelector('form')).toBeNull();
@@ -145,7 +154,7 @@ it('blocks the form on a failed session check and retries only the read', async 
 });
 it('does not trust POST identity when no session was set', async () => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-  session.mockResolvedValue(guest);
+  session.mockResolvedValue(noSession);
   request.mockResolvedValueOnce({ authenticated: true, user });
   render(<Access mode="login" />);
   fireEvent.change(await screen.findByLabelText('رقم الهاتف أو البريد الإلكتروني'), {
@@ -161,7 +170,7 @@ it('does not trust POST identity when no session was set', async () => {
 it('scrubs enrollment link, prevents double submit and never replays after transport failure', async () => {
   const token = 'x'.repeat(32);
   history.replaceState(null, '', '/app/enroll?returnTo=%2Fapp%2Fstore#userId=demo&enrollmentToken=' + token);
-  session.mockResolvedValue(guest);
+  session.mockResolvedValue(noSession);
   request.mockRejectedValueOnce(Error());
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   render(<Access mode="enroll" />);

@@ -1,6 +1,7 @@
 import {createServer} from 'node:http';
 import {readFileSync,lstatSync,realpathSync} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
+import {brotliCompressSync,gzipSync,constants as zlibConstants} from 'node:zlib';
 import {createPlatformProxy} from './http-proxy.js';
 
 const MIME=Object.freeze({
@@ -18,6 +19,28 @@ const APP_PAGES=new Set([
  '/app/categories','/app/publishing','/app/entities','/app/entity',
  '/app/login','/app/enroll','/app/register'
 ]);
+
+// Public screens: reachable without a session, so they must never be redirected
+// away from the platform entry. Everything else under /app is staff (or entity)
+// only and gets the early 302 below.
+const PUBLIC_APP_PAGES=new Set([
+ '/app/login','/app/enroll','/app/register','/app/store','/app/care','/app/help'
+]);
+
+// Session cookie names: `__Host-` in production (secure cookies), plain in the
+// loopback development launcher. Presence only — the platform API stays the
+// single authority on whether the session is still valid.
+const SESSION_COOKIES=Object.freeze(['__Host-pharmacy_session','pharmacy_session']);
+
+// Cache policies. Fingerprinted bundles are immutable; fonts and the shared SVG
+// sprite were previously served with `no-store` (the `/icons.svg` sprite was
+// re-fetched four times per boot); documents and API responses never cache.
+const IMMUTABLE='public, max-age=31536000, immutable';
+const REVALIDATE='public, max-age=604800, stale-while-revalidate=86400';
+const DOCUMENT='no-cache, no-store, must-revalidate';
+
+const COMPRESSIBLE=new Set(['.html','.js','.css','.svg','.json','.txt','.ttf']);
+const COMPRESSION_MIN_BYTES=860;
 
 const LEGACY_APP_REDIRECTS=Object.freeze({
  '/admin.html':'/app/dashboard','/audit-logs.html':'/app/audit',
@@ -45,12 +68,51 @@ function builtDashboardRoot(directory){
  }catch{return null;}
 }
 
+function hasSessionCookie(header){
+ const cookies=String(header||'');
+ for(const name of SESSION_COOKIES){
+  const pattern=new RegExp('(?:^|;\\s*)'+name+'=[^;]+');
+  if(pattern.test(cookies))return true;
+ }
+ return false;
+}
+
+/** Longest matching negotiated encoding. Returns null when the client is identity-only. */
+function negotiateEncoding(header){
+ const value=String(header||'').toLowerCase();
+ if(/\bbr\b/.test(value))return 'br';
+ if(/\bgzip\b/.test(value))return 'gzip';
+ return null;
+}
+
+/**
+ * §Performance budget: text assets are compressed once and reused, so a repeat
+ * visit transfers the 44 kB entry stylesheet as ~9 kB.
+ */
+function compress(bytes, encoding){
+ return encoding==='br'
+  ? brotliCompressSync(bytes,{params:{[zlibConstants.BROTLI_PARAM_QUALITY]:9}})
+  : gzipSync(bytes,{level:9});
+}
+
 export function createPlatformWebServer({
- publicDir,dashboardDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{}
+ publicDir,dashboardDir,platformUpstreamUrl='http://127.0.0.1:3211',logger=()=>{},
+ compressAssets=true
 }={}){
  if(typeof publicDir!=='string'||!publicDir)throw new TypeError('A public directory is required.');
  const root=realpathSync(resolve(publicDir)),dashboardRoot=builtDashboardRoot(dashboardDir);
  const proxy=createPlatformProxy({upstreamUrl:platformUpstreamUrl,logger});
+ // Bounded cache of compressed variants keyed by path:mtime:encoding.
+ const compressed=new Map();
+ const COMPRESSED_CACHE_LIMIT=180;
+ function cachedCompressed(key,bytes,encoding){
+  const hit=compressed.get(key);
+  if(hit)return hit;
+  const body=compress(bytes,encoding);
+  if(compressed.size>=COMPRESSED_CACHE_LIMIT)compressed.clear();
+  compressed.set(key,body);
+  return body;
+ }
  return createServer((req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
@@ -76,6 +138,20 @@ export function createPlatformWebServer({
     if(destination){
      res.writeHead(302,{Location:destination+url.search});res.end();return;
     }
+    // Signed-out staff navigation is answered before a single bundle is sent.
+    // `returnTo` keeps the deep link so the login screen can restore it.
+    if(!PUBLIC_APP_PAGES.has(filename)&&
+       (APP_PAGES.has(filename)||/^\/app\/[^/]+$/.test(filename))&&
+       !/\.[^/]+$/.test(filename)&&
+       !hasSessionCookie(req.headers.cookie)){
+     const returnTo=filename+(url.search||'');
+     res.writeHead(302,{
+      Location:'/app/login?returnTo='+encodeURIComponent(returnTo),
+      'Cache-Control':DOCUMENT
+     });
+     res.end();
+     return;
+    }
    }
    let staticRoot=root;
    // Known pages and flat extensionless staff routes use the SPA entry.
@@ -91,20 +167,42 @@ export function createPlatformWebServer({
    if(!filename||filename.includes('/')||filename.includes('\\')||filename==='.'||filename==='..'){
     res.writeHead(404);res.end();return;
    }
-   const type=MIME[extname(filename).toLowerCase()];
+   const extension=extname(filename).toLowerCase();
+   const type=MIME[extension];
    if(!type){res.writeHead(404);res.end();return;}
    const file=resolve(staticRoot,filename);
    if(!file.startsWith(staticRoot+sep)){res.writeHead(404);res.end();return;}
-   let bytes;
+   let bytes,version;
    try{
     const info=lstatSync(file),actual=realpathSync(file);
     if(info.isSymbolicLink()||!actual.startsWith(staticRoot+sep))throw new Error('Static path escaped public root.');
     bytes=readFileSync(actual);
+    version=info.mtimeMs;
    }catch{res.writeHead(404);res.end();return;}
    const cacheControl=staticRoot===dashboardRoot && fingerprintedBundle
-    ? 'public, max-age=31536000, immutable'
-    : 'no-store';
-   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':cacheControl});
+    ? IMMUTABLE
+    : extension==='.html'
+     ? DOCUMENT
+     : REVALIDATE;
+   const headers={
+    'Content-Type':type,
+    'Cache-Control':cacheControl,
+    'Vary':'Accept-Encoding'
+   };
+   // Only the platform entry document is served from the build root as HTML;
+   // public pages are documents too and follow the same no-store policy.
+   const compressible=compressAssets&&COMPRESSIBLE.has(extension)&&bytes.length>=COMPRESSION_MIN_BYTES;
+   const encoding=compressible?negotiateEncoding(req.headers['accept-encoding']):null;
+   if(encoding){
+    const body=cachedCompressed(actualKey(staticRoot,filename,version,encoding),bytes,encoding);
+    headers['Content-Encoding']=encoding;
+    headers['Content-Length']=body.length;
+    res.writeHead(200,headers);
+    res.end(method==='HEAD'?undefined:body);
+    return;
+   }
+   headers['Content-Length']=bytes.length;
+   res.writeHead(200,headers);
    res.end(method==='HEAD'?undefined:bytes);
   }catch(error){
    logger(error);
@@ -112,4 +210,8 @@ export function createPlatformWebServer({
    else res.destroy();
   }
  });
+}
+
+function actualKey(staticRoot,filename,version,encoding){
+ return staticRoot+':'+filename+':'+version+':'+encoding;
 }
