@@ -158,6 +158,18 @@ describe('React dark-theme contrast', () => {
     expect(rule(style, '.matches a')).toMatch(/color:\s*var\(--ink\)/);
   });
 
+  it('keeps mobile dialogs as bottom sheets and scopes the customer dock to its direct controls', () => {
+    const components = read('src/ui/components.css');
+    const store = read('src/store/store.css');
+    const phoneDialog = components.slice(components.lastIndexOf('@media (max-width: 740px)'));
+
+    expect(phoneDialog).toMatch(/\.ui-dialog\.ui-dialog\.ui-dialog\s*\{[^}]*position:\s*fixed;[^}]*inset-block-start:\s*auto;[^}]*inset-block-end:\s*env\(safe-area-inset-bottom, 0px\);[^}]*border-radius:\s*var\(--radius-dialog\)\s+var\(--radius-dialog\)\s+0\s+0;/s);
+    expect(phoneDialog).toMatch(/\.ui-dialog::before\s*\{[^}]*width:\s*40px;[^}]*height:\s*4px;/s);
+    expect(phoneDialog).toMatch(/\.ui-dialog\[open\]\s*\{\s*animation:\s*ui-dialog-sheet-in/);
+    expect(store).toMatch(/\.market \.customer-layout > \[role='navigation'\] > :is\(a, \.shop-dock-account\)/);
+    expect(store).not.toMatch(/\.market \.customer-layout > \[role='navigation'\] :is\(a, \.shop-dock-account\)/);
+  });
+
   it('derives status roles from the shared mobile identity tokens in both themes', () => {
     const lightRoot = [...style.matchAll(/:root\s*\{([^}]*)\}/g)]
       .map(match => match[1]!)
