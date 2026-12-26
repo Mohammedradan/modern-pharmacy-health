@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { auditOperationalDialogs } from './operational-dialog-visual.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { registerEntity, decideEntityProfile } from '../src/platform/entities/service.js';
 import { createOffer, adminDecideOffer } from '../src/platform/entities/offers.js';
@@ -301,6 +302,11 @@ test('T6 — RTL browser acceptance across phone, tablet, landscape and desktop 
   browser = await chromium.launch({ headless: true, ...(process.env.PHARMACY_TEST_CHROMIUM ? { executablePath: process.env.PHARMACY_TEST_CHROMIUM, args: ['--no-sandbox'] } : {}) });
   const ownerState = await signIn(browser, baseUrl, owner);
   const customerState = await signIn(browser, baseUrl, customer);
+
+  await t.test('sales, inventory and purchasing dialogs — phone/desktop visual audit', async suite => {
+    await auditOperationalDialogs({ suite, browser, ownerState, baseUrl,
+      artifactDir: process.env.PHARMACY_DIALOG_ARTIFACT_DIR || join(temporaryRoot, 'dialog-audit') });
+  });
 
   await t.test('customer account dialog fits, traps focus and restores its trigger', async suite => {
     // The store dock trigger is display:none above 991px (the desktop header
