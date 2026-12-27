@@ -98,6 +98,31 @@ export type Row = {
   share?: number;
   alert?: 'abnormal-balance';
 };
+export const financialSummary = z.object({
+  fromDate: text.nullable(),
+  toDate: text,
+  totalAssetsMinor: minor,
+  totalLiabilitiesMinor: minor,
+  cashAvailableMinor: minor,
+  cashOnHandMinor: minor,
+  bankClearingMinor: minor,
+  netFinancialPositionMinor: minor,
+  assetStructure: z.array(z.object({
+    accountId: text, code: text, name: text, accountType: text, balanceMinor: minor,
+  })),
+  supplierObligations: z.array(z.object({
+    supplierId: text, code: text, name: text, balanceMinor: minor,
+  })),
+  supplierObligationsTotalMinor: minor,
+  cashFlow: z.object({
+    inflowMinor: minor,
+    outflowMinor: minor,
+    netMinor: minor,
+    series: z.array(z.object({ day: text, inflowMinor: minor, outflowMinor: minor })),
+  }),
+});
+export type FinancialSummary = z.infer<typeof financialSummary>;
+
 export type Sheet = {
   currency: string;
   scale?: number;
@@ -105,6 +130,8 @@ export type Sheet = {
   blocks: { title: string; headers: string[]; rows: Row[] }[];
   more?: boolean;
   note?: string;
+  /** Cumulative financial position behind the trial-balance summary cards. */
+  summary?: FinancialSummary;
 };
 export function csv(sheet: Sheet, caption: string) {
   const lines: (string | number)[][] = [[caption], ...sheet.stats];
@@ -167,6 +194,7 @@ const trial = z.object({
   id: text,
   accountCode: text,
   accountName: text,
+  accountType: text.optional(),
   normalBalance: z.enum(['debit', 'credit']).default('debit'),
   debitBaseMinor: minor,
   creditBaseMinor: minor,
@@ -394,10 +422,10 @@ export async function accounting(
       ],
     };
   }
-  const { trialBalance: rows, base } = await read(
+  const { trialBalance: rows, base, financialSummary: summary } = await read(
     branch,
     'trial-balance',
-    { trialBalance: z.array(trial) },
+    { trialBalance: z.array(trial), financialSummary: financialSummary.optional() },
     dates,
   );
   const fmt = formatter(base);
@@ -411,6 +439,7 @@ export async function accounting(
   });
   return {
     currency: base.code,
+    ...(summary ? { summary } : {}),
     stats: [
       ['إجمالي المدين', fmt(String(debit))],
       ['إجمالي الدائن', fmt(String(credit))],

@@ -208,6 +208,87 @@ export function getTrialBalance(db,{branchId,fromDate=null,toDate=null}) {
     normalBalance:r.normal_balance,debitBaseMinor:String(r.debit_base_minor),creditBaseMinor:String(r.credit_base_minor),
     balanceBaseMinor:String(BigInt(r.debit_base_minor)-BigInt(r.credit_base_minor))}));
 }
+/**
+ * Financial summary cards and chart series for the accounting screen, derived
+ * from cumulative posted journal balances as of `toDate` (not merely the
+ * movement inside the displayed range): total assets and liabilities by
+ * account type, available cash (bank + cash on hand control accounts), the
+ * supplier subledger obligations, and the cash/bank inflow-outflow series
+ * inside the period. All money stays in base-currency minor strings.
+ */
+export function getFinancialSummary(db,{branchId,fromDate=null,toDate=null}) {
+  const end=dateOnly(toDate??'9999-12-31','toDate');
+  const start=fromDate==null?null:dateOnly(fromDate,'fromDate');
+  if(start&&start>end) throw new RangeError('Invalid financial summary range.');
+  const base=db.prepare('SELECT code FROM currencies WHERE is_base=1 AND is_active=1').get();
+  if(!base) throw new Error('Active base currency is required.');
+  const rows=db.prepare(`SELECT a.id,a.account_code,a.account_name,a.account_type,a.control_key,
+      CAST(COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.debit_base_minor-l.credit_base_minor ELSE 0 END),0) AS TEXT) AS balance_minor
+    FROM accounts a
+    LEFT JOIN journal_lines l ON l.account_id=a.id AND l.branch_id=a.branch_id
+    LEFT JOIN journal_entries j ON j.id=l.journal_entry_id AND j.branch_id=l.branch_id
+      AND j.status='posted' AND j.posting_date<=?
+    WHERE a.branch_id=? GROUP BY a.id ORDER BY a.account_code`).all(end,branchId);
+  let totalAssets=0n,totalLiabilities=0n,cashOnHand=0n,bankClearing=0n;
+  const assetStructure=[];
+  for(const row of rows) {
+    const balance=BigInt(row.balance_minor);
+    if(row.account_type==='asset'||row.account_type==='contra_asset') {
+      totalAssets+=balance;
+      if(balance!==0n) assetStructure.push({accountId:row.id,code:row.account_code,name:row.account_name,
+        accountType:row.account_type,balanceMinor:balance.toString()});
+    }
+    if(row.account_type==='liability') totalLiabilities-=balance;
+    if(row.control_key==='cash_on_hand') cashOnHand=balance;
+    if(row.control_key==='bank_clearing') bankClearing=balance;
+  }
+  assetStructure.sort((a,b)=>{
+    const x=BigInt(a.balanceMinor),y=BigInt(b.balanceMinor);
+    const ax=x<0n?-x:x,ay=y<0n?-y:y;
+    return ax===ay?0:ay>ax?1:-1;
+  });
+  const supplierObligations=db.prepare(`SELECT s.id,s.supplier_code AS code,s.name,
+      CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_ledger_entries l
+        WHERE l.supplier_id=s.id AND l.branch_id=s.branch_id AND l.currency_code=? AND l.created_at<=?),0) AS TEXT) AS invoiceMinor,
+      CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_payment_ledger_entries l
+        WHERE l.supplier_id=s.id AND l.branch_id=s.branch_id AND l.currency_code=? AND l.created_at<=?),0) AS TEXT) AS paidMinor,
+      CAST(COALESCE((SELECT sum(amount_minor) FROM supplier_return_ledger_entries l
+        WHERE l.supplier_id=s.id AND l.branch_id=s.branch_id AND l.currency_code=? AND l.created_at<=?),0) AS TEXT) AS returnMinor
+    FROM suppliers s WHERE s.branch_id=? ORDER BY s.supplier_code`).all(
+      base.code,end+'T23:59:59.999Z',base.code,end+'T23:59:59.999Z',base.code,end+'T23:59:59.999Z',branchId)
+    .map(row=>({supplierId:row.id,code:row.code,name:row.name,
+      balanceMinor:String(BigInt(row.invoiceMinor)-BigInt(row.paidMinor)-BigInt(row.returnMinor))}))
+    .filter(row=>BigInt(row.balanceMinor)!==0n);
+  const supplierTotal=supplierObligations.reduce((sum,row)=>sum+BigInt(row.balanceMinor),0n);
+  const cashClauses=['j.branch_id=?',"j.status='posted'","a.control_key IN ('cash_on_hand','bank_clearing')"];
+  const cashParams=[branchId];
+  if(start){cashClauses.push('j.posting_date>=?');cashParams.push(start);}
+  cashClauses.push('j.posting_date<=?');cashParams.push(end);
+  const cashRows=db.prepare(`SELECT j.posting_date AS day,
+      CAST(COALESCE(SUM(l.debit_base_minor),0) AS TEXT) AS inflowMinor,
+      CAST(COALESCE(SUM(l.credit_base_minor),0) AS TEXT) AS outflowMinor
+    FROM journal_entries j JOIN journal_lines l ON l.journal_entry_id=j.id AND l.branch_id=j.branch_id
+    JOIN accounts a ON a.id=l.account_id AND a.branch_id=l.branch_id
+    WHERE ${cashClauses.join(' AND ')} GROUP BY j.posting_date ORDER BY j.posting_date`).all(...cashParams);
+  const cashSeries=cashRows.map(row=>({day:row.day,inflowMinor:String(row.inflowMinor),outflowMinor:String(row.outflowMinor)}));
+  const cashIn=cashSeries.reduce((sum,row)=>sum+BigInt(row.inflowMinor),0n);
+  const cashOut=cashSeries.reduce((sum,row)=>sum+BigInt(row.outflowMinor),0n);
+  const cashAvailable=cashOnHand+bankClearing;
+  return {
+    fromDate:start,toDate:end,
+    totalAssetsMinor:String(totalAssets),
+    totalLiabilitiesMinor:String(totalLiabilities),
+    cashAvailableMinor:String(cashAvailable),
+    cashOnHandMinor:String(cashOnHand),
+    bankClearingMinor:String(bankClearing),
+    netFinancialPositionMinor:String(totalAssets-totalLiabilities),
+    assetStructure:assetStructure.slice(0,8),
+    supplierObligations:supplierObligations.slice(0,8),
+    supplierObligationsTotalMinor:String(supplierTotal),
+    cashFlow:{inflowMinor:String(cashIn),outflowMinor:String(cashOut),
+      netMinor:String(cashIn-cashOut),series:cashSeries}
+  };
+}
 function accountBalance(db,branchId,controlKey) {
   const row=readBig(db.prepare("SELECT COALESCE(SUM(jl.debit_base_minor-jl.credit_base_minor),0) AS balance FROM journal_lines jl JOIN journal_entries je ON je.id=jl.journal_entry_id AND je.branch_id=jl.branch_id JOIN accounts a ON a.id=jl.account_id AND a.branch_id=jl.branch_id WHERE jl.branch_id=? AND a.control_key=? AND je.status='posted'")).get(branchId,controlKey);
   return BigInt(row.balance);

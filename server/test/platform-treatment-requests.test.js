@@ -438,3 +438,49 @@ test('the platform dispatcher routes treatment-request paths before the generic 
  const image=await handler({method:'GET',path:'/api/v1/treatment-requests/does-not-exist/attachment',headers:f.pharmacistHeaders,query:{},body:{}});
  assert.equal(image.status,404);
 });
+
+test('patient reminder fires only while quoted, throttles repeats and stays staff-only',async t=>{
+ const f=fixture(t);
+ await enableStorefront(f);
+ const product=f.product('TR-REMIND','باراسيتامول أقراص',150);
+ f.stock(product,'TRREMIND');
+ await f.publish(product);
+ const {id}=await createImageRequest(f,{key:'tr-remind-key-01'});
+
+ // Too early: the request is still new.
+ const early=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/remind',headers:f.pharmacistHeaders,body:{}});
+ assert.equal(early.status,409);
+ assert.equal(early.body.error,'INVALID_STATE');
+
+ await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/review',headers:f.pharmacistHeaders,body:{}});
+ const quote=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/quote',headers:f.pharmacistHeaders,
+  body:{items:[{productId:product.id,productUnitId:product.baseProductUnitId,quantityNumerator:'1'}]}});
+ assert.equal(quote.status,200);
+ assert.equal(quote.body.status,'quoted');
+ const messagesBefore=f.db.prepare('SELECT COUNT(*) AS n FROM treatment_request_messages WHERE request_id=?').get(id).n;
+
+ // The patient cannot remind themselves.
+ const patientAttempt=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/remind',headers:f.patientHeaders,body:{}});
+ assert.equal(patientAttempt.status,403);
+
+ const reminded=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/remind',headers:f.pharmacistHeaders,body:{}});
+ assert.equal(reminded.status,200,JSON.stringify(reminded.body));
+ assert.equal(reminded.body.status,'quoted');
+ assert.ok(reminded.body.remindedAt);
+ const sys=f.db.prepare("SELECT body FROM treatment_request_messages WHERE request_id=? AND sender_role='system' ORDER BY created_at DESC LIMIT 1").get(id);
+ assert.ok(sys.body.startsWith('تذكير بموافقة المريض:'),sys.body);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM treatment_request_messages WHERE request_id=?').get(id).n,messagesBefore+1);
+ assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action='treatment_request.patient_reminded' AND entity_id=?").get(id).n,1);
+
+ // A second immediate reminder is throttled instead of spamming the patient.
+ const again=await f.handler({method:'POST',path:'/api/v1/treatment-requests/'+id+'/remind',headers:f.pharmacistHeaders,body:{}});
+ assert.equal(again.status,409);
+ assert.equal(again.body.error,'REMINDER_THROTTLED');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM treatment_request_messages WHERE request_id=?').get(id).n,messagesBefore+1);
+
+ // The command-envelope form reaches the same action.
+ const envelope=await f.handler({method:'POST',path:'/api/v1/treatment-requests',
+  headers:f.pharmacistHeaders,body:{requestId:id,action:'remind'}});
+ assert.equal(envelope.status,409);
+ assert.equal(envelope.body.error,'REMINDER_THROTTLED');
+});

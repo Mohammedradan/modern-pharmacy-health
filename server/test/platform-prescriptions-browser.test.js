@@ -129,3 +129,18 @@ test('the storefront links the treatment screen and the feature stays CSS-isolat
   assert.doesNotMatch(featureCss,/@import|innerHTML|position: fixed;\s*top: 0/);
   assert.equal(count(featureCss,/\.treatment-entry \{/g),1);
 });
+
+test('the review board renders the five-step stepper and the patient reminder action',()=>{
+  assert.match(reviewScript,/treatmentReviewStages\(request\)/);
+  assert.ok(reviewScript.includes("from './treatment-stages.js'"));
+  assert.match(reviewScript,/tr-stages-wrap/);
+  assert.match(reviewScript,/aria-current/);
+  assert.match(reviewScript,/request\.status === 'quoted'/);
+  assert.match(reviewScript,/إرسال تذكير للمريض/);
+  assert.match(reviewScript,/\/remind/);
+  assert.match(reviewScript,/hostStages/);
+  assert.match(reviewScript,/onDetail/);
+  assert.match(reviewScript,/reloadDetail: \(\) => reloadDetail\(\)/);
+  assert.match(featureCss,/\.tr-stage\[data-state='current'\]/);
+  assert.match(featureCss,/\.tr-remind-row/);
+});

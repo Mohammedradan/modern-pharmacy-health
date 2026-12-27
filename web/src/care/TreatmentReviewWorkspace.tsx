@@ -4,6 +4,7 @@ import type { PlatformRequestOptions } from '../lib/api-client';
 import { confirmAction } from '../ui/confirm';
 import { Icon, Notice } from '../ui/controls';
 import { createTreatmentReviewBoard } from '../../../server/public/treatment-review.js';
+import { treatmentReviewStages } from '../../../server/public/treatment-stages.js';
 import '../../../server/public/treatment-request.css';
 import './treatment-review-workspace.css';
 
@@ -22,8 +23,18 @@ type BoardHandle = {
   start: () => Promise<unknown>;
   destroy: () => void;
   refresh?: () => unknown;
+  reloadDetail?: () => Promise<unknown>;
   setFilter?: (key: string) => unknown;
   state?: { filter?: string };
+};
+
+/** Minimal shape of the board's selected request that the stepper needs. */
+type StageDetail = {
+  id: string;
+  status: string;
+  quotedAt?: string | null;
+  reviewedBy?: string | null;
+  history?: { eventType?: string }[] | null;
 };
 
 const KPI_CARDS = [
@@ -61,6 +72,9 @@ function writeFilterToLocation(filter: string) {
 export function TreatmentReviewWorkspace({ staff }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const boardRef = useRef<BoardHandle | null>(null);
+  const scopedRequestRef = useRef<typeof api.request | null>(null);
+  const [detail, setDetail] = useState<StageDetail | null>(null);
+  const [reminding, setReminding] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [summary, setSummary] = useState<QueueSummary>(null);
@@ -74,6 +88,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
     const host = root.current;
     if (!host || !branchId || !viewerId) return;
     let live = true;
+    setDetail(null);
     setError('');
     setNotice('');
     setSummary(null);
@@ -89,11 +104,18 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       },
     };
 
+    scopedRequestRef.current = scopedApi.request;
     const board = createTreatmentReviewBoard({
       api: scopedApi,
       root: host,
       canReview,
       canRoutePartner,
+      // The shell renders the five-step stepper itself (see below); the board
+      // still owns pricing, stock availability, alternatives and chat.
+      hostStages: true,
+      onDetail: (request: StageDetail | null) => {
+        if (live) setDetail(request);
+      },
       // The host's dialog: the board's own fallback is styled only on the legacy pages.
       confirm: confirmAction,
       onCounts: (counts: QueueSummary) => {
@@ -135,6 +157,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       live = false;
       host.removeEventListener('click', onHostClick);
       boardRef.current = null;
+      scopedRequestRef.current = null;
       board.destroy();
       host.replaceChildren();
     };
@@ -143,6 +166,23 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
   if (!branchId) {
     return <Notice kind="empty">اختر فرعاً نشطاً لعرض طلبات العلاج.</Notice>;
   }
+
+  const remindPatient = async () => {
+    const send = scopedRequestRef.current;
+    if (!detail || !send || reminding) return;
+    setReminding(true);
+    try {
+      await send('/treatment-requests/' + encodeURIComponent(detail.id) + '/remind', { method: 'POST', body: {} });
+      setNotice('تم إرسال تذكير للمريض بانتظار اعتماد التسعيرة.');
+      setError('');
+      await boardRef.current?.reloadDetail?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'تعذر إرسال التذكير.');
+      setNotice('');
+    } finally {
+      setReminding(false);
+    }
+  };
 
   return (
     <section className="treatment-review-workspace" aria-labelledby="treatment-review-title">
@@ -192,6 +232,42 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
           }}>عرض الكل / إعادة تعيين المرشحات</button>
         )}
       </div>
+      {detail && (
+        <section className="tr-stages-wrap" aria-label="مراحل معالجة طلب العلاج">
+          <ol className="tr-stages">
+            {treatmentReviewStages(detail).map((stage: { key: string; label: string; hint?: string; state: string }, index: number) => (
+              <li
+                key={stage.key}
+                className="tr-stage"
+                data-state={stage.state}
+                data-stage={stage.key}
+                aria-current={stage.state === 'current' ? 'step' : undefined}
+              >
+                <span className="tr-stage-dot" aria-hidden="true">
+                  {stage.state === 'done' ? <Icon name="check" /> : index + 1}
+                </span>
+                <span className="tr-stage-text">
+                  <strong>{stage.label}</strong>
+                  {stage.hint ? <small>{stage.hint}</small> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {detail.status === 'quoted' && canReview && (
+            <div className="tr-remind-row">
+              <button type="button" className="secondary tr-remind-btn" disabled={reminding} onClick={() => void remindPatient()}>
+                <Icon name="send" />
+                {reminding ? 'جارٍ إرسال التذكير…' : 'إرسال تذكير للمريض'}
+              </button>
+              {detail.quotedAt && (
+                <small className="tr-remind-hint">
+                  بانتظار الموافقة منذ {new Date(detail.quotedAt).toLocaleDateString('ar-YE', { dateStyle: 'medium' })}
+                </small>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       <div ref={root} className="treatment-review-board" />
       <p className="treatment-review-limit">
         تعرض القائمة حتى 100 نتيجة لكل استعلام؛ أعداد البطاقات للفرع كاملًا، بينما أعداد شرائح التصفية تخص النتائج المحمّلة.

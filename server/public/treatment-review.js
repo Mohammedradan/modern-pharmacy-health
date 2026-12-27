@@ -1,5 +1,6 @@
 import { confirmDialog } from './platform-shell.js';
 import { createTreatmentChat } from './treatment-chat.js';
+import { treatmentReviewStages } from './treatment-stages.js';
 
 /**
  * Pharmacist treatment-request review workspace, mounted inside
@@ -85,7 +86,7 @@ function formatMinor(value, scale = 2, currency = 'YER') {
   } catch { return String(value ?? '') + ' ' + currencyName(currency); }
 }
 
-export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, canRoutePartner = false, onCounts, confirm = confirmDialog }) {
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, canRoutePartner = false, onCounts, onDetail, hostStages = false, confirm = confirmDialog }) {
   if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
   if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
 
@@ -280,6 +281,54 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const result = await api.request('/treatment-requests/' + encodeURIComponent(state.selectedId));
     state.detail = result.request;
     renderDetail();
+  }
+
+  /**
+   * Five-step linear stepper from treatment-stages.js. Step 2's live stock
+   * and alternative checks render in the availability/pricing sections below;
+   * step 4 gains a reminder action while the patient approval is pending.
+   */
+  function stageStepper(request) {
+    const wrap = el('section', 'tr-stages-wrap');
+    wrap.setAttribute('aria-label', 'مراحل معالجة طلب العلاج');
+    const list = el('ol', 'tr-stages');
+    treatmentReviewStages(request).forEach((stage, index) => {
+      const item = el('li', 'tr-stage');
+      item.dataset.state = stage.state;
+      item.dataset.stage = stage.key;
+      if (stage.state === 'current') item.setAttribute('aria-current', 'step');
+      const dot = el('span', 'tr-stage-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      if (stage.state === 'done') dot.append(svgIcon('check'));
+      else dot.textContent = String(index + 1);
+      const text = el('span', 'tr-stage-text');
+      const hint = stage.hint ? ' · ' + stage.hint : '';
+      text.append(el('strong', '', stage.label), el('small', '', hint.trim()));
+      item.append(dot, text);
+      list.append(item);
+    });
+    wrap.append(list);
+    if (canReview && request.status === 'quoted') {
+      const row = el('div', 'tr-remind-row');
+      const remind = el('button', 'secondary tr-remind-btn');
+      remind.type = 'button';
+      remind.append(svgIcon('send'), 'إرسال تذكير للمريض');
+      remind.addEventListener('click', async () => {
+        remind.disabled = true;
+        try {
+          await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/remind', { method: 'POST', body: {} });
+          notify('تم إرسال تذكير للمريض بانتظار اعتماد التسعيرة.');
+          await Promise.all([loadQueue(), reloadDetail(), state.chat?.refresh()]);
+        } catch (error) {
+          notify(error.message || 'تعذر إرسال التذكير.', true);
+          remind.disabled = false;
+        }
+      });
+      row.append(remind);
+      if (request.quotedAt) row.append(el('small', 'tr-remind-hint', 'بانتظار الموافقة منذ ' + formatDate(request.quotedAt)));
+      wrap.append(row);
+    }
+    return wrap;
   }
 
   function patientFacts(request) {
@@ -851,12 +900,19 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
 
   function renderDetail() {
     const request = state.detail;
-    if (!request) return detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    if (!request) {
+      if (typeof onDetail === 'function') onDetail(null);
+      return detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    }
     // Re-rendering the workspace must not leave an orphaned poller behind.
     teardownChat();
     state.pricing = null;
     detailRoot.replaceChildren();
+    // The React shell (hostStages) renders the same stepper itself from the
+    // onDetail callback; standalone legacy pages keep the board-drawn one.
+    if (!hostStages) detailRoot.append(stageStepper(request));
     detailRoot.append(patientFacts(request), imageViewer(request));
+    if (typeof onDetail === 'function') onDetail(request);
     const stock = availabilitySection(request);
     if (stock) detailRoot.append(stock);
 
@@ -945,6 +1001,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       return api;
     },
     refresh: () => loadQueue(),
+    reloadDetail: () => reloadDetail(),
     setFilter: key => applyFilter(key).catch(error => notify(error.message, true)),
     destroy() {
       teardownChat();

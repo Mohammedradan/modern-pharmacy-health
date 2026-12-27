@@ -149,7 +149,8 @@ it('shows a validation notice and sends nothing while the range is invalid', asy
   const user = userEvent.setup();
   renderScreen();
   await screen.findByText('توزيع الطلبات حسب الحالة');
-  expect(request).toHaveBeenCalledTimes(1);
+  // One report read plus the parallel dashboard read behind the KPI strip.
+  expect(request).toHaveBeenCalledTimes(2);
 
   const to = screen.getByLabelText(/إلى/) as HTMLInputElement;
   const start = screen.getByLabelText(/^من/) as HTMLInputElement;
@@ -162,7 +163,7 @@ it('shows a validation notice and sends nothing while the range is invalid', asy
   const apply = screen.getByRole('button', { name: /تطبيق الفلاتر/ }) as HTMLButtonElement;
   expect(apply.disabled).toBe(true);
   await user.click(apply);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
 it('applies a quick period and sends the branch precondition', async () => {
@@ -174,8 +175,9 @@ it('applies a quick period and sends the branch precondition', async () => {
   await user.click(screen.getByRole('button', { name: 'آخر 7 أيام' }));
   await user.click(screen.getByRole('button', { name: /تطبيق الفلاتر/ }));
 
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  const [path, init] = request.mock.calls[1];
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+  const reportCall = [...request.mock.calls].reverse().find(([callPath]) => String(callPath).includes('tab=sales'));
+  const [path, init] = reportCall!;
   const query = new URLSearchParams(String(path).split('?')[1]);
   expect(query.get('from')).toBe(shiftDay(today, -6));
   expect(query.get('to')).toBe(today);
@@ -200,7 +202,7 @@ it('exports an Excel-safe CSV with a header first row and a period in the name',
     downloads.push(this.download);
   });
 
-  await user.click(screen.getByRole('button', { name: /تصدير CSV/ }));
+  await user.click(screen.getByRole('button', { name: /تصدير Excel \/ CSV/ }));
 
   await waitFor(() => expect(downloads.length).toBe(1));
   expect(downloads[0]).toBe(`المبيعات-والخصومات-والطلبات-${from}_${today}.csv`);

@@ -8,7 +8,7 @@ import { listStaff, createStaffUser, updateStaffUser, resetStaffPassword,
          readRolesMatrix, updateRolePermissions, StaffAdminError } from './staff-admin.js';
 import { listBranchesAdmin, createBranch, updateBranch, BranchAdminError } from './branches-admin.js';
 import { listAuditLogs, AuditViewError } from './audit-view.js';
-import { runReport, reportCsvRows, toCsv, ReportError, REPORT_TABS } from '../services/reports.js';
+import { runReport, getReportsDashboard, reportCsvRows, toCsv, ReportError, REPORT_TABS } from '../services/reports.js';
 import { readStoreSettings, updateStoreSettings, SettingsError } from '../services/settings.js';
 import { activateOrderPlan, previewOrderPlan, readActiveOrderPlan, readOrderPlanState, OrderPlanError } from '../orders/plan.js';
 import { listPartnerItemMaps, createPartnerItemMap, deletePartnerItemMap } from '../partner/item-map.js';
@@ -312,6 +312,18 @@ export function createAdminHttpHandlers(db, {
           after: query.after ?? null
         });
         return response(200, result);
+      }
+
+      if (path === '/api/v1/admin/reports-dashboard') {
+        if (method !== 'GET') return response(405, { error: 'METHOD_NOT_ALLOWED' });
+        const { identity, branch } = branchIdFrom(query, headers, 'GET', 'reports.read');
+        if (query.expectedBranchId !== undefined && query.expectedBranchId !== branch.id)
+          return response(409, { error: 'BRANCH_CHANGED' });
+        const dashboard = getReportsDashboard(db, {
+          actorUserId: identity.userId, branchId: branch.id,
+          from: query.from, to: query.to, now: clock().toISOString(), filters: query
+        });
+        return response(200, { dashboard });
       }
 
       if (path === '/api/v1/admin/reports') {
