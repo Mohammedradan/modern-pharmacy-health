@@ -392,3 +392,29 @@
 }
 
 :dir(rtl) .send-rtl svg { transform: scaleX(-1); }
+
+.desk-skeleton {
+  display: grid;
+  gap: var(--s-sm);
+  padding: var(--s-lg);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+.desk-skeleton span {
+  display: block;
+  block-size: 58px;
+  border-radius: var(--radius-control);
+  background: linear-gradient(100deg, var(--surface) 20%, var(--surface-hover) 45%, var(--surface) 70%);
+  background-size: 220% 100%;
+  animation: desk-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.desk-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  margin-block: var(--s-sm);
+}
+@keyframes desk-skeleton-pulse { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) { .desk-skeleton span { animation: none; } }

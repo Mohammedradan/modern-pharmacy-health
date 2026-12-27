@@ -181,7 +181,9 @@ function checkRevision(db,ticket,expected,includeStaff) {
 }
 
 // A compact, non-consuming inbox. Only the selected, authorized conversation includes bodies.
-export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selected=null}) {
+export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selected=null,page=1,pageSize=25}) {
+  if(!Number.isSafeInteger(page)||page<1) throw new RangeError('page must be a positive integer.');
+  if(!Number.isSafeInteger(pageSize)||pageSize<1||pageSize>50) throw new RangeError('pageSize must be between 1 and 50.');
   const staff=branchId!==null;
   const permissionCode=!staff?'customer.self.read':clinicalOnly?'prescriptions.read':'support.manage';
   assertPermission(db,{userId,branchId,permissionCode});
@@ -204,7 +206,9 @@ export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selecte
       ...(staff?{customerName:row.customerName,customerPhone:row.customerPhone??null}:{}),
       revision:revision(db,row,clinical)};
   }
-  const tickets=db.prepare(sql+' ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 100').all(...args).map(summary);
+  const total=db.prepare(`SELECT count(*) AS n FROM support_tickets t WHERE ${scope}`).get(...args).n;
+  const tickets=db.prepare(sql+' ORDER BY t.updated_at DESC,t.id DESC LIMIT ? OFFSET ?')
+    .all(...args,pageSize,(page-1)*pageSize).map(summary);
   let detail=null;
   if(selected!==null){
     const row=db.prepare(sql+' AND t.id=?').get(...args,selected);
@@ -217,5 +221,6 @@ export function supportInbox(db,{userId,branchId=null,clinicalOnly=false,selecte
     treatmentUnread=db.prepare(`SELECT count(*) AS n FROM treatment_requests r
       JOIN treatment_request_messages m ON m.request_id=r.id WHERE ${where}`).get(staff?branchId:customer.id).n;
   }
-  return {viewerId:userId,branchId,tickets,detail,treatmentUnread};
+  return {viewerId:userId,branchId,tickets,detail,treatmentUnread,
+    pagination:{page,pageSize,total:Number(total),pages:Math.max(1,Math.ceil(Number(total)/pageSize))}};
 }

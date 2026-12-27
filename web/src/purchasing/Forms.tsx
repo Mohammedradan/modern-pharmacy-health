@@ -175,14 +175,14 @@ function NewProduct({
       {!tax && !error ? (
         <Notice kind="loading">تحميل الوحدات والتصنيفات…</Notice>
       ) : (
-        <form onSubmit={save}>
+        <form className="su-new-product-form" onSubmit={save}>
           <label>
-            رمز الصنف SKU
-            <input name="sku" required maxLength={96} autoFocus />
+            رمز الصنف SKU <span aria-hidden="true">*</span>
+            <input aria-label="رمز الصنف SKU" name="sku" required maxLength={96} autoFocus />
           </label>
           <label>
-            اسم الصنف
-            <input name="name" required maxLength={256} />
+            اسم الصنف <span aria-hidden="true">*</span>
+            <input aria-label="اسم الصنف" name="name" required maxLength={256} />
           </label>
           <label>
             التصنيف
@@ -198,8 +198,8 @@ function NewProduct({
             </select>
           </label>
           <label>
-            الوحدة الأساسية
-            <select name="baseUnitId" required defaultValue="">
+            الوحدة الأساسية <span aria-hidden="true">*</span>
+            <select aria-label="الوحدة الأساسية" name="baseUnitId" required defaultValue="">
               <option value="">اختر الوحدة</option>
               {tax?.units
                 .filter((u) => u.isActive)

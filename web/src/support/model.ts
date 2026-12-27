@@ -48,6 +48,8 @@ const inbox = z.object({
   tickets: z.array(summary),
   detail: detail.nullable(),
   treatmentUnread: z.int().nonnegative().nullable(),
+  pagination: z.object({ page: z.int().positive(), pageSize: z.int().positive(), total: z.int().nonnegative(), pages: z.int().positive() })
+    .default({ page: 1, pageSize: 25, total: 0, pages: 1 }),
 });
 export type Inbox = z.infer<typeof inbox>;
 export type Ticket = z.infer<typeof summary>;
@@ -137,6 +139,8 @@ export function changes(before: Inbox, after: Inbox) {
   return after.tickets.filter((t) => known.get(t.id) !== t.revision).map((t) => t.id);
 }
 export function problem(e: unknown) {
+  if (e instanceof DOMException && e.name === 'AbortError')
+    return 'انتهت مهلة تحميل الدعم الفني. تحقق من الاتصال ثم أعد المحاولة.';
   if (isApiError(e)) {
     if (e.code === 'TICKET_CHANGED' || e.code === 'TICKET_CLOSED')
       return 'تغيّرت التذكرة. حدّث المحادثة وراجع آخر رد قبل المتابعة.';
@@ -156,7 +160,9 @@ export function connection(ctx: Context) {
       idempotencyKey?: string | undefined;
     },
   ) {
-    const opts: PlatformRequestOptions = { ...options, ...expected };
+    const timeout = new AbortController();
+    const timer = window.setTimeout(() => timeout.abort(), 15000);
+    const opts: PlatformRequestOptions = { ...options, ...expected, signal: timeout.signal };
     if (options.method !== 'GET') invalidateSummaryCache();
     try {
       return await api.request(path, opts);
@@ -167,11 +173,13 @@ export function connection(ctx: Context) {
       )
         location.reload();
       throw e;
+    } finally {
+      window.clearTimeout(timer);
     }
   }
   return {
-    async read(selected: string, watch = false) {
-      const query = new URLSearchParams({ workspace: '1' });
+    async read(selected: string, watch = false, page = 1) {
+      const query = new URLSearchParams({ workspace: '1', page: String(page), pageSize: '25' });
       if (selected) query.set('selected', selected);
       if (watch) query.set('watch', '1');
       return parseInbox(await request(base(ctx) + '?' + query, { method: 'GET' }), ctx, selected);

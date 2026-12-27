@@ -640,3 +640,14 @@
     min-inline-size: 44px;
   }
 }
+
+/* Trial-balance exception: visible in both the desktop table and mobile card. */
+.books .books-row-alert {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  border-inline-start: 3px solid var(--danger);
+}
+.books .books-row-alert td:first-child,
+.books .books-row-alert .books-card-row:first-child {
+  color: var(--danger);
+  font-weight: 700;
+}

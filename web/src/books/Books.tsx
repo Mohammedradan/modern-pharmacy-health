@@ -400,7 +400,7 @@ function View({
                   block.rows.length ? (
                     <ul className="books-cards" aria-label={block.title}>
                       {block.rows.map((r) => (
-                        <li className="books-card" key={r.cells.join('|') + block.rows.indexOf(r)}>
+                        <li className={'books-card' + (r.alert ? ' books-row-alert' : '')} key={r.cells.join('|') + block.rows.indexOf(r)}>
                           {block.headers.map((label, i) => (
                             <div className="books-card-row" key={label}>
                               <span>{label}</span>
@@ -419,6 +419,7 @@ function View({
                     empty="لا توجد نتائج للعرض."
                     rows={block.rows}
                     rowKey={(r) => r.cells.join('|') + block.rows.indexOf(r)}
+                    rowClassName={(r) => r.alert ? 'books-row-alert' : undefined}
                     columns={block.headers.map((label, i) => ({
                       label,
                       cell: (r: Row) => cell(r, i, block),

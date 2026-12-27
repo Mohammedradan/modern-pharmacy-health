@@ -96,6 +96,7 @@ export type Row = {
   period?: Period;
   account?: string;
   share?: number;
+  alert?: 'abnormal-balance';
 };
 export type Sheet = {
   currency: string;
@@ -166,6 +167,7 @@ const trial = z.object({
   id: text,
   accountCode: text,
   accountName: text,
+  normalBalance: z.enum(['debit', 'credit']).default('debit'),
   debitBaseMinor: minor,
   creditBaseMinor: minor,
   balanceBaseMinor: minor,
@@ -403,6 +405,10 @@ export async function accounting(
     rows.reduce((v, r) => v + BigInt(r[key]), 0n);
   const debit = sum('debitBaseMinor'),
     credit = sum('creditBaseMinor');
+  const abnormal = rows.filter((row) => {
+    const balance = BigInt(row.balanceBaseMinor);
+    return balance !== 0n && ((row.normalBalance === 'debit' && balance < 0n) || (row.normalBalance === 'credit' && balance > 0n));
+  });
   return {
     currency: base.code,
     stats: [
@@ -411,8 +417,23 @@ export async function accounting(
       ['الفرق', fmt(String(debit - credit))],
       ['حسابات بحركة', rows.filter((r) => r.debitBaseMinor !== '0' || r.creditBaseMinor !== '0').length],
     ],
-    note: 'صافي الحركة خلال الفترة فقط. الموجب مدين والسالب دائن.',
+    note: abnormal.length
+      ? `تنبيه محاسبي: يوجد ${abnormal.length} حساب برصيد عكس طبيعته. الرصيد الدائن في حساب مدين بطبيعته، كالبنك أو الصندوق، قد يشير إلى دفعة غير ممولة أو قيد افتتاحي ناقص. راجع القيود قبل الإقفال.`
+      : 'صافي الحركة خلال الفترة فقط. الموجب مدين والسالب دائن. لم تُكتشف أرصدة عكس الطبيعة المحاسبية.',
     blocks: [
+      ...(abnormal.length ? [{
+        title: 'تنبيهات الأرصدة الشاذة',
+        headers: ['الحساب', 'الطبيعة', 'الرصيد', 'التفسير'],
+        rows: abnormal.map((a) => ({
+          alert: 'abnormal-balance' as const,
+          cells: [
+            a.accountCode + ' · ' + a.accountName,
+            a.normalBalance === 'debit' ? 'مدين' : 'دائن',
+            fmt(a.balanceBaseMinor),
+            a.normalBalance === 'debit' ? 'رصيد دائن عكس طبيعة الحساب' : 'رصيد مدين عكس طبيعة الحساب',
+          ],
+        })),
+      }] : []),
       {
         title: 'حركة الحسابات',
         headers: ['الحساب', 'مدين', 'دائن', 'الصافي'],

@@ -68,6 +68,22 @@ it('sums trial lines exactly and submits the displayed range', async () => {
   expect(sheet.stats[2][1]).toBe('-0.01');
   expect(request.mock.calls[0][0]).toContain('fromDate=2026-01-01&toDate=2026-01-31');
 });
+it('renders a visually marked warning when a debit-nature bank has a credit balance', async () => {
+  request.mockResolvedValueOnce({
+    ...meta,
+    trialBalance: [{
+      id: 'bank', accountCode: '1010', accountName: 'البنك والتحويلات', normalBalance: 'debit',
+      debitBaseMinor: '0', creditBaseMinor: '55000000', balanceBaseMinor: '-55000000',
+    }],
+  });
+  render(<Books {...ctx} permissions={['accounting.reconcile']} />);
+  expect(await screen.findByText('تنبيهات الأرصدة الشاذة')).toBeTruthy();
+  expect(screen.getByText('رصيد دائن عكس طبيعة الحساب')).toBeTruthy();
+  expect(screen.getByText(/قد يشير إلى دفعة غير ممولة أو قيد افتتاحي ناقص/)).toBeTruthy();
+  const account = screen.getAllByText('1010 · البنك والتحويلات')
+    .find((node) => node.closest('tr')?.classList.contains('books-row-alert'));
+  expect(account).toBeTruthy();
+});
 it('rejects branch, account, or reporting period mismatches', async () => {
   request
     .mockResolvedValueOnce({ ...meta, branchId: 'B', periods: [] })

@@ -9,6 +9,7 @@ import {
   matchesQuick,
   needsReply,
   parseInbox,
+  problem,
   quickCounts,
   type Context,
   type Detail,
@@ -79,7 +80,7 @@ it('pins refresh to the viewer and active branch and requests non-touching watch
   const request = vi.mocked(api.request).mockResolvedValue(inbox);
   await connection(agent).read('t', true);
   expect(request).toHaveBeenCalledWith(
-    '/support/tickets?workspace=1&selected=t&watch=1',
+    '/support/tickets?workspace=1&page=1&pageSize=25&selected=t&watch=1',
     expect.objectContaining({ expectedViewer: 'agent', expectedBranch: 'b', method: 'GET' }),
   );
 });
@@ -247,6 +248,37 @@ it('filters the queue with in-memory chips without asking the server again', asy
   expect(chip('الكل').getAttribute('aria-pressed')).toBe('true');
   expect(request).toHaveBeenCalledTimes(1);
 });
+it('shows a skeleton while loading and an explicit timeout retry that reloads the inbox', async () => {
+  const request = vi.mocked(api.request);
+  let rejectFirst!: (reason: unknown) => void;
+  request.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }))
+    .mockResolvedValueOnce(deskInbox());
+  const user = userEvent.setup();
+  render(<Board ctx={agent} />);
+  expect(screen.getByRole('status', { name: 'تحميل محادثات الدعم' })).toBeTruthy();
+  rejectFirst(new DOMException('Timed out', 'AbortError'));
+  expect(await screen.findByText(/انتهت مهلة تحميل الدعم الفني/)).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+  expect(await screen.findByRole('group', { name: 'فلاتر سريعة' })).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(problem(new DOMException('Timed out', 'AbortError'))).toContain('انتهت مهلة');
+});
+
+it('renders pagination controls and requests the next support page', async () => {
+  const request = vi.mocked(api.request).mockImplementation(async (path: string) => ({
+    ...deskInbox(),
+    pagination: { page: String(path).includes('page=2') ? 2 : 1, pageSize: 25, total: 40, pages: 2 },
+  }));
+  const user = userEvent.setup();
+  render(<Board ctx={agent} />);
+  expect(await screen.findByText('صفحة 1 من 2 · 40 تذكرة')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'التالي' }));
+  expect(await screen.findByText('صفحة 2 من 2 · 40 تذكرة')).toBeTruthy();
+  expect(request.mock.calls.some(([path]) => String(path).includes('page=2&pageSize=25'))).toBe(true);
+  expect((screen.getByRole('button', { name: 'التالي' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'السابق' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
 it('mounts one organised pane below 820px instead of duplicating the board', async () => {
   narrowViewport();
   const user = userEvent.setup(),

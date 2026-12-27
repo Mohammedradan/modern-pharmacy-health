@@ -85,6 +85,7 @@ function useInbox(ctx: Context) {
   const service = useMemo(() => connection(ctx), [ctx]);
   const [data, set] = useState<Inbox>(),
     [selected, open] = useState(''),
+    [page, setPage] = useState(1),
     [version, bump] = useState(0),
     [readError, readFailed] = useState(''),
     [writeError, writeFailed] = useState(''),
@@ -101,7 +102,7 @@ function useInbox(ctx: Context) {
       if (pending || (watch && document.hidden)) return;
       pending = true;
       try {
-        const next = await service.read(selected, watch);
+        const next = await service.read(selected, watch, page);
         if (!live) return;
         const diff = previous.current ? changes(previous.current, next) : [];
         if (watch && diff.length) {
@@ -140,7 +141,7 @@ function useInbox(ctx: Context) {
       window.removeEventListener('focus', poll);
       window.removeEventListener('pageshow', poll);
     };
-  }, [selected, version, busy, service]);
+  }, [selected, page, version, busy, service]);
   function select(id: string) {
     open(id);
     mark((old) => old.filter((t) => t !== id));
@@ -175,12 +176,15 @@ function useInbox(ctx: Context) {
     busy,
     notice,
     updates,
+    page,
+    setPage,
+    retry: () => bump((v) => v + 1),
     write,
     service,
   };
 }
 export function Board({ ctx }: { ctx: Context }) {
-  const { data, selected, select, loaded, error, busy, notice, updates, write, service } = useInbox(ctx);
+  const { data, selected, select, loaded, error, busy, notice, updates, page, setPage, retry, write, service } = useInbox(ctx);
   const staff = !!ctx.branch;
   // Below 820px the board mounts a single pane: the queue, or the conversation.
   const narrow = useNarrow();
@@ -290,7 +294,14 @@ export function Board({ ctx }: { ctx: Context }) {
           }}
         />
       ))}
-      <small>آخر 100 تذكرة كحد أقصى · تحديث تلقائي كل 20 ثانية</small>
+      {data && data.pagination.pages > 1 && (
+        <nav className="desk-pagination" aria-label="صفحات تذاكر الدعم">
+          <Button className="quiet" disabled={page <= 1 || busy} onClick={() => setPage((value) => value - 1)}>السابق</Button>
+          <span>صفحة {page} من {data.pagination.pages} · {data.pagination.total} تذكرة</span>
+          <Button className="quiet" disabled={page >= data.pagination.pages || busy} onClick={() => setPage((value) => value + 1)}>التالي</Button>
+        </nav>
+      )}
+      <small>25 تذكرة في الصفحة · تحديث تلقائي كل 20 ثانية</small>
     </div>
   );
   const panelPane = (
@@ -394,9 +405,11 @@ export function Board({ ctx }: { ctx: Context }) {
         )}
       </div>
       {notice && <Notice kind="success">{notice}</Notice>}
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error">{error} <Button className="quiet" onClick={retry}>إعادة المحاولة</Button></Notice>}
       {!data ? (
-        !error && <Notice kind="loading">تحميل المحادثات…</Notice>
+        !error && <div className="desk-skeleton" role="status" aria-label="تحميل محادثات الدعم">
+          <span /><span /><span /><span />
+        </div>
       ) : (
         <div className={'desk-grid' + (narrow ? ' desk-single' : '')}>
           {(!narrow || !selected) && queuePane}

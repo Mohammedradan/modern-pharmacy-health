@@ -199,6 +199,25 @@
   min-width: 0;
 }
 
+.care .treatment-review-workspace .tr-filter-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-sm);
+  padding: var(--s-sm) var(--s-md);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+.care .treatment-review-workspace .tr-filter-status button {
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
 .care .treatment-review-workspace .treatment-review-limit {
   margin: 0;
   padding: 0;

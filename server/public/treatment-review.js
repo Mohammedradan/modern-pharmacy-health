@@ -934,7 +934,8 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       // Deep links from omni-search and notifications carry `?request=` and
       // `?unread=`; the hash only selects the care tab, never a request id.
       const params = new URLSearchParams(location.search);
-      if (params.get('unread') === 'true') await applyFilter('unread');
+      const initialFilter = params.get('unread') === 'true' ? 'unread' : params.get('filter');
+      if (initialFilter && FILTERS.some(([name]) => name === initialFilter)) await applyFilter(initialFilter);
       else await loadQueue();
       const target = params.get('request') || location.hash.slice(1);
       if(target && state.requests.some(item=>item.id===target)) {
