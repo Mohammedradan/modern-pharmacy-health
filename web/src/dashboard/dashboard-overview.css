@@ -67,9 +67,12 @@
   max-width: 100%;
 }
 
-/* «ما يحتاج انتباهك الآن»: one equal-width track per rendered item, capped at
-   four on desktop, two at tablet and one on phone. auto-fit collapses unused
-   tracks, so restricted roles never leave empty cells in the strip. */
+/* «ما يحتاج انتباهك الآن»: responsive tracks that respect a 240px card floor —
+   four equal tracks only when the strip is wide enough (≥ ~1020px), dropping
+   to three / two / one as it narrows. The former minmax(0, 1fr) let the four
+   desktop cards shrink until Arabic words broke letter-by-letter on medium
+   screens (~900–1250px). auto-fit collapses unused tracks, so restricted
+   roles never leave empty cells in the strip. */
 .dashboard-tasks.dashboard-attention {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -114,7 +117,7 @@
 }
 .dashboard-attention-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--s3);
   min-width: 0;
 }
@@ -145,12 +148,14 @@
   color: var(--ink);
   font-size: var(--text-md);
   font-weight: 700;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .dashboard-attention-copy small {
   color: var(--muted);
   font-size: var(--text-2xs);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .dashboard-attention-count {
   display: grid;
@@ -164,6 +169,7 @@
   font-size: var(--text-sm);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .dashboard-shortcuts > a {

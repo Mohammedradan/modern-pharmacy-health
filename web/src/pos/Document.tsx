@@ -32,6 +32,118 @@ type SnapshotProps = {
   /** Product ids the server says need a prescription; empty until known. */
   rx: ReadonlySet<string>;
 };
+/**
+ * The paper invoice printed through the `.till-print` portal (window.print or
+ * F9): a structured RTL document — pharmacy header, bordered line-item table
+ * and a financial summary box — styled by the `@media print` block of
+ * pos.css. It is separate from the on-screen Snapshot, whose flex rows are
+ * tuned for the dialog rather than for A4 paper.
+ */
+function PrintInvoice({ sale, invoice, branch }: { sale: Sale; invoice: Invoice; branch: string }) {
+  const amount = (v: string) => money(v, invoice.currency_minor_scale, invoice.currency_code);
+  return (
+    <div className="till-print">
+      <header className="till-print-head">
+        <div className="till-print-brand">
+          <strong>الصيدلية الحديثة</strong>
+          <small>{branch}</small>
+        </div>
+        <div className="till-print-meta">
+          <h2>
+            فاتورة <bdi dir="ltr">{invoice.invoice_number}</bdi>
+          </h2>
+          <small>
+            {date(invoice.issued_at)} · {labels[sale.status]}
+          </small>
+        </div>
+      </header>
+      {sale.creditCustomer && (
+        <p className="till-print-customer">
+          العميل: {sale.creditCustomer.name}
+          {sale.creditCustomer.lastFour && (
+            <>
+              {' '}
+              · <bdi dir="ltr">{sale.creditCustomer.lastFour}</bdi>
+            </>
+          )}
+        </p>
+      )}
+      <table className="till-print-lines">
+        <thead>
+          <tr>
+            <th scope="col">الصنف والرمز</th>
+            <th scope="col">الكمية والوحدة</th>
+            <th scope="col">سعر الوحدة</th>
+            <th scope="col">الإجمالي</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoice.lines.map((l) => {
+            const unit = sale.lines.find((s) => s.id === l.sale_line_id)?.unit_name;
+            return (
+              <tr key={l.id}>
+                <th scope="row">
+                  {l.product_name_snapshot}
+                  <small>
+                    <bdi dir="ltr">{l.sku_snapshot}</bdi>
+                  </small>
+                </th>
+                <td>
+                  <bdi dir="ltr">
+                    {l.entered_quantity_numerator}
+                    {l.entered_quantity_denominator !== '1' && '/' + l.entered_quantity_denominator}
+                  </bdi>{' '}
+                  {unit}
+                </td>
+                <td>
+                  <bdi>{amount(l.unit_price_minor)}</bdi>
+                </td>
+                <td>
+                  <bdi>{amount(l.line_total_minor)}</bdi>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="till-print-totals">
+        {BigInt(invoice.tax_minor) > 0n && (
+          <div className="till-print-line">
+            <span>الضريبة</span>
+            <bdi>{amount(invoice.tax_minor)}</bdi>
+          </div>
+        )}
+        {BigInt(invoice.delivery_fee_minor) > 0n && (
+          <div className="till-print-line">
+            <span>رسوم التوصيل</span>
+            <bdi>{amount(invoice.delivery_fee_minor)}</bdi>
+          </div>
+        )}
+        <div className="till-print-line till-print-total">
+          <span>الإجمالي</span>
+          <strong>
+            <bdi>{amount(invoice.total_minor)}</bdi>
+          </strong>
+        </div>
+        <div className="till-print-line">
+          <span>المدفوع</span>
+          <bdi>{amount(invoice.paid_minor)}</bdi>
+        </div>
+        <div className="till-print-line">
+          <span>الآجل</span>
+          <bdi>{amount(invoice.credit_minor)}</bdi>
+        </div>
+        <div className="till-print-line">
+          <span>رقم عملية البيع المرجعي</span>
+          <bdi dir="ltr">{sale.sale_number}</bdi>
+        </div>
+      </div>
+      <footer className="till-print-foot">
+        <small>الصيدلية الحديثة · {branch} — شكرًا لثقتكم</small>
+      </footer>
+    </div>
+  );
+}
 function Snapshot({ sale, invoice, branch, rx }: SnapshotProps) {
   const doc = invoice ?? sale,
     amount = (v: string) => money(v, doc.currency_minor_scale, doc.currency_code);
@@ -448,9 +560,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
         <>
           {snapshot}
           {invoice ? (
-            <>
-              {createPortal(<div className="till-print">{snapshot}</div>, document.body)}
-            </>
+            createPortal(<PrintInvoice sale={sale} invoice={invoice} branch={ctx.name} />, document.body)
           ) : sale.source_type !== 'pos' && !payable ? (
             <small>
               بيع مرتبط{sale.source_order_number ? ' بالطلب ' : ' بطلب'}

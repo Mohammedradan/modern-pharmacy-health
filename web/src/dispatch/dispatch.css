@@ -267,24 +267,38 @@
 
 /* --------------------------------------------------------------------------
  * Staff queue table — constrained columns, no status/time collision.
+ * The table keeps a 1040px floor inside the scrollable viewport (.ui-table
+ * viewport already scrolls horizontally): below it the fixed percentage
+ * columns squeezed until the order badge overlapped the customer cell, the
+ * time cell clipped at the inline-end edge and «التفاصيل» split mid-word.
  * -------------------------------------------------------------------------- */
 .dispatch-page.orders .ui-table {
   width: 100%;
+  min-width: 1040px;
   table-layout: fixed;
 }
-.dispatch-page.orders .ui-table th:nth-child(1) { width: 12%; }
-.dispatch-page.orders .ui-table th:nth-child(2) { width: 17%; }
+.dispatch-page.orders .ui-table th:nth-child(1) { width: 14%; }
+.dispatch-page.orders .ui-table th:nth-child(2) { width: 16%; }
 .dispatch-page.orders .ui-table th:nth-child(3) { width: 13%; }
-.dispatch-page.orders .ui-table th:nth-child(4) { width: 32%; }
-.dispatch-page.orders .ui-table th:nth-child(5) { width: 13%; }
-.dispatch-page.orders .ui-table th:nth-child(6) { width: 13%; }
+.dispatch-page.orders .ui-table th:nth-child(4) { width: 26%; }
+.dispatch-page.orders .ui-table th:nth-child(5) { width: 17%; }
+.dispatch-page.orders .ui-table th:nth-child(6) { width: 14%; }
 .dispatch-page.orders .ui-table td {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .dispatch-page.orders .ui-table th,
 .dispatch-page.orders .ui-table td {
   padding: var(--s3) var(--s-sm);
+}
+/* The time and action columns sit at the inline-end edge: extra inline-end
+   padding keeps the timestamp and «التفاصيل» clear of the viewport clip. */
+.dispatch-page.orders .ui-table th:nth-child(5),
+.dispatch-page.orders .ui-table th:nth-child(6),
+.dispatch-page.orders .ui-table td:nth-child(5),
+.dispatch-page.orders .ui-table td:nth-child(6) {
+  padding-inline-end: var(--s-md);
 }
 .dispatch-page.orders .ui-table tr > :first-child {
   padding-inline-start: var(--s4);
@@ -447,6 +461,11 @@
 .dispatch-row-actions .ui-button {
   min-height: var(--touch);
   font-size: var(--text-xs);
+  /* Row actions never split into «التفا / صيل»: the button keeps one whole
+     line and wraps to the next row of the cell instead. */
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* --------------------------------------------------------------------------
@@ -550,6 +569,8 @@
   }
   .dispatch-page.orders .ui-table {
     table-layout: auto;
+    /* Card layout below the desktop band: release the 1040px floor. */
+    min-width: 0;
   }
   .dispatch-page.orders .ui-table tr {
     display: grid;

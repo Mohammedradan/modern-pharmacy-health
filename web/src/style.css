@@ -216,7 +216,16 @@ header {
 .account {
   font-size: var(--text-xs);
   font-weight: 600;
-  max-width: 24%;
+}
+/* Branch budget: a fixed/flexible band instead of a percentage. Percentages
+   resolved against the narrow .account-area parent and clipped «الفرع الرئيسي»
+   to «ال…» even when the header had free space. The span still ellipsizes
+   gracefully (title tooltip) for long branch names. */
+.branch {
+  flex: none;
+  min-width: 140px;
+  max-width: 240px;
+  white-space: nowrap;
 }
 .branch svg,
 h2 svg,
@@ -660,7 +669,9 @@ footer {
   .branch {
     display: inline-flex;
     min-width: 0;
-    max-width: 38%;
+    /* Tablet band: the branch keeps a readable 180px band; longer names
+       ellipsize inside the span with the title tooltip. */
+    max-width: 180px;
   }
   .branch span {
     overflow: hidden;
@@ -1449,12 +1460,16 @@ footer {
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
-.dashboard-sales-value > bdi { min-width: 0; overflow-wrap: anywhere; }
+/* The amount is one unbreakable token («0.00 ر.ي»); the descriptive count
+   wraps to its own clean line through flex-wrap instead of splitting. */
+.dashboard-sales-value > bdi { min-width: 0; overflow-wrap: normal; white-space: nowrap; }
 .dashboard-sales-value > small {
   color: inherit;
   font-size: var(--text-sm);
   font-weight: 650;
   opacity: .92;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 /* Keep touch navigation vertical despite generic touch-link styles. */
