@@ -278,3 +278,84 @@ test('workspace signup uses the storefront approval mode without enabling hidden
   db.exec("UPDATE entity_categories SET allow_self_registration=0 WHERE code='customer'");
   assert.equal((await load({ workspace: '1' })).find(c => c.kind === 'customer').allowSelfRegistration, false);
 });
+
+test('visual field builder schema supports select, yes/no and validated defaults end-to-end', async t => {
+  const { handler, db, ownerHeaders } = setup(t);
+  const created = await call(handler, {
+    method: 'POST', path: '/api/v1/admin/categories', headers: ownerHeaders,
+    body: {
+      code: 'lab', nameAr: 'مختبر', icon: 'building',
+      allowSelfRegistration: true, requiresAdminApproval: false,
+      enabledModules: ['profile'], customFieldsSchema: [
+        { key: 'businessName', label: 'الاسم التجاري', type: 'text', required: true, maxLength: 120 },
+        { key: 'licenseNumber', label: 'رقم الترخيص', type: 'text', required: false, maxLength: 64 },
+        {
+          key: 'tier', label: 'الفئة', type: 'select', required: true, maxLength: 64,
+          options: ['أ', 'ب'], defaultValue: 'أ'
+        },
+        { key: 'homeVisit', label: 'زيارة منزلية', type: 'boolean', required: false, defaultValue: 'false' }
+      ]
+    }
+  });
+  assert.equal(created.status, 201);
+  const schema = created.body.category.customFields;
+  assert.deepEqual(schema.find(field => field.key === 'tier'), {
+    key: 'tier', label: 'الفئة', type: 'select', required: true, maxLength: 64,
+    options: ['أ', 'ب'], defaultValue: 'أ'
+  });
+  assert.equal(schema.find(field => field.key === 'homeVisit').type, 'boolean');
+  // A field without defaults keeps the stored shape minimal.
+  assert.equal('defaultValue' in schema.find(field => field.key === 'licenseNumber'), false);
+  assert.equal('options' in schema.find(field => field.key === 'licenseNumber'), false);
+
+  const register = (phone, fields) => call(handler, {
+    method: 'POST', path: '/api/v1/auth/register-entity', headers: { origin },
+    body: { categoryCode: 'lab', ownerName: 'Lab Owner', phone, password: 'secure-password-123', fields }
+  });
+  const accepted = await register('+967778821234', { businessName: 'Lab One', licenseNumber: 'LB-1' });
+  assert.equal(accepted.status, 201);
+  assert.equal(accepted.body.registrationStatus, 'approved');
+  const stored = JSON.parse(db.prepare(
+    "SELECT form_data AS data FROM entity_profiles WHERE business_name='Lab One'"
+  ).get().data);
+  assert.equal(stored.tier, 'أ', 'an omitted select field keeps its declared default');
+  assert.equal(stored.homeVisit, 'false');
+
+  const outsideOptions = await register('+967778821235', { businessName: 'Lab Two', tier: 'ج' });
+  assert.equal(outsideOptions.status, 400);
+  const invalidBoolean = await register('+967778821236', { businessName: 'Lab Three', homeVisit: 'maybe' });
+  assert.equal(invalidBoolean.status, 400);
+  const missingRequired = await register('+967778821237', { licenseNumber: 'LB-2' });
+  assert.equal(missingRequired.status, 400);
+});
+
+test('field schema rejects duplicate options and defaults outside the option list', async t => {
+  const { handler, ownerHeaders } = setup(t);
+  const base = {
+    code: 'clinic2', nameAr: 'عيادة', icon: 'building',
+    allowSelfRegistration: false, requiresAdminApproval: true, enabledModules: ['profile']
+  };
+  const duplicate = await call(handler, {
+    method: 'POST', path: '/api/v1/admin/categories', headers: ownerHeaders,
+    body: { ...base, customFieldsSchema: [
+      { key: 'city', label: 'المدينة', type: 'select', required: false, options: ['عدن', 'عدن'] }
+    ] }
+  });
+  assert.equal(duplicate.status, 400);
+
+  const wrongDefault = await call(handler, {
+    method: 'POST', path: '/api/v1/admin/categories', headers: ownerHeaders,
+    body: { ...base, customFieldsSchema: [
+      { key: 'city', label: 'المدينة', type: 'select', required: false, options: ['عدن'], defaultValue: 'صنعاء' }
+    ] }
+  });
+  assert.equal(wrongDefault.status, 400);
+
+  const missingOptions = await call(handler, {
+    method: 'POST', path: '/api/v1/admin/categories', headers: ownerHeaders,
+    body: { ...base, customFieldsSchema: [
+      { key: 'city', label: 'المدينة', type: 'select', required: false }
+    ] }
+  });
+  assert.equal(missingOptions.status, 400);
+});

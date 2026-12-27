@@ -975,3 +975,116 @@ button.team-role-chip:hover { border-color: var(--team-tone, var(--brand)); }
   .team-permissions .team-permission input[type='checkbox'][role='switch'],
   .team-permissions .team-permission input[type='checkbox'][role='switch']::after { transition: none; }
 }
+
+/* Readable matrix: group overview with counts, then per-group bulk actions. */
+.team-matrix-sensitive {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2xs);
+  margin-block-start: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+.team-matrix-sensitive svg { width: 13px; height: 13px; flex: none; }
+.team-matrix-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--s-xs);
+  padding: 0 var(--s5) var(--s-sm);
+}
+.team-matrix-overview-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'icon copy' 'bar bar';
+  align-items: center;
+  gap: var(--s-2xs) var(--s-xs);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.team-matrix-overview-item:hover { border-color: var(--brand); }
+.team-matrix-overview-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.team-matrix-overview-item > span:first-child {
+  grid-area: icon;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+.team-matrix-overview-item > span:first-child svg { width: 15px; height: 15px; }
+.team-matrix-overview-copy { grid-area: copy; display: grid; gap: var(--s-2xs); min-inline-size: 0; }
+.team-matrix-overview-copy strong {
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-matrix-overview-copy small { color: var(--muted); font-size: var(--text-2xs); }
+.team-matrix-overview-bar {
+  grid-area: bar;
+  display: block;
+  block-size: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  overflow: hidden;
+}
+.team-matrix-overview-bar > i {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--line-strong);
+}
+.team-matrix-overview-item.has-granted .team-matrix-overview-bar > i { background: var(--brand); }
+.team-permission-group { scroll-margin-block-start: var(--s5); }
+.team-permission-group:focus { outline: none; }
+.team-permission-group:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+.team-permission-group-actions {
+  display: inline-flex;
+  gap: var(--s-2xs);
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+}
+.team-permission-group-actions > button {
+  min-block-size: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--brand-hover);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+.team-permission-group-actions > button:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+.team-permission-group-actions > button:not(:disabled):hover { border-color: var(--brand); background: var(--brand-soft); }
+@media (max-width: 740px) {
+  .team-matrix-overview { grid-template-columns: minmax(0, 1fr); padding-inline: var(--s3); }
+  .team-permission-group-actions { margin-inline-start: 0; inline-size: 100%; }
+  .team-permission-group-actions > button { flex: 1 1 0; }
+}
+
+/* Team header shortcut into the audit trail, already filtered to sensitive ops. */
+.team-audit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-xs);
+  min-block-size: var(--touch);
+  padding: 8px 14px;
+  text-decoration: none;
+}
+.team-audit-link svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 740px) {
+  .team-audit-link { flex: 1 1 100%; justify-content: center; }
+}

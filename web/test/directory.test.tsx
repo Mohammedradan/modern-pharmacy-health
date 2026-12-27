@@ -94,7 +94,7 @@ it('issues a one-time password reset link through the authorized customer endpoi
   request.mockResolvedValueOnce({ customer, addresses: [], orders: [] }).mockResolvedValueOnce({
     result: { enrollmentIssued: true, enrollmentToken: 'x'.repeat(40), expiresAt: '2026-12-20T12:00:00.000Z' },
   });
-  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword invoices={false} close={vi.fn()} refresh={vi.fn()} />);
+  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canLink canResetPassword invoices={false} close={vi.fn()} refresh={vi.fn()} />);
   await userEvent.click(await screen.findByRole('button', { name: 'إصدار رابط إعادة تعيين كلمة المرور' }));
   // Issuing the link ends the customer's sessions, so it asks first and starts on cancel.
   const confirm = await screen.findByRole('alertdialog');
@@ -110,7 +110,7 @@ it('copies the one-time link and never closes its window without asking', async 
   request.mockResolvedValueOnce({
     result: { userId: 'u1', enrollmentToken: 'y'.repeat(40), expiresAt: '2026-12-20T12:00:00.000Z' },
   });
-  render(<RecordDialog mode="customers" branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword invoices={false} close={vi.fn()} refresh={refresh} />);
+  render(<RecordDialog mode="customers" branchId="branch-a" branchName="الفرع" branches={[]} manage canLink canResetPassword invoices={false} close={vi.fn()} refresh={refresh} />);
   await user.type(screen.getByLabelText('الاسم الكامل'), 'عميل جديد');
   await user.type(screen.getByLabelText('رقم الهاتف'), '777000111');
   await user.type(screen.getByLabelText('ملاحظة التحقق الحضوري'), 'هوية شخصية');
@@ -162,7 +162,7 @@ it('lists the customer invoices inside the directory record, not only orders', a
       totalMinor: '12500', paidMinor: '12500', creditMinor: '0', currencyCode: 'YER', scale: 2,
     }],
   });
-  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canResetPassword={false} invoices={false} close={vi.fn()} refresh={vi.fn()} />);
+  render(<RecordDialog mode="customers" row={customer} branchId="branch-a" branchName="الفرع" branches={[]} manage canLink canResetPassword={false} invoices={false} close={vi.fn()} refresh={vi.fn()} />);
   expect(await screen.findByText(/آخر الفواتير/)).toBeTruthy();
   expect(screen.getByText('INV-9')).toBeTruthy();
   expect(screen.getByText('SAL-9')).toBeTruthy();

@@ -139,3 +139,58 @@ test('audit dates include the last millisecond of the UTC day and reject impossi
   assert.equal((await read('2026-06-01')).body.events.length,1);
   assert.equal((await read('2026-02-30')).status,400);
 });
+
+test('audit log groups several sensitive actions in one authorized read', async t => {
+  const { handler, db, ownerHeaders, branchId, userId } = setup(t);
+  const events = [
+    ['sales.sale.cancelled', 'sale'],
+    ['catalog.product.price_changed', 'product'],
+    ['inventory.receipt.posted', 'goods_receipt'],
+    ['role.permissions.updated', 'role'],
+    ['settings.updated', 'app_settings']
+  ];
+  for (const [index, [action, entityType]] of events.entries()) {
+    appendAuditEvent(db, {
+      actorUserId: userId, branchId, action, entityType, entityId: `entity-${index}`,
+      occurredAt: `2026-06-01T0${index}:00:00.000Z`, requestId: `req-${index}`
+    });
+  }
+  const grouped = await handler({
+    method: 'GET', path: '/api/v1/admin/audit-logs',
+    query: { actions: 'sales.sale.cancelled,catalog.product.price_changed,inventory.receipt.posted,role.permissions.updated' },
+    headers: ownerHeaders
+  });
+  assert.equal(grouped.status, 200);
+  const returned = grouped.body.events.map(event => event.action).sort();
+  assert.deepEqual(returned, [
+    'catalog.product.price_changed', 'inventory.receipt.posted',
+    'role.permissions.updated', 'sales.sale.cancelled'
+  ]);
+  assert.ok(!returned.includes('settings.updated'));
+
+  const deduplicated = await handler({
+    method: 'GET', path: '/api/v1/admin/audit-logs',
+    query: { actions: 'sales.sale.cancelled,sales.sale.cancelled' }, headers: ownerHeaders
+  });
+  assert.equal(deduplicated.body.events.length, 1);
+});
+
+test('audit action filters reject ambiguous, oversized and malformed lists', async t => {
+  const { handler, ownerHeaders } = setup(t);
+  const ambiguous = await handler({
+    method: 'GET', path: '/api/v1/admin/audit-logs',
+    query: { action: 'sales.sale.cancelled', actions: 'sales.sale.cancelled' }, headers: ownerHeaders
+  });
+  assert.equal(ambiguous.status, 400);
+  const malformed = await handler({
+    method: 'GET', path: '/api/v1/admin/audit-logs',
+    query: { actions: "sales.sale.cancelled';DROP TABLE audit_logs;--" }, headers: ownerHeaders
+  });
+  assert.equal(malformed.status, 400);
+  const tooMany = await handler({
+    method: 'GET', path: '/api/v1/admin/audit-logs',
+    query: { actions: Array.from({ length: 26 }, (_, i) => `test.action.${i}`).join(',') },
+    headers: ownerHeaders
+  });
+  assert.equal(tooMany.status, 400);
+});

@@ -11,6 +11,7 @@ import {
   isShortDated,
   message,
   post,
+  receiptImpact,
   sources,
   today,
   billLines,
@@ -21,6 +22,7 @@ import {
   type Receipt,
   type Receiving,
 } from './model';
+import { formatNumber } from '../lib/formatters';
 import { Entry, FinanceForm, LineForm, Field } from './Forms';
 export type Task =
   | { kind: 'new' | 'invoice' }
@@ -175,16 +177,21 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
               </Button>
               <Button
                 disabled={!lines.length}
-                onClick={() =>
+                onClick={() => {
+                  const impact = receiptImpact(r, stock.currency.minorUnitScale);
                   review(
                     post(
                       '/inventory/receipts/' + encodeURIComponent(r.id) + '/post',
                       { expectedLineIds: r.lines.map((l) => l.id) },
+                      `الأثر المخزني: ${impact.lines === 1 ? 'صنف واحد' : impact.lines + ' أصناف'} · صافي المقبول ${formatNumber(impact.acceptedBase)}${
+                        impact.rejectedBase > 0n ? ' · المرفوض للحجر ' + formatNumber(impact.rejectedBase) : ''
+                      } وحدة أساس.`,
+                      `الأثر المالي: إجمالي قيمة السند ${amount(String(impact.valueMinor), stock.currency.minorUnitScale, stock.currency.code)}.`,
                       ...lines,
                       'سيُرحّل المقبول إلى المخزون والمرفوض إلى الحجر. لا يتم إصدار فاتورة تلقائيًا.',
                     ),
-                  )
-                }
+                  );
+                }}
               >
                 ترحيل السند
               </Button>
@@ -313,6 +320,42 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
           </Button>
         )}
       </div>
+      {plan && kind === 'receipt' && r && stock && (
+        <section className="su-impact" aria-label="ملخص أثر الترحيل">
+          <h3>ملخص أثر الترحيل</h3>
+          {(() => {
+            const impact = receiptImpact(r, stock.currency.minorUnitScale);
+            return (
+              <dl>
+                <div>
+                  <dt>عدد الأصناف</dt>
+                  <dd>{impact.lines}</dd>
+                </div>
+                <div>
+                  <dt>الكمية المقبولة (تدخل المخزون)</dt>
+                  <dd>{formatNumber(impact.acceptedBase)} وحدة أساس</dd>
+                </div>
+                {impact.rejectedBase > 0n && (
+                  <div>
+                    <dt>الكمية المرفوضة (إلى الحجر)</dt>
+                    <dd>{formatNumber(impact.rejectedBase)} وحدة أساس</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>إجمالي قيمة السند</dt>
+                  <dd>
+                    <bdi>{amount(String(impact.valueMinor), stock.currency.minorUnitScale, stock.currency.code)}</bdi>
+                  </dd>
+                </div>
+              </dl>
+            );
+          })()}
+          <small>
+            القيمة تقديرية بضرب الكمية المقبولة في تكلفة الوحدة المسجلة لكل بند؛ ويعتمدها الخادم
+            عند الترحيل.
+          </small>
+        </section>
+      )}
       {plan && (
         <>
           {plan.warning && (

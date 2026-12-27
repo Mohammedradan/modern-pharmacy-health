@@ -153,6 +153,22 @@ export async function customerList(
     throw new Error('تغيّر الفرع. أعد تحميل الصفحة.');
   return result;
 }
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+/**
+ * Activates (or suspends) one customer account. The server re-checks
+ * `customers.account.link` and the branch before it writes, so the row action is
+ * only an affordance; the answer is what updates the list.
+ */
+export async function setCustomerActive(branchId: string, id: string, isActive: boolean) {
+  const response = await api.request(customerPath(branchId, id) + '/status', {
+    method: 'PATCH',
+    body: { isActive, expectedBranchId: branchId },
+  });
+  const result = isRecord(response) && isRecord(response.result) ? response.result : {};
+  if (result.isActive !== isActive) throw new Error('لم يتأكد تغيير حالة الحساب من الخادم.');
+  return result;
+}
 export async function readDetails(branchId: string, id: string) {
   const result = details.parse(await api.request(customerPath(branchId, id) + '/details?finance=1'));
   if (result.customer.id !== id) throw new Error();

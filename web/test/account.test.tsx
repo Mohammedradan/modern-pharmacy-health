@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { render, cleanup, screen, waitFor } from '@testing-library/react';
+import { render, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AccountControls } from '../src/account';
 import { loadWorkspace } from '../src/dashboard';
@@ -89,8 +89,8 @@ it('never repeats an unconfirmed switch and offers a fresh read', async () => {
 });
 it('checks confirmation locally and clears form fields when a password change fails', async () => {
   const user = setup();
-  await user.click(button('حسابي'));
-  await user.click(button('تغيير كلمة المرور'));
+  await user.click(button('قائمة الحساب'));
+  await user.click(screen.getByRole('menuitem', { name: /تغيير كلمة المرور/ }));
   const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=password]'));
   for (const [index, field] of fields.entries()) await user.type(field, `sample-value-${index}`);
   await user.click(button('حفظ التغيير'));
@@ -105,22 +105,55 @@ it('checks confirmation locally and clears form fields when a password change fa
   });
   expect(fields.every((field) => field.value === '')).toBe(true);
 });
-it('keeps a direct sign-out action visible in the staff toolbar', async () => {
+it('keeps sign-out inside the account menu instead of the bare toolbar', async () => {
   const user = setup();
-  await user.click(button('تسجيل الخروج مباشرة'));
+  expect(screen.queryByRole('button', { name: 'تسجيل الخروج مباشرة' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'تسجيل الخروج' })).toBeNull();
+
+  await user.click(button('قائمة الحساب'));
+  const menu = screen.getByRole('menu', { name: 'عناصر الحساب' });
+  expect(within(menu).getByText('مدير')).toBeTruthy();
+  expect(within(menu).getByText('الأول')).toBeTruthy();
+  await user.click(within(menu).getByRole('menuitem', { name: 'تسجيل الخروج' }));
   expect(screen.getByText('هل تريد تسجيل الخروج من هذا الجهاز؟')).toBeTruthy();
   await user.click(button('إلغاء'));
   expect(api.logout).not.toHaveBeenCalled();
 });
 
+it('closes the account menu on Escape or an outside click', async () => {
+  const user = setup();
+  await user.click(button('قائمة الحساب'));
+  expect(screen.getByRole('menu', { name: 'عناصر الحساب' })).toBeTruthy();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu', { name: 'عناصر الحساب' })).toBeNull();
+  expect(document.activeElement).toBe(button('قائمة الحساب'));
+
+  await user.click(button('قائمة الحساب'));
+  await user.click(document.body);
+  expect(screen.queryByRole('menu', { name: 'عناصر الحساب' })).toBeNull();
+});
+
+it('offers the branch switch and the theme toggle from the same account menu', async () => {
+  const user = setup();
+  await user.click(button('قائمة الحساب'));
+  const menu = screen.getByRole('menu', { name: 'عناصر الحساب' });
+  await user.click(within(menu).getByRole('menuitem', { name: /الوضع الليلي/ }));
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(screen.getByRole('menuitem', { name: /الوضع النهاري/ })).toBeTruthy();
+  await user.click(screen.getByRole('menuitem', { name: 'تبديل الفرع النشط' }));
+  expect(screen.getByText('اختر الفرع الذي تريد عرض بياناته في المنصة.')).toBeTruthy();
+  document.documentElement.dataset.theme = 'light';
+});
+
 it('cancels sign out and does not claim success on a failed logout', async () => {
   const user = setup();
-  await user.click(button('حسابي'));
-  await user.click(button('تسجيل الخروج'));
+  await user.click(button('قائمة الحساب'));
+  await user.click(screen.getByRole('menuitem', { name: 'تسجيل الخروج' }));
   await user.click(button('إلغاء'));
   expect(api.logout).not.toHaveBeenCalled();
   api.logout.mockRejectedValueOnce(new Error('offline'));
-  await user.click(button('تسجيل الخروج'));
+  await user.click(button('قائمة الحساب'));
+  await user.click(screen.getByRole('menuitem', { name: 'تسجيل الخروج' }));
   await user.click(button('تسجيل الخروج'));
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
   expect(api.logout).toHaveBeenCalledOnce();

@@ -362,6 +362,73 @@ export function shortExpiryWarning(name: string, batch: string | null, expiry: s
     tone: 'warning' as const,
   };
 }
+/** Arabic agreement for a counted noun without singular/dual/plural guesswork. */
+function arabicCount(value: number, forms: [string, string, string, string]): string {
+  if (value === 1) return forms[0];
+  if (value === 2) return forms[1];
+  if (value >= 3 && value <= 10) return `${value} ${forms[2]}`;
+  return `${value} ${forms[3]}`;
+}
+
+export type DraftAge = {
+  hours: number;
+  days: number;
+  /** Human sentence such as "3 أيام و4 ساعات" or "أقل من ساعة". */
+  label: string;
+  /** True once a draft has waited a full day without posting. */
+  stale: boolean;
+};
+
+/** How long a receipt draft has waited since it was created (UTC, never negative). */
+export function draftAge(receivedAt: string, now: Date = new Date()): DraftAge {
+  const created = Date.parse(receivedAt);
+  if (!Number.isFinite(created)) return { hours: 0, days: 0, label: 'تاريخ غير معروف', stale: false };
+  const hours = Math.max(0, Math.floor((now.getTime() - created) / 3_600_000));
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  const dayText = arabicCount(days, ['يوم واحد', 'يومان', 'أيام', 'يومًا']);
+  const hourText = arabicCount(rest, ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة']);
+  const label = hours < 1
+    ? 'أقل من ساعة'
+    : days === 0
+      ? hourText
+      : rest === 0
+        ? dayText
+        : `${dayText} و${hourText}`;
+  return { hours, days, label, stale: hours >= 24 };
+}
+
+export type ReceiptImpact = {
+  lines: number;
+  acceptedBase: bigint;
+  rejectedBase: bigint;
+  /** Accepted quantity valued at each line's unit cost, in currency minor units. */
+  valueMinor: bigint;
+};
+
+/**
+ * Stock and money effect of posting a receipt: accepted base units enter stock,
+ * rejected units go to quarantine, and the receipt value is the accepted
+ * quantity times the line's scaled unit cost (rounded per line like the UI).
+ */
+export function receiptImpact(
+  receipt: Pick<Receipt, 'lines'>,
+  minorUnitScale: number,
+): ReceiptImpact {
+  const divisor = 10n ** BigInt(6 - minorUnitScale);
+  let acceptedBase = 0n, rejectedBase = 0n, valueMinor = 0n;
+  for (const line of receipt.lines) {
+    const quantity = BigInt(line.quantity);
+    const rejected = BigInt(line.rejected);
+    const accepted = quantity > rejected ? quantity - rejected : 0n;
+    acceptedBase += accepted;
+    rejectedBase += rejected;
+    const unitMinor = (BigInt(line.cost) + divisor / 2n) / divisor;
+    valueMinor += accepted * unitMinor;
+  }
+  return { lines: receipt.lines.length, acceptedBase, rejectedBase, valueMinor };
+}
+
 export const post = (path: string, body: Change['body'], ...summary: string[]): Plan => ({
   change: { path, body, method: 'POST' },
   summary,

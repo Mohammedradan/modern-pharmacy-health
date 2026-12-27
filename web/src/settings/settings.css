@@ -990,3 +990,58 @@
     display: none;
   }
 }
+
+/* Sensitive-operation groups: one tap composes an `actions=` filter. */
+.audit-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-xs);
+  margin: 0 0 var(--s-sm);
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.audit-groups legend {
+  padding: 0;
+  margin-block-end: var(--s-xs);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+.audit-groups .ui-button.audit-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-xs);
+  min-block-size: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.audit-groups .ui-button.audit-group > span {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding-inline: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+.audit-groups .ui-button.audit-group.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+}
+.audit-groups .ui-button.audit-group.is-active > span {
+  background: var(--brand);
+  color: var(--on-solid);
+}
+@media (max-width: 740px) {
+  .audit-groups .ui-button.audit-group { flex: 1 1 100%; justify-content: space-between; }
+}

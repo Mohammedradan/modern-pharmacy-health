@@ -273,6 +273,17 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
     [rx, flag] = useState<ReadonlySet<string>>(() => new Set());
   const { busy, send, error, fail, shortage } = useCommand(ctx.branch);
   useEffect(() => explainShort(!!shortage), [shortage]);
+  // F9 prints the document that is already on screen; the same control is
+  // exposed to screen readers through the print button's text.
+  useEffect(() => {
+    function onPrint(event: KeyboardEvent) {
+      if (event.key !== 'F9' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      window.print();
+    }
+    window.addEventListener('keydown', onPrint);
+    return () => window.removeEventListener('keydown', onPrint);
+  }, []);
   useEffect(() => {
     let live = true;
     readDoc(ctx.branch, id)
@@ -348,7 +359,7 @@ export function Document({ id, ctx, close }: { id: string; ctx: Context; close: 
   let footer: ReactNode = undefined;
   if (invoice) {
     footer = (
-      <Button icon="print" onClick={() => window.print()}>
+      <Button icon="print" onClick={() => window.print()} title="اختصار F9">
         طباعة الفاتورة
       </Button>
     );

@@ -155,32 +155,124 @@ header .account {
 }
 
 
-/* Keep a direct sign-out action visible beside the account in the staff toolbar. */
-header .account-logout-shortcut {
-  display: inline-flex;
+/* Account menu: sign-out and account actions live behind the avatar, so the
+   toolbar keeps room for search, the branch selector and notifications. */
+.account-area {
+  position: relative;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--s-xs);
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--danger-line);
-  border-radius: var(--radius-control);
-  background: var(--danger-soft);
-  color: var(--danger);
-  white-space: nowrap;
-  font-size: var(--text-sm);
+  gap: var(--s-sm);
+  min-width: 0;
+  order: 1;
+}
+header .account-area .account { padding-inline-end: 0; text-align: start; }
+header .account > svg:last-child {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--muted);
+  transform: rotate(0deg);
+}
+header .account[aria-expanded='true'] > svg:last-child {
+  color: var(--brand);
+  transform: rotate(180deg);
+}
+.account-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 60;
+  display: grid;
+  gap: var(--s-2xs);
+  width: min(290px, calc(100vw - 24px));
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-md, 0 18px 40px rgb(15 35 58 / 16%));
+}
+.account-menu-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.account-menu-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--brand);
+  font-size: var(--text-md);
   font-weight: 700;
 }
-header .account-logout-shortcut:hover {
-  background: var(--danger-line);
+.account-menu-head > div { display: grid; gap: var(--s-2xs); min-width: 0; }
+.account-menu-head strong { color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.account-menu-head small { color: var(--muted); font-size: var(--text-2xs); overflow-wrap: anywhere; }
+.account-menu-branch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-xs);
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+.account-menu-branch svg { width: 15px; height: 15px; flex: none; color: var(--brand); }
+.account-menu [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.account-menu [role='menuitem']:hover,
+.account-menu [role='menuitem']:focus-visible { background: var(--surface-muted); color: var(--brand); }
+.account-menu [role='menuitem'] svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.account-menu [role='menuitem'] svg:last-child { width: 14px; height: 14px; margin-inline-start: auto; }
+.account-menu [role='menuitem']:hover svg,
+.account-menu [role='menuitem']:focus-visible svg { color: var(--brand); }
+.account-menu .account-menu-exit {
+  color: var(--danger);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  margin-top: 4px;
+  padding-top: 12px;
+}
+.account-menu .account-menu-exit svg { color: var(--danger); }
+.account-menu .account-menu-exit:hover,
+.account-menu .account-menu-exit:focus-visible { background: var(--danger-soft); color: var(--danger); }
+.account-menu .account-menu-exit:hover svg,
+.account-menu .account-menu-exit:focus-visible svg { color: var(--danger); }
+
+/* Space budget: search keeps a usable width on tablets, the branch label
+   truncates with a title tooltip, and notifications keep their 44px target. */
+@media (max-width: 991px) {
+  header { gap: var(--s2); }
+  header .search { max-width: min(44vw, 380px); }
+  header .branch { max-width: min(38vw, 210px); }
+  .account-area { gap: var(--s-xs); }
 }
 @media (max-width: 740px) {
-  header .account-logout-shortcut {
-    width: 40px;
-    min-width: 40px;
-    padding: 0;
-  }
-  header .account-logout-shortcut span {
-    display: none;
-  }
+  .account-area { gap: var(--s-2xs); }
+  .account-area .account { min-width: 40px; min-height: 44px; }
+  .account-menu { inset-inline: auto 0; }
 }

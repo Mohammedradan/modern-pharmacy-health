@@ -168,9 +168,14 @@ type Props = {
   branchId: string;
   branchName: string;
   branches: Branch[];
+  /** `users.account.manage`: suspend or reactivate an existing login. */
   manage: boolean;
+  /** `customers.account.link`: create the login link and its activation token. */
+  canLink: boolean;
   canResetPassword: boolean;
   invoices: boolean;
+  /** Opened straight from the directory's row action for a pending customer. */
+  intent?: 'activate' | undefined;
   close: () => void;
   refresh: (text: string) => void;
 };
@@ -181,15 +186,19 @@ export function RecordDialog({
   branchName,
   branches,
   manage,
+  canLink,
   canResetPassword,
   invoices,
+  intent,
   close,
   refresh,
 }: Props) {
   const client = mode === 'customers',
     supplier = row && 'code' in row ? row : undefined,
     customer = row && 'displayName' in row ? row : undefined;
-  const [view, show] = useState<'detail' | 'edit' | 'status'>(row ? 'detail' : 'edit');
+  const [view, show] = useState<'detail' | 'edit' | 'status' | 'activate'>(
+    row ? (intent === 'activate' && client ? 'activate' : 'detail') : 'edit',
+  );
   const [data, setData] = useState<Details>();
   const [items, setItems] = useState<Invoice[]>();
   const [error, fail] = useState('');
@@ -227,7 +236,9 @@ export function RecordDialog({
       ? 'تفاصيل ' + (client ? 'العميل' : 'المورد')
       : view === 'status'
         ? action
-        : (row ? 'تعديل ' : 'إضافة ') + (client ? 'عميل' : 'مورد');
+        : view === 'activate'
+          ? 'تفعيل حساب العميل'
+          : (row ? 'تعديل ' : 'إضافة ') + (client ? 'عميل' : 'مورد');
   const current = data?.customer ?? row;
   const link =
     activation &&
@@ -384,6 +395,39 @@ export function RecordDialog({
       setBusy(false);
     }
   }
+  /**
+   * A pending customer may have no login at all. Provisioning creates the user,
+   * links it to this branch and returns a one-time activation link, exactly like
+   * the admin workspace does; `PATCH /status` cannot do this (there is no user).
+   */
+  async function provisionAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!customer || busy || unknown) return;
+    const note = String(new FormData(event.currentTarget).get('verificationNote') ?? '').trim();
+    if (note.length < 8) {
+      fail('أدخل ملاحظة تحقق حضوري لا تقل عن 8 أحرف.');
+      return;
+    }
+    setBusy(true);
+    fail('');
+    try {
+      invalidateSummaryCache();
+      const response: unknown = await api.request(
+        customerPath(branchId, customer.id) + '/account-provision',
+        { method: 'POST', body: { verificationNote: note } },
+      );
+      const envelope = isRecord(response) && isRecord(response.result) ? response.result : {};
+      if (!envelope.enrollmentToken) {
+        throw new Error('تم إنشاء الحساب، لكن تعذر إصدار رابط التفعيل. أعد المحاولة من «تفعيل الحساب».');
+      }
+      setActivation({ ...issued.parse(envelope), identifier: customer.phone ?? undefined });
+      setActivationPurpose('create');
+    } catch (cause) {
+      fail(message(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function issuePasswordReset() {
     if (!customer || !canResetPassword || busy) return;
     if (
@@ -416,7 +460,7 @@ export function RecordDialog({
       title={title}
       icon={client ? 'customers' : 'building'}
       busy={busy}
-      dismissible={view === 'detail' && !activation}
+      dismissible={(view === 'detail' || view === 'activate') && !activation}
       resetKey={activation}
       {...(activation ? { guard: linkGuard } : {})}
       scrollKey={activation ?? view}
@@ -457,18 +501,25 @@ export function RecordDialog({
             <bdi dir="ltr">{current.phone || '—'}</bdi>
             <small>{current.email}</small>
           </div>
-          {manage && (supplier || (data && data.customer.status !== 'unlinked')) && (
+          {(canLink || manage) && (supplier || data) && (
             <div className="dir-actions">
-              <Button icon="edit" onClick={() => show('edit')}>
-                تعديل البيانات
-              </Button>
-              <Button className={active ? 'negative' : 'quiet'} onClick={() => show('status')}>
-                {action}
-              </Button>
-              {manage && customer && data?.customer.status === 'pending' && (
-                <Button className="quiet dir-action-wide" disabled={busy} onClick={() => void reissueEnrollment()}>
-                  إعادة إصدار رابط التفعيل
+              {canLink && (
+                <Button icon="edit" onClick={() => show('edit')}>
+                  تعديل البيانات
                 </Button>
+              )}
+              {customer && data && (data.customer.status === 'pending' || data.customer.status === 'unlinked') ? (
+                canLink && (
+                  <Button icon="lock" className="quiet" onClick={() => show('activate')}>
+                    تفعيل الحساب
+                  </Button>
+                )
+              ) : (
+                manage && (
+                  <Button className={active ? 'negative' : 'quiet'} onClick={() => show('status')}>
+                    {action}
+                  </Button>
+                )
               )}
               {canResetPassword && customer && data?.customer.status === 'active' && (
                 <Button className="quiet dir-action-wide" disabled={busy} onClick={() => void issuePasswordReset()}>
@@ -500,6 +551,49 @@ export function RecordDialog({
             <Notice kind="loading">تحميل التفاصيل…</Notice>
           )}
         </>
+      ) : view === 'activate' && customer ? (
+        <div className="dir-activate">
+          {customer.accountLinked ? (
+            <>
+              <p>
+                للعميل «{customer.displayName}» حساب مرتبط لم يُكمل التفعيل. سيُصدر رابط تفعيل جديد
+                لمرة واحدة ويُبطل أي رابط سابق؛ سلّمه للعميل بعد التحقق من هويته.
+              </p>
+              <DialogActions>
+                <Button disabled={busy} onClick={() => void reissueEnrollment()}>
+                  {busy ? 'جارٍ الإصدار…' : 'إصدار رابط التفعيل'}
+                </Button>
+                <DialogCancel disabled={busy}>إلغاء</DialogCancel>
+              </DialogActions>
+            </>
+          ) : (
+            <form onSubmit={provisionAccount}>
+              <p>
+                لا يوجد حساب دخول لهذا العميل بعد. سيُنشأ الحساب، ويُربط بفرع «{branchName}»، ثم
+                يُصدر رابط تفعيل لمرة واحدة يسلّمه الموظف للعميل بعد التحقق الحضوري من هويته.
+              </p>
+              <label>
+                ملاحظة التحقق الحضوري
+                <input
+                  required
+                  minLength={8}
+                  maxLength={500}
+                  name="verificationNote"
+                  placeholder="مثال: تحققت من هويته شخصيًا في الصيدلية"
+                />
+                <small>لا تقل عن 8 أحرف، وتُسجَّل في سجل الرقابة مع العملية.</small>
+              </label>
+              {error && <Notice kind="error">{error}</Notice>}
+              <DialogActions>
+                <Button type="submit" disabled={busy || unknown}>
+                  {busy ? 'جارٍ الإنشاء…' : 'إنشاء الحساب وإصدار رابط التفعيل'}
+                </Button>
+                <DialogCancel disabled={busy}>إلغاء</DialogCancel>
+              </DialogActions>
+            </form>
+          )}
+          {error && customer.accountLinked && <Notice kind="error">{error}</Notice>}
+        </div>
       ) : (
         <form onSubmit={submit}>
           {view === 'status' ? (

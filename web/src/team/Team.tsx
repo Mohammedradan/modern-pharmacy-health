@@ -496,6 +496,12 @@ export function Team({
           </small>
         </div>
         <div className="team-buttons">
+          {workspace.permissions?.includes('audit.read') && (
+            <a className="ui-button quiet team-audit-link" href="/app/audit#sensitive">
+              <Icon name="audit" />
+              سجل التدقيق
+            </a>
+          )}
           <Button className="quiet refresh-control" icon="refresh" aria-label="تحديث البيانات" onClick={refresh} />
           {ready && staff && matrix && (
             <Button

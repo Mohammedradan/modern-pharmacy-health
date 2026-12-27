@@ -9,6 +9,7 @@ import {
   totals,
   sources,
   today,
+  draftAge,
   type Data,
   type Mode,
   type Bill,
@@ -188,6 +189,7 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
       'purchasing.supplier.read',
       'purchasing.invoice.read',
     ].every(can);
+  const drafts = stock?.receipts.filter((r) => r.status === 'draft') ?? [];
   const counts = {
     bills: all.length,
     payments: data?.payments?.length,
@@ -253,6 +255,53 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                   </strong>
                 </div>
               ))}
+            </section>
+          )}
+          {receiving && drafts.length > 0 && (
+            <section className="su-pending" aria-label="مسودات الاستلام المعلقة">
+              <div className="su-pending-head">
+                <div>
+                  <h2>
+                    <Icon name="warning" />
+                    مسودات معلقة ({drafts.length})
+                  </h2>
+                  <small>
+                    لم تُرحّل بعد، ولا يتغيّر المخزون قبل الترحيل. راجع عمر كل مسودة ثم أكملها أو
+                    رحّلها.
+                  </small>
+                </div>
+                {tab !== 'draft' && (
+                  <Button className="quiet" icon="clipboard" onClick={() => change('draft')}>
+                    عرض في السجل
+                  </Button>
+                )}
+              </div>
+              <ul className="su-pending-list">
+                {drafts.map((receipt) => {
+                  const age = draftAge(receipt.receivedAt);
+                  return (
+                    <li key={receipt.id} className={age.stale ? 'is-stale' : undefined}>
+                      <span className="su-pending-identity">
+                        <b>
+                          <bdi>{receipt.number}</bdi>
+                        </b>
+                        <small>
+                          {sources[receipt.source]} · {receipt.reference || 'بلا مرجع'} ·{' '}
+                          {receipt.lines.length} بنود
+                        </small>
+                      </span>
+                      <span className="su-pending-age">
+                        <Icon name="calendar" />
+                        <small>عمر المسودة</small>
+                        <strong>{age.label}</strong>
+                      </span>
+                      <Button className="quiet" onClick={() => edit({ kind: 'receipt', receipt })}>
+                        متابعة السند
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
           {receiving && ready && (
@@ -342,6 +391,22 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                     { label: 'المرجع', cell: (r) => <bdi>{r.reference || '—'}</bdi> },
                     { label: 'الاستلام', cell: (r) => r.receivedAt.slice(0, 10) },
                     { label: 'البنود', cell: (r) => r.lines.length },
+                    // Draft age only means something in the drafts register.
+                    ...(tab === 'draft'
+                      ? [
+                          {
+                            label: 'عمر المسودة',
+                            cell: (receipt: Receipt) => {
+                              const age = draftAge(receipt.receivedAt);
+                              return (
+                                <span className={'su-age-chip' + (age.stale ? ' is-stale' : '')}>
+                                  {age.label}
+                                </span>
+                              );
+                            },
+                          },
+                        ]
+                      : []),
                     {
                       label: 'الإجراء',
                       cell: (receipt) => (

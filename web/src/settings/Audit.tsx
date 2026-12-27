@@ -104,8 +104,28 @@ export function Diff({ event, baseCurrency }: { event: Page['events'][number]; b
     </div>
   );
 }
+/**
+ * The operation types the audit trail exists for. Selecting a group sends a
+ * single `actions=` list, which the platform endpoint accepts as one filter.
+ */
+const sensitiveGroups = [
+  { code: 'sale-cancel', label: 'إلغاء فواتير البيع', actions: ['sales.sale.cancelled'] },
+  { code: 'price', label: 'تعديل الأسعار', actions: ['catalog.price.changed', 'catalog.branch_price.created'] },
+  { code: 'receipt', label: 'ترحيل سندات الاستلام', actions: ['inventory.receipt.posted'] },
+  {
+    code: 'permissions',
+    label: 'تغيير صلاحيات الموظفين',
+    actions: ['role.permissions.updated', 'user.role.assigned', 'user.role.revoked'],
+  },
+] as const;
+
+/** `#sensitive` opens the trail already narrowed to the sensitive operations. */
+const sensitiveActions = sensitiveGroups.flatMap((group) => group.actions).join(',');
+
 export function Audit({ service }: { service: Service }) {
-  const [filters, set] = useState<Record<string, string>>({}),
+  const [filters, set] = useState<Record<string, string>>(() =>
+      location.hash === '#sensitive' ? { actions: sensitiveActions } : {},
+    ),
     [cursor, next] = useState<string>(),
     [page, load] = useState<Page>(),
     [busy, wait] = useState(true),
@@ -134,15 +154,36 @@ export function Audit({ service }: { service: Service }) {
       live = false;
     };
   }, [filters, cursor, service, attempt]);
-  function apply(values: Record<string, string>) {
-    if (values.to && (values.from ?? '') > values.to) {
+  function apply(input: Record<string, string>) {
+    if (input.to && (input.from ?? '') > input.to) {
       warn(true);
       return;
     }
+    // Empty controls are not filters, and `action`/`actions` are mutually
+    // exclusive on the server, so a typed action wins over a selected group.
+    const values = Object.fromEntries(
+      Object.entries(input)
+        .map(([key, value]) => [key, value.trim()] as const)
+        .filter(([, value]) => value),
+    );
+    if (values.action) delete values.actions;
     warn(false);
     next(undefined);
     set(values);
     load(undefined);
+  }
+  const grouped = (filters.actions ?? '').split(',').filter(Boolean);
+  function toggleGroup(actions: readonly string[]) {
+    const chosen = new Set(grouped);
+    const remove = actions.every((code) => chosen.has(code));
+    for (const code of actions) {
+      if (remove) chosen.delete(code);
+      else chosen.add(code);
+    }
+    const nextFilters = { ...filters };
+    if (chosen.size) nextFilters.actions = [...chosen].join(',');
+    else delete nextFilters.actions;
+    apply(nextFilters);
   }
   return (
     <div className="pref-card">
@@ -162,10 +203,40 @@ export function Audit({ service }: { service: Service }) {
         }}
         autoComplete="off"
       >
-        <fieldset className="pref-fields audit-filters" disabled={busy}>
+        <fieldset className="audit-groups" disabled={busy}>
+          <legend>مجموعات العمليات الحساسة</legend>
+          {sensitiveGroups.map((group) => {
+            const active = group.actions.every((code) => grouped.includes(code));
+            return (
+              <Button
+                key={group.code}
+                type="button"
+                className={'quiet audit-group' + (active ? ' is-active' : '')}
+                aria-pressed={active}
+                onClick={() => toggleGroup(group.actions)}
+              >
+                {group.label}
+                <span>{group.actions.length}</span>
+              </Button>
+            );
+          })}
+        </fieldset>
+        {/* Remounting on an applied filter keeps the uncontrolled inputs in step
+            with the chips and with the reset action. */}
+        <fieldset
+          key={JSON.stringify(filters)}
+          className="pref-fields audit-filters"
+          disabled={busy}
+        >
           <label>
             نوع الإجراء
-            <input list="action-options" name="action" placeholder="ابحث باسم الإجراء" maxLength={120} />
+            <input
+              list="action-options"
+              name="action"
+              placeholder="ابحث باسم الإجراء"
+              maxLength={120}
+              defaultValue={filters.action ?? ''}
+            />
             <datalist id="action-options">
               {Object.entries(auditEventLabels).map(([key, label]) => (
                 <option value={key} key={key}>
@@ -176,20 +247,37 @@ export function Audit({ service }: { service: Service }) {
           </label>
           <label>
             منفّذ الإجراء
-            <input name="actor" placeholder="الاسم أو المعرّف" maxLength={120} />
+            <input
+              list="actor-options"
+              name="actor"
+              placeholder="الاسم أو المعرّف"
+              maxLength={120}
+              defaultValue={filters.actor ?? ''}
+            />
+            <datalist id="actor-options">
+              {[...new Set((page?.events ?? []).map((event) => event.actorName))].map((name) => (
+                <option value={name} key={name} />
+              ))}
+            </datalist>
           </label>
           <label>
             نوع السجل
-            <input name="entityType" placeholder="مثل app_settings" maxLength={64} />
+            <input
+              name="entityType"
+              placeholder="مثل app_settings"
+              maxLength={64}
+              defaultValue={filters.entityType ?? ''}
+            />
           </label>
           <label>
             من تاريخ
-            <input type="date" name="from" />
+            <input type="date" name="from" defaultValue={filters.from ?? ''} />
           </label>
           <label>
             إلى تاريخ
-            <input type="date" name="to" />
+            <input type="date" name="to" defaultValue={filters.to ?? ''} />
           </label>
+          {filters.actions && <input type="hidden" name="actions" value={filters.actions} />}
           <div className="pref-actions">
             <Button icon="search" type="submit">تصفية</Button>
             <Button className="quiet" type="reset">مسح</Button>
