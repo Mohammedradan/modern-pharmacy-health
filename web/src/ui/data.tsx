@@ -64,12 +64,14 @@ export function DataTable<T>({
   rows,
   columns,
   rowKey,
+  rowClassName,
   empty,
 }: {
   label: string;
   rows: readonly T[];
   columns: Column<T>[];
   rowKey: (row: T) => string;
+  rowClassName?: (row: T) => string | undefined;
   empty: string;
 }) {
   if (!rows.length) return <Notice kind="empty">{empty}</Notice>;
@@ -87,7 +89,7 @@ export function DataTable<T>({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} className={rowClassName?.(row)}>
               {columns.map((column) => (
                 <td key={column.label}>
                   <span className="cell-label">{column.label}</span>

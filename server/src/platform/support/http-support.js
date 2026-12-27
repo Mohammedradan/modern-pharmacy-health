@@ -43,7 +43,8 @@ export function createSupportHttpHandlers(db,{allowedOrigins,secureCookies=true,
      // Background refresh must not keep an unattended session alive.
      const {identity,branch}=authorize(method,headers,permission,null,query.watch!=='1');
      return response(200,supportInbox(db,{userId:identity.userId,branchId:branch?.id,
-       clinicalOnly:permission==='prescriptions.read',selected:query.selected??null}));
+       clinicalOnly:permission==='prescriptions.read',selected:query.selected??null,
+       page:query.page===undefined?1:Number(query.page),pageSize:query.pageSize===undefined?25:Number(query.pageSize)}));
     }
    }
    if(path==='/api/v1/customer/support/tickets'&&method==='GET'){

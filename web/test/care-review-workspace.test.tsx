@@ -19,6 +19,7 @@ afterEach(() => {
   createBoard.mockReset();
   destroy.mockReset();
   start.mockReset();
+  history.replaceState(null, '', '/app/review');
 });
 
 const staff = {
@@ -95,4 +96,22 @@ it('renders branch-wide KPI cards from the queue summary and forwards filter pic
 
   fireEvent.click(fresh);
   expect(setFilter).toHaveBeenCalledWith('new');
+  expect(window.location.search).toContain('filter=new');
+  expect(screen.getByText('طلبات جديدة', { selector: 'strong' })).toBeTruthy();
+
+  const reset = screen.getByRole('button', { name: 'عرض الكل / إعادة تعيين المرشحات' });
+  fireEvent.click(reset);
+  expect(setFilter).toHaveBeenLastCalledWith('all');
+  expect(window.location.search).not.toContain('filter=');
+  expect(screen.queryByRole('button', { name: 'عرض الكل / إعادة تعيين المرشحات' })).toBeNull();
+});
+
+it('starts from the URL filter and keeps the status bar synchronized', async () => {
+  history.replaceState(null, '', '/app/review?unread=true');
+  const setFilter = vi.fn();
+  start.mockResolvedValue(undefined);
+  createBoard.mockReturnValue({ start, destroy, setFilter, state: { filter: 'unread' } });
+  render(<TreatmentReviewWorkspace staff={staff} />);
+  expect(await screen.findByText('رسائل غير مقروءة', { selector: 'strong' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'عرض الكل / إعادة تعيين المرشحات' })).toBeTruthy();
 });

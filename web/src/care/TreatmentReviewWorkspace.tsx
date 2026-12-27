@@ -35,7 +35,22 @@ const KPI_CARDS = [
 
 function initialFilterFromLocation(): string {
   if (typeof window === 'undefined') return 'all';
-  return new URLSearchParams(window.location.search).get('unread') === 'true' ? 'unread' : 'all';
+  const params = new URLSearchParams(window.location.search);
+  return params.get('unread') === 'true' ? 'unread' : params.get('filter') || 'all';
+}
+
+const filterLabels: Record<string, string> = {
+  all: 'كل الطلبات', new: 'طلبات جديدة', unread: 'رسائل غير مقروءة',
+  awaiting_patient: 'بانتظار موافقة المريض', needs_info: 'يحتاج توضيحًا', completed: 'المكتملة',
+};
+
+function writeFilterToLocation(filter: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('unread');
+  url.searchParams.delete('filter');
+  if (filter === 'unread') url.searchParams.set('unread', 'true');
+  else if (filter !== 'all') url.searchParams.set('filter', filter);
+  history.replaceState(history.state, '', url);
 }
 
 /**
@@ -106,7 +121,9 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       const target = event.target instanceof Element ? event.target : null;
       const chip = target?.closest<HTMLButtonElement>('.tr-chip[data-filter]');
       if (!chip || chip.disabled) return;
-      setActiveFilter(board.state?.filter || chip.dataset.filter || 'all');
+      const next = board.state?.filter || chip.dataset.filter || 'all';
+      setActiveFilter(next);
+      writeFilterToLocation(next);
     };
     host.addEventListener('click', onHostClick);
 
@@ -149,6 +166,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
                 aria-pressed={active}
                 onClick={() => {
                   setActiveFilter(card.filter);
+                  writeFilterToLocation(card.filter);
                   void boardRef.current?.setFilter?.(card.filter);
                 }}
               >
@@ -164,6 +182,16 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       )}
       {error && <Notice kind="error">{error}</Notice>}
       {notice && <Notice kind="success">{notice}</Notice>}
+      <div className="tr-filter-status" role="status" aria-live="polite">
+        <span>الفلتر النشط: <strong>{filterLabels[activeFilter] ?? activeFilter}</strong></span>
+        {activeFilter !== 'all' && (
+          <button type="button" onClick={() => {
+            setActiveFilter('all');
+            writeFilterToLocation('all');
+            void boardRef.current?.setFilter?.('all');
+          }}>عرض الكل / إعادة تعيين المرشحات</button>
+        )}
+      </div>
       <div ref={root} className="treatment-review-board" />
       <p className="treatment-review-limit">
         تعرض القائمة حتى 100 نتيجة لكل استعلام؛ أعداد البطاقات للفرع كاملًا، بينما أعداد شرائح التصفية تخص النتائج المحمّلة.

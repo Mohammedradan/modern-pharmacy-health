@@ -171,6 +171,40 @@
   margin-block-start: 12px;
   inline-size: 100%;
 }
+.su-dialog .su-new-product-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-md);
+}
+.su-dialog .su-new-product-form > label:not(.check) {
+  display: grid;
+  align-content: start;
+  gap: var(--s-xs);
+  min-inline-size: 0;
+}
+.su-dialog .su-new-product-form input:not([type='checkbox']),
+.su-dialog .su-new-product-form select {
+  block-size: 46px;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.su-dialog .su-new-product-form select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: 10px 42px;
+}
+.su-dialog .su-new-product-form > small,
+.su-dialog .su-new-product-form > .ui-notice,
+.su-dialog .su-new-product-form > .ui-dialog-actions {
+  grid-column: 1 / -1;
+}
+@media (max-width: 560px) {
+  .su-dialog .su-new-product-form { grid-template-columns: minmax(0, 1fr); }
+  .su-dialog .su-new-product-form > small,
+  .su-dialog .su-new-product-form > .ui-notice,
+  .su-dialog .su-new-product-form > .ui-dialog-actions { grid-column: auto; }
+}
 .su-dialog dl div {
   justify-content: space-between;
 }
