@@ -592,6 +592,37 @@ export function requestTreatmentClarification(db,{
   });
 }
 
+export const TREATMENT_REMINDER_PREFIX='تذكير بموافقة المريض:';
+const REMINDER_THROTTLE_MS=60*60*1000;
+
+/**
+ * Send the patient a reminder while a quote is waiting for their approval
+ * (step 4 of the review workflow). The request status does not change; a
+ * system message lands in the existing conversation and the action is
+ * audited. A second reminder inside one hour is refused so a reviewer cannot
+ * spam the patient from the review screen.
+ */
+export function remindTreatmentPatient(db,{actorUserId,branchId,requestId,now=new Date().toISOString()}){
+  const at=iso(now);
+  assertPermission(db,{userId:actorUserId,permissionCode:'treatment_requests.review',branchId});
+  return tx(db,()=>{
+    const row=branchRequest(db,{branchId,requestId});
+    if(!row)throw new TreatmentRequestError('REQUEST_NOT_FOUND','طلب العلاج غير موجود.');
+    if(row.status!=='quoted'){
+      throw new TreatmentRequestError('INVALID_STATE','يمكن إرسال التذكير فقط عندما تكون التسعيرة بانتظار موافقة المريض.');
+    }
+    const last=db.prepare(`SELECT MAX(created_at) AS at FROM treatment_request_messages
+      WHERE request_id=? AND sender_role='system' AND body LIKE ?`).get(requestId,TREATMENT_REMINDER_PREFIX+'%');
+    if(last?.at&&Date.parse(at)-Date.parse(last.at)<REMINDER_THROTTLE_MS){
+      throw new TreatmentRequestError('REMINDER_THROTTLED','تم إرسال تذكير للمريض خلال الساعة الأخيرة؛ انتظر قبل إرسال تذكير آخر.');
+    }
+    systemMessage(db,{requestId,branchId,body:TREATMENT_REMINDER_PREFIX+' بانتظار اعتمادك للتسعيرة التي أرسلها الصيدلي. راجع التفاصيل واعتمد الطلب أو راسل الصيدلية عبر هذه المحادثة إن احتجت تعديلًا.',now:at});
+    audit(db,{actorUserId,branchId,id:requestId,action:'treatment_request.patient_reminded',
+      before:{status:row.status},after:{status:'quoted',remindedAt:at},now:at});
+    return {status:'quoted',remindedAt:at};
+  });
+}
+
 export function verifyTreatmentPrescription(db,{actorUserId,branchId,requestId,note=null,now=new Date().toISOString()}){
   const at=iso(now);
   assertPharmacist(db,actorUserId,branchId);

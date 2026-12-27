@@ -641,6 +641,154 @@
   }
 }
 
+/* Financial summary cards, charts and ledger drill-down banner ------------- */
+.books-fin-stats {
+  margin-block-start: var(--s4);
+}
+.books-fin-stats small {
+  display: block;
+  margin-block-start: var(--s-xs);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.books-fin-asof {
+  margin: var(--s-sm) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.books-fin-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+  min-inline-size: 0;
+}
+.books-fin-charts > .panel:last-child {
+  grid-column: 1 / -1;
+}
+.books-chart-empty {
+  margin: 0;
+  padding: var(--s3);
+  border: 1px dashed var(--line-control);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.books-fin-total {
+  margin: 0 0 var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.books-fin-bars {
+  display: grid;
+  gap: var(--s-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.books-fin-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(70px, 1.2fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-xs);
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+.books-fin-bar-name {
+  overflow-wrap: anywhere;
+}
+.books-fin-bar-track {
+  block-size: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  direction: rtl;
+}
+.books-fin-bar-track > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+.books-fin-bars[data-tone='warning'] .books-fin-bar-track > span {
+  background: var(--warning);
+}
+.books-fin-flow-svg {
+  inline-size: 100%;
+  block-size: auto;
+  min-inline-size: 0;
+}
+.books-fin-flow-axis {
+  stroke: var(--line-strong);
+}
+.books-fin-flow-in {
+  fill: var(--success);
+}
+.books-fin-flow-out {
+  fill: var(--danger);
+}
+.books-fin-flow rect:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.books-fin-flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: var(--s2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.books-fin-swatch {
+  display: inline-block;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: var(--radius-sm);
+  margin-inline-end: var(--s-xs);
+  vertical-align: -2px;
+}
+.books-fin-swatch.in { background: var(--success); }
+.books-fin-swatch.out { background: var(--danger); }
+.books-drill-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-inline-start: 3px solid var(--brand);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.books-drill-banner > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-inline-size: 0;
+}
+.books-account-link {
+  text-align: start;
+}
+@media (max-width: 991px) {
+  .books-fin-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .books-fin-bar-track > span,
+  .books-fin-flow-in,
+  .books-fin-flow-out,
+  .books-fin-swatch {
+    print-color-adjust: exact;
+  }
+  .books-drill-banner {
+    display: none;
+  }
+}
+
 /* Trial-balance exception: visible in both the desktop table and mobile card. */
 .books .books-row-alert {
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));

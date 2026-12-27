@@ -45,7 +45,7 @@ export const orderStatusLabels: Record<string, string> = {
 };
 
 export type ReportFilterKey =
-  | 'employeeId' | 'supplierId' | 'categoryId' | 'paymentMethodId' | 'orderStatus';
+  | 'employeeId' | 'supplierId' | 'categoryId' | 'paymentMethodId' | 'orderStatus' | 'search';
 
 export type ReportFilters = {
   from: string;
@@ -56,10 +56,12 @@ export type ReportFilters = {
   categoryId: string;
   paymentMethodId: string;
   orderStatus: string;
+  /** Optional free-text narrowing (product, supplier or movement reason). */
+  search?: string;
 };
 
 export const filterKeys: ReportFilterKey[] = [
-  'employeeId', 'supplierId', 'categoryId', 'paymentMethodId', 'orderStatus',
+  'employeeId', 'supplierId', 'categoryId', 'paymentMethodId', 'orderStatus', 'search',
 ];
 
 export type Option = { id: string; name: string; code?: string | undefined };
@@ -98,6 +100,7 @@ export function defaultFilters(branchId: string, today: string = isoDay()): Repo
     categoryId: '',
     paymentMethodId: '',
     orderStatus: '',
+    search: '',
   };
 }
 
@@ -130,7 +133,7 @@ export function filterProblem(filters: ReportFilters, today: string = isoDay()):
 }
 
 export function hasNarrowing(filters: ReportFilters): boolean {
-  return filterKeys.some((key) => filters[key] !== '');
+  return filterKeys.some((key) => Boolean(filters[key]));
 }
 
 /** Human-readable echo of the applied filters for the caption and the print header. */
@@ -152,6 +155,7 @@ export function describeFilters(
   if (filters.categoryId) labels.push('التصنيف: ' + find(options.categories, filters.categoryId));
   if (filters.paymentMethodId) labels.push('طريقة الدفع: ' + find(options.paymentMethods, filters.paymentMethodId));
   if (filters.orderStatus) labels.push('حالة الطلب: ' + (orderStatusLabels[filters.orderStatus] ?? filters.orderStatus));
+  if (filters.search) labels.push('بحث: ' + filters.search);
   return labels;
 }
 
@@ -223,8 +227,47 @@ const salesPayload = z.object({
   collections: z.object({ count, totalMinor: minor, byMethod: methodTotals }).optional(),
 });
 
+export const movementTypeLabels: Record<string, string> = {
+  receipt: 'استلام مورد',
+  return_in: 'مرتجع وارد',
+  issue: 'صرف بيع',
+  return_out: 'مرتجع صادر',
+  adjustment_gain: 'تسوية زيادة',
+  adjustment_loss: 'تسوية نقص',
+  transfer: 'نقل مخزني',
+  reversal: 'عكس حركة',
+};
+
+export const movementDirectionLabels: Record<string, string> = {
+  in: 'وارد',
+  out: 'صادر',
+  adjustment: 'تسوية',
+};
+
+const movementRow = z.object({
+  id: text,
+  occurredAt: text,
+  movementType: text,
+  direction: z.enum(['in', 'out', 'adjustment']),
+  sourceType: text,
+  sourceId: text,
+  reason: text.nullable(),
+  sku: text,
+  name: text,
+  category: text.nullable(),
+  unit: text.nullable(),
+  quantity: scan,
+  valueMinor: minor,
+  batchNumber: text.nullable(),
+  expiryDate: text.nullable(),
+  supplierId: text.nullable(),
+  supplierCode: text.nullable(),
+  supplierName: text.nullable(),
+});
+
 const activityPayload = z.object({
   tab: z.literal('activity'),
+  movements: z.array(movementRow).optional(),
   topProducts: z.array(z.object({ sku: text, name: text, quantity: scan, orderCount: count, valueMinor: minor })),
   leastMoving: z.array(z.object({ sku: text, name: text, category: text.nullable(), quantity: scan })).optional(),
   productMargins: z.array(z.object({
@@ -341,9 +384,21 @@ export async function readReport(
 // ---------------------------------------------------------------------------
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
-export type ReportCell = { text: string; raw?: string | number; isCode?: boolean };
+export type ReportCell = {
+  text: string;
+  raw?: string | number;
+  isCode?: boolean;
+  /** Stock-movement direction, rendered as a coloured badge instead of plain text. */
+  direction?: 'in' | 'out' | 'adjustment';
+};
 export type ReportStat = { label: string; value: ReportCell; tone?: Tone };
-export type ReportBlock = { title: string; headers: string[]; rows: ReportCell[][]; tone?: Tone };
+export type ReportBlock = {
+  title: string;
+  headers: string[];
+  rows: ReportCell[][];
+  tone?: Tone;
+  kind?: 'movements';
+};
 export type ReportSheet = {
   tab: ReportTab;
   currency: string;
@@ -458,15 +513,34 @@ function buildCells(report: ReportResult): ReportSheet {
         { label: 'أصناف بلا حركة في الفترة', value: plain(payload.leastMoving?.length ?? 0), tone: 'warning' },
         { label: 'طلبات يومية مسجّلة', value: plain(payload.dailyOrders.length), tone: 'info' },
       ];
-      const blocks: ReportBlock[] = [
-        {
-          title: 'الأصناف الأكثر مبيعًا',
-          headers: ['الصنف', 'الرمز', 'الكمية', 'الطلبات', 'القيمة'],
-          rows: payload.topProducts.map((row) => [
-            plain(row.name), code(row.sku), plain(row.quantity), plain(row.orderCount), money(row.valueMinor),
+      const blocks: ReportBlock[] = [];
+      if (payload.movements) {
+        blocks.push({
+          title: 'حركة الأصناف',
+          kind: 'movements',
+          headers: ['الاتجاه', 'التاريخ', 'الصنف', 'الرمز', 'التصنيف', 'المورد', 'الكمية', 'الوحدة', 'القيمة', 'الدفعة', 'النوع'],
+          rows: payload.movements.map((row) => [
+            { text: movementDirectionLabels[row.direction] ?? row.direction, raw: row.direction, direction: row.direction },
+            code(row.occurredAt.slice(0, 10)),
+            plain(row.name),
+            code(row.sku),
+            plain(row.category ?? '—'),
+            plain(row.supplierName ? (row.supplierCode ? row.supplierCode + ' · ' + row.supplierName : row.supplierName) : '—'),
+            plain(row.quantity),
+            plain(row.unit ?? '—'),
+            money(row.valueMinor),
+            code(row.batchNumber ?? '—'),
+            plain(movementTypeLabels[row.movementType] ?? row.movementType),
           ]),
-        },
-      ];
+        });
+      }
+      blocks.push({
+        title: 'الأصناف الأكثر مبيعًا',
+        headers: ['الصنف', 'الرمز', 'الكمية', 'الطلبات', 'القيمة'],
+        rows: payload.topProducts.map((row) => [
+          plain(row.name), code(row.sku), plain(row.quantity), plain(row.orderCount), money(row.valueMinor),
+        ]),
+      });
       if (payload.leastMoving) {
         blocks.push({
           title: 'الأقل حركة في الفترة',

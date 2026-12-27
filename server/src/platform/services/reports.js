@@ -70,12 +70,23 @@ function reportFilters(raw) {
   if (orderStatus !== null && !REPORT_ORDER_STATUSES.includes(orderStatus)) {
     throw new ReportError('INVALID_FILTER', 'حالة الطلب المطلوبة غير معروفة.');
   }
+  // Free-text search (product name/SKU, supplier, movement reason) is matched
+  // literally with instr() on the server, never as a LIKE pattern.
+  let search = null;
+  if (typeof query.search === 'string') {
+    const trimmed = query.search.trim();
+    if (trimmed) {
+      if (trimmed.length > 120) throw new ReportError('INVALID_FILTER', 'نص البحث طويل جداً.');
+      search = trimmed;
+    }
+  }
   return {
     employeeId: pick('employeeId'),
     supplierId: pick('supplierId'),
     categoryId: pick('categoryId'),
     paymentMethodId: pick('paymentMethodId'),
-    orderStatus
+    orderStatus,
+    search
   };
 }
 
@@ -370,9 +381,21 @@ function inventoryReport(db, branchId, range, settings, now, filters) {
   };
 }
 
+/** Direction bucket shown in the UI: stock in, stock out, or an adjustment. */
+export const MOVEMENT_DIRECTIONS = Object.freeze({
+  receipt: 'in', return_in: 'in',
+  issue: 'out', return_out: 'out',
+  adjustment_gain: 'adjustment', adjustment_loss: 'adjustment',
+  transfer: 'adjustment', reversal: 'adjustment'
+});
+
 function activityReport(db, branchId, range, filters) {
   const categoryPredicate = filters.categoryId ? 'AND p.category_id = ?' : '';
   const categoryParam = filters.categoryId ? [filters.categoryId] : [];
+  const search = filters.search || null;
+  const topSearchPredicate = search
+    ? 'AND (instr(lower(ol.product_name_snapshot), lower(?)) > 0 OR instr(lower(ol.sku_snapshot), lower(?)) > 0)' : '';
+  const topSearchParam = search ? [search, search] : [];
   const topProducts = db.prepare(`
     SELECT ol.sku_snapshot AS sku, ol.product_name_snapshot AS name,
       count(DISTINCT ol.order_id) AS orderCount,
@@ -381,10 +404,10 @@ function activityReport(db, branchId, range, filters) {
     FROM order_lines ol JOIN orders o ON o.id = ol.order_id AND o.branch_id = ol.branch_id
     JOIN products p ON p.id = ol.product_id
     WHERE ol.branch_id = ? AND o.submitted_at >= ? AND o.submitted_at <= ?
-      ${categoryPredicate}
+      ${categoryPredicate} ${topSearchPredicate}
     GROUP BY ol.sku_snapshot, ol.product_name_snapshot
     ORDER BY quantity DESC, CAST(valueMinor AS INTEGER) DESC LIMIT 20`)
-    .all(branchId, range.fromTs, range.toTs, ...categoryParam)
+    .all(branchId, range.fromTs, range.toTs, ...categoryParam, ...topSearchParam)
     .map(row => ({ ...row, quantity: String(row.quantity), valueMinor: String(row.valueMinor) }));
   const fulfillmentStatus = db.prepare(`
     SELECT status, delivery_method AS deliveryMethod, count(*) AS count
@@ -416,8 +439,9 @@ function activityReport(db, branchId, range, filters) {
         WHERE ol.product_id = p.id AND ol.branch_id = ?
           AND o.submitted_at >= ? AND o.submitted_at <= ?)
       ${categoryPredicate}
+      ${search ? 'AND (instr(lower(p.name), lower(?)) > 0 OR instr(lower(p.sku), lower(?)) > 0)' : ''}
     ORDER BY quantity DESC, p.sku LIMIT 20`)
-    .all(branchId, branchId, range.fromTs, range.toTs, ...categoryParam);
+    .all(branchId, branchId, range.fromTs, range.toTs, ...categoryParam, ...(search ? [search, search] : []));
   // Margin comes from the WAC cost actually recorded for each issue (scale 1e6);
   // lines without a recorded issue cost report no margin instead of an invented one.
   const margins = db.prepare(`
@@ -450,7 +474,57 @@ function activityReport(db, branchId, range, filters) {
       uncostedQuantity: row.uncostedQuantity
     };
   });
-  return { range, topProducts, leastMoving, productMargins, fulfillmentStatus, couriers, dailyOrders };
+  // Posted stock movements with their direction bucket. The supplier is derived
+  // only from documents that name one (supplier invoice over a goods receipt,
+  // or a supplier return); every other movement honestly reports no supplier.
+  const movementPredicates = [];
+  const movementParams = [branchId, range.fromTs, range.toTs];
+  if (filters.categoryId) { movementPredicates.push('AND p.category_id = ?'); movementParams.push(filters.categoryId); }
+  if (filters.supplierId) {
+    movementPredicates.push('AND COALESCE(si.supplier_id, sr.supplier_id) = ?');
+    movementParams.push(filters.supplierId);
+  }
+  if (search) {
+    movementPredicates.push(`AND (instr(lower(p.name), lower(?)) > 0 OR instr(lower(p.sku), lower(?)) > 0
+      OR instr(lower(COALESCE(sup.name, '')), lower(?)) > 0
+      OR instr(lower(COALESCE(m.reason, '')), lower(?)) > 0)`);
+    movementParams.push(search, search, search, search);
+  }
+  const movements = db.prepare(`
+    SELECT m.id, m.occurred_at AS occurredAt, m.movement_type AS movementType,
+      m.source_type AS sourceType, m.source_id AS sourceId, m.reason,
+      p.sku, p.name, c.name AS category, u.name AS unit,
+      CAST(l.quantity_base AS TEXT) AS quantity,
+      CAST(l.line_value_scaled AS TEXT) AS valueScaled,
+      b.batch_number AS batchNumber, b.expiry_date AS expiryDate,
+      sup.id AS supplierId, sup.supplier_code AS supplierCode, sup.name AS supplierName
+    FROM stock_movements m
+    JOIN stock_movement_lines l ON l.movement_id = m.id AND l.branch_id = m.branch_id
+    JOIN products p ON p.id = l.product_id
+    LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN units u ON u.id = p.base_unit_id
+    LEFT JOIN batches b ON b.id = l.batch_id AND b.branch_id = l.branch_id AND b.product_id = l.product_id
+    LEFT JOIN supplier_invoices si ON si.goods_receipt_id = m.source_id AND si.branch_id = m.branch_id
+      AND m.source_type = 'goods_receipt'
+    LEFT JOIN supplier_returns sr ON sr.id = m.source_id AND sr.branch_id = m.branch_id
+      AND m.source_type = 'supplier_return'
+    LEFT JOIN suppliers sup ON sup.id = COALESCE(si.supplier_id, sr.supplier_id) AND sup.branch_id = m.branch_id
+    WHERE m.branch_id = ? AND m.status = 'posted'
+      AND m.occurred_at >= ? AND m.occurred_at <= ?
+      ${movementPredicates.join(' ')}
+    ORDER BY m.occurred_at DESC, m.id DESC, l.id LIMIT 200`)
+    .all(...movementParams)
+    .map(row => ({
+      id: row.id, occurredAt: row.occurredAt, movementType: row.movementType,
+      direction: MOVEMENT_DIRECTIONS[row.movementType] ?? 'adjustment',
+      sourceType: row.sourceType, sourceId: row.sourceId, reason: row.reason,
+      sku: row.sku, name: row.name, category: row.category, unit: row.unit,
+      quantity: String(row.quantity),
+      valueMinor: String((toBig(row.valueScaled) + divisor / 2n) / divisor),
+      batchNumber: row.batchNumber, expiryDate: row.expiryDate,
+      supplierId: row.supplierId, supplierCode: row.supplierCode, supplierName: row.supplierName
+    }));
+  return { range, topProducts, leastMoving, productMargins, movements, fulfillmentStatus, couriers, dailyOrders };
 }
 
 /**
@@ -569,6 +643,181 @@ function checkCurrency(db,branchId,tab,range,base) {
 }
 
 /**
+ * Dashboard aggregates behind the KPI strip and the three charts. Every figure
+ * is computed from the same operational/SKU tables the tabs read — posted
+ * sales for trend, category and top items, recorded issue costs for profit,
+ * the WAC balance table for inventory value, and live balances for the expiry
+ * and low-stock counters. Nothing is invented for an empty branch: counts are
+ * zero and every series is empty.
+ */
+export function getReportsDashboard(db, {
+  actorUserId, branchId, from, to, filters: rawFilters, now = new Date().toISOString()
+}) {
+  assertPermission(db, { userId: actorUserId, permissionCode: 'reports.read', branchId });
+  const range = dateRange(from, to, now);
+  const filters = reportFilters(rawFilters);
+  prepareQuote(db);
+  const settings = readStoreSettings(db);
+  const base = db.prepare('SELECT code,minor_unit_scale AS scale FROM currencies WHERE is_base=1 AND is_active=1').get();
+  if (!base) throw new ReportError('MIXED_CURRENCY', 'لا توجد عملة أساسية نشطة.');
+  checkCurrency(db, branchId, 'financial', range, base);
+
+  const today = now.slice(0, 10);
+  const salePredicates = [];
+  const saleParams = [];
+  if (filters.employeeId) { salePredicates.push('AND s.created_by = ?'); saleParams.push(filters.employeeId); }
+  if (filters.paymentMethodId) {
+    salePredicates.push(`AND EXISTS (SELECT 1 FROM payments p
+      JOIN payment_allocations pa ON pa.payment_id = p.id AND pa.branch_id = p.branch_id
+      JOIN invoices i ON i.id = pa.invoice_id AND i.branch_id = pa.branch_id
+      WHERE i.sale_id = s.id AND p.branch_id = s.branch_id
+        AND p.payment_method_id = ? AND p.status = 'posted')`);
+    saleParams.push(filters.paymentMethodId);
+  }
+  const saleWhere = `s.branch_id = ? AND s.status = 'posted'
+    AND COALESCE(s.posted_at, s.created_at) >= ? AND COALESCE(s.posted_at, s.created_at) <= ?
+    ${salePredicates.join(' ')}`;
+
+  const trendRows = db.prepare(`
+    SELECT substr(COALESCE(s.posted_at, s.created_at), 1, 10) AS day, count(*) AS count,
+      CAST(COALESCE(sum(s.total_minor), 0) AS TEXT) AS netMinor,
+      CAST(COALESCE(sum(s.total_minor + s.discount_minor - s.tax_minor), 0) AS TEXT) AS grossMinor,
+      CAST(COALESCE(sum(s.discount_minor), 0) AS TEXT) AS discountMinor
+    FROM sales s WHERE ${saleWhere}
+    GROUP BY day ORDER BY day`).all(branchId, range.fromTs, range.toTs, ...saleParams);
+  const salesTrend = trendRows.map(row => ({
+    day: row.day, count: row.count, netMinor: String(row.netMinor),
+    grossMinor: String(row.grossMinor)
+  }));
+  const totals = trendRows.reduce((acc, row) => ({
+    net: acc.net + toBig(row.netMinor), gross: acc.gross + toBig(row.grossMinor),
+    discount: acc.discount + toBig(row.discountMinor), count: acc.count + row.count
+  }), { net: 0n, gross: 0n, discount: 0n, count: 0 });
+
+  // Net profit from costed posted lines only: revenue of lines with a recorded
+  // WAC issue cost minus that cost. Uncosted lines never inflate the figure.
+  const categoryPredicate = filters.categoryId ? 'AND p.category_id = ?' : '';
+  const categoryParam = filters.categoryId ? [filters.categoryId] : [];
+  const search = filters.search || null;
+  const productSearchPredicate = search
+    ? 'AND (instr(lower(p.name), lower(?)) > 0 OR instr(lower(p.sku), lower(?)) > 0)' : '';
+  const productSearchParam = search ? [search, search] : [];
+  const margin = db.prepare(`
+    WITH line_costs AS (
+      SELECT sl.id, sl.line_total_minor,
+        CAST(COALESCE(sum(ic.cogs_value_scaled), 0) AS TEXT) AS cogsScaled,
+        count(ic.id) AS costedLines
+      FROM sale_lines sl
+      JOIN sales s ON s.id = sl.sale_id AND s.branch_id = sl.branch_id
+      JOIN products p ON p.id = sl.product_id
+      LEFT JOIN sale_issue_lines sil ON sil.sale_line_id = sl.id AND sil.branch_id = sl.branch_id
+      LEFT JOIN inventory_issue_costs ic ON ic.sale_issue_line_id = sil.id
+      WHERE ${saleWhere} ${categoryPredicate} ${productSearchPredicate}
+      GROUP BY sl.id
+    ) SELECT
+      CAST(COALESCE(sum(CASE WHEN costedLines > 0 THEN line_total_minor ELSE 0 END), 0) AS TEXT) AS revenueMinor,
+      CAST(COALESCE(sum(CASE WHEN costedLines > 0 THEN CAST(cogsScaled AS INTEGER) ELSE 0 END), 0) AS TEXT) AS cogsScaled
+    FROM line_costs`).get(branchId, range.fromTs, range.toTs, ...saleParams, ...categoryParam, ...productSearchParam);
+  const divisor = 10n ** BigInt(Math.max(0, 6 - Number(base.scale ?? 2)));
+  const cogsMinor = (toBig(margin.cogsScaled) + divisor / 2n) / divisor;
+  const profitMinor = toBig(margin.revenueMinor) - cogsMinor;
+
+  const inventoryRow = db.prepare(`
+    SELECT CAST(COALESCE(sum(inventory_value_scaled), 0) AS TEXT) AS valueScaled
+    FROM inventory_cost_balances WHERE branch_id = ?`).get(branchId);
+  const inventoryValueMinor = (toBig(inventoryRow.valueScaled) + divisor / 2n) / divisor;
+
+  const expiryUntil = shiftDays(today, settings.expiryAlertDays);
+  const nearExpiry = db.prepare(`
+    SELECT count(DISTINCT p.id) AS productCount, count(DISTINCT b.id) AS batchCount,
+      CAST(COALESCE(sum(ib.on_hand_base), 0) AS INTEGER) AS quantity
+    FROM inventory_balances ib
+    JOIN stock_locations sl ON sl.id = ib.location_id AND sl.branch_id = ib.branch_id
+    JOIN batches b ON b.id = ib.batch_id AND b.branch_id = ib.branch_id AND b.product_id = ib.product_id
+    JOIN products p ON p.id = ib.product_id AND p.is_active = 1
+    WHERE ib.branch_id = ? AND sl.location_type = 'saleable' AND sl.is_active = 1
+      AND b.status = 'active' AND b.expiry_date IS NOT NULL
+      AND b.expiry_date >= ? AND b.expiry_date <= ? AND ib.on_hand_base > 0
+      ${categoryPredicate}`).get(branchId, today, expiryUntil, ...categoryParam);
+  const lowStock = db.prepare(`
+    WITH available AS (
+      SELECT p.id, CAST(COALESCE(sum(ib.on_hand_base - COALESCE((
+        SELECT sum(srl.quantity_base) FROM stock_reservation_lines srl
+        JOIN stock_reservations sr ON sr.id = srl.reservation_id
+        WHERE srl.branch_id = ib.branch_id AND srl.location_id = ib.location_id
+          AND srl.product_id = ib.product_id AND srl.batch_id = ib.batch_id
+          AND sr.status = 'active' AND sr.expires_at > ?), 0)), 0) AS INTEGER) AS quantity
+      FROM inventory_balances ib
+      JOIN stock_locations sl ON sl.id = ib.location_id AND sl.branch_id = ib.branch_id
+      JOIN products p ON p.id = ib.product_id AND p.is_active = 1
+      WHERE ib.branch_id = ? AND sl.location_type = 'saleable' AND sl.is_active = 1
+        ${categoryPredicate}
+      GROUP BY p.id
+    ) SELECT count(*) AS productCount FROM available WHERE quantity <= ?`)
+    .get(now, branchId, ...categoryParam, settings.lowStockThreshold);
+
+  const topProducts = db.prepare(`
+    SELECT sl.sku_snapshot AS sku, sl.product_name_snapshot AS name,
+      CAST(sum(sl.base_quantity) AS TEXT) AS quantity, count(DISTINCT sl.sale_id) AS orderCount,
+      CAST(COALESCE(sum(sl.line_total_minor), 0) AS TEXT) AS valueMinor
+    FROM sale_lines sl
+    JOIN sales s ON s.id = sl.sale_id AND s.branch_id = sl.branch_id
+    JOIN products p ON p.id = sl.product_id
+    WHERE ${saleWhere} ${categoryPredicate} ${productSearchPredicate}
+    GROUP BY sl.sku_snapshot, sl.product_name_snapshot
+    ORDER BY CAST(quantity AS INTEGER) DESC, CAST(valueMinor AS INTEGER) DESC LIMIT 10`)
+    .all(branchId, range.fromTs, range.toTs, ...saleParams, ...categoryParam, ...productSearchParam)
+    .map(row => ({ sku: row.sku, name: row.name, quantity: String(row.quantity),
+      orderCount: row.orderCount, valueMinor: String(row.valueMinor) }));
+
+  const leastMoving = db.prepare(`
+    SELECT p.sku, p.name, c.name AS category,
+      CAST(COALESCE((SELECT sum(ib.on_hand_base) FROM inventory_balances ib
+        WHERE ib.branch_id = ? AND ib.product_id = p.id), 0) AS TEXT) AS quantity
+    FROM products p LEFT JOIN categories c ON c.id = p.category_id
+    WHERE p.is_active = 1
+      AND COALESCE((SELECT sum(ib.on_hand_base) FROM inventory_balances ib
+        WHERE ib.branch_id = ? AND ib.product_id = p.id), 0) > 0
+      AND NOT EXISTS (SELECT 1 FROM sale_lines sl
+        JOIN sales s ON s.id = sl.sale_id AND s.branch_id = sl.branch_id
+        WHERE sl.product_id = p.id AND s.status = 'posted'
+          AND COALESCE(s.posted_at, s.created_at) >= ? AND COALESCE(s.posted_at, s.created_at) <= ?)
+      ${categoryPredicate} ${productSearchPredicate}
+    ORDER BY CAST(quantity AS INTEGER) DESC, p.sku LIMIT 10`)
+    .all(branchId, branchId, range.fromTs, range.toTs, ...categoryParam, ...productSearchParam)
+    .map(row => ({ sku: row.sku, name: row.name, category: row.category, quantity: String(row.quantity) }));
+
+  const salesByCategory = db.prepare(`
+    SELECT c.id AS categoryId, COALESCE(c.name, 'بدون تصنيف') AS category,
+      CAST(COALESCE(sum(sl.base_quantity), 0) AS TEXT) AS quantity,
+      CAST(COALESCE(sum(sl.line_total_minor), 0) AS TEXT) AS totalMinor
+    FROM sale_lines sl
+    JOIN sales s ON s.id = sl.sale_id AND s.branch_id = sl.branch_id
+    JOIN products p ON p.id = sl.product_id
+    LEFT JOIN categories c ON c.id = p.category_id
+    WHERE ${saleWhere} ${categoryPredicate} ${productSearchPredicate}
+    GROUP BY c.id, c.name
+    ORDER BY CAST(totalMinor AS INTEGER) DESC LIMIT 10`)
+    .all(branchId, range.fromTs, range.toTs, ...saleParams, ...categoryParam, ...productSearchParam)
+    .map(row => ({ categoryId: row.categoryId, category: row.category,
+      quantity: String(row.quantity), totalMinor: String(row.totalMinor) }));
+
+  return {
+    tab: 'dashboard', branchId, range: { from: range.from, to: range.to }, base,
+    kpis: {
+      totalSalesMinor: String(totals.net), grossSalesMinor: String(totals.gross),
+      discountMinor: String(totals.discount), salesCount: totals.count,
+      netProfitMinor: String(profitMinor),
+      inventoryValueMinor: String(inventoryValueMinor),
+      nearExpiryCount: nearExpiry.productCount, nearExpiryBatchCount: nearExpiry.batchCount,
+      nearExpiryQuantity: String(nearExpiry.quantity),
+      lowStockCount: lowStock.productCount
+    },
+    salesTrend, topProducts, leastMoving, salesByCategory
+  };
+}
+
+/**
  * Runs one report tab for a branch after the reports.read permission check.
  * Optional `filters` narrow the read queries (employee, supplier, category,
  * payment method, order status) and `includeOptions` controls whether the filter
@@ -676,8 +925,10 @@ export function reportCsvRows(report) {
     );
     return rows;
   }
-  const rows = report.topProducts.map(row => ({ القسم: 'أصناف مطلوبة', الصنف: row.name,
-    الكمية: row.quantity, الطلبات: row.orderCount, القيمة: row.valueMinor }));
+  const rows = (report.movements || []).map(row => ({ القسم: 'حركة مخزون', الصنف: row.name,
+    الكمية: row.quantity, الطلبات: row.direction, القيمة: row.valueMinor }));
+  rows.push(...report.topProducts.map(row => ({ القسم: 'أصناف مطلوبة', الصنف: row.name,
+    الكمية: row.quantity, الطلبات: row.orderCount, القيمة: row.valueMinor })));
   for (const row of report.fulfillmentStatus) {
     rows.push({ القسم: 'التوصيل', الصنف: `${row.status}/${row.deliveryMethod}`,
       الكمية: '', الطلبات: row.count, القيمة: '' });

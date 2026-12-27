@@ -95,7 +95,7 @@ test('filter option lists stay inside the requested branch and never reach a CSV
   assert.ok(options.orderStatuses.includes('delivered'));
   assert.equal(sales.body.report.pharmacyName, '');
   assert.deepEqual(sales.body.report.filters, {
-    employeeId: null, supplierId: null, categoryId: null, paymentMethodId: null, orderStatus: null
+    employeeId: null, supplierId: null, categoryId: null, paymentMethodId: null, orderStatus: null, search: null
   });
 
   // The catalogue is platform-wide by schema (no branch column); suppliers and

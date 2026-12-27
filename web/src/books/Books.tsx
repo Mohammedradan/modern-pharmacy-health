@@ -7,6 +7,7 @@ import {
   csv,
   currencyLabel,
   dated,
+  formatter,
   labels,
   problem,
   tabs,
@@ -20,6 +21,7 @@ import {
   type Tab,
 } from './model';
 import { operational } from './reports';
+import { AssetStructureChart, CashFlowChart, FinancialKpis, SupplierObligationsChart } from './FinancialCharts';
 import { AccountEditor, ChangePeriod, Journal, JournalEditor, ReverseJournal, StatusBadge } from './Dialogs';
 import { rangeError } from './journal-draft';
 import './books.css';
@@ -68,7 +70,8 @@ export default function Books(ctx: Context) {
   const list = tabs(ctx),
     [tab, select] = useState(list[0]),
     [range, setRange] = useState({ from: day(29), to: day() }),
-    [account, choose] = useState('');
+    [account, choose] = useState(''),
+    [drill, setDrill] = useState(false);
   const reports = ctx.mode === 'reports';
   if (!tab) return <Notice kind="error">لا توجد صلاحية للعرض.</Notice>;
   return (
@@ -95,7 +98,14 @@ export default function Books(ctx: Context) {
       </div>
       <div className={reports ? 'books-tabs books-reports' : 'books-tabs'}>
         {list.map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => select(t)}>
+          <button
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              setDrill(false);
+              select(t);
+            }}
+          >
             {labels[t]}
           </button>
         ))}
@@ -107,8 +117,14 @@ export default function Books(ctx: Context) {
         range={range}
         apply={setRange}
         selected={account}
+        drill={drill}
+        backTrial={() => {
+          setDrill(false);
+          select('trial-balance');
+        }}
         ledger={(id) => {
           choose(id);
+          setDrill(true);
           select('ledger');
         }}
       />
@@ -123,6 +139,8 @@ function View({
   apply,
   selected,
   ledger,
+  drill = false,
+  backTrial,
 }: {
   ctx: Context;
   tab: Tab;
@@ -130,6 +148,8 @@ function View({
   apply: (r: Range) => void;
   selected: string;
   ledger: (id: string) => void;
+  drill?: boolean;
+  backTrial?: () => void;
 }) {
   const { branch, mode, name, permissions } = ctx;
   const [draft, edit] = useState(range),
@@ -222,10 +242,22 @@ function View({
   const cell = (r: Row, i: number, block: { title: string }) => {
     const p = r.period,
       action = p?.status === 'open' ? 'close' : 'reopen';
+    const drillableAccount = i === 0 && r.account && canLedger && tab === 'trial-balance';
     return (
       <div className="books-cell">
         {i === 0 && r.state && <StatusBadge state={r.state} />}
-        <bdi dir={isLtrToken(String(r.cells[i] ?? '')) ? 'ltr' : undefined}>{r.cells[i]}</bdi>
+        {drillableAccount ? (
+          <button
+            type="button"
+            className="ui-trigger books-account-link"
+            aria-label={`كشف حساب ${String(r.cells[i] ?? '')}`}
+            onClick={() => ledger(r.account!)}
+          >
+            {r.cells[i]}
+          </button>
+        ) : (
+          <bdi dir={isLtrToken(String(r.cells[i] ?? '')) ? 'ltr' : undefined}>{r.cells[i]}</bdi>
+        )}
         {i === 1 && r.share !== undefined && <progress aria-label="نسبة الطلبات" max={1} value={r.share} />}
         {i === 0 && r.journal && (
           <button className="ui-trigger" onClick={() => open({ kind: 'details', id: r.journal! })}>
@@ -362,6 +394,21 @@ function View({
           </Button>
         </div>
       </form>
+      {isLedger && drill && (
+        <div className="books-drill-banner panel" role="status">
+          <span>
+            <Icon name="reports" />
+            كشف حركة الحساب
+            {account ? ` · ${account.account_code} ${account.account_name}` : ''} — القيود المرحّلة المكوّنة
+            لرصيده ضمن الفترة بالأسفل، مع الرصيد الافتتاحي لما قبلها.
+          </span>
+          {backTrial && tabs(ctx).includes('trial-balance') && (
+            <Button className="quiet" onClick={backTrial}>
+              عودة إلى ميزان المراجعة
+            </Button>
+          )}
+        </div>
+      )}
       {formError && <Notice kind="error">{formError}</Notice>}
       {success && <Notice kind="success">{success}</Notice>}
       {error ? (
@@ -383,6 +430,22 @@ function View({
                 </div>
               ))}
             </div>
+          )}
+          {tab === 'trial-balance' && visible.summary && (
+            <>
+              <FinancialKpis summary={visible.summary} fmt={formatter({ code: visible.currency, scale: visible.scale ?? 2 })} />
+              <div className="books-fin-charts">
+                <Panel title="هيكل الأصول" icon="bank">
+                  <AssetStructureChart summary={visible.summary} fmt={formatter({ code: visible.currency, scale: visible.scale ?? 2 })} />
+                </Panel>
+                <Panel title="التزامات الموردين" icon="orders">
+                  <SupplierObligationsChart summary={visible.summary} fmt={formatter({ code: visible.currency, scale: visible.scale ?? 2 })} />
+                </Panel>
+                <Panel title="التدفق النقدي · داخل مقابل خارج" icon="bank">
+                  <CashFlowChart summary={visible.summary} fmt={formatter({ code: visible.currency, scale: visible.scale ?? 2 })} />
+                </Panel>
+              </div>
+            </>
           )}
           {visible.note && (
             <div className="books-note">

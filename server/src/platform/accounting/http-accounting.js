@@ -1,7 +1,7 @@
 import { authorizePlatformRequest,PlatformPolicyError } from '../runtime/request-policy.js';
 import { AuthorizationError,assertPermission } from '../services/authorization.js';
 import { AccountingConflictError,readLedger,listAccounts,createAccount,updateAccount,listAccountVersions,listAccountingPeriods,createAccountingPeriod,
-  closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,
+  closeAccountingPeriod,reopenAccountingPeriod,listJournals,getAccountingJournal,getTrialBalance,getFinancialSummary,
   reconcileAccounting,reverseAccountingJournal,rebuildInventoryValuation,
   createManualJournal,updateManualJournal,discardManualJournal,postManualJournal } from './service.js';
 import { AccountingRuleError } from './journal.js';
@@ -156,7 +156,12 @@ export function createAccountingHttpHandlers(db,{allowedOrigins,secureCookies=tr
       }
       if(path==='/api/v1/accounting/trial-balance'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.reconcile');
-        return read(branch,{trialBalance:getTrialBalance(db,{branchId:branch.id,fromDate,toDate})});
+        return read(branch,{trialBalance:getTrialBalance(db,{branchId:branch.id,fromDate,toDate}),
+          financialSummary:getFinancialSummary(db,{branchId:branch.id,fromDate,toDate})});
+      }
+      if(path==='/api/v1/accounting/financial-summary'&&method==='GET') {
+        const {branch}=authorize(method,headers,'accounting.reconcile');
+        return read(branch,{financialSummary:getFinancialSummary(db,{branchId:branch.id,fromDate,toDate})});
       }
       if(path==='/api/v1/accounting/reconciliation'&&method==='GET') {
         const {branch}=authorize(method,headers,'accounting.reconcile');

@@ -7,6 +7,8 @@ import { ReportsFilters } from './ReportsFilters';
 import { ColumnsDialog, DetailsDialog } from './ReportsDialogs';
 import { ReportsPrintHeader } from './ReportsPrintHeader';
 import { useNarrowReports } from './use-narrow-reports';
+import { readReportsDashboard, type ReportsDashboard } from './reports-dashboard';
+import { CategoryDonutChart, ReportsKpiStrip, SalesTrendChart, TopMovingChart } from './ReportsCharts';
 import { csvMatrix, reportFileName, saveCsv, toCsv } from './reports-csv';
 import {
   buildSheet,
@@ -52,6 +54,16 @@ function problemOf(error: unknown): string {
   return getErrorMessage(error, 'تعذّر تحميل بيانات التقرير. حدّث الصفحة ثم أعد المحاولة.');
 }
 
+function MovementBadge({ cell }: { cell: ReportCell }) {
+  const icon = cell.direction === 'in' ? 'download' : cell.direction === 'out' ? 'arrow' : 'refresh';
+  return (
+    <span className="reports-move-badge" data-direction={cell.direction}>
+      <Icon name={icon} />
+      {cell.text}
+    </span>
+  );
+}
+
 function filtersEqual(a: ReportFilters, b: ReportFilters) {
   return filterKeys.every((key) => a[key] === b[key]) &&
     a.from === b.from && a.to === b.to && a.branchId === b.branchId;
@@ -80,6 +92,7 @@ export function ReportsScreen({
   const [applied, setApplied] = useState<ReportFilters>(() => defaultFilters(branch, today));
   const [draft, setDraft] = useState<ReportFilters>(applied);
   const [loaded, setLoaded] = useState<Loaded>();
+  const [dashboardState, setDashboardState] = useState<{ key: string; data?: ReportsDashboard; failed?: boolean }>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -99,6 +112,21 @@ export function ReportsScreen({
     () => JSON.stringify([applied, tab]),
     [applied, tab],
   );
+
+  const appliedKey = useMemo(() => JSON.stringify(applied), [applied]);
+
+  useEffect(() => {
+    if (!canRead) return;
+    const controller = new AbortController();
+    readReportsDashboard(applied, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setDashboardState({ key: appliedKey, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDashboardState({ key: appliedKey, failed: true });
+      });
+    return () => controller.abort();
+  }, [applied, appliedKey, canRead]);
 
   useEffect(() => {
     if (!canRead) return;
@@ -127,6 +155,8 @@ export function ReportsScreen({
     return () => controller.abort();
   }, [applied, tab, canRead, key]);
 
+  const dashboard = dashboardState?.key === appliedKey ? dashboardState.data : undefined;
+  const dashboardFailed = dashboardState?.key === appliedKey && dashboardState.failed === true;
   const current = loaded?.key === key ? loaded : undefined;
   const options = current?.options ?? emptyOptions;
   const sheet = current ? visibleSheet(current.sheet, hidden) : undefined;
@@ -187,10 +217,10 @@ export function ReportsScreen({
             تخصيص الأقسام
           </Button>
           <Button className="quiet" icon="download" onClick={exportCsv} disabled={!sheet || busy}>
-            تصدير CSV
+            تصدير Excel / CSV
           </Button>
           <Button icon="print" onClick={() => window.print()} disabled={!sheet || busy}>
-            طباعة / PDF
+            تصدير PDF
           </Button>
         </div>
       </header>
@@ -222,6 +252,27 @@ export function ReportsScreen({
             onApply={apply}
             onReset={reset}
           />
+
+          {dashboard ? (
+            <>
+              <ReportsKpiStrip dashboard={dashboard} />
+              <section className="reports-charts" aria-label="رسوم بيانية لأداء الفترة">
+                <Panel title="مسار المبيعات" icon="reports">
+                  <SalesTrendChart dashboard={dashboard} />
+                </Panel>
+                <Panel title="الأصناف الأكثر والأقل حركة" icon="inventory">
+                  <TopMovingChart dashboard={dashboard} />
+                </Panel>
+                <Panel title="توزيع المبيعات حسب التصنيف" icon="reports">
+                  <CategoryDonutChart dashboard={dashboard} />
+                </Panel>
+              </section>
+            </>
+          ) : dashboardFailed ? (
+            <Notice kind="empty">تعذّر تحميل مؤشرات الأداء والرسوم البيانية لهذه الفترة. جداول التقرير بالأسفل ما تزال متاحة.</Notice>
+          ) : (
+            <Notice kind="loading">تحميل مؤشرات الأداء والرسوم البيانية…</Notice>
+          )}
 
           {error ? (
             <Notice kind="error">{error}</Notice>
@@ -267,7 +318,11 @@ export function ReportsScreen({
                               <div className="reports-card-row" key={header}>
                                 <span>{header}</span>
                                 <div>
-                                  <bdi dir={cell?.isCode ? 'ltr' : undefined}>{cell?.text ?? '—'}</bdi>
+                                  {cell?.direction ? (
+                                    <MovementBadge cell={cell} />
+                                  ) : (
+                                    <bdi dir={cell?.isCode ? 'ltr' : undefined}>{cell?.text ?? '—'}</bdi>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -283,9 +338,14 @@ export function ReportsScreen({
                       rowKey={(row) => row.map((cell) => cell.text).join('|')}
                       columns={block.headers.map((header, index) => ({
                         label: header,
-                        cell: (row) => (
-                          <bdi dir={row[index]?.isCode ? 'ltr' : undefined}>{row[index]?.text ?? '—'}</bdi>
-                        ),
+                        cell: (row) => {
+                          const cell = row[index];
+                          return cell?.direction ? (
+                            <MovementBadge cell={cell} />
+                          ) : (
+                            <bdi dir={cell?.isCode ? 'ltr' : undefined}>{cell?.text ?? '—'}</bdi>
+                          );
+                        },
                       }))}
                     />
                   )}

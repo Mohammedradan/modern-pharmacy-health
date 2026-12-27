@@ -10,7 +10,8 @@ const files=[
  '../src/platform/treatment-requests/http-treatment-requests.js',
  '../public/platform-session.js',
  '../public/treatment-request.js',
- '../public/treatment-review.js'
+ '../public/treatment-review.js',
+ '../public/treatment-stages.js'
 ];
 
 test('treatment request backend and browser modules pass node --check',()=>{

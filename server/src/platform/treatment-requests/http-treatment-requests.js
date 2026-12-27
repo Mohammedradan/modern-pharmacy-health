@@ -9,7 +9,7 @@ import {
   TreatmentRequestError,customerContext,createTreatmentRequest,listCustomerTreatmentRequests,
   getCustomerTreatmentRequest,getCustomerTreatmentAttachment,cancelCustomerTreatmentRequest,
   listBranchTreatmentRequests,getBranchTreatmentRequest,startTreatmentReview,quoteTreatmentRequest,
-  requestTreatmentClarification,verifyTreatmentPrescription,rejectTreatmentRequest,approveTreatmentRequest,
+  requestTreatmentClarification,verifyTreatmentPrescription,rejectTreatmentRequest,approveTreatmentRequest,remindTreatmentPatient,
   messageAccess,listTreatmentMessages,sendTreatmentMessage,getTreatmentMessageAttachment
 } from './service.js';
 
@@ -203,7 +203,7 @@ export function createTreatmentRequestsHttpHandlers(db,{
     const staffMessageAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/messages\/([^/]+)\/attachment$/.exec(path);
     const staffAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/attachment$/.exec(path);
     const staffLegacyAttachment=/^\/api\/v1\/treatment-requests\/([^/]+)\/attachments\/([0-9a-fA-F-]{36})$/.exec(path);
-    const staffAction=/^\/api\/v1\/treatment-requests\/([^/]+)\/(review|quote|request-info|verify-prescription|reject)$/.exec(path);
+    const staffAction=/^\/api\/v1\/treatment-requests\/([^/]+)\/(review|quote|request-info|verify-prescription|reject|remind)$/.exec(path);
     const staffItem=/^\/api\/v1\/treatment-requests\/([^/]+)$/.exec(path);
     try{
       /* ---------------- Customer: create and upload ---------------- */
@@ -389,6 +389,9 @@ export function createTreatmentRequestsHttpHandlers(db,{
             prescriptionVerified:body.prescriptionVerified===true,now});
           return response(200,{request:branchRequestView(db,{actorUserId:identity.userId,branchId:branch.id,requestId,now})});
         }
+        if(action==='remind'){
+          return response(200,remindTreatmentPatient(db,{actorUserId:identity.userId,branchId:branch.id,requestId,now}));
+        }
         throw new TypeError('إجراء مراجعة غير معروف.');
       }
       if(staffItem&&method==='GET'){
@@ -431,6 +434,10 @@ export function createTreatmentRequestsHttpHandlers(db,{
         if(action==='verify-prescription'){
           return response(200,verifyTreatmentPrescription(db,{actorUserId:identity.userId,branchId:branch.id,
             requestId,note:body.note??null,now}));
+        }
+        if(action==='remind'){
+          return response(200,remindTreatmentPatient(db,{actorUserId:identity.userId,branchId:branch.id,
+            requestId,now}));
         }
         return response(200,rejectTreatmentRequest(db,{actorUserId:identity.userId,branchId:branch.id,
           requestId,reason:body.reason,now}));

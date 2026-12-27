@@ -1,4 +1,4 @@
-import { Button, Icon, Notice, SelectField } from '../ui/controls';
+import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import {
   activeRangeKey,
   filterKeys,
@@ -124,6 +124,12 @@ export function ReportsFilters({
           value={draft.paymentMethodId}
           onChange={(value) => set('paymentMethodId', value)}
           options={withOptions(options.paymentMethods, 'كل الطرق')}
+        />
+        <SearchField
+          label="بحث نصي في الأصناف والموردين"
+          placeholder="بحث بالصنف أو الرمز أو المورد…"
+          value={draft.search ?? ''}
+          onChange={(value) => set('search', value)}
         />
         <SelectField
           label="حالة الطلب"

@@ -1,5 +1,6 @@
 import { confirmDialog } from './platform-shell.js';
 import { createTreatmentChat } from './treatment-chat.js';
+import { treatmentReviewStages } from './treatment-stages.js';
 
 /**
  * Pharmacist treatment-request review workspace, mounted inside
@@ -280,6 +281,54 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     const result = await api.request('/treatment-requests/' + encodeURIComponent(state.selectedId));
     state.detail = result.request;
     renderDetail();
+  }
+
+  /**
+   * Five-step linear stepper from treatment-stages.js. Step 2's live stock
+   * and alternative checks render in the availability/pricing sections below;
+   * step 4 gains a reminder action while the patient approval is pending.
+   */
+  function stageStepper(request) {
+    const wrap = el('section', 'tr-stages-wrap');
+    wrap.setAttribute('aria-label', 'مراحل معالجة طلب العلاج');
+    const list = el('ol', 'tr-stages');
+    treatmentReviewStages(request).forEach((stage, index) => {
+      const item = el('li', 'tr-stage');
+      item.dataset.state = stage.state;
+      item.dataset.stage = stage.key;
+      if (stage.state === 'current') item.setAttribute('aria-current', 'step');
+      const dot = el('span', 'tr-stage-dot');
+      dot.setAttribute('aria-hidden', 'true');
+      if (stage.state === 'done') dot.append(svgIcon('check'));
+      else dot.textContent = String(index + 1);
+      const text = el('span', 'tr-stage-text');
+      const hint = stage.hint ? ' · ' + stage.hint : '';
+      text.append(el('strong', '', stage.label), el('small', '', hint.trim()));
+      item.append(dot, text);
+      list.append(item);
+    });
+    wrap.append(list);
+    if (canReview && request.status === 'quoted') {
+      const row = el('div', 'tr-remind-row');
+      const remind = el('button', 'secondary tr-remind-btn');
+      remind.type = 'button';
+      remind.append(svgIcon('send'), 'إرسال تذكير للمريض');
+      remind.addEventListener('click', async () => {
+        remind.disabled = true;
+        try {
+          await api.request('/treatment-requests/' + encodeURIComponent(request.id) + '/remind', { method: 'POST', body: {} });
+          notify('تم إرسال تذكير للمريض بانتظار اعتماد التسعيرة.');
+          await Promise.all([loadQueue(), reloadDetail(), state.chat?.refresh()]);
+        } catch (error) {
+          notify(error.message || 'تعذر إرسال التذكير.', true);
+          remind.disabled = false;
+        }
+      });
+      row.append(remind);
+      if (request.quotedAt) row.append(el('small', 'tr-remind-hint', 'بانتظار الموافقة منذ ' + formatDate(request.quotedAt)));
+      wrap.append(row);
+    }
+    return wrap;
   }
 
   function patientFacts(request) {
@@ -856,7 +905,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
     teardownChat();
     state.pricing = null;
     detailRoot.replaceChildren();
-    detailRoot.append(patientFacts(request), imageViewer(request));
+    detailRoot.append(stageStepper(request), patientFacts(request), imageViewer(request));
     const stock = availabilitySection(request);
     if (stock) detailRoot.append(stock);
 
