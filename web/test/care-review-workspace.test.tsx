@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const request = vi.hoisted(() => vi.fn());
 const createBoard = vi.hoisted(() => vi.fn());
@@ -114,4 +114,73 @@ it('starts from the URL filter and keeps the status bar synchronized', async () 
   render(<TreatmentReviewWorkspace staff={staff} />);
   expect(await screen.findByText('رسائل غير مقروءة', { selector: 'strong' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'عرض الكل / إعادة تعيين المرشحات' })).toBeTruthy();
+});
+
+it('renders the five-step stepper in React and sends the patient reminder while quoted', async () => {
+  const reloadDetail = vi.fn().mockResolvedValue(undefined);
+  let emitDetail: ((request: unknown) => void) | undefined;
+  let boardOptions: { hostStages?: boolean } | undefined;
+  start.mockResolvedValue(undefined);
+  request.mockResolvedValue({ status: 'quoted', remindedAt: '2026-06-01T10:00:00.000Z' });
+  createBoard.mockImplementation((options: {
+    onDetail?: (request: unknown) => void;
+    hostStages?: boolean;
+  }) => {
+    emitDetail = options.onDetail;
+    boardOptions = options;
+    return { start, destroy, reloadDetail, state: { filter: 'all' } };
+  });
+
+  render(<TreatmentReviewWorkspace staff={staff} />);
+  await waitFor(() => expect(createBoard).toHaveBeenCalledOnce());
+  expect(boardOptions?.hostStages).toBe(true, 'the shell owns the stepper, the board must not draw a second one');
+  expect(screen.queryByText('مراحل معالجة طلب العلاج')).toBeNull();
+
+  await act(async () => {
+    emitDetail?.({
+      id: 'req-1', status: 'quoted', quotedAt: '2026-06-01T09:00:00.000Z',
+      history: [{ eventType: 'review_started' }, { eventType: 'info_requested' }],
+    });
+  });
+
+  for (const label of ['استلام الطلب', 'المراجعة والتسعير', 'التواصل والتوضيح', 'موافقة المريض', 'التجهيز والإغلاق']) {
+    expect(screen.getByText(label)).toBeTruthy();
+  }
+  const current = document.querySelector('[data-stage="patient_approval"]');
+  expect(current?.getAttribute('data-state')).toBe('current');
+  expect(current?.getAttribute('aria-current')).toBe('step');
+  expect(document.querySelector('[data-stage="communication"]')?.getAttribute('data-state')).toBe('done');
+  expect(document.querySelectorAll('.tr-stage')).toHaveLength(5);
+
+  const remind = screen.getByRole('button', { name: /إرسال تذكير للمريض/ });
+  fireEvent.click(remind);
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/treatment-requests/req-1/remind', {
+    method: 'POST', body: {}, expectedViewer: 'viewer-1', expectedBranch: 'branch-1',
+  }));
+  await waitFor(() => expect(reloadDetail).toHaveBeenCalledOnce());
+  expect(await screen.findByText('تم إرسال تذكير للمريض بانتظار اعتماد التسعيرة.')).toBeTruthy();
+});
+
+it('marks the optional communication step current and hides the stepper without a selection', async () => {
+  let emitDetail: ((request: unknown) => void) | undefined;
+  start.mockResolvedValue(undefined);
+  createBoard.mockImplementation((options: { onDetail?: (request: unknown) => void }) => {
+    emitDetail = options.onDetail;
+    return { start, destroy, state: { filter: 'all' } };
+  });
+
+  render(<TreatmentReviewWorkspace staff={staff} />);
+  await waitFor(() => expect(createBoard).toHaveBeenCalledOnce());
+
+  await act(async () => {
+    emitDetail?.({ id: 'req-2', status: 'needs_info', history: [{ eventType: 'info_requested' }] });
+  });
+  expect(document.querySelector('[data-stage="communication"]')?.getAttribute('data-state')).toBe('current');
+  expect(document.querySelector('[data-stage="review_pricing"]')?.getAttribute('data-state')).toBe('current');
+  expect(screen.queryByRole('button', { name: /إرسال تذكير للمريض/ })).toBeNull();
+
+  await act(async () => {
+    emitDetail?.(null);
+  });
+  expect(screen.queryByText('مراحل معالجة طلب العلاج')).toBeNull();
 });

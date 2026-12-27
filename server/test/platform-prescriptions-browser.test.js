@@ -138,6 +138,9 @@ test('the review board renders the five-step stepper and the patient reminder ac
   assert.match(reviewScript,/request\.status === 'quoted'/);
   assert.match(reviewScript,/إرسال تذكير للمريض/);
   assert.match(reviewScript,/\/remind/);
+  assert.match(reviewScript,/hostStages/);
+  assert.match(reviewScript,/onDetail/);
+  assert.match(reviewScript,/reloadDetail: \(\) => reloadDetail\(\)/);
   assert.match(featureCss,/\.tr-stage\[data-state='current'\]/);
   assert.match(featureCss,/\.tr-remind-row/);
 });

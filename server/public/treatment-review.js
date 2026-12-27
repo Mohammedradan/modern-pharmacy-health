@@ -86,7 +86,7 @@ function formatMinor(value, scale = 2, currency = 'YER') {
   } catch { return String(value ?? '') + ' ' + currencyName(currency); }
 }
 
-export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, canRoutePartner = false, onCounts, confirm = confirmDialog }) {
+export function createTreatmentReviewBoard({ api, root, notify = () => {}, canReview = false, canRoutePartner = false, onCounts, onDetail, hostStages = false, confirm = confirmDialog }) {
   if (typeof api?.request !== 'function') throw new TypeError('A platform API client is required.');
   if (!root || typeof root.replaceChildren !== 'function') throw new TypeError('A review root element is required.');
 
@@ -900,12 +900,19 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
 
   function renderDetail() {
     const request = state.detail;
-    if (!request) return detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    if (!request) {
+      if (typeof onDetail === 'function') onDetail(null);
+      return detailPlaceholder('اختر طلب علاج من الطابور لبدء المراجعة والمحادثة.');
+    }
     // Re-rendering the workspace must not leave an orphaned poller behind.
     teardownChat();
     state.pricing = null;
     detailRoot.replaceChildren();
-    detailRoot.append(stageStepper(request), patientFacts(request), imageViewer(request));
+    // The React shell (hostStages) renders the same stepper itself from the
+    // onDetail callback; standalone legacy pages keep the board-drawn one.
+    if (!hostStages) detailRoot.append(stageStepper(request));
+    detailRoot.append(patientFacts(request), imageViewer(request));
+    if (typeof onDetail === 'function') onDetail(request);
     const stock = availabilitySection(request);
     if (stock) detailRoot.append(stock);
 
@@ -994,6 +1001,7 @@ export function createTreatmentReviewBoard({ api, root, notify = () => {}, canRe
       return api;
     },
     refresh: () => loadQueue(),
+    reloadDetail: () => reloadDetail(),
     setFilter: key => applyFilter(key).catch(error => notify(error.message, true)),
     destroy() {
       teardownChat();
