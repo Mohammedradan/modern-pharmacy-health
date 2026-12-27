@@ -154,6 +154,31 @@ export function issued(stock: Stock, need: bigint) {
   });
 }
 
+/**
+ * Products in the basket whose current stock sits at or below the branch's low
+ * stock threshold. The cashier sees the warning the moment the line appears.
+ */
+export type LowStock = {
+  productId: string;
+  name: string;
+  /** The stock unit the available quantity is expressed in. */
+  unitName: string;
+  available: bigint;
+  threshold: bigint;
+};
+
+export function lowStock(rows: Row[], stock: StockMap): LowStock[] {
+  return [...new Set(rows.map((row) => row.productId))].flatMap((productId) => {
+    const known = stock.get(productId),
+      row = rows.find((candidate) => candidate.productId === productId);
+    if (!known || !row) return [];
+    const available = BigInt(known.availableBase),
+      threshold = BigInt(known.lowStockThreshold);
+    if (available > threshold) return [];
+    return [{ productId, name: row.name, unitName: known.unitName, available, threshold }];
+  });
+}
+
 /** A product whose FEFO batches fall inside the configured expiry window. */
 export type Expiring = {
   productId: string;

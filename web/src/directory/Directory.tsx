@@ -9,7 +9,9 @@ import {
   exportCustomers,
   labels,
   message,
+  setCustomerActive,
   supplierList,
+  type Customer,
   type Mode,
   type RecordRow,
 } from './model';
@@ -55,6 +57,12 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
     [editing, open] = useState<RecordRow | 'new'>();
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState('');
+  // One row at a time asks for confirmation, then the answered status is kept
+  // locally so the list reflects the server's decision without a flicker.
+  const [confirming, confirm] = useState<string>(),
+    [activating, activating_] = useState<string>(),
+    [patched, patch] = useState<Record<string, Customer['status']>>({}),
+    [activationError, activationFailed] = useState('');
   const download = useRef<AbortController | null>(null);
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
@@ -101,7 +109,36 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
         v?.toLowerCase().includes(query.trim().toLowerCase()),
       ),
   );
-  const stats = list.data?.stats;
+  // Pending → active is the only inline transition; the counts follow it too.
+  const visible = (list.data?.customers ?? []).flatMap((customer) => {
+    const status = patched[customer.id] ?? customer.status;
+    if (filter && status !== filter) return [];
+    return [{ ...customer, status }];
+  });
+  const healed = Object.values(patched).filter((status) => status === 'active').length;
+  const stats =
+    list.data?.stats && healed
+      ? {
+          ...list.data.stats,
+          active: list.data.stats.active + healed,
+          pending: Math.max(0, list.data.stats.pending - healed),
+        }
+      : list.data?.stats;
+  async function activate(customer: Customer) {
+    if (activating) return;
+    activating_(customer.id);
+    activationFailed('');
+    try {
+      await setCustomerActive(branchId, customer.id, true);
+      patch((current) => ({ ...current, [customer.id]: 'active' }));
+      confirm(undefined);
+      say(`تم تفعيل حساب «${customer.displayName}».`);
+    } catch (e) {
+      activationFailed(message(e));
+    } finally {
+      activating_(undefined);
+    }
+  }
   const metrics = clients
     ? [
         ['كل العملاء', stats?.total, 'customers', ''],
@@ -153,7 +190,30 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
         </div>
       </div>
       {notice && <Notice kind="success">{notice}</Notice>}
+      {activationError && (
+        <Notice kind="error">
+          {activationError}
+          <Button className="quiet" onClick={() => activationFailed('')}>
+            إغلاق
+          </Button>
+        </Notice>
+      )}
       {exportError && <Notice kind="error">{exportError}</Notice>}
+      {clients && filter && (
+        <div className="dir-filter-chip">
+          <span>تصفية: {metrics.find(([, , , key]) => key === filter)?.[0] ?? filter}</span>
+          <button
+            type="button"
+            aria-label="إزالة تصفية الحالة"
+            onClick={() => {
+              reset();
+              select('');
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {(clients ? branch : vendors) && (
         <div className={'dir-metrics ' + mode}>
           {metrics.map(([label, count, icon, key]) => (
@@ -225,7 +285,7 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
             </small>
             <DataTable
               label={title}
-              rows={list.data.customers}
+              rows={visible}
               rowKey={(c) => c.id}
               empty="لا يوجد عملاء مطابقون."
               columns={[
@@ -259,11 +319,39 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
                 { label: 'التسجيل', cell: (c) => date(c.createdAt) },
                 {
                   label: 'الحساب',
-                  cell: (c) => (
-                    <Button className="quiet" onClick={() => open(c)}>
-                      التفاصيل
-                    </Button>
-                  ),
+                  cell: (c) =>
+                    c.status === 'pending' && branch?.canManageAccounts ? (
+                      confirming === c.id ? (
+                        <span
+                          className="dir-confirm"
+                          role="group"
+                          aria-label={`تأكيد تفعيل ${c.displayName}`}
+                        >
+                          <small>سيصبح الحساب نشطًا ويمكنه الطلب من الفرع.</small>
+                          <span className="dir-confirm-actions">
+                            <Button disabled={!!activating} onClick={() => void activate(c)}>
+                              {activating === c.id ? 'جارٍ التفعيل…' : 'تأكيد التفعيل'}
+                            </Button>
+                            <Button className="quiet" onClick={() => confirm(undefined)}>
+                              إلغاء
+                            </Button>
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="dir-row-actions">
+                          <Button icon="check" className="quiet" onClick={() => confirm(c.id)}>
+                            تفعيل
+                          </Button>
+                          <Button className="quiet" onClick={() => open(c)}>
+                            التفاصيل
+                          </Button>
+                        </span>
+                      )
+                    ) : (
+                      <Button className="quiet" onClick={() => open(c)}>
+                        التفاصيل
+                      </Button>
+                    ),
                 },
               ]}
             />

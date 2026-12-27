@@ -50,6 +50,21 @@ export function MatrixDialog({
   const groups = permissionGroups.map((group) => ({
     ...group, permissions: data.permissions.filter((p) => permissionGroup(p.code) === group.id),
   })).filter((group) => group.permissions.length > 0);
+  /** Enabled/granted counts per group, so a role can be read without scrolling everything. */
+  const overview = groups.map((group) => {
+    const granted = group.permissions.filter((p) => selected.includes(p.code)).length;
+    return { ...group, granted, total: group.permissions.length };
+  });
+  const sensitiveGranted = selected.filter((code) => permissionRisk(code)).length;
+  const grantedTotal = data.permissions.filter((p) => selected.includes(p.code)).length;
+  function setGroup(codes: readonly string[], grant: boolean) {
+    const next = new Set(selected);
+    for (const code of codes) {
+      if (grant) next.add(code);
+      else next.delete(code);
+    }
+    set([...next]);
+  }
   function reset() {
     set(undefined);
     setReview(false);
@@ -179,11 +194,50 @@ export function MatrixDialog({
             </div>
             <div className="team-matrix-summary">
               <div className="team-matrix-summary-text">
-                <strong>{selected.length} / {data.permissions.length} صلاحية مفعّلة</strong>
+                <strong>{grantedTotal} / {data.permissions.length} صلاحية مفعّلة</strong>
                 <small>{code === 'owner' ? 'صلاحيات المالك محمية' : editable ? 'التغيير يسري على جميع الفروع. عدّل الصلاحيات ثم احفظ لعرض المراجعة.' : 'للقراءة فقط'}</small>
+                {sensitiveGranted > 0 && (
+                  <span className="team-matrix-sensitive">
+                    <Icon name="warning" />
+                    {sensitiveGranted === 1 ? 'صلاحية حساسة واحدة' : sensitiveGranted + ' صلاحيات حساسة'} ممنوحة
+                  </span>
+                )}
               </div>
               {editable && changed > 0 && <Button className="quiet" disabled={busy} onClick={reset}>تراجع</Button>}
             </div>
+            <nav className="team-matrix-overview" aria-label="نظرة عامة على مجموعات الصلاحيات">
+              {overview.map((group) => (
+                <button
+                  type="button"
+                  key={group.id}
+                  className={'team-matrix-overview-item' + (group.granted ? ' has-granted' : '')}
+                  onClick={() => {
+                    search('');
+                    filter('');
+                    const section = document.getElementById('team-group-' + group.id);
+                    section?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                    section?.focus({ preventScroll: true });
+                  }}
+                >
+                  <span className={'team-tone-' + group.tone}>
+                    <Icon name={group.icon} />
+                  </span>
+                  <span className="team-matrix-overview-copy">
+                    <strong>{group.title}</strong>
+                    <small>
+                      {group.granted} من {group.total}
+                    </small>
+                  </span>
+                  <span
+                    className="team-matrix-overview-bar"
+                    role="img"
+                    aria-label={`${group.granted} من ${group.total} صلاحية ممنوحة في ${group.title}`}
+                  >
+                    <i style={{ inlineSize: (group.total ? (group.granted / group.total) * 100 : 0) + '%' }} />
+                  </span>
+                </button>
+              ))}
+            </nav>
             {error && <Notice kind="error">{error}</Notice>}
           </div>
           <div className="team-matrix-list">
@@ -191,10 +245,38 @@ export function MatrixDialog({
             {groups.map((group) => {
               const visible = group.permissions.filter(matches).length;
               return (
-                <section key={group.id} className="team-permission-group" hidden={!visible} aria-label={group.title}>
+                <section
+                  key={group.id}
+                  id={'team-group-' + group.id}
+                  tabIndex={-1}
+                  className="team-permission-group"
+                  hidden={!visible}
+                  aria-label={group.title}
+                >
                   <div className="team-permission-group-head">
                     <span className={'team-permission-group-icon team-tone-' + group.tone}><Icon name={group.icon} /></span>
-                    <h3>{group.title}</h3><span>{visible}</span>
+                    <h3>{group.title}</h3>
+                    <span>
+                      {group.permissions.filter((p) => selected.includes(p.code)).length} من {visible}
+                    </span>
+                    {editable && (
+                      <span className="team-permission-group-actions">
+                        <button
+                          type="button"
+                          disabled={busy || group.permissions.every((p) => selected.includes(p.code))}
+                          onClick={() => setGroup(group.permissions.map((p) => p.code), true)}
+                        >
+                          منح الكل
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || group.permissions.every((p) => !selected.includes(p.code))}
+                          onClick={() => setGroup(group.permissions.map((p) => p.code), false)}
+                        >
+                          سحب الكل
+                        </button>
+                      </span>
+                    )}
                   </div>
                   <div className="team-permissions">
                     {group.permissions.map((p) => {

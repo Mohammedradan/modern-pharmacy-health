@@ -491,3 +491,109 @@
   background: var(--warning-soft);
   font-size: var(--text-2xs);
 }
+
+/* Pending receipt drafts: visible above the register with their age. */
+.su-pending {
+  display: grid;
+  gap: var(--s-sm);
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--warning-soft);
+  color: var(--ink);
+}
+.su-pending-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  flex-wrap: wrap;
+}
+.su-pending-head > div { display: grid; gap: var(--s-2xs); min-inline-size: 0; }
+.su-pending-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--warning);
+  font-size: var(--text-lg);
+}
+.su-pending-head h2 svg { width: 20px; height: 20px; flex: none; }
+.su-pending-head small { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.7; max-inline-size: 68ch; }
+.su-pending-list { display: grid; gap: var(--s-xs); margin: 0; padding: 0; list-style: none; }
+.su-pending-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.su-pending-list > li.is-stale { border-color: var(--danger-line); }
+.su-pending-identity { display: grid; gap: var(--s-2xs); min-inline-size: 0; }
+.su-pending-identity b { color: var(--ink); font-size: var(--text-sm); }
+.su-pending-identity small { color: var(--muted); font-size: var(--text-2xs); overflow-wrap: anywhere; }
+.su-pending-age {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-xs);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--warning);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.su-pending-age svg { width: 15px; height: 15px; flex: none; }
+.su-pending-age small { color: var(--muted); font-weight: 600; }
+.su-pending-list > li.is-stale .su-pending-age { background: var(--danger-soft); color: var(--danger); }
+.su-age-chip {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.su-age-chip.is-stale { background: var(--danger-soft); color: var(--danger); }
+
+/* Posting summary: stock and money effect before the irreversible post. */
+.su-impact {
+  display: grid;
+  gap: var(--s-sm);
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-muted);
+}
+.su-impact h3 { margin: 0; color: var(--ink); font-size: var(--text-md); }
+.su-impact dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-sm);
+  margin: 0;
+}
+.su-impact dl > div {
+  display: grid;
+  gap: var(--s-2xs);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  min-inline-size: 0;
+}
+.su-impact dt { color: var(--muted); font-size: var(--text-2xs); }
+.su-impact dd { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: 700; overflow-wrap: anywhere; }
+.su-impact small { color: var(--muted); font-size: var(--text-2xs); line-height: 1.7; }
+@media (max-width: 740px) {
+  .su-pending { padding: 13px; }
+  .su-pending-list > li { align-items: stretch; flex-direction: column; }
+  .su-pending-list > li .ui-button { inline-size: 100%; }
+  .su-impact dl { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,6 +1,5 @@
 import './management.css';
 import { useEffect, useMemo, useState } from 'react';
-import { z } from 'zod';
 import { api } from '../dashboard';
 import type { Workspace } from '../dashboard';
 import { activeStatuses, statusLabel } from '../lib/statuses';
@@ -8,14 +7,15 @@ import { Button, Notice, SearchField } from '../ui/controls';
 import { confirmDiscard, useUnsavedChanges } from '../ui/unsaved';
 import { DataTable, Pagination } from '../ui/data';
 import { categoryList, pageCount, pageSize, problem, type Category } from './model';
-
-const fieldsSchema = z.array(z.object({
-  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/),
-  label: z.string().min(1),
-  type: z.enum(['text', 'number', 'date']),
-  maxLength: z.number().int().min(1).max(500),
-  required: z.boolean(),
-}));
+import { FieldBuilder } from './FieldBuilder';
+import {
+  editableFields,
+  parseSchemaJson,
+  schemaJson,
+  toSchema,
+  validateFields,
+  type CustomField,
+} from './field-schema';
 
 export function Categories({ workspace }: { workspace: Workspace }) {
   const [rows, setRows] = useState<Category[]>([]);
@@ -29,10 +29,19 @@ export function Categories({ workspace }: { workspace: Workspace }) {
   /** Close the form or swap it for another record. */
   async function show(next: Category | null, creating = false) {
     if (dirty && !(await confirmDiscard())) return;
+    const nextFields = editableFields(next?.customFields);
     setDirty(false); setError(''); setCreate(creating); setEdit(next);
+    setFields(nextFields);
+    setAdvanced(false);
+    setAdvancedText(schemaJson(nextFields));
+    setAdvancedError('');
   }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [fields, setFields] = useState<CustomField[]>([]);
+  const [advanced, setAdvanced] = useState(false);
+  const [advancedText, setAdvancedText] = useState('[]');
+  const [advancedError, setAdvancedError] = useState('');
   const canManage = workspace.permissions?.includes('categories.manage') === true;
   async function load() {
     setError('');
@@ -50,13 +59,17 @@ export function Categories({ workspace }: { workspace: Workspace }) {
     const code = String(form.get('code') ?? '').trim();
     const nameAr = String(form.get('nameAr') ?? '').trim();
     const description = String(form.get('description') ?? '').trim();
-    let customFieldsSchema: z.infer<typeof fieldsSchema>;
-    try { customFieldsSchema = fieldsSchema.parse(JSON.parse(String(form.get('customFieldsSchema') ?? '[]'))); }
-    catch { setError('تحقق من صيغة حقول التسجيل؛ استخدم مصفوفة JSON صحيحة.'); return; }
+    // The visual builder owns the schema; the JSON view is only another editor
+    // for the same state and must be valid before anything is saved.
+    if (edit?.code !== 'customer') {
+      const issues = validateFields(fields);
+      if (issues.length) { setError(issues[0]!); return; }
+      if (advanced && advancedError) { setError('صحّح صياغة JSON في الوضع المتقدم قبل الحفظ.'); return; }
+    }
     const body = {
       nameAr,
       description,
-      ...((edit?.code !== 'customer') ? { customFieldsSchema } : {}),
+      ...((edit?.code !== 'customer') ? { customFieldsSchema: toSchema(fields) } : {}),
       allowSelfRegistration: form.get('allowSelfRegistration') === 'on',
       requiresAdminApproval: form.get('requiresAdminApproval') === 'on',
       autoPublishOffers: form.get('autoPublishOffers') === 'on',
@@ -82,7 +95,74 @@ export function Categories({ workspace }: { workspace: Workspace }) {
         <label>رمز الفئة<input name="code" required minLength={2} maxLength={32} pattern="[a-z0-9_-]+" defaultValue={edit?.code ?? ''} disabled={Boolean(edit)} /></label>
         <label>اسم الفئة<input name="nameAr" required minLength={2} maxLength={80} defaultValue={edit?.nameAr ?? ''} /></label>
         <label className="wide">الوصف<textarea name="description" maxLength={500} rows={3} defaultValue={edit?.description ?? ''} /></label>
-        {edit?.code !== 'customer' && <label className="wide">حقول التسجيل الإضافية (JSON)<textarea name="customFieldsSchema" rows={5} dir="ltr" defaultValue={JSON.stringify(edit?.customFields ?? [], null, 2)} aria-describedby="registration-fields-help" /><small id="registration-fields-help">كل حقل: key وlabel وtype وmaxLength وrequired.</small></label>}
+        {edit?.code !== 'customer' && (
+          <div className="wide field-builder-shell">
+            <FieldBuilder
+              fields={fields}
+              onChange={(next) => {
+                setFields(next);
+                setAdvancedError('');
+                if (advanced) setAdvancedText(schemaJson(next));
+                setDirty(true);
+              }}
+              disabled={busy}
+            />
+            <div className="field-builder-advanced">
+              <button
+                type="button"
+                className="field-builder-toggle"
+                aria-expanded={advanced}
+                aria-controls="registration-fields-json"
+                onClick={() => {
+                  if (!advanced) {
+                    setAdvancedText(schemaJson(fields));
+                    setAdvancedError('');
+                  }
+                  setAdvanced(!advanced);
+                }}
+              >
+                وضع متقدم (JSON)
+                <span aria-hidden="true">{advanced ? 'إخفاء' : 'إظهار'}</span>
+              </button>
+              {advanced && (
+                <div className="field-builder-json" id="registration-fields-json">
+                  <label>
+                    مصدر الحقول بصيغة JSON
+                    <textarea
+                      aria-label="محرر JSON لحقول التسجيل"
+                      rows={8}
+                      dir="ltr"
+                      spellCheck={false}
+                      value={advancedText}
+                      aria-invalid={advancedError ? true : undefined}
+                      aria-describedby="registration-fields-help"
+                      onChange={(event) => {
+                        const text = event.target.value;
+                        setAdvancedText(text);
+                        setDirty(true);
+                        const result = parseSchemaJson(text);
+                        if (result.ok) {
+                          setFields(result.fields);
+                          setAdvancedError('');
+                        } else {
+                          setAdvancedError(result.error);
+                        }
+                      }}
+                    />
+                  </label>
+                  {advancedError ? (
+                    <Notice kind="error">{advancedError}</Notice>
+                  ) : (
+                    <Notice kind="success">الصياغة صحيحة ومتزامنة مع المنشئ المرئي.</Notice>
+                  )}
+                  <small id="registration-fields-help">
+                    كل حقل: key وlabel وtype وrequired وmaxLength، ولمحرر القائمة options وdefaultValue للنوع select.
+                  </small>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
       <div className="management-checks">
         <label><input type="checkbox" name="allowSelfRegistration" defaultChecked={edit?.allowSelfRegistration ?? false} /> السماح بالتسجيل الذاتي</label>

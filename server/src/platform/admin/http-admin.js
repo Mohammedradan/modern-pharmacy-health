@@ -306,7 +306,7 @@ export function createAdminHttpHandlers(db, {
         const { identity, branch } = branchIdFrom(query, headers, 'GET', 'audit.read');
         const result = listAuditLogs(db, {
           actorUserId: identity.userId, branchId: branch.id,
-          action: query.action, actor: query.actor, entityType: query.entityType,
+          action: query.action, actions: query.actions, actor: query.actor, entityType: query.entityType,
           from: query.from, to: query.to,
           limit: query.limit === undefined ? 50 : Number(query.limit),
           after: query.after ?? null

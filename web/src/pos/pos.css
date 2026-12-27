@@ -711,3 +711,92 @@
     margin-block: 12px;
   }
 }
+
+/* Low-stock warning raised the moment a line enters the basket. */
+.till-low-stock {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-block-end: var(--s2);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--warning-soft);
+  color: var(--warning);
+  min-inline-size: 0;
+}
+.till-low-stock > svg { width: 20px; height: 20px; flex: none; margin-block-start: 2px; }
+.till-low-stock > div { display: grid; gap: var(--s-2xs); min-inline-size: 0; }
+.till-low-stock strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.till-low-stock small { color: inherit; font-size: var(--text-2xs); line-height: 1.7; overflow-wrap: anywhere; }
+.till-low-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2xs);
+  inline-size: fit-content;
+  margin-block-start: 6px;
+  padding: 1px 8px;
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+.till-low-chip svg { width: 14px; height: 14px; flex: none; }
+
+/* A collapsed shortcut cheatsheet: visible on demand, never widens the grid. */
+.till-shortcuts {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  padding: 0 12px;
+}
+.till-shortcuts > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 40px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.till-shortcuts > summary::-webkit-details-marker { display: none; }
+.till-shortcuts > summary::before {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: var(--s2);
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 140ms ease;
+}
+.till-shortcuts[open] > summary::before { transform: rotate(-135deg); }
+.till-shortcuts dl {
+  display: grid;
+  gap: var(--s-2xs);
+  margin: 0 0 10px;
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.till-shortcuts dl > div { display: flex; align-items: center; gap: var(--s2); }
+.till-shortcuts dt { flex: none; }
+.till-shortcuts dd { margin: 0; color: var(--muted); }
+.till-shortcuts kbd {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 30px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  direction: ltr;
+}
+@media (max-width: 740px) {
+  .till-low-stock small { font-size: var(--text-2xs); }
+}

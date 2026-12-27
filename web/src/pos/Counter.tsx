@@ -31,6 +31,7 @@ import {
   fit,
   inUnit,
   issued,
+  lowStock,
   nearExpiry,
   shortages,
   useStock,
@@ -229,16 +230,25 @@ export function Counter({
   );
   useEffect(() => {
     function onShortcut(event: KeyboardEvent) {
-      if (event.key !== 'F1' && event.key !== 'F2') return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (busy || lookup || restore !== 'ready' || options || accounts || alert) return;
+      if (event.key !== 'F1' && event.key !== 'F2' && event.key !== 'F4') return;
+      // A print dialog or any open modal owns the keyboard until it closes.
+      const modalOpen = Boolean(options || accounts || alert || pendingExpiry || batchesFor);
+      if (busy || lookup || restore !== 'ready' || modalOpen) return;
+      if (event.key === 'F4') {
+        if (!rows.length || storageError) return;
+        event.preventDefault();
+        // Same guarded path as the button: re-reads stock, then saves.
+        void save();
+        return;
+      }
       event.preventDefault();
       input.current?.focus();
       if (event.key === 'F2') input.current?.select();
     }
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, [accounts, alert, busy, lookup, options, restore]);
+  }, [accounts, alert, batchesFor, busy, lookup, options, pendingExpiry, restore, rows, storageError]);
   useEffect(() => {
     let live = true;
     async function recover() {
@@ -457,6 +467,7 @@ export function Counter({
     submit();
   }
   const short = shortages(rows, stock);
+  const low = lowStock(rows, stock);
   const expiring = nearExpiry(rows, stock).length > 0;
   let value = '0';
   try {
@@ -499,6 +510,15 @@ export function Counter({
         <h2>دليل البيع</h2>
         <small>امسح الباركود ثم اضغط Enter</small>
       </div>
+      <details className="till-shortcuts">
+        <summary>اختصارات لوحة المفاتيح</summary>
+        <dl>
+          <div><dt><kbd>F1</kbd></dt><dd>التركيز على حقل البحث</dd></div>
+          <div><dt><kbd>F2</kbd></dt><dd>تحديد نص البحث</dd></div>
+          <div><dt><kbd>F4</kbd></dt><dd>إتمام البيع (حفظ المسودة ومراجعتها)</dd></div>
+          <div><dt><kbd>F9</kbd></dt><dd>طباعة الفاتورة المفتوحة</dd></div>
+        </dl>
+      </details>
       {catalogError ? (
         <Notice kind="error">
           {catalogError}
@@ -584,6 +604,20 @@ export function Counter({
           )}
         </div>
       </div>
+      {low.length > 0 && (
+        <div className="till-low-stock" role="status">
+          <Icon name="warning" />
+          <div>
+            <strong>تنبيه مخزون منخفض: {low.length === 1 ? low[0]!.name : low.length + ' أصناف'}</strong>
+            <small>
+              {low
+                .map((item) => `${item.name} · المتاح ${count(item.available, item.unitName)} · الحد الأدنى ${count(item.threshold, item.unitName)}`)
+                .join(' — ')}
+              {' · '}أعد طلب الصنف قبل نفاده.
+            </small>
+          </div>
+        </div>
+      )}
       <div className="till-basket-lines">
         {rows.length ? (
           rows.map((r) => {
@@ -662,6 +696,12 @@ export function Counter({
                   <small className={'till-stock ' + (over ? 'out' : 'ok')}>
                     {over ? 'الكمية تتجاوز المتاح: ' : 'المتاح للبيع: '}
                     {count(most, r.unitName)}
+                  </small>
+                )}
+                {low.some((item) => item.productId === r.productId) && (
+                  <small className="till-low-chip">
+                    <Icon name="warning" />
+                    عند الحد الأدنى أو دونه
                   </small>
                 )}
                 {known && <ExpiryChip stock={known} />}

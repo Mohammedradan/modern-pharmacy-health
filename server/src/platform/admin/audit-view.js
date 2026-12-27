@@ -31,8 +31,31 @@ function dateFilter(value, name, fallback) {
  * because those carry no branch id. Cursor pagination is keyset based on
  * (occurred_at, id) so the append-only log never duplicates or skips rows.
  */
+const ACTION_CODE = /^[a-z0-9][a-z0-9._-]{0,119}$/;
+const MAX_ACTIONS = 25;
+
+/**
+ * `action` stays an exact single code for the existing console; `actions` is a
+ * comma-separated list so the compliance tab can group sensitive operations
+ * (voided invoices, price changes, posted receipts, permission edits) in one
+ * authorized read. Every code is validated as a plain identifier; the SQL uses
+ * one bound placeholder per code, never interpolated text.
+ */
+function actionFilter(action, actions) {
+  const single = optionalFilter(action, 'action', 120);
+  const list = optionalFilter(actions, 'actions', 2400);
+  if (single && list) throw new AuditViewError('INVALID_FILTER', 'Use either action or actions, not both.');
+  const raw = list || single;
+  if (!raw) return [];
+  const codes = [...new Set(raw.split(',').map(value => value.trim()).filter(Boolean))];
+  if (!codes.length || codes.length > MAX_ACTIONS || codes.some(code => !ACTION_CODE.test(code))) {
+    throw new AuditViewError('INVALID_FILTER', 'action filter is invalid.');
+  }
+  return codes;
+}
+
 export function listAuditLogs(db, {
-  actorUserId, branchId, action = '', actor = '', entityType = '',
+  actorUserId, branchId, action = '', actions = '', actor = '', entityType = '',
   from = '', to = '', limit = 50, after = null
 }) {
   assertPermission(db, { userId: actorUserId, permissionCode: 'audit.read', branchId });
@@ -40,7 +63,8 @@ export function listAuditLogs(db, {
   if (!Number.isSafeInteger(pageLimit) || pageLimit < 1 || pageLimit > 100) {
     throw new AuditViewError('INVALID_FILTER', 'limit must be between 1 and 100.');
   }
-  const filters = optionalFilter(action, 'action', 120);
+  const actionCodes = actionFilter(action, actions);
+  const actionSql = actionCodes.length ? `a.action IN (${actionCodes.map(() => '?').join(',')})` : '1';
   const actorFilter = optionalFilter(actor, 'actor', 120).toLowerCase();
   const entityFilter = optionalFilter(entityType, 'entityType', 64);
   const fromDate = dateFilter(from, 'from', null);
@@ -68,7 +92,7 @@ export function listAuditLogs(db, {
     LEFT JOIN users u ON u.id = a.actor_user_id
     LEFT JOIN branches b ON b.id = a.branch_id
     WHERE (a.branch_id = ? OR a.branch_id IS NULL)
-      AND (? = '' OR a.action = ?)
+      AND (${actionSql})
       AND (? = '' OR instr(lower(coalesce(u.display_name, '')), ?) > 0
         OR instr(lower(coalesce(u.id, '')), ?) > 0)
       AND (? = '' OR a.entity_type = ?)
@@ -78,7 +102,7 @@ export function listAuditLogs(db, {
     ORDER BY a.occurred_at DESC, a.id DESC
     LIMIT ?
   `).all(
-    branchId, filters, filters,
+    branchId, ...actionCodes,
     actorFilter, actorFilter, actorFilter,
     entityFilter, entityFilter,
     fromDate ? `${fromDate}T00:00:00.000Z` : null, fromDate ? `${fromDate}T00:00:00.000Z` : null,

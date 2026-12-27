@@ -408,3 +408,38 @@ it('keeps switch movement logical and avoids unavailable dark border tokens', ()
   expect(input + thumb).not.toMatch(/(?:^|[;{])\s*(?:left|right|top|bottom|width|height)\s*:/);
   expect(css).not.toMatch(/--(?:warning-line|info-line|success-line|accent-soft|surface-elevated)/);
 });
+
+it('summarises every permission group and grants or revokes it in one action', async () => {
+  const user = userEvent.setup();
+  const onSaved = vi.fn();
+  render(<MatrixDialog data={data} onClose={vi.fn()} onSaved={onSaved} />);
+  const overview = screen.getByRole('navigation', { name: 'نظرة عامة على مجموعات الصلاحيات' });
+  expect(within(overview).getByRole('img', { name: '1 من 1 صلاحية ممنوحة في الطلبات والوصفات' })).toBeTruthy();
+  expect(within(overview).getByRole('img', { name: '0 من 1 صلاحية ممنوحة في المخزون والمشتريات' })).toBeTruthy();
+
+  const inventory = screen.getByRole('region', { name: 'المخزون والمشتريات' });
+  await user.click(within(inventory).getByRole('button', { name: 'منح الكل' }));
+  expect(screen.getByText('2 / 2 صلاحية مفعّلة')).toBeTruthy();
+  expect(within(inventory).getByRole('button', { name: 'منح الكل' })).toHaveProperty('disabled', true);
+
+  const orders = screen.getByRole('region', { name: 'الطلبات والوصفات' });
+  await user.click(within(orders).getByRole('button', { name: 'سحب الكل' }));
+  await user.click(screen.getByRole('button', { name: 'حفظ الصلاحيات' }));
+  request.mockResolvedValueOnce({ result: {} });
+  await user.click(screen.getByRole('button', { name: 'تأكيد الحفظ' }));
+  expect(request).toHaveBeenCalledWith('/admin/roles-matrix/pharmacist', {
+    method: 'PATCH',
+    body: {
+      expectedPermissionCodes: ['orders.read'],
+      permissionCodes: ['inventory.read'],
+    },
+  });
+  expect(onSaved).toHaveBeenCalled();
+});
+
+it('offers no bulk permission action to a read-only viewer', () => {
+  render(<MatrixDialog data={{ ...data, canManage: false }} onClose={vi.fn()} onSaved={vi.fn()} />);
+  expect(screen.getByRole('navigation', { name: 'نظرة عامة على مجموعات الصلاحيات' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'منح الكل' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'سحب الكل' })).toBeNull();
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { actionError, changePassword, logout, switchBranch, type Profile } from './dashboard';
 import { Button, Icon, Notice } from './ui/controls';
 import { DialogActions, DialogFrame } from './ui/dialog';
@@ -24,6 +24,9 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
     try { localStorage.setItem('pharmacy-theme', darkMode ? 'dark' : 'light'); } catch { /* Theme remains active for this page session. */ }
   }, [darkMode]);
   const [shown, setShown] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<View>('profile');
   const guard = useUnsavedGuard(view);
   const [selection, setSelection] = useState(activeBranchId);
@@ -32,11 +35,31 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   const [success, setSuccess] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   function open(next: View) {
+    setMenu(false);
     setError('');
     setView(next);
     setSelection(activeBranchId);
     setShown(true);
   }
+  // The menu closes on an outside click or Escape and returns focus to its
+  // trigger, so keyboard users never lose their place in the toolbar.
+  useEffect(() => {
+    if (!menu) return;
+    const onPointer = (event: globalThis.PointerEvent) => {
+      if (!area.current?.contains(event.target as Node)) setMenu(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenu(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
   function close() {
     if (uncertain) refresh();
     setUncertain(false);
@@ -84,38 +107,74 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   }
   return (
     <>
-      <button
-        className="branch"
-        aria-label={'الفرع النشط: ' + (active?.name ?? 'اختيار الفرع')}
-        aria-haspopup="dialog"
-        onClick={() => open('branches')}
-      >
-        <Icon name="pin" />
-        <span>{active?.name ?? 'اختيار الفرع'}</span>
-        <Icon name="chevron" />
-      </button>
-      <button
-        className="account-logout-shortcut"
-        type="button"
-        aria-label="تسجيل الخروج مباشرة"
-        title="تسجيل الخروج"
-        onClick={() => open('logout')}
-      >
-        <Icon name="logout" />
-        <span>تسجيل الخروج</span>
-      </button>
-      <button
-        className="account"
-        aria-label="حسابي"
-        aria-haspopup="dialog"
-        onClick={() => open('profile')}
-      >
-        <span>{name.slice(0, 1)}</span>
-        <div>
-          {name}
-          <small className="account-role" title={roleSummary.title} aria-label={roleSummary.title}><span>{roleSummary.visible}</span>{roleSummary.remaining > 0 && <span className="account-role-count">+{roleSummary.remaining}</span>}</small>
-        </div>
-      </button>
+      <div className="account-area" ref={area}>
+        <button
+          className="branch"
+          title={active?.name ?? 'اختيار الفرع'}
+          aria-label={'الفرع النشط: ' + (active?.name ?? 'اختيار الفرع')}
+          aria-haspopup="dialog"
+          onClick={() => open('branches')}
+        >
+          <Icon name="pin" />
+          <span>{active?.name ?? 'اختيار الفرع'}</span>
+          <Icon name="chevron" />
+        </button>
+        <button
+          ref={trigger}
+          className="account"
+          aria-label="قائمة الحساب"
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          aria-controls={menu ? 'account-menu' : undefined}
+          title={name}
+          onClick={() => setMenu((value) => !value)}
+        >
+          <span aria-hidden="true">{name.slice(0, 1)}</span>
+          <div>
+            {name}
+            <small className="account-role" title={roleSummary.title} aria-label={roleSummary.title}><span>{roleSummary.visible}</span>{roleSummary.remaining > 0 && <span className="account-role-count">+{roleSummary.remaining}</span>}</small>
+          </div>
+          <Icon name="chevron" />
+        </button>
+        {menu && (
+          <div className="account-menu" id="account-menu" role="menu" aria-label="عناصر الحساب">
+            <div className="account-menu-head" role="none">
+              <span className="account-menu-avatar" aria-hidden="true">{name.slice(0, 1)}</span>
+              <div>
+                <strong>{name}</strong>
+                <small>{roleSummary.title}</small>
+              </div>
+            </div>
+            <p className="account-menu-branch" role="none">
+              <Icon name="pin" />
+              {active?.name ?? 'لا يوجد فرع نشط'}
+            </p>
+            <button type="button" role="menuitem" onClick={() => open('profile')}>
+              <Icon name="user" />
+              بيانات حسابي
+              <Icon name="chevron" />
+            </button>
+            <button type="button" role="menuitem" onClick={() => open('branches')}>
+              <Icon name="branches" />
+              تبديل الفرع النشط
+              <Icon name="chevron" />
+            </button>
+            <button type="button" role="menuitem" onClick={() => setDarkMode((value) => !value)}>
+              <Icon name={darkMode ? 'sun' : 'moon'} />
+              {darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
+            </button>
+            <button type="button" role="menuitem" onClick={() => open('password')}>
+              <Icon name="lock" />
+              تغيير كلمة المرور
+              <Icon name="chevron" />
+            </button>
+            <button type="button" role="menuitem" className="account-menu-exit" onClick={() => open('logout')}>
+              <Icon name="logout" />
+              تسجيل الخروج
+            </button>
+          </div>
+        )}
+      </div>
       {shown && (
         <DialogFrame
           className="workspace-dialog"

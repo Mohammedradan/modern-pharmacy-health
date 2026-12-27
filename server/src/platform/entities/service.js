@@ -25,7 +25,56 @@ function nowIso(now) {
 
 // ---------- custom fields schema ----------
 
-const FIELD_TYPES = new Set(['text', 'number', 'date']);
+const FIELD_TYPES = new Set(['text', 'number', 'date', 'select', 'boolean']);
+const MAX_OPTIONS = 40;
+
+/**
+ * One normalized shape for a registration field. `defaultValue` is always a
+ * string so it can be compared with submitted form data, and it is validated
+ * against the field type before anything is stored or applied.
+ */
+function normalizeDefault(field, options) {
+  const raw = field.defaultValue;
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string' && typeof raw !== 'boolean' && typeof raw !== 'number') {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" has an invalid defaultValue.`);
+  }
+  const value = String(raw).trim();
+  if (!value) return '';
+  if (value.length > (field.maxLength ?? 240)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" has an invalid defaultValue.`);
+  }
+  if (field.type === 'number' && !/^-?\d+$/.test(value)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" defaultValue must be a whole number.`);
+  }
+  if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" defaultValue must be a YYYY-MM-DD date.`);
+  }
+  if (field.type === 'boolean' && !['true', 'false'].includes(value)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" defaultValue must be true or false.`);
+  }
+  if (field.type === 'select' && !options.includes(value)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" defaultValue must be one of its options.`);
+  }
+  return value;
+}
+
+function normalizeOptions(field) {
+  if (field.type !== 'select') return [];
+  const raw = field.options;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_OPTIONS) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" needs between 1 and ${MAX_OPTIONS} options.`);
+  }
+  const options = raw.map(option => (typeof option === 'string' ? option.trim() : ''));
+  if (options.some(option => !option || option.length > 64)) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" has an invalid option label.`);
+  }
+  const unique = [...new Set(options)];
+  if (unique.length !== options.length) {
+    throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${field.key}" has duplicate options.`);
+  }
+  return unique;
+}
 
 export function parseFieldsSchema(text, { fieldName = 'customFields' } = {}) {
   let parsed;
@@ -47,13 +96,19 @@ export function parseFieldsSchema(text, { fieldName = 'customFields' } = {}) {
     if (!Number.isInteger(maxLength) || maxLength < 1 || maxLength > 500) {
       throw new EntityPlatformError('INVALID_SCHEMA', `custom field "${key}" has an invalid maxLength.`);
     }
+    const field = { key, label, type, required: entry.required === true, maxLength };
+    const options = normalizeOptions({ ...field, options: entry.options });
+    const defaultValue = normalizeDefault({ ...field, defaultValue: entry.defaultValue }, options);
+    // Keep the stored JSON minimal: options exist only for select fields and an
+    // empty default is simply absent, so old schemas stay byte-compatible.
     return {
-      key, label, type,
-      required: entry.required === true,
-      maxLength
+      ...field,
+      ...(options.length ? { options } : {}),
+      ...(defaultValue ? { defaultValue } : {})
     };
   });
 }
+
 
 function parseJsonArray(text, code = 'INVALID_SCHEMA') {
   let parsed;
@@ -253,13 +308,18 @@ function cleanFields(schema, raw) {
     const value = raw[field.key];
     const missing = value === undefined || value === null || String(value).trim() === '';
     if (missing) {
-      if (field.required) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} مطلوب.`);
+      // A declared default fills the gap, including required fields the
+      // administrator pre-filled, so the profile keeps one predictable shape.
+      if (field.defaultValue) out[field.key] = field.defaultValue;
+      else if (field.required) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} مطلوب.`);
       continue;
     }
     const trimmed = String(value).trim();
     if (trimmed.length > field.maxLength) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} قصير جداً.`);
     if (field.type === 'number' && !/^-?\d+$/.test(trimmed)) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} يجب أن يكون رقماً.`);
     if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} يجب أن تكون بصيغة YYYY-MM-DD.`);
+    if (field.type === 'boolean' && !['true', 'false'].includes(trimmed)) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} يجب أن يكون نعم أو لا.`);
+    if (field.type === 'select' && !(field.options ?? []).includes(trimmed)) throw new EntityPlatformError('INVALID_REGISTRATION', `${field.label} خارج القائمة المعتمدة.`);
     out[field.key] = trimmed;
   }
   return out;

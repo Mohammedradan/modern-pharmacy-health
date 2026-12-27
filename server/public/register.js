@@ -137,12 +137,29 @@ function requiredField(schema) {
   const label = document.createElement('label');
   label.htmlFor = `field-${schema.key}`;
   label.textContent = schema.label + (schema.required ? ' *' : '');
-  const input = schema.type === 'date' ? document.createElement('input') : document.createElement('input');
+  // Select and yes/no fields render the options the administrator defined, so a
+  // visual field builder and the public form always agree on the stored value.
+  if (schema.type === 'select' || schema.type === 'boolean') {
+    const select = document.createElement('select');
+    select.id = `field-${schema.key}`;
+    select.name = `custom-${schema.key}`;
+    if (schema.required) select.required = true;
+    else select.add(new Option('بدون تحديد', ''));
+    const choices = schema.type === 'boolean'
+      ? [['true', 'نعم'], ['false', 'لا']]
+      : (schema.options ?? []).map((option) => [option, option]);
+    for (const [value, text] of choices) select.add(new Option(text, value));
+    if (schema.defaultValue) select.value = schema.defaultValue;
+    wrap.append(label, select);
+    return wrap;
+  }
+  const input = document.createElement('input');
   input.id = `field-${schema.key}`;
   input.name = `custom-${schema.key}`;
   input.type = schema.type === 'date' ? 'date' : schema.type === 'number' ? 'number' : 'text';
   input.maxLength = Math.min(schema.maxLength, 500);
   if (schema.required) input.required = true;
+  if (schema.defaultValue) input.value = schema.defaultValue;
   if (schema.type === 'number') input.inputMode = 'numeric';
   if (schema.type === 'date') input.setAttribute('inputmode', 'numeric');
   if (schema.type === 'date') input.style.direction = 'ltr';

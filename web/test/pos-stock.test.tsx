@@ -308,3 +308,53 @@ it('raises the server stock conflict as a window that names the item', async () 
   await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
   expect(screen.queryByRole('dialog', { name: 'المخزون غير كافٍ' })).toBeNull();
 });
+
+it('flags a basket line the moment its stock reaches the low-stock threshold', async () => {
+  const user = userEvent.setup();
+  available = '10'; // exactly the branch threshold
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByText('المتاح 10 شريط');
+  expect(screen.queryByRole('status', { name: '' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /MP-1/ }));
+  const banner = await screen.findByText(/تنبيه مخزون منخفض/);
+  expect(banner.closest('[role="status"]')?.textContent).toMatch(/المتاح 10 شريط/);
+  expect(screen.getByText('عند الحد الأدنى أو دونه')).toBeTruthy();
+});
+
+it('keeps the low-stock warning away while stock is above the threshold', async () => {
+  const user = userEvent.setup();
+  available = '11';
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByText('المتاح 11 شريط');
+  await user.click(screen.getByRole('button', { name: /MP-1/ }));
+  await screen.findByLabelText('كمية باراسيتامول');
+  expect(screen.queryByText(/تنبيه مخزون منخفض/)).toBeNull();
+  expect(screen.queryByText('عند الحد الأدنى أو دونه')).toBeNull();
+});
+
+it('lists the practical keyboard shortcuts compactly and honours F4', async () => {
+  const user = userEvent.setup();
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  const summary = screen.getByText('اختصارات لوحة المفاتيح');
+  const details = summary.closest('details')!;
+  expect(details.open).toBe(false);
+  expect(within(details).getByText('إتمام البيع (حفظ المسودة ومراجعتها)')).toBeTruthy();
+  expect(within(details).getByText('طباعة الفاتورة المفتوحة')).toBeTruthy();
+
+  await addToCart(user);
+  // F4 runs the same guarded save as the button: near-expiry needs a decision first.
+  const key = new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true });
+  window.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(true);
+  expect(await screen.findByRole('dialog', { name: 'صلاحية قريبة من الانتهاء' })).toBeTruthy();
+  expect(saved()).toBe(0);
+});
+
+it('ignores F4 on an empty basket and leaves the default action alone', async () => {
+  render(<Counter ctx={ctx} open={vi.fn()} />);
+  await screen.findByText('المتاح 3 شريط');
+  const key = new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true });
+  window.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(false);
+  expect(saved()).toBe(0);
+});

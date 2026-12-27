@@ -355,3 +355,59 @@
     min-width: 0;
   }
 }
+
+/* Inline activation: a confirmed two-step in the row, never a surprise write. */
+.dir-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2xs);
+  flex-wrap: wrap;
+}
+.dir-confirm {
+  display: grid;
+  gap: var(--s-xs);
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+  min-inline-size: 0;
+}
+.dir-confirm small { color: var(--ink-2); font-size: var(--text-2xs); line-height: 1.6; }
+.dir-confirm-actions { display: inline-flex; gap: var(--s-2xs); flex-wrap: wrap; }
+.dir-confirm .ui-button { min-block-size: 36px; padding: 4px 12px; font-size: var(--text-xs); }
+
+/* The active status filter as a removable chip, matching the metrics row. */
+.dir-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-xs);
+  inline-size: fit-content;
+  margin-block-end: var(--s-sm);
+  padding-block: 4px;
+  padding-inline: 12px 6px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.dir-filter-chip > button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.dir-filter-chip > button:hover { background: var(--brand); color: var(--on-solid); }
+.dir-filter-chip svg { width: 14px; height: 14px; }
+@media (max-width: 740px) {
+  .dir-row-actions { inline-size: 100%; }
+  .dir-row-actions .ui-button { flex: 1 1 auto; }
+  .dir-confirm-actions .ui-button { flex: 1 1 auto; }
+}
