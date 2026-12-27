@@ -57,12 +57,13 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
     [editing, open] = useState<RecordRow | 'new'>();
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState('');
-  // One row at a time asks for confirmation, then the answered status is kept
-  // locally so the list reflects the server's decision without a flicker.
+  // A suspended row can be reactivated in place; a pending row has no login yet,
+  // so it opens the activation flow that issues the one-time enrollment link.
   const [confirming, confirm] = useState<string>(),
     [activating, activating_] = useState<string>(),
-    [patched, patch] = useState<Record<string, Customer['status']>>({}),
-    [activationError, activationFailed] = useState('');
+    [patched, patch] = useState<Record<string, { from: Customer['status']; to: Customer['status'] }>>({}),
+    [activationError, activationFailed] = useState(''),
+    [intent, setIntent] = useState<'activate' | undefined>(undefined);
   const download = useRef<AbortController | null>(null);
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
@@ -109,30 +110,41 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
         v?.toLowerCase().includes(query.trim().toLowerCase()),
       ),
   );
-  // Pending → active is the only inline transition; the counts follow it too.
+  // Suspended → active is the only in-place transition; the list rows and the
+  // KPI counts follow the server's answer without a second read.
   const visible = (list.data?.customers ?? []).flatMap((customer) => {
-    const status = patched[customer.id] ?? customer.status;
+    const status = patched[customer.id]?.to ?? customer.status;
     if (filter && status !== filter) return [];
     return [{ ...customer, status }];
   });
-  const healed = Object.values(patched).filter((status) => status === 'active').length;
-  const stats =
-    list.data?.stats && healed
-      ? {
-          ...list.data.stats,
-          active: list.data.stats.active + healed,
-          pending: Math.max(0, list.data.stats.pending - healed),
-        }
-      : list.data?.stats;
-  async function activate(customer: Customer) {
+  type Counter = 'active' | 'suspended' | 'pending';
+  const counter = (status: Customer['status']): Counter => (status === 'unlinked' ? 'pending' : status);
+  const stats = list.data?.stats
+    ? Object.values(patched).reduce(
+        (counts, change) => {
+          // Only the three counters the directory publishes move with the row.
+          const from = counter(change.from);
+          const to = counter(change.to);
+          return {
+            ...counts,
+            [from]: Math.max(0, counts[from] - 1),
+            [to]: counts[to] + 1,
+          };
+        },
+        { ...list.data.stats },
+      )
+    : undefined;
+  async function reactivate(customer: Customer) {
     if (activating) return;
     activating_(customer.id);
     activationFailed('');
     try {
+      // Suspended customers keep their login, so the status endpoint is the
+      // correct path (it needs `users.account.manage`, like this button).
       await setCustomerActive(branchId, customer.id, true);
-      patch((current) => ({ ...current, [customer.id]: 'active' }));
+      patch((current) => ({ ...current, [customer.id]: { from: customer.status, to: 'active' } }));
       confirm(undefined);
-      say(`تم تفعيل حساب «${customer.displayName}».`);
+      say(`تمت إعادة تفعيل حساب «${customer.displayName}».`);
     } catch (e) {
       activationFailed(message(e));
     } finally {
@@ -319,39 +331,55 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
                 { label: 'التسجيل', cell: (c) => date(c.createdAt) },
                 {
                   label: 'الحساب',
-                  cell: (c) =>
-                    c.status === 'pending' && branch?.canManageAccounts ? (
-                      confirming === c.id ? (
-                        <span
-                          className="dir-confirm"
-                          role="group"
-                          aria-label={`تأكيد تفعيل ${c.displayName}`}
+                  cell: (c) => (
+                    <span className="dir-row-actions">
+                      {c.status === 'pending' && branch ? (
+                        // No login exists yet: the only working path issues an
+                        // activation link, so the row opens that flow directly.
+                        <Button
+                          icon="lock"
+                          className="quiet"
+                          onClick={() => {
+                            setIntent('activate');
+                            open(c);
+                          }}
                         >
-                          <small>سيصبح الحساب نشطًا ويمكنه الطلب من الفرع.</small>
-                          <span className="dir-confirm-actions">
-                            <Button disabled={!!activating} onClick={() => void activate(c)}>
-                              {activating === c.id ? 'جارٍ التفعيل…' : 'تأكيد التفعيل'}
-                            </Button>
-                            <Button className="quiet" onClick={() => confirm(undefined)}>
-                              إلغاء
-                            </Button>
+                          تفعيل
+                        </Button>
+                      ) : c.status === 'suspended' && branch?.canManageAccounts ? (
+                        confirming === c.id ? (
+                          <span
+                            className="dir-confirm"
+                            role="group"
+                            aria-label={`تأكيد إعادة تفعيل ${c.displayName}`}
+                          >
+                            <small>سيستعيد العميل الدخول والطلب من هذا الفرع.</small>
+                            <span className="dir-confirm-actions">
+                              <Button disabled={!!activating} onClick={() => void reactivate(c)}>
+                                {activating === c.id ? 'جارٍ التفعيل…' : 'تأكيد التفعيل'}
+                              </Button>
+                              <Button className="quiet" onClick={() => confirm(undefined)}>
+                                إلغاء
+                              </Button>
+                            </span>
                           </span>
-                        </span>
-                      ) : (
-                        <span className="dir-row-actions">
+                        ) : (
                           <Button icon="check" className="quiet" onClick={() => confirm(c.id)}>
-                            تفعيل
+                            إعادة التفعيل
                           </Button>
-                          <Button className="quiet" onClick={() => open(c)}>
-                            التفاصيل
-                          </Button>
-                        </span>
-                      )
-                    ) : (
-                      <Button className="quiet" onClick={() => open(c)}>
+                        )
+                      ) : null}
+                      <Button
+                        className="quiet"
+                        onClick={() => {
+                          setIntent(undefined);
+                          open(c);
+                        }}
+                      >
                         التفاصيل
                       </Button>
-                    ),
+                    </span>
+                  ),
                 },
               ]}
             />
@@ -428,9 +456,14 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
           branchName={branchName}
           branches={permissions.data?.branches ?? []}
           manage={!!(clients ? branch?.canManageAccounts : vendors?.canManage)}
+          canLink={!!(clients ? branch : vendors?.canManage)}
           canResetPassword={clients && canResetPassword}
+          intent={intent}
           invoices={!!vendors?.canReadInvoices}
-          close={() => open(undefined)}
+          close={() => {
+            open(undefined);
+            setIntent(undefined);
+          }}
           refresh={refresh}
         />
       )}

@@ -411,3 +411,11 @@
   .dir-row-actions .ui-button { flex: 1 1 auto; }
   .dir-confirm-actions .ui-button { flex: 1 1 auto; }
 }
+
+/* Activation pane: the honest path for a customer that has no login yet. */
+.dir-activate { display: grid; gap: var(--s-sm); }
+.dir-activate p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.8; }
+.dir-activate form { display: grid; gap: var(--s-sm); }
+.dir-activate label { display: grid; gap: var(--s-2xs); font-size: var(--text-sm); font-weight: 600; }
+.dir-activate label small { color: var(--muted); font-size: var(--text-2xs); font-weight: 400; }
+.dir-activate .ui-actions { display: flex; gap: var(--s-xs); flex-wrap: wrap; }

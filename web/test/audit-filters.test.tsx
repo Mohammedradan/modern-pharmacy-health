@@ -114,3 +114,29 @@ it('blocks a reversed date range before asking the server', async () => {
   expect(await screen.findByText('تاريخ البداية بعد تاريخ النهاية.')).toBeTruthy();
   expect(logs).toHaveBeenCalledTimes(1);
 });
+
+it('opens already narrowed to every sensitive operation with #sensitive', async () => {
+  location.hash = '#sensitive';
+  try {
+    const { fake, logs } = service();
+    render(<Audit service={fake} />);
+    await screen.findByText('إلغاء عملية بيع');
+    expect(logs).toHaveBeenLastCalledWith(
+      { actions: 'sales.sale.cancelled,catalog.price.changed,catalog.branch_price.created,inventory.receipt.posted,role.permissions.updated,user.role.assigned,user.role.revoked' },
+      undefined,
+    );
+    // Every group chip starts pressed, so one tap can remove just its actions.
+    for (const name of [/إلغاء فواتير البيع/, /تعديل الأسعار/, /ترحيل سندات الاستلام/, /تغيير صلاحيات الموظفين/])
+      expect(screen.getByRole('button', { name }).getAttribute('aria-pressed')).toBe('true');
+  } finally {
+    location.hash = '';
+  }
+});
+
+it('starts unfiltered without the deep link', async () => {
+  location.hash = '';
+  const { fake, logs } = service();
+  render(<Audit service={fake} />);
+  await screen.findByText('إلغاء عملية بيع');
+  expect(logs).toHaveBeenLastCalledWith({}, undefined);
+});

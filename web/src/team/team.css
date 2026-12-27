@@ -1074,3 +1074,17 @@ button.team-role-chip:hover { border-color: var(--team-tone, var(--brand)); }
   .team-permission-group-actions { margin-inline-start: 0; inline-size: 100%; }
   .team-permission-group-actions > button { flex: 1 1 0; }
 }
+
+/* Team header shortcut into the audit trail, already filtered to sensitive ops. */
+.team-audit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-xs);
+  min-block-size: var(--touch);
+  padding: 8px 14px;
+  text-decoration: none;
+}
+.team-audit-link svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 740px) {
+  .team-audit-link { flex: 1 1 100%; justify-content: center; }
+}

@@ -134,3 +134,72 @@
 - لم يُبنَ سجل تدقيق جديد ولا حوار مصفوفة جديد: تم توسيع الموجود (فلاتر مجموعات + ملخّص وإجراءات جماعية).
 - ملخّص أثر الترحيل قيمته تقديرية (الكمية المقبولة × تكلفة الوحدة المسجلة لكل بند) وتُعرض للمراجعة فقط؛ القيمة النهائية يحددها الخادم عند الترحيل.
 - `F4/F9` لا يعملان أثناء وجود حوار مفتوح أو عملية جارية، تفاديًا لأي تنفيذ مزدوج.
+
+---
+
+## 8) ملحق مراجعة ما قبل الـ PR (2026-12-27)
+
+### 8.1 نتيجة فحص مسار تفعيل العميل المعلّق — خلل مؤكد وأُصلح
+
+**كيف يحسب الخادم `pending`:** في `listBranchCustomersForAccountManagement` تُشتق الحالة داخل SQL:
+
+```sql
+CASE WHEN u.is_active=0 THEN 'suspended'
+     WHEN cr.user_id IS NULL THEN 'pending'
+     ELSE 'active' END AS status
+```
+
+أي أن `pending` تعني إحدى حالتين: (أ) لا يوجد صف في `customer_user_links` إطلاقاً (عميل بلا حساب دخول)، أو (ب) يوجد رابط لكن لا توجد بيانات دخول في `credentials` (لم يُكمل العميل التفعيل). وتُعاد أيضًا `accountLinked` و`needsActivation`.
+
+**ماذا كان يفعل زر «تفعيل»:** كان يستدعي `PATCH /branches/:b/customers/:id/status { isActive: true }`، وهذا المسار يمر عبر `setCustomerActive → managedAccount` الذي يشترط وجود صف رابط حساب فعّال، وإلا يرمي `ACTIVE_LINK_NOT_FOUND`. الاختبار الحقيقي يُثبت أنه يعيد **404 `ACTIVE_LINK_NOT_FOUND`** ولا يكتب أي صف — أي أن الزر كان يفشل بصمت على الحالة الأكثر شيوعًا، والاختبار الواجهي السابق كان يمرّ لأن الخادم كان مُحاكى (Mock).
+
+**دورة التفعيل الحقيقية المعتمدة الآن:**
+
+| حالة الصف | الإجراء في الواجهة | المسار المستخدم | الصلاحية على الخادم |
+| --- | --- | --- | --- |
+| `pending` بلا رابط حساب | «تفعيل» ← نافذة التفعيل (ملاحظة تحقق حضوري ≥ 8 أحرف) | `POST …/customers/:id/account-provision` ثم عرض رابط التفعيل لمرة واحدة | `customers.account.link` |
+| `pending` مع رابط بلا بيانات دخول | «تفعيل» ← «إصدار رابط التفعيل» | `POST …/customers/:id/credential-enrollment` (يُبطل الرابط السابق) | `customers.account.link` |
+| `suspended` | «إعادة التفعيل» + تأكيد داخل الصف | `PATCH …/customers/:id/status { isActive: true }` | `users.account.manage` (نطاق عام، المالك) |
+
+- الواجهة تُخفي/تُظهر كل إجراء بنفس صلاحية المسار: ظهور الفرع من `/branches` يعني امتلاك `customers.account.link`، و`canManageAccounts` يعني `users.account.manage`.
+- بعد إصدار الرابط يظهر في نفس النافذة مع زر النسخ وحارس المنع من الإغلاق قبل التسليم، ويبقى الصف `pending` (بصدق) إلى أن يُكمل العميل التفعيل، ثم يُعاد تحميل القائمة.
+- أُضيف إلى `RecordDialog` مسار «إنشاء الحساب وإصدار رابط التفعيل» للعملاء بلا حساب (`account-provision`)، وهو ما كان موجودًا في لوحة الإدارة القديمة فقط.
+- زر التعليق/التفعيل القديم لم يبقَ معروضًا على `pending/unlinked` لأنه لا يملك حسابًا بعد.
+
+**اختبار خادم فعلي (بلا Mock):** `server/test/platform-customer-activation-flow.test.js` — 4 اختبارات على معالجات HTTP الحقيقية وقاعدة SQLite مؤقتة:
+1. `PATCH /status` على عميل معلّق بلا حساب → 404 وكانت `customer_user_links = 0`.
+2. `account-provision` بملاحظة قصيرة → 400 ودون كتابة؛ ثم بملاحظة صحيحة → 201 مع `enrollmentToken`/`expiresAt`، وإعادة قراءة الدليل تُظهر `pending` مع `accountLinked=true` و`needsActivation=true` و`stats.pending=1` و`stats.active=0`، مع صفوف حقيقية في `customer_user_links`.
+3. إعادة إصدار الرابط تُغيّر الرمز؛ وبعد وجود الحساب ينجح التعليق ثم إعادة التفعيل وتُعكس النتيجة في إعادة القراءة (`suspended` ثم `pending`).
+4. مدير فرع يملك `customers.account.link` يستطيع `account-provision` (201) لكن `PATCH /status` يعيد 403، ومستخدم بلا صلاحية رابط يحصل على 403 على الدليل.
+
+**اختبارات الواجهة المحدّثة:** `web/test/directory-activation.test.tsx` أصبحت 7 اختبارات تُثبت: عدم استدعاء `/status` لعميل معلّق، التحقق من الملاحظة قبل الإرسال، إرسال `account-provision` وعرض الرابط، إصدار رابط جديد عند وجود حساب غير مفعّل، إعادة تفعيل الموقوف مع تأكيد وتحديث فوري، إبقاء الصف عند استجابة غير مؤكدة، وإخفاء الإجراء عند غياب `users.account.manage`.
+
+### 8.2 تأكيد شمول البندين 1 و2 في الفرع
+
+```
+git ls-tree -r --name-only HEAD | grep -E "FieldBuilder|field-schema|account":
+web/src/account.css
+web/src/account.tsx
+web/src/management/FieldBuilder.tsx
+web/src/management/field-schema.ts
+web/test/field-builder.test.tsx
+```
+
+كلها داخل الكوميت `b2eca6b` على نفس الفرع (`Categories.tsx` و`management.css` مُعدّلان فيه أيضًا)، وأُعيد تشغيل `test/field-builder.test.tsx` (6/6) و`test/account.test.tsx` (9/9) بعد كل تعديلات هذه المراجعة.
+
+### 8.3 رابط سجل التدقيق من شاشة الفريق
+
+- زر «سجل التدقيق» في رأس `Team.tsx` يظهر فقط عند `workspace.permissions.includes('audit.read')` وينقل إلى `/app/audit#sensitive`.
+- شاشة `Audit` تفتح عند `#sensitive` وقد ضُبطت مسبقًا على مجموعة العمليات الحساسة (`actions=` موحّد)، فتُظهر إلغاء الفواتير وتعديل الأسعار وترحيل سندات الاستلام وتغيير الصلاحيات مباشرة.
+- اختبارات: `team.test.tsx` (ظهور الرابط مع الصلاحية وغيابه بدونها + `href`) و`audit-filters.test.tsx` (الفتح المسبق بـ `#sensitive` وعدم التصفية بدونه).
+
+### 8.4 التحقق بعد هذه المراجعة
+
+| البوابة | النتيجة |
+| --- | --- |
+| `cd web && npm run typecheck` | نظيف |
+| `cd web && npm run build` | ✔ `built in 390ms` |
+| `cd web && npm test` | **77 ملفًا / 520 اختبارًا — كلها ناجحة** |
+| `cd server && npm run typecheck` | نظيف |
+| `cd server && npm test` | **549 اختبارًا — 549 ناجح، 0 فاشل، 0 متخطّى** |
+| `node --test test/platform-customer-activation-flow.test.js` | 4/4 |

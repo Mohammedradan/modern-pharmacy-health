@@ -119,8 +119,13 @@ const sensitiveGroups = [
   },
 ] as const;
 
+/** `#sensitive` opens the trail already narrowed to the sensitive operations. */
+const sensitiveActions = sensitiveGroups.flatMap((group) => group.actions).join(',');
+
 export function Audit({ service }: { service: Service }) {
-  const [filters, set] = useState<Record<string, string>>({}),
+  const [filters, set] = useState<Record<string, string>>(() =>
+      location.hash === '#sensitive' ? { actions: sensitiveActions } : {},
+    ),
     [cursor, next] = useState<string>(),
     [page, load] = useState<Page>(),
     [busy, wait] = useState(true),

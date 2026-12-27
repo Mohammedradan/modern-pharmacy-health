@@ -443,3 +443,19 @@ it('offers no bulk permission action to a read-only viewer', () => {
   expect(screen.queryByRole('button', { name: 'منح الكل' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'سحب الكل' })).toBeNull();
 });
+
+it('links the manager to the sensitive-operations audit view only with audit.read', async () => {
+  mockTeam(team);
+  const { Team } = await import('../src/team/Team');
+  history.replaceState(null, '', '/app/staff');
+  const { unmount } = render(
+    <Team mode="staff" workspace={{ ...workspace, permissions: ['audit.read', 'users.read'] }} refresh={vi.fn()} />,
+  );
+  const link = await screen.findByRole('link', { name: /سجل التدقيق/ });
+  expect(link.getAttribute('href')).toBe('/app/audit#sensitive');
+  unmount();
+
+  render(<Team mode="staff" workspace={{ ...workspace, permissions: ['users.read'] }} refresh={vi.fn()} />);
+  await screen.findByText('موظف');
+  expect(screen.queryByRole('link', { name: /سجل التدقيق/ })).toBeNull();
+});
