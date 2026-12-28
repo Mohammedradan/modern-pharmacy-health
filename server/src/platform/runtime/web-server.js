@@ -17,7 +17,7 @@ const APP_PAGES=new Set([
  '/app/receiving','/app/pos','/app/reports','/app/accounting','/app/store',
  '/app/care','/app/review','/app/help','/app/support','/app/settings','/app/audit',
  '/app/categories','/app/publishing','/app/entities','/app/entity',
- '/app/login','/app/enroll','/app/register'
+ '/app/guide','/app/login','/app/enroll','/app/register'
 ]);
 
 // Public screens: reachable without a session, so they must never be redirected

@@ -4,6 +4,7 @@ import { Button, Icon, Notice } from './ui/controls';
 import { DialogActions, DialogFrame } from './ui/dialog';
 import { canLeave, useUnsavedGuard } from './ui/unsaved';
 import { summarizeRoles } from './lib/role-summary';
+import { contextualGuideHref, GUIDE_PATH } from './guide/paths';
 import './account.css';
 
 type View = 'branches' | 'profile' | 'password' | 'logout';
@@ -34,6 +35,7 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const screenGuideHref = contextualGuideHref(location.pathname);
   function open(next: View) {
     setMenu(false);
     setError('');
@@ -154,6 +156,18 @@ export function AccountControls({ profile, refresh }: { profile: Profile; refres
               بيانات حسابي
               <Icon name="chevron" />
             </button>
+            <a href={GUIDE_PATH} role="menuitem" onClick={() => setMenu(false)}>
+              <Icon name="info" />
+              دليل الاستخدام
+              <Icon name="chevron" />
+            </a>
+            {screenGuideHref ? (
+              <a href={screenGuideHref} role="menuitem" onClick={() => setMenu(false)}>
+                <Icon name="clipboard" />
+                دليل هذه الشاشة
+                <Icon name="chevron" />
+              </a>
+            ) : null}
             <button type="button" role="menuitem" onClick={() => open('branches')}>
               <Icon name="branches" />
               تبديل الفرع النشط

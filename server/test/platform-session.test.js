@@ -74,6 +74,10 @@ test('post-login routing defaults to the dashboard for staff and the storefront 
   assert.equal(destinationFor(customer, '/app/catalog'), '/storefront.html');
   assert.equal(destinationFor(owner, '/app/dashboard'), '/app/dashboard');
   assert.equal(destinationFor(customer, '/app/dashboard'), '/storefront.html');
+  assert.equal(destinationFor(owner, '/app/guide'), '/app/guide');
+  assert.equal(destinationFor(owner, '/app/guide#pos'), '/app/guide#pos');
+  assert.equal(destinationFor(courier, '/app/guide'), '/app/guide');
+  assert.equal(destinationFor(customer, '/app/guide'), '/storefront.html');
   assert.equal(destinationFor(owner, '/app/other'), '/admin.html');
   assert.equal(destinationFor(owner), '/admin.html');
   assert.equal(destinationFor(courier), '/admin.html');

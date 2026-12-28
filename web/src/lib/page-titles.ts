@@ -24,6 +24,7 @@ const titles: Record<string, string> = {
   '/app/help': 'الدعم والمحادثات',
   '/app/store': 'متجر الصيدلية الحديثة',
   '/app/entity': 'بوابة الجهة',
+  '/app/guide': 'دليل الاستخدام',
 };
 
 export function pageTitleForPath(pathname: string) {

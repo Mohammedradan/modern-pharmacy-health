@@ -138,14 +138,15 @@ const managementRoute =
       : pathname === '/app/entities'
         ? 'entities'
         : null;
-  return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } as const;
+const guideRoute = pathname === '/app/guide';
+  return { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute, guideRoute } as const;
 }
 export const login = () => {
   clearSummaryCache();
   // A rejected session is dropped; a guest answer is kept so the login screen
   // reuses it instead of re-reading /api/v1/auth/session.
   invalidateSignedInSession();
-  const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute } = getRoutes(location.pathname);
+  const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute, teamRoute, catalogRoute, inventoryRoute, directoryRoute, managementRoute, guideRoute } = getRoutes(location.pathname);
   const target = authPath(
     '/app/login',
     dispatchRoute
@@ -163,7 +164,9 @@ export const login = () => {
           ? '/app/inventory' + location.hash
           : catalogRoute
             ? '/app/catalog'
-            : '/app/dashboard',
+            : guideRoute
+              ? '/app/guide' + location.hash
+              : '/app/dashboard',
   );
   // Router first: the signed-out transition must not reload the document.
   // `location.replace` stays as the documented fallback when no renderer is mounted.

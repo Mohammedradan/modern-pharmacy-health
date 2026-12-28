@@ -197,7 +197,7 @@ test('optional dashboard serves SPA routes and immutable fingerprinted assets wi
  // A signed-in browser keeps receiving the SPA shell for every app route.
  const session={headers:{cookie:'pharmacy_session=active'}};
  const publicPages=new Set(['store','care','help','login','enroll','register']);
- for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register','categories','publishing','entities','entity']) {
+ for(const name of ['customers','suppliers','branches','staff','orders','courier','purchasing','receiving','pos','reports','accounting','store','care','review','help','support','settings','audit','login','enroll','register','categories','publishing','entities','entity','guide']) {
   assert.equal(await (await fetch(base+'/app/'+name,session)).text(),'pilot');
   assert.equal((await fetch(base+'/app/'+name+'/other')).status,404);
   if(publicPages.has(name)){
