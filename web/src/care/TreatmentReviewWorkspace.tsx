@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Workspace } from '../dashboard';
 import type { PlatformRequestOptions } from '../lib/api-client';
 import { confirmAction } from '../ui/confirm';
-import { Icon, Notice } from '../ui/controls';
+import { Button, Icon, Notice } from '../ui/controls';
 import { createTreatmentReviewBoard } from '../../../server/public/treatment-review.js';
 import { treatmentReviewStages } from '../../../server/public/treatment-stages.js';
+import { ages, date, statuses, types } from './model';
+import { printFilename, TreatmentQuote, usePrintJob } from '../print';
 import '../../../server/public/treatment-request.css';
 import './treatment-review-workspace.css';
 
@@ -28,13 +30,41 @@ type BoardHandle = {
   state?: { filter?: string };
 };
 
-/** Minimal shape of the board's selected request that the stepper needs. */
+type QuoteLine = {
+  name: string;
+  quantityNumerator: string;
+  quantityDenominator: string;
+  isAlternative?: boolean | undefined;
+  requiresPrescription?: boolean | undefined;
+  dosageNote?: string | null | undefined;
+  lineTotalMinor: string;
+  scale?: number | undefined;
+};
+
+/** Board `onDetail` payload: stepper fields plus customer-facing quote paper. */
 type StageDetail = {
   id: string;
   status: string;
   quotedAt?: string | null;
   reviewedBy?: string | null;
   history?: { eventType?: string }[] | null;
+  requestType?: string | undefined;
+  createdAt?: string | null | undefined;
+  branchName?: string | null | undefined;
+  customer?: { name?: string | null | undefined } | null | undefined;
+  customerName?: string | null | undefined;
+  medicineName?: string | null | undefined;
+  dosageQuantity?: string | null | undefined;
+  symptomsDescription?: string | null | undefined;
+  symptomDuration?: string | null | undefined;
+  ageGroup?: keyof typeof ages | null | undefined;
+  allergies?: string | null | undefined;
+  chronicConditions?: string | null | undefined;
+  patientNote?: string | null | undefined;
+  usageInstructions?: string | null | undefined;
+  quotedTotalMinor?: string | null | undefined;
+  currencyCode?: string | null | undefined;
+  items?: QuoteLine[] | null | undefined;
 };
 
 const KPI_CARDS = [
@@ -83,6 +113,8 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
   const viewerId = staff.viewerId;
   const canReview = staff.permissions?.includes('treatment_requests.review') === true;
   const canRoutePartner = staff.permissions?.includes('partner_requests.route') === true;
+  const quotePrint = usePrintJob();
+  const branchLabel = staff.branches.find((item) => item.id === branchId)?.name ?? 'الفرع النشط';
 
   useEffect(() => {
     const host = root.current;
@@ -189,7 +221,7 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
       <div className="treatment-review-heading">
         <div className="treatment-review-heading-main">
           <h2 id="treatment-review-title">طلبات العلاج والمحادثة</h2>
-          <span className="treatment-review-branch">{staff.branches.find((item) => item.id === branchId)?.name ?? 'الفرع النشط'}</span>
+          <span className="treatment-review-branch">{branchLabel}</span>
         </div>
         <p>مراجعة الوصفة والتسعير والتواصل مع المريض.</p>
       </div>
@@ -253,19 +285,69 @@ export function TreatmentReviewWorkspace({ staff }: Props) {
               </li>
             ))}
           </ol>
-          {detail.status === 'quoted' && canReview && (
-            <div className="tr-remind-row">
+          <div className="tr-remind-row">
+            <Button
+              className="quiet"
+              icon="print"
+              onClick={() =>
+                quotePrint.print(
+                  printFilename(
+                    'تسعيرة-علاج',
+                    detail.customer?.name ?? detail.customerName ?? detail.branchName ?? branchLabel,
+                    detail.id,
+                  ),
+                )
+              }
+            >
+              طباعة ملخص التسعيرة
+            </Button>
+            {detail.status === 'quoted' && canReview ? (
               <button type="button" className="secondary tr-remind-btn" disabled={reminding} onClick={() => void remindPatient()}>
                 <Icon name="send" />
                 {reminding ? 'جارٍ إرسال التذكير…' : 'إرسال تذكير للمريض'}
               </button>
-              {detail.quotedAt && (
-                <small className="tr-remind-hint">
-                  بانتظار الموافقة منذ {new Date(detail.quotedAt).toLocaleDateString('ar-YE', { dateStyle: 'medium' })}
-                </small>
-              )}
-            </div>
-          )}
+            ) : null}
+            {detail.status === 'quoted' && canReview && detail.quotedAt ? (
+              <small className="tr-remind-hint">
+                بانتظار الموافقة منذ {new Date(detail.quotedAt).toLocaleDateString('ar-YE', { dateStyle: 'medium' })}
+              </small>
+            ) : null}
+          </div>
+          <TreatmentQuote
+            ref={quotePrint.ref}
+            identity={{ branchName: detail.branchName || branchLabel }}
+            title={
+              detail.requestType && detail.requestType in types
+                ? types[detail.requestType as keyof typeof types]
+                : 'طلب علاج'
+            }
+            status={statuses[detail.status] ?? detail.status}
+            date={detail.createdAt || detail.quotedAt ? date(detail.createdAt ?? detail.quotedAt ?? '') : ''}
+            customer={detail.customer?.name ?? detail.customerName ?? undefined}
+            medicine={detail.medicineName}
+            dosageQuantity={detail.dosageQuantity}
+            symptoms={detail.symptomsDescription}
+            duration={detail.symptomDuration}
+            age={detail.ageGroup ? ages[detail.ageGroup] : undefined}
+            allergies={detail.allergies}
+            chronic={detail.chronicConditions}
+            patientNote={detail.patientNote}
+            usage={detail.usageInstructions}
+            lines={detail.items?.map((item) => {
+              const scale = item.scale ?? 2;
+              return {
+                name: item.name,
+                quantity: `${item.quantityNumerator}/${item.quantityDenominator}`,
+                alternative: item.isAlternative,
+                prescription: item.requiresPrescription,
+                dosage: item.dosageNote,
+                lineTotal: item.lineTotalMinor,
+                scale: Number.isInteger(scale) && scale >= 0 && scale <= 6 ? scale : 2,
+              };
+            })}
+            total={detail.quotedTotalMinor}
+            currency={detail.currencyCode}
+          />
         </section>
       )}
       <div ref={root} className="treatment-review-board" />

@@ -37,8 +37,7 @@
   font-weight: 800;
 }
 .till small,
-.till-modal small,
-.till-print small {
+.till-modal small {
   display: block;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -241,8 +240,7 @@
   margin-block-start: 6px;
   background: var(--surface);
 }
-.till .till-mobile,
-.till-print {
+.till .till-mobile {
   display: none;
 }
 /* On wide screens the two phone controls keep their place in the flow. */
@@ -680,153 +678,7 @@
     flex-direction: column;
   }
 }
-@media print {
-  @page {
-    size: A4;
-    margin: 14mm 12mm;
-  }
-  body:has(.till-print) {
-    background: white;
-    color: black;
-    margin: 0;
-    padding: 0;
-  }
-  /* Every piece of application chrome around the invoice is removed: the
-     React root (and any open dialog with it) yields the page to the portal. */
-  body:has(.till) > :not(.till-print),
-  body:has(.till) dialog,
-  body:has(.till) dialog::backdrop {
-    display: none !important;
-  }
-  .till-print {
-    display: block;
-    direction: rtl;
-    color: black;
-    background: white;
-    font-size: 10.5pt;
-    line-height: 1.55;
-  }
-  .till-print bdi {
-    direction: ltr;
-    unicode-bidi: isolate;
-    font-variant-numeric: tabular-nums;
-  }
-  .till-print small {
-    color: black;
-  }
-
-  /* Header: pharmacy identity on the inline-start side, invoice facts on the
-     inline-end side, one rule underneath. */
-  .till-print-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--s3);
-    border-block-end: 1.5pt solid black;
-    padding-block-end: 10pt;
-    margin-block-end: 12pt;
-  }
-  .till-print-brand strong {
-    display: block;
-    font-size: 14pt;
-    font-weight: 800;
-  }
-  .till-print-brand small {
-    display: block;
-    margin-block-start: 2pt;
-    font-size: 9.5pt;
-  }
-  .till-print-meta h2 {
-    margin: 0 0 2pt;
-    font-size: 13pt;
-    font-weight: 800;
-  }
-  .till-print-meta small {
-    display: block;
-    font-size: 9.5pt;
-  }
-  .till-print-customer {
-    margin: 0 0 10pt;
-    font-weight: 700;
-  }
-
-  /* Line items: one bordered table with aligned numeric columns. */
-  .till-print-lines {
-    width: 100%;
-    margin-block-end: 14pt;
-    border-collapse: collapse;
-    font-size: 10pt;
-  }
-  .till-print-lines th,
-  .till-print-lines td {
-    border: 0.75pt solid black;
-    padding: 5pt 7pt;
-    text-align: start;
-    vertical-align: top;
-  }
-  .till-print-lines thead th {
-    font-weight: 800;
-  }
-  .till-print-lines thead {
-    display: table-header-group;
-  }
-  .till-print-lines tr {
-    break-inside: avoid;
-  }
-  .till-print-lines tbody th {
-    font-weight: 700;
-    white-space: normal;
-  }
-  .till-print-lines tbody th small {
-    display: block;
-    margin-block-start: 1pt;
-    font-size: 8.5pt;
-    font-weight: 400;
-  }
-  .till-print-lines td {
-    white-space: nowrap;
-  }
-  .till-print-lines td:nth-child(3),
-  .till-print-lines td:nth-child(4) {
-    text-align: end;
-  }
-
-  /* Financial summary box anchored to the inline-end edge. */
-  .till-print-totals {
-    width: 62%;
-    margin-inline-start: auto;
-    border: 1pt solid black;
-    padding: 8pt 10pt;
-    break-inside: avoid;
-  }
-  .till-print-line {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--s3);
-    padding-block: 2.5pt;
-    font-size: 10pt;
-  }
-  .till-print-total {
-    border-block-start: 1pt solid black;
-    font-size: 11.5pt;
-    font-weight: 800;
-  }
-  .till-print-total strong {
-    font-weight: 800;
-  }
-
-  /* Short clean footer closes the sheet. */
-  .till-print-foot {
-    margin-block-start: 14pt;
-    border-block-start: 0.75pt solid black;
-    padding-block-start: 8pt;
-    font-size: 8.5pt;
-  }
-  .till-print-foot small {
-    display: block;
-  }
-}
+/* Invoice paper lives in web/src/print/print.css (named pages + .print-root). */
 
 /* Low-stock warning raised the moment a line enters the basket. */
 .till-low-stock {

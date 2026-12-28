@@ -24,9 +24,7 @@ const dispatchCss = read('src/dispatch/dispatch.css');
 const dashboardCss = read('src/dashboard/dashboard-overview.css');
 const posCss = read('src/pos/pos.css');
 const documentTsx = read('src/pos/Document.tsx');
-
-/** The @media print block of pos.css that owns the invoice sheet. */
-const printCss = posCss.slice(posCss.indexOf('@media print'));
+const printCss = read('src/print/print.css');
 
 /** Body of the first rule whose selector matches `selector` (whitespace-flexible). */
 const rule = (source: string, selector: string) => {
@@ -157,34 +155,24 @@ describe('«الطلبات والعمليات» queue table on medium screens', 
 
 /* ------------------------------------------------- 4. invoice print document */
 describe('printed invoice template (@media print in pos/Document.tsx)', () => {
-  it('declares balanced A4 page margins and hides all surrounding app chrome', () => {
-    expect(printCss).toMatch(/@page\s*\{[^}]*size:\s*A4;[^}]*margin:\s*14mm 12mm/);
-    expect(printCss).toMatch(/body:has\(\.till\) > :not\(\.till-print\)[^}]*display:\s*none !important/s);
-    expect(printCss).toMatch(/\.till-print\s*\{[^}]*display:\s*block/);
-    expect(printCss).toMatch(/\.till-print\s*\{[^}]*direction:\s*rtl/);
+  it('declares named A4 pages and hides chrome around an active print root', () => {
+    expect(printCss).toMatch(/@page print-a4-portrait\s*\{[^}]*size:\s*A4 portrait;[^}]*margin:\s*14mm 12mm/);
+    expect(printCss).toContain('body:has(> .print-root) > *:not(.print-root)');
+    expect(printCss).toMatch(/\.print-root\[data-print-active\]\s*\{[^}]*direction:\s*rtl/s);
   });
 
   it('prints a header, a bordered items table and a financial summary box', () => {
-    // Document markup
-    expect(documentTsx).toContain('className="till-print-head"');
-    expect(documentTsx).toContain('className="till-print-brand"');
-    expect(documentTsx).toContain('className="till-print-meta"');
-    expect(documentTsx).toContain('className="till-print-lines"');
-    expect(documentTsx).toContain('الصنف والرمز');
-    expect(documentTsx).toContain('الكمية والوحدة');
-    expect(documentTsx).toContain('سعر الوحدة');
-    expect(documentTsx).toContain('className="till-print-totals"');
-    expect(documentTsx).toContain('رقم عملية البيع المرجعي');
-    expect(documentTsx).toContain('className="till-print-foot"');
-    expect(documentTsx).toContain('createPortal(<PrintInvoice sale={sale} invoice={invoice} branch={ctx.name} />, document.body)');
-    // Print CSS structure
-    expect(printCss).toMatch(/\.till-print-head\s*\{[^}]*border-block-end:\s*1\.5pt solid black/);
-    expect(printCss).toMatch(/\.till-print-lines th,\s*\n\s*\.till-print-lines td\s*\{[^}]*border:\s*0\.75pt solid black/);
-    expect(printCss).toMatch(/\.till-print-totals\s*\{[^}]*border:\s*1pt solid black/);
-    expect(printCss).toMatch(/\.till-print-totals\s*\{[^}]*break-inside:\s*avoid/);
-    expect(printCss).toMatch(/\.till-print-foot\s*\{[^}]*border-block-start:\s*0\.75pt solid black/);
-    expect(printCss).toMatch(/\.till-print-lines thead\s*\{[^}]*display:\s*table-header-group/);
-    expect(printCss).toMatch(/\.till-print-lines tr\s*\{[^}]*break-inside:\s*avoid/);
+    expect(documentTsx).toContain('<SalesInvoice');
+    expect(documentTsx).toContain('فاتورة A4');
+    expect(documentTsx).toContain('إيصال 80مم');
+    expect(documentTsx).toContain('طباعة الفاتورة');
+    expect(printCss).toMatch(/\.print-head\s*\{[^}]*border-block-end:\s*1\.5pt solid black/);
+    expect(printCss).toMatch(/\.print-table th,\s*\n\s*\.print-table td\s*\{[^}]*border:\s*0\.75pt solid black/);
+    expect(printCss).toMatch(/\.print-summary\s*\{[^}]*border:\s*1pt solid black/);
+    expect(printCss).toMatch(/\.print-summary\s*\{[^}]*break-inside:\s*avoid/);
+    expect(printCss).toMatch(/\.print-foot\s*\{[^}]*border-block-start:\s*0\.75pt solid black/);
+    expect(printCss).toMatch(/\.print-table thead\s*\{[^}]*display:\s*table-header-group/);
+    expect(printCss).toMatch(/\.print-table tr\s*\{[^}]*break-inside:\s*avoid/);
   });
 
   it('renders the full invoice sheet into the print portal (jsdom)', async () => {
@@ -249,29 +237,26 @@ describe('printed invoice template (@media print in pos/Document.tsx)', () => {
       />,
     );
     await screen.findAllByText('INV-000013');
-    const sheet = document.body.querySelector('.till-print');
+    const sheet = document.body.querySelector('.print-root');
     expect(sheet).toBeTruthy();
     const text = sheet!.textContent ?? '';
-    // Header: pharmacy identity, branch, invoice number, date/status line.
-    expect(sheet!.querySelector('.till-print-head')).toBeTruthy();
-    expect(sheet!.querySelector('.till-print-brand')).toBeTruthy();
+    expect(sheet!.querySelector('.print-head')).toBeTruthy();
+    expect(sheet!.querySelector('.print-brand')).toBeTruthy();
     expect(text).toContain('الصيدلية الحديثة');
     expect(text).toContain('الفرع الرئيسي');
-    expect(sheet!.querySelector('.till-print-meta')?.textContent).toContain('INV-000013');
-    // Organized line-item table with the four required columns.
-    const table = sheet!.querySelector('.till-print-lines');
+    expect(sheet!.querySelector('.print-doc')?.textContent).toContain('INV-000013');
+    const table = sheet!.querySelector('.print-table');
     expect(table?.querySelectorAll('thead th')).toHaveLength(4);
     expect(table?.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(table!.textContent).toContain('MP-1');
     expect(table!.textContent).toContain('شريط');
-    // Financial summary box: total, paid, credit and the reference sale number.
-    const totals = sheet!.querySelector('.till-print-totals');
+    const totals = sheet!.querySelector('.print-summary');
     expect(totals?.textContent).toContain('الإجمالي');
     expect(totals?.textContent).toContain('المدفوع');
     expect(totals?.textContent).toContain('الآجل');
     expect(totals?.textContent).toContain('43.00');
     expect(totals?.textContent).toContain('S-9');
-    expect(sheet!.querySelector('.till-print-foot')).toBeTruthy();
+    expect(sheet!.querySelector('.print-foot')).toBeTruthy();
   });
 });
 

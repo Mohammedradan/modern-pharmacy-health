@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { money } from '../store/model';
 import { types, ages, statuses, date, messages, inline, errorText, type Client, type Entry } from './model';
 import { Protected, Submit, Upload } from './Forms';
+import { Button } from '../ui/controls';
+import { printFilename, TreatmentQuote, usePrintJob } from '../print';
 function Conversation({
   call,
   path,
@@ -122,6 +124,7 @@ const events: Record<string, string> = {
 };
 export function Detail({ item: r, staff, can, path, call, done }: Props) {
   const [decision, set] = useState('');
+  const quotePrint = usePrintJob();
   async function act(action: string, data = {}) {
     await call(path + '/' + action, data);
     done();
@@ -197,6 +200,43 @@ export function Detail({ item: r, staff, can, path, call, done }: Props) {
       <small>
         {r.customer?.name ?? r.branchName} · {date(r.createdAt)}
       </small>
+      <Button
+        className="quiet"
+        icon="print"
+        onClick={() =>
+          quotePrint.print(printFilename('تسعيرة-علاج', r.customer?.name ?? r.branchName, r.id))
+        }
+      >
+        طباعة ملخص التسعيرة
+      </Button>
+      <TreatmentQuote
+        ref={quotePrint.ref}
+        identity={{ branchName: r.branchName ?? '' }}
+        title={types[r.requestType]}
+        status={statuses[r.status] ?? r.status}
+        date={date(r.createdAt)}
+        customer={r.customer?.name ?? r.customerName ?? undefined}
+        medicine={r.medicineName}
+        dosageQuantity={r.dosageQuantity}
+        symptoms={r.symptomsDescription}
+        duration={r.symptomDuration}
+        age={r.ageGroup ? ages[r.ageGroup] : undefined}
+        allergies={r.allergies}
+        chronic={r.chronicConditions}
+        patientNote={r.patientNote}
+        usage={r.usageInstructions}
+        lines={r.items?.map((item) => ({
+          name: item.name,
+          quantity: `${item.quantityNumerator}/${item.quantityDenominator}`,
+          alternative: item.isAlternative,
+          prescription: item.requiresPrescription,
+          dosage: item.dosageNote,
+          lineTotal: item.lineTotalMinor,
+          scale: item.scale,
+        }))}
+        total={r.quotedTotalMinor}
+        currency={r.currencyCode}
+      />
       {Object.entries({
         الدواء: r.medicineName,
         الكمية: r.dosageQuantity,

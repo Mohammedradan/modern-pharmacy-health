@@ -21,6 +21,8 @@ import { useNarrow } from '../inventory/model';
 import { Editor, type Task } from './Editor';
 import { formatDateTime } from '../lib/formatters';
 import { pageTitleForPath } from '../lib/page-titles';
+import { flushSync } from 'react-dom';
+import { printFilename, PurchaseReturn, SupplierPayment, usePrintJob } from '../print';
 import './supply.css';
 const labels = {
   bills: 'الفواتير',
@@ -128,7 +130,11 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
     [version, reload] = useState(0),
     [note, say] = useState(''),
     [task, edit] = useState<Task>(),
-    [resume, focus] = useState('');
+    [resume, focus] = useState(''),
+    [sheetPayment, setSheetPayment] = useState<Payment>(),
+    [sheetReturn, setSheetReturn] = useState<Returned>();
+  const paymentPrint = usePrintJob();
+  const returnPrint = usePrintJob();
   useEffect(() => {
     document.title = pageTitleForPath(location.pathname);
     let active = true;
@@ -480,6 +486,21 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                       label: 'الحالة',
                       cell: (p) => status(p.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'),
                     },
+                    {
+                      label: 'الإجراء',
+                      cell: (p) => (
+                        <Button
+                          className="quiet"
+                          icon="print"
+                          onClick={() => {
+                            flushSync(() => setSheetPayment(p));
+                            paymentPrint.print(printFilename('سند-صرف', p.supplier_name, branchName));
+                          }}
+                        >
+                          طباعة
+                        </Button>
+                      ),
+                    },
                   ]}
                 />
               ) : (
@@ -507,6 +528,21 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
                       label: 'الحالة',
                       cell: (r) => status(r.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'),
                     },
+                    {
+                      label: 'الإجراء',
+                      cell: (row) => (
+                        <Button
+                          className="quiet"
+                          icon="print"
+                          onClick={() => {
+                            flushSync(() => setSheetReturn(row));
+                            returnPrint.print(printFilename('مرتجع-مشتريات', row.return_number, branchName));
+                          }}
+                        >
+                          طباعة
+                        </Button>
+                      ),
+                    },
                   ]}
                 />
               )}
@@ -529,6 +565,35 @@ export function Supply({ branchId, branchName, permissions, mode }: Props) {
         )}
         {can('purchasing.supplier.read') && <a href="/app/suppliers">دليل الموردين</a>}
       </footer>
+      {sheetPayment ? (
+        <SupplierPayment
+          ref={paymentPrint.ref}
+          identity={{ branchName }}
+          status={sheetPayment.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'}
+          date={formatDateTime(sheetPayment.paid_at)}
+          supplier={sheetPayment.supplier_name}
+          method={sheetPayment.payment_method === 'cash' ? 'نقدًا' : 'تحويل بنكي'}
+          reference={sheetPayment.external_reference}
+          amount={sheetPayment.amount_minor}
+          scale={sheetPayment.currency_minor_scale}
+          currency={sheetPayment.currency_code}
+        />
+      ) : null}
+      {sheetReturn ? (
+        <PurchaseReturn
+          ref={returnPrint.ref}
+          identity={{ branchName }}
+          number={sheetReturn.return_number}
+          status={sheetReturn.status === 'posted' ? 'مرحّل' : 'قيد المعالجة'}
+          date={sheetReturn.return_date}
+          supplier={sheetReturn.supplier_name}
+          invoiceNumber={sheetReturn.invoice_number}
+          reason={sheetReturn.reason}
+          total={sheetReturn.total_minor}
+          scale={sheetReturn.currency_minor_scale}
+          currency={sheetReturn.currency_code}
+        />
+      ) : null}
       {task && (
         <Editor
           task={task}

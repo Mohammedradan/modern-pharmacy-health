@@ -509,6 +509,7 @@ function View({
         <Journal
           id={dialog.id}
           branch={branch}
+          branchName={name}
           permissions={permissions}
           close={() => open(undefined)}
           changed={done}

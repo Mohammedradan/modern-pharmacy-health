@@ -38,7 +38,7 @@ it('shows the posted receipt lines inside the purchase invoice details', async (
     <Editor branch="A" name="الفرع" task={{ kind: 'bill', bill }} can={() => true}
       close={vi.fn()} saved={vi.fn()} />,
   );
-  expect(await screen.findByText('صنف مشتريات')).toBeTruthy();
+  expect((await screen.findAllByText('صنف مشتريات')).length).toBeGreaterThan(0);
   const line = document.querySelector('.su-line');
   expect(line?.textContent).toContain('PUR-LOT-1');
   expect(line?.textContent).toContain('PUR-MAIN');

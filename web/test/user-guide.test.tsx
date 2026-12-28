@@ -226,8 +226,7 @@ describe('entry points, print CSS and design guardrails', () => {
   it('prints a clean A4 RTL sheet of permitted sections only', () => {
     const css = read('src/guide/guide.css');
     expect(css).toContain('@media print');
-    expect(css).toContain('@page');
-    expect(css).toContain('size: A4');
+    expect(css).toContain('page: guide-print');
     expect(css).toContain('.guide-print-head');
     expect(css).toContain('.staff-layout > aside');
     expect(css).toContain('.staff-layout > header');

@@ -127,6 +127,21 @@ it('shows waiting assignments without delivery actions or staff requests', async
   expect(request.mock.calls[0][0]).toMatch(/^\/courier\/assignments/);
   expect(request).toHaveBeenCalledTimes(1);
 });
+it('lets the courier print a delivery waybill from the assignments screen without loading staff order detail', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  request.mockResolvedValue(queue);
+  const user = userEvent.setup();
+  render(<Dispatch mode="courier" branchId="B" branchName="الفرع" />);
+  await user.click(await screen.findByRole('button', { name: 'طباعة بوليصة التسليم' }));
+  expect(print).toHaveBeenCalled();
+  expect(request.mock.calls.every((call) => !String(call[0]).includes('/orders/'))).toBe(true);
+  const sheet = document.body.querySelector('.print-root');
+  expect(sheet?.textContent).toContain('بوليصة تسليم');
+  expect(sheet?.textContent).toContain('ORD-001');
+  expect(sheet?.textContent).toContain('صنعاء');
+  expect(sheet?.textContent).not.toContain('ملاحظة داخلية');
+  print.mockRestore();
+});
 it('confirms failure explicitly, retrying the same action with one key', async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;

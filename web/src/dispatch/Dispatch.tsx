@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination } from '../ui/data';
 import { statuses, statusLabel } from '../orders';
@@ -18,7 +18,8 @@ import {
   type Queue,
   type Row,
 } from './model';
-import { OrderDialog, Contact, type Selection } from './OrderDialog';
+import { OrderDialog, Contact, queueWaybillProps, type Selection } from './OrderDialog';
+import { CourierWaybill, printFilename, usePrintJob } from '../print';
 import './dispatch.css';
 import { useSearchIntent } from '../search/intent';
 import { formatNumber } from '../lib/formatters';
@@ -42,6 +43,10 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     [notice, say] = useState(''),
     [selection, select] = useState<Selection>();
   const [pending, wait] = useState(true);
+  const waybillPrint = usePrintJob();
+  const [waybillRow, setWaybillRow] = useState<Row>();
+  const [waybillTick, setWaybillTick] = useState(0);
+  const pendingWaybill = useRef(false);
   const canViewBranchQueue = courier && permissions.includes('orders.read');
   const [scope, setScope] = useState<'mine' | 'branch'>('mine');
   useEffect(() => { if (searchIntent) set((current) => ({ ...current, search: searchIntent, page: 1 })); }, [searchIntent, searchIntentRevision]);
@@ -98,6 +103,17 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
     ? courier && scope === 'mine' ? 'لا توجد مهام تطابق البحث أو التصفية الحالية.' : 'لا توجد طلبات تطابق البحث أو التصفية الحالية.'
     : courier && scope === 'mine' ? 'لا توجد مهام توصيل مسندة إليك حاليًا.' : 'لا توجد طلبات في هذا الفرع حاليًا.';
   const details = (row: Row) => select({ row, action: undefined });
+  function printWaybill(row: Row) {
+    pendingWaybill.current = true;
+    setWaybillRow(row);
+    setWaybillTick((n) => n + 1);
+  }
+  const printWaybillSheet = waybillPrint.print;
+  useLayoutEffect(() => {
+    if (!pendingWaybill.current || !waybillRow) return;
+    pendingWaybill.current = false;
+    printWaybillSheet(printFilename('بوليصة', waybillRow.orderNumber, branchName));
+  }, [waybillTick, waybillRow, branchName, printWaybillSheet]);
   return (
     <div className={'dispatch-page ui-page-grid ' + mode}>
       <div className="dispatch-head">
@@ -220,24 +236,27 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
                         address={row.address}
                         notes={row.notes}
                       />
+                      <div className="dispatch-actions">
+                        <Button className="quiet" icon="print" onClick={() => printWaybill(row)}>
+                          طباعة بوليصة التسليم
+                        </Button>
+                        {row.status === 'dispatched' ? (
+                          <Button onClick={() => select({ row, action: 'deliver' })}>
+                            {actions.deliver}
+                          </Button>
+                        ) : null}
+                      </div>
                       {row.status === 'dispatched' ? (
-                        <>
-                          <div className="dispatch-actions">
-                            <Button onClick={() => select({ row, action: 'deliver' })}>
-                              {actions.deliver}
-                            </Button>
-                          </div>
-                          <div
-                            className="dispatch-danger-zone dispatch-courier-danger"
-                            role="group"
-                            aria-label="منطقة الإجراءات الحساسة"
-                          >
-                            <span className="dispatch-danger-zone-label">منطقة إجراءات حساسة</span>
-                            <Button className="negative" onClick={() => select({ row, action: 'fail' })}>
-                              {actions.fail}
-                            </Button>
-                          </div>
-                        </>
+                        <div
+                          className="dispatch-danger-zone dispatch-courier-danger"
+                          role="group"
+                          aria-label="منطقة الإجراءات الحساسة"
+                        >
+                          <span className="dispatch-danger-zone-label">منطقة إجراءات حساسة</span>
+                          <Button className="negative" onClick={() => select({ row, action: 'fail' })}>
+                            {actions.fail}
+                          </Button>
+                        </div>
                       ) : (
                         <small>تتاح إجراءات التسليم بعد إطلاق الطلب من الفرع.</small>
                       )}
@@ -394,6 +413,9 @@ export function Dispatch({ viewerId, mode, branchName, branchId, permissions = [
           </>
         )}
       </section>
+      {waybillRow ? (
+        <CourierWaybill ref={waybillPrint.ref} {...queueWaybillProps(waybillRow, branchName)} />
+      ) : null}
       {selection && (
         <OrderDialog
           selection={selection}

@@ -138,7 +138,7 @@ it('shows the precise quote without linking customers to a legacy screen', async
     />,
   );
   await screen.findByText('إرسال الرسالة');
-  expect(screen.getByText('90,071,992,547,409.93 ر.ي')).toBeTruthy();
+  expect(screen.getAllByText('90,071,992,547,409.93 ر.ي').length).toBeGreaterThan(0);
   expect(screen.queryByRole('link')).toBeNull();
 });
 it('polls new conversation messages every 10 seconds and pauses while the page is hidden', async () => {

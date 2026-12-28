@@ -184,3 +184,54 @@ it('marks the optional communication step current and hides the stepper without 
   });
   expect(screen.queryByText('مراحل معالجة طلب العلاج')).toBeNull();
 });
+
+it('lets the pharmacist print a treatment quote summary without internal pharmacist notes', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  let emitDetail: ((request: unknown) => void) | undefined;
+  start.mockResolvedValue(undefined);
+  createBoard.mockImplementation((options: { onDetail?: (request: unknown) => void }) => {
+    emitDetail = options.onDetail;
+    return { start, destroy, state: { filter: 'all' } };
+  });
+
+  render(<TreatmentReviewWorkspace staff={staff} />);
+  await waitFor(() => expect(createBoard).toHaveBeenCalledOnce());
+
+  await act(async () => {
+    emitDetail?.({
+      id: 'req-print',
+      status: 'quoted',
+      requestType: 'medicine_name',
+      createdAt: '2026-06-01T09:00:00.000Z',
+      customerName: 'سارة',
+      medicineName: 'أيبوبروفين',
+      patientNote: 'يفضّل شراب',
+      pharmacistNotes: 'لا تُطبع هذه الملاحظة الداخلية',
+      usageInstructions: 'ملعقة كل 8 ساعات',
+      quotedTotalMinor: '2000',
+      currencyCode: 'YER',
+      items: [
+        {
+          name: 'أيبوبروفين شراب',
+          quantityNumerator: '1',
+          quantityDenominator: '1',
+          lineTotalMinor: '2000',
+          scale: 2,
+          isAlternative: false,
+          requiresPrescription: false,
+        },
+      ],
+    });
+  });
+
+  fireEvent.click(await screen.findByRole('button', { name: 'طباعة ملخص التسعيرة' }));
+  expect(print).toHaveBeenCalled();
+  const sheet = document.body.querySelector('.print-root');
+  expect(sheet?.textContent).toContain('ملخص تسعيرة علاج');
+  expect(sheet?.textContent).toContain('سارة');
+  expect(sheet?.textContent).toContain('يفضّل شراب');
+  expect(sheet?.textContent).toContain('ملعقة كل 8 ساعات');
+  expect(sheet?.textContent).not.toContain('لا تُطبع هذه الملاحظة الداخلية');
+  expect(sheet?.textContent).not.toContain('رد الصيدلي');
+  print.mockRestore();
+});

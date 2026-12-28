@@ -9,6 +9,7 @@ import { pageTitleForPath } from './lib/page-titles';
 import './style.css';
 import './ui/components.css';
 import './boot.css';
+import './print/print.css';
 
 /**
  * Route roots are resolved lazily so the access screen never downloads the

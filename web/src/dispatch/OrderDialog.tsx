@@ -27,7 +27,65 @@ import {
   type Rights,
   type Row,
 } from './model';
+import { CourierWaybill, OrderSummary, printFilename, usePrintJob, type OrderPrintProps } from '../print';
 export type Selection = { row: Row; action: Action | undefined };
+
+function collectAmount(order: Order): { amount: string; currency: string } | null {
+  let sum = 0n;
+  let currency: string | undefined;
+  for (const line of order.lines) {
+    if (line.quotedUnitPriceMinor == null || line.enteredQuantityDenominator !== '1') return null;
+    sum += BigInt(line.quotedUnitPriceMinor) * BigInt(line.enteredQuantityNumerator);
+    currency = line.currencyCode;
+  }
+  if (!currency || !order.lines.length) return null;
+  return { amount: String(sum), currency };
+}
+
+function orderPrintProps(order: Order, branchName: string, row: Row): OrderPrintProps {
+  const collect = collectAmount(order);
+  return {
+    identity: { branchName },
+    number: order.order_number,
+    status: statusLabel(order.status),
+    date: formatOrderMoment(order.submitted_at),
+    method: methodName(order.delivery_method),
+    customer: order.contact_name,
+    phone: order.contact_phone,
+    address: order.delivery_address ?? row.address,
+    deliveryNotes: order.delivery_notes,
+    courier: order.fulfillment?.courierName,
+    lines: order.lines.map((line) => ({
+      id: line.id,
+      name: line.name,
+      sku: line.sku,
+      unit: line.unit,
+      quantity: quantity(line.enteredQuantityNumerator, line.enteredQuantityDenominator),
+      unitPrice: line.quotedUnitPriceMinor,
+      currency: line.currencyCode,
+    })),
+    scale: order.scale,
+    collect: collect?.amount,
+    collectCurrency: collect?.currency,
+  };
+}
+
+/** Courier assignments cannot GET /orders/:id — paper uses only queue-row fields. */
+export function queueWaybillProps(row: Row, branchName: string): OrderPrintProps {
+  return {
+    identity: { branchName },
+    number: row.orderNumber,
+    status: statusLabel(row.status),
+    date: formatOrderMoment(row.sortAt),
+    method: methodName(row.deliveryMethod),
+    customer: row.contactName,
+    phone: row.contactPhone,
+    address: row.address,
+    deliveryNotes: row.notes,
+    lines: [],
+    scale: 2,
+  };
+}
 export function Contact({
   name,
   phone,
@@ -682,6 +740,8 @@ export function OrderDialog({
 }: Props) {
   const [write] = useState(() => writer(branchId)),
     guard = useUnsavedGuard();
+  const orderPrint = usePrintJob();
+  const waybillPrint = usePrintJob();
   const [action, choose] = useState<Action | undefined>(outcome),
     [order, show] = useState<Order>(),
     [roster, list] = useState<Courier[]>(),
@@ -782,7 +842,10 @@ export function OrderDialog({
   const viewActions = order && !action ? available(order, rights) : [];
   const operationalActions = viewActions.filter((a) => !dangerActions.includes(a));
   const sensitiveActions = viewActions.filter((a) => dangerActions.includes(a));
-  const footer = action || viewActions.length > 0 ? (
+  const isDelivery = (order?.delivery_method ?? row.deliveryMethod) === 'delivery';
+  const waybillReady = isDelivery && Boolean(order || action);
+  const canPrint = Boolean((order && !action) || waybillReady);
+  const footer = action || viewActions.length > 0 || canPrint ? (
     <>
       {sensitiveActions.length > 0 && (
         <div
@@ -849,6 +912,28 @@ export function OrderDialog({
             </Button>
           ))
         )}
+        {!action && order ? (
+          <Button
+            className="quiet"
+            icon="print"
+            onClick={() => orderPrint.print(printFilename('طلب', order.order_number, branchName))}
+          >
+            طباعة ملخص الطلب
+          </Button>
+        ) : null}
+        {waybillReady ? (
+          <Button
+            className="quiet"
+            icon="print"
+            onClick={() =>
+              waybillPrint.print(
+                printFilename('بوليصة', order?.order_number ?? row.orderNumber, branchName),
+              )
+            }
+          >
+            طباعة بوليصة التسليم
+          </Button>
+        ) : null}
       </DialogActions>
     </>
   ) : undefined;
@@ -1067,6 +1152,15 @@ export function OrderDialog({
           !error && <Notice kind="loading">تحميل الطلب…</Notice>
         )}
         {error && <Notice kind="error">{error}</Notice>}
+        {order && !action ? (
+          <OrderSummary ref={orderPrint.ref} {...orderPrintProps(order, branchName, row)} />
+        ) : null}
+        {waybillReady ? (
+          <CourierWaybill
+            ref={waybillPrint.ref}
+            {...(order ? orderPrintProps(order, branchName, row) : queueWaybillProps(row, branchName))}
+          />
+        ) : null}
     </DialogFrame>
   );
 }

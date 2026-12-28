@@ -826,9 +826,8 @@ span.reports-cat-swatch.reports-cat-8 { background: var(--muted); }
     font-size: 9pt;
   }
 
-  @page {
-    size: A4;
-    margin: 12mm;
+  .reports {
+    page: reports-print;
   }
 
   .reports-charts {
