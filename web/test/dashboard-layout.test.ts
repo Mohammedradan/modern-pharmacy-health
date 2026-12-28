@@ -72,7 +72,9 @@ describe('responsive dashboard composition', () => {
   });
 
   it('distributes the attention strip evenly (4 / 2×2 / 1) with no empty cells', () => {
-    expect(overviewCss).toMatch(/\.dashboard-attention-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(0,\s*1fr\)\)/);
+    // Cards keep a 240px floor: tracks never shrink until Arabic words break
+    // letter-by-letter on medium screens (~900–1250px).
+    expect(overviewCss).toMatch(/\.dashboard-attention-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*240px\),\s*1fr\)\)/);
     expect(overviewCss).toMatch(/@media \(max-width:\s*991px\)[\s\S]*?\.dashboard-attention-grid\s*\{[^}]*minmax\(min\(100%,\s*280px\),\s*1fr\)/);
     expect(overviewCss).toMatch(/\.dashboard-attention-grid\s*>\s*a:last-child:nth-child\(odd\)\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
     expect(overviewCss).toMatch(/@media \(max-width:\s*739px\)[\s\S]*?\.dashboard-attention-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);

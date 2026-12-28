@@ -120,6 +120,19 @@
 }
 .ui-table td {
   padding-block: 5px;
+  /* Table text wraps at word boundaries only: «anywhere»-style breaking let
+     Arabic words split letter-by-letter and squeezed action buttons into
+     «التفا / صيل» inside narrow percentage columns. */
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* Action buttons and status badges inside any DataTable cell keep one whole
+   line; containers wrap them to the next row instead of splitting mid-word. */
+.ui-table .ui-button,
+.ui-table .status {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .cell-label {
   display: none;

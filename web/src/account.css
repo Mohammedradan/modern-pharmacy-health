@@ -2,7 +2,13 @@ header .branch {
   display: flex;
   padding: 0;
   gap: var(--s-xs);
-  min-width: 0;
+  /* Fixed band (140–240px, never shrunk) so the active branch name renders
+     whole — percentage max-widths computed against the narrow .account-area
+     container and clipped it to «ال…» despite free header space. */
+  flex: none;
+  min-width: 140px;
+  max-width: 240px;
+  white-space: nowrap;
 }
 .branch span {
   white-space: nowrap;
@@ -268,7 +274,9 @@ header .account[aria-expanded='true'] > svg:last-child {
 @media (max-width: 991px) {
   header { gap: var(--s2); }
   header .search { max-width: min(44vw, 380px); }
-  header .branch { max-width: min(38vw, 210px); }
+  /* Tablet cap (matches the shell band in style.css): re-declared here at
+     header-level specificity so the 240px desktop band above yields. */
+  header .branch { max-width: 180px; }
   .account-area { gap: var(--s-xs); }
 }
 @media (max-width: 740px) {
