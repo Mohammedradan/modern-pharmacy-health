@@ -131,6 +131,7 @@ export function safeReturnTo(value, pages) {
   if (path === '/app/inventory' && list.some(page => page.path === '/inventory.html')) return value;
   if (path === '/app/catalog' && list.some(page => page.path === '/catalog-browser.html')) return value;
   if (path === '/app/dashboard' && list.includes(dashboard)) return value;
+  if (path === '/app/guide' && list.includes(dashboard)) return value;
   return list.some(page => page.path === path) ? value : '';
 }
 

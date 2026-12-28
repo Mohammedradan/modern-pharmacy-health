@@ -45,6 +45,7 @@ const Catalog = lazy(() => import('../catalog/Catalog').then((m) => ({ default: 
 const Categories = lazy(() => import('../management/Categories').then((m) => ({ default: m.Categories })));
 const Entities = lazy(() => import('../management/Entities').then((m) => ({ default: m.Entities })));
 const Publishing = lazy(() => import('../management/Publishing').then((m) => ({ default: m.Publishing })));
+const Guide = lazy(() => import('../guide/Guide').then((m) => ({ default: m.Guide })));
 
 function Navigation({ pages }: { pages: Page[] }) {
   const groups = groupNavigation(pages);
@@ -119,6 +120,14 @@ function Navigation({ pages }: { pages: Page[] }) {
           );
         })}
       </div>
+      <a
+        className={location.pathname === '/app/guide' ? 'current' : undefined}
+        href="/app/guide"
+        aria-current={location.pathname === '/app/guide' ? 'page' : undefined}
+      >
+        <Icon name="info" />
+        دليل الاستخدام
+      </a>
     </nav>
   );
 }
@@ -140,9 +149,22 @@ function Dashboard({
   pathname: string;
 }) {
   const { adminRoute, supportRoute, reviewRoute, booksRoute, posRoute, supplyRoute, dispatchRoute,
-    teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute } = getRoutes(pathname);
+    teamRoute, directoryRoute, catalogRoute, inventoryRoute, managementRoute, guideRoute } = getRoutes(pathname);
   const feature = adminRoute || supportRoute || reviewRoute || booksRoute || posRoute || supplyRoute ||
     dispatchRoute || teamRoute || directoryRoute || catalogRoute || inventoryRoute || managementRoute;
+  if (guideRoute) {
+    return (
+      <Suspense fallback={<Notice kind="loading">تحميل الدليل…</Notice>}>
+        <Guide
+          permissions={workspace.permissions ?? []}
+          activeBranchId={workspace.activeBranchId}
+          role={workspace.role}
+          branchName={workspace.branches.find((b) => b.id === workspace.activeBranchId)?.name}
+          viewerName={workspace.name}
+        />
+      </Suspense>
+    );
+  }
   if (workspace.contextError) return <section className="panel" role="alert"><h1>تعذّر تحميل سياق الفرع</h1><Notice kind="error">تعذّر التحقق من الفرع الحالي. لن نعرض ملخصًا أو بيانات فرع سابق.</Notice><Button icon="refresh" onClick={refresh}>إعادة المحاولة</Button></section>;
   if (teamRoute === 'branches' || (feature && (workspace.activeBranchId || managementRoute))) {
     const menu = workspace.pages;
@@ -463,8 +485,9 @@ export function App() {
   const workspace = loaded.workspace;
   const navigate = (target: URL, source: HTMLAnchorElement) => {
     const route = getRoutes(target.pathname);
-    const staffRoute = target.pathname === '/app/dashboard' || Object.values(route).some(Boolean);
-    if (!staffRoute || !workspace.pages.some((p) => p.path === target.pathname)) return false;
+    const staffRoute = target.pathname === '/app/dashboard' || target.pathname === '/app/guide' || Object.values(route).some(Boolean);
+    if (!staffRoute) return false;
+    if (target.pathname !== '/app/dashboard' && target.pathname !== '/app/guide' && !workspace.pages.some((p) => p.path === target.pathname)) return false;
     const continueNavigation = () => {
       setSearchIntent(target.pathname, source.dataset.searchTerm, workspace.viewerId, workspace.activeBranchId);
       if (target.pathname + target.search + target.hash === url) {
@@ -494,7 +517,7 @@ export function App() {
       routeKey={url}
       toolbar={<><OmniSearch key={'search:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={workspace} enabled={!pending && !error} /><NotificationCenter key={'notifications:' + workspace.viewerId + ':' + workspace.activeBranchId} workspace={live} enabled={!pending && !error} /><AccountControls profile={workspace} refresh={refresh} /></>}
     >
-      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} live={live} refresh={refresh} sync={() => { invalidateSummaryCache(); reloadQuietly.current(); }} updated={attempt > 0} pathname={pathname} />}
+      {error ? <><Notice kind="error">تعذّر تحميل بيانات الفرع. تحقق من الاتصال والصلاحيات.</Notice><Button onClick={refresh}>إعادة المحاولة</Button></> : pending ? <Notice kind="loading">جارٍ تحميل القسم…</Notice> : pathname !== '/app/dashboard' && pathname !== '/app/guide' && !workspace.pages.some((page) => page.path === pathname) ? <section className="panel route-not-found" role="status"><h1>الصفحة غير موجودة</h1><p>الرابط غير معروف أو لم يعد متاحًا لهذا الإصدار.</p><a href="/app/dashboard">العودة إلى الرئيسية</a></section> : <Dashboard workspace={workspace} live={live} refresh={refresh} sync={() => { invalidateSummaryCache(); reloadQuietly.current(); }} updated={attempt > 0} pathname={pathname} />}
     </StaffLayout>
   );
 }
