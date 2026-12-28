@@ -314,11 +314,6 @@
 }
 
 @media print {
-  @page {
-    size: A4;
-    margin: 14mm;
-  }
-
   :root {
     color-scheme: light;
   }
@@ -351,6 +346,10 @@
     padding: 0;
     inline-size: 100%;
     background: white;
+  }
+
+  .user-guide {
+    page: guide-print;
   }
 
   .user-guide,

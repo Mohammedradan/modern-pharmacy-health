@@ -24,6 +24,7 @@ import {
 } from './model';
 import { formatNumber } from '../lib/formatters';
 import { Entry, FinanceForm, LineForm, Field } from './Forms';
+import { GoodsReceipt, PurchaseInvoice, printFilename, usePrintJob } from '../print';
 export type Task =
   | { kind: 'new' | 'invoice' }
   | { kind: 'receipt' | 'line'; receipt: Receipt }
@@ -73,6 +74,8 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
     [lines, setLines] = useState<InvoiceLine[]>(),
     [linesError, failLines] = useState(''),
     guard = useUnsavedGuard();
+  const receiptPrint = usePrintJob();
+  const billPrint = usePrintJob();
   const kind = step.kind,
     b = 'bill' in step ? step.bill : null,
     r = 'receipt' in step ? step.receipt : null;
@@ -289,6 +292,24 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
               رجوع
             </Button>
           </DialogActions>
+        ) : kind === 'receipt' && r ? (
+          <DialogActions>
+            <Button
+              icon="print"
+              onClick={() => receiptPrint.print(printFilename('سند-استلام', r.number, name))}
+            >
+              طباعة السند
+            </Button>
+          </DialogActions>
+        ) : kind === 'bill' && b && lines ? (
+          <DialogActions>
+            <Button
+              icon="print"
+              onClick={() => billPrint.print(printFilename('فاتورة-مشتريات', b.invoice_number, name))}
+            >
+              طباعة الفاتورة
+            </Button>
+          </DialogActions>
         ) : undefined
       }
       onClose={close}
@@ -307,6 +328,66 @@ export function Editor({ branch, name, stock, task, can, close, saved }: Props) 
           سند <bdi>{r.number}</bdi> · {r.status === 'draft' ? 'مسودة' : 'مرحّل'}
         </p>
       )}
+      {kind === 'receipt' && r && stock ? (
+        <GoodsReceipt
+          ref={receiptPrint.ref}
+          identity={{ branchName: name }}
+          number={r.number}
+          status={r.status === 'draft' ? 'مسودة' : 'مرحّل'}
+          date={r.receivedAt.slice(0, 10)}
+          source={sources[r.source] ?? r.source}
+          reference={r.reference}
+          draft={r.status === 'draft'}
+          lines={r.lines.map((l) => {
+            const accepted =
+              BigInt(l.quantity) > BigInt(l.rejected)
+                ? String(BigInt(l.quantity) - BigInt(l.rejected))
+                : '0';
+            const unit = baseCost(l.cost, stock.currency.minorUnitScale);
+            return {
+              id: l.id,
+              name: l.name,
+              sku: l.sku,
+              batch: l.batch,
+              expiry: l.expiry,
+              accepted,
+              rejected: l.rejected,
+              cost: unit,
+              total: String(BigInt(accepted) * BigInt(unit)),
+            };
+          })}
+          scale={stock.currency.minorUnitScale}
+          currency={stock.currency.code}
+          total={String(receiptImpact(r, stock.currency.minorUnitScale).valueMinor)}
+        />
+      ) : null}
+      {kind === 'bill' && b && lines ? (
+        <PurchaseInvoice
+          ref={billPrint.ref}
+          identity={{ branchName: name }}
+          number={b.invoice_number}
+          status={b.status === 'posted' ? 'مرحّلة' : b.status}
+          date={b.invoice_date}
+          due={b.due_date}
+          supplier={b.supplier_name}
+          lines={lines.map((l) => ({
+            id: l.id,
+            name: l.product_name,
+            sku: l.sku,
+            batch: l.batch_number,
+            expiry: l.expiry_date,
+            accepted: String(BigInt(l.quantity_base) - BigInt(l.rejected_base)),
+            rejected: l.rejected_base,
+            cost: baseCost(l.unit_cost_scaled, b.currency_minor_scale),
+          }))}
+          scale={b.currency_minor_scale}
+          currency={b.currency_code}
+          total={b.total_minor}
+          paid={b.paid_minor}
+          returned={b.returned_minor}
+          outstanding={b.outstanding_minor}
+        />
+      ) : null}
       <div hidden={!!plan}>
         {content}
         {step !== task && (

@@ -140,7 +140,7 @@ describe('reports print contract', () => {
   });
 
   it('uses paper units, avoids split rows and repeats the table header', () => {
-    expect(printCss).toMatch(/@page \{\s*size:\s*A4;\s*margin:\s*12mm;/);
+    expect(printCss).toMatch(/page:\s*reports-print/);
     expect(printCss).toMatch(/font-size:\s*[\d.]+pt/);
     expect(printCss).toMatch(/padding:\s*[\d.]+mm [\d.]+mm/);
     expect(rule(printCss, '.reports tr')).toMatch(/break-inside:\s*avoid/);

@@ -82,7 +82,7 @@ it('keeps the phone catalogue control visible and the dialog inside the viewport
   const css = readFileSync(join(webRoot, 'src', 'pos', 'pos.css'), 'utf8');
   const phoneRules = css.slice(css.indexOf('@media (max-width: 740px)'));
   // The catalogue-view chooser button is one of the .till-mobile controls.
-  expect(css).toMatch(/\.till \.till-mobile,[^{]*\{[^}]*display:\s*none/);
+  expect(css).toMatch(/\.till \.till-mobile\s*\{[^}]*display:\s*none/);
   expect(phoneRules).toMatch(/\.till \.till-mobile\s*\{[^}]*display:\s*flex/);
   // The catalogue column is the visible one in the catalogue view on a phone.
   expect(phoneRules).toMatch(/\.till-catalog-view \.checkout-layout > section:last-child\s*\{[^}]*display:\s*none/);

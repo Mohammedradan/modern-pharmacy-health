@@ -28,6 +28,7 @@ import {
   reverseReason,
   type DraftLine,
 } from './journal-draft';
+import { JournalVoucher, printFilename, usePrintJob } from '../print';
 
 const rules: Record<string, string> = {
   JOURNAL_UNBALANCED: 'القيد غير متوازن: يجب أن يتساوى المدين والدائن.',
@@ -75,6 +76,7 @@ function today() {
 // ---- Journal details ----------------------------------------------------------------
 export function Journal({
   branch,
+  branchName,
   id,
   permissions,
   close,
@@ -84,6 +86,7 @@ export function Journal({
   open,
 }: {
   branch: string;
+  branchName: string;
   id: string;
   permissions: string[];
   close: () => void;
@@ -98,6 +101,7 @@ export function Journal({
     [busy, wait] = useState(false),
     [copied, copy] = useState(false),
     [write] = useState(() => writer(branch));
+  const journalPrint = usePrintJob();
   useEffect(() => {
     let live = true;
     details(branch, id).then(
@@ -190,6 +194,14 @@ export function Journal({
                 عكس القيد
               </Button>
             )}
+            <Button
+              className="quiet"
+              icon="print"
+              disabled={busy}
+              onClick={() => journalPrint.print(printFilename('قيد', j.journal_number, branchName))}
+            >
+              طباعة القيد
+            </Button>
             <DialogCancel disabled={busy}>إغلاق</DialogCancel>
           </DialogActions>
         ) : undefined
@@ -312,6 +324,27 @@ export function Journal({
               </tfoot>
             </table>
           </div>
+          {j ? (
+            <JournalVoucher
+              ref={journalPrint.ref}
+              identity={{ branchName }}
+              number={j.journal_number}
+              status={state === 'draft' ? 'مسودة' : state === 'reversed' ? 'معكوس' : 'مرحّل'}
+              date={j.posting_date}
+              description={localizeJournalDescription(j.description)}
+              source={sourceText}
+              draft={state === 'draft'}
+              lines={j.lines.map((l) => ({
+                accountCode: l.account_code,
+                accountName: l.account_name,
+                memo: l.memo ? localizeJournalDescription(l.memo) : undefined,
+                debit: l.debit_base_minor !== '0' ? fmt(l.debit_base_minor) : '—',
+                credit: l.credit_base_minor !== '0' ? fmt(l.credit_base_minor) : '—',
+              }))}
+              debitTotal={fmt(String(totalDebit))}
+              creditTotal={fmt(String(totalCredit))}
+            />
+          ) : null}
           <div className="books-journal-cards">
             {j.lines.map((l, i) => (
               <div className="books-journal-card" key={i}>

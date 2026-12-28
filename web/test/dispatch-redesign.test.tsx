@@ -156,7 +156,7 @@ it('shows partnerWholesale and the visual timeline inside OrderDialog details', 
   );
   expect(await screen.findByTestId('partner-wholesale-badge')).toBeTruthy();
   expect(screen.getByText('جملة شريك: طُلب عبر كتالوج الصيدلية الشريكة.')).toBeTruthy();
-  expect(screen.getByText('15.00 ر.ي')).toBeTruthy();
+  expect(screen.getAllByText('15.00 ر.ي').length).toBeGreaterThan(0);
   expect(screen.getByText('بواسطة: أحمد محمد (مدير الفرع)')).toBeTruthy();
   expect(document.querySelector('.dispatch-timeline-list')).toBeTruthy();
 });

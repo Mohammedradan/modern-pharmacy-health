@@ -1,0 +1,303 @@
+/* Named pages only — never a nameless @page rule in this project. */
+@page print-a4-portrait {
+  size: A4 portrait;
+  margin: 14mm 12mm;
+}
+
+@page print-a4-landscape {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@page print-thermal-80mm {
+  size: 80mm auto;
+  margin: 4mm 3mm;
+}
+
+@page guide-print {
+  size: A4;
+  margin: 14mm;
+}
+
+@page reports-print {
+  size: A4;
+  margin: 12mm;
+}
+
+.print-root {
+  display: none;
+}
+
+.print-root[data-print-size='a4-portrait'] {
+  page: print-a4-portrait;
+}
+
+.print-root[data-print-size='a4-landscape'] {
+  page: print-a4-landscape;
+}
+
+.print-root[data-print-size='thermal-80mm'] {
+  page: print-thermal-80mm;
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    background: white;
+    color: black;
+  }
+
+  /* Only when a dedicated paper portal is on the body. Guide, reports and
+     other in-place sheets keep printing when no .print-root is mounted. */
+  body:has(> .print-root) > *:not(.print-root) {
+    display: none !important;
+  }
+
+  .print-root:not([data-print-active]) {
+    display: none !important;
+  }
+
+  /* PrintShell stays `hidden` on screen. UA `[hidden] { display: none !important }`
+     would otherwise print a blank page — beat it with an explicit [hidden] rule. */
+  .print-root[data-print-active][hidden],
+  .print-root[data-print-active] {
+    display: block !important;
+    direction: rtl;
+    background: white;
+    color: black;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+
+  .print-root[data-print-active] * {
+    color: black !important;
+    box-shadow: none !important;
+  }
+
+  .print-root[data-print-size='thermal-80mm'][data-print-active] {
+    font-size: 9pt;
+    max-inline-size: 72mm;
+  }
+
+  .print-watermark {
+    position: fixed;
+    inset-block-start: 36%;
+    inset-inline-start: 8%;
+    font-size: 42pt;
+    font-weight: 800;
+    opacity: 0.08;
+    transform: rotate(-24deg);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .print-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s3);
+    border-block-end: 1.5pt solid black;
+    padding-block-end: 10pt;
+    margin-block-end: 12pt;
+  }
+
+  .print-brand {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s2);
+    min-inline-size: 0;
+  }
+
+  .print-brand svg {
+    inline-size: 18pt;
+    block-size: 18pt;
+    flex: none;
+  }
+
+  .print-brand strong {
+    display: block;
+    font-size: 14pt;
+    font-weight: 800;
+  }
+
+  .print-brand small {
+    display: block;
+    margin-block-start: 2pt;
+    font-size: 9.5pt;
+  }
+
+  .print-doc h2 {
+    margin: 0 0 2pt;
+    font-size: 13pt;
+    font-weight: 800;
+  }
+
+  .print-doc small {
+    display: block;
+    font-size: 9.5pt;
+  }
+
+  .print-customer {
+    margin: 0 0 10pt;
+    font-weight: 700;
+  }
+
+  .print-badge {
+    display: inline-block;
+    margin-block-start: 4pt;
+    border: 0.75pt solid black;
+    padding: 1pt 6pt;
+    font-size: 8pt;
+    font-weight: 700;
+    print-color-adjust: exact;
+  }
+
+  .print-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4pt var(--s3);
+    margin: 0 0 10pt;
+  }
+
+  .print-meta > div {
+    min-inline-size: 0;
+  }
+
+  .print-meta dt {
+    font-size: 8pt;
+    font-weight: 700;
+  }
+
+  .print-meta dd {
+    margin: 0;
+    font-size: 10pt;
+  }
+
+  .print-table {
+    inline-size: 100%;
+    margin-block-end: 14pt;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 0.75pt solid black;
+    padding: 5pt 7pt;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .print-table thead {
+    display: table-header-group;
+  }
+
+  .print-table thead th {
+    font-weight: 800;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+  }
+
+  .print-table tbody th {
+    font-weight: 700;
+  }
+
+  .print-table tbody th small {
+    display: block;
+    margin-block-start: 1pt;
+    font-size: 8.5pt;
+    font-weight: 400;
+  }
+
+  .print-table .print-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .print-table tfoot th,
+  .print-table tfoot td {
+    font-weight: 800;
+  }
+
+  .print-table bdi {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-summary {
+    inline-size: 62%;
+    margin-inline-start: auto;
+    border: 1pt solid black;
+    padding: 8pt 10pt;
+    break-inside: avoid;
+  }
+
+  .print-summary-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding-block: 2.5pt;
+    font-size: 10pt;
+  }
+
+  .print-summary-row.print-total {
+    border-block-start: 1pt solid black;
+    font-size: 11.5pt;
+    font-weight: 800;
+  }
+
+  .print-signs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(28mm, 1fr));
+    gap: var(--s3);
+    margin-block-start: 18pt;
+    break-inside: avoid;
+  }
+
+  .print-sign {
+    border-block-start: 0.75pt solid black;
+    padding-block-start: 6pt;
+    min-block-size: 18pt;
+    font-size: 9pt;
+    text-align: center;
+  }
+
+  .print-foot {
+    margin-block-start: 14pt;
+    border-block-start: 0.75pt solid black;
+    padding-block-start: 8pt;
+    font-size: 8.5pt;
+  }
+
+  .print-root[data-print-size='thermal-80mm'] .print-head {
+    flex-direction: column;
+    gap: var(--s1);
+  }
+
+  .print-root[data-print-size='thermal-80mm'] .print-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .print-root[data-print-size='thermal-80mm'] .print-summary {
+    inline-size: 100%;
+  }
+
+  .print-root[data-print-size='thermal-80mm'] .print-signs {
+    display: none;
+  }
+
+  .print-root[data-print-size='thermal-80mm'] .print-table th,
+  .print-root[data-print-size='thermal-80mm'] .print-table td {
+    padding: 3pt 4pt;
+    font-size: 8.5pt;
+  }
+}
