@@ -18,6 +18,7 @@ import {
 } from './model';
 import './catalog.css';
 import { useSearchIntent } from '../search/intent';
+import { exportToCsv } from '../export';
 
 const sections = { products: 'الأصناف', categories: 'التصنيفات', units: 'الوحدات' };
 const actions = { products: 'إضافة صنف', categories: 'إضافة تصنيف', units: 'إضافة وحدة' };
@@ -142,6 +143,43 @@ export function Catalog({ workspace, branchId }: { workspace: Workspace; branchI
             <Icon name="pin" />
             {access.branchName}
           </small>
+        </div>
+        <div className="export-print-toolbar">
+          <Button
+            className="quiet"
+            icon="download"
+            disabled={!tax || !!taxError || busy}
+            onClick={() => {
+              if (!tax) return;
+              const today = new Date().toISOString().slice(0, 10);
+              if (section === 'products') {
+                exportToCsv({
+                  title: '\u062F\u0644\u064A\u0644 \u0627\u0644\u0623\u0635\u0646\u0627\u0641',
+                  metadata: [{ label: '\u0627\u0644\u0641\u0631\u0639', value: access.branchName }],
+                  columns: ['\u0627\u0644\u0631\u0645\u0632', '\u0627\u0644\u0635\u0646\u0641', '\u0627\u0644\u062A\u0635\u0646\u064A\u0641', '\u0627\u0644\u0648\u062D\u062F\u0629', '\u0627\u0644\u062A\u062A\u0628\u0639', '\u0627\u0644\u0648\u0635\u0641\u0629', '\u0627\u0644\u062D\u0627\u0644\u0629'],
+                  rows: rows.map((r) => [r.sku, r.name, categoryName(r.categoryId), tax.units.find((u) => u.id === r.baseUnitId)?.name ?? '\u2014', policies[r.trackingPolicy], r.requiresPrescription ? '\u0645\u0637\u0644\u0648\u0628\u0629' : '\u063A\u064A\u0631 \u0645\u0637\u0644\u0648\u0628\u0629', r.isActive ? '\u0646\u0634\u0637' : '\u0645\u0648\u0642\u0648\u0641']),
+                }, '\u062F\u0644\u064A\u0644_\u0627\u0644\u0623\u0635\u0646\u0627\u0641', access.branchName, today);
+              } else if (section === 'categories') {
+                const cats = tax.categories.filter((r) => (!active || r.isActive === (active === '1')) && [r.name, r.code].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())));
+                exportToCsv({
+                  title: '\u0627\u0644\u062A\u0635\u0646\u064A\u0641\u0627\u062A',
+                  metadata: [{ label: '\u0627\u0644\u0641\u0631\u0639', value: access.branchName }],
+                  columns: ['\u0627\u0644\u0631\u0645\u0632', '\u0627\u0644\u062A\u0635\u0646\u064A\u0641', '\u0627\u0644\u0623\u0628', '\u0627\u0644\u062D\u0627\u0644\u0629'],
+                  rows: cats.map((r) => [r.code, r.name, categoryName(r.parentId), r.isActive ? '\u0646\u0634\u0637' : '\u0645\u0648\u0642\u0648\u0641']),
+                }, '\u0627\u0644\u062A\u0635\u0646\u064A\u0641\u0627\u062A', access.branchName, today);
+              } else {
+                const units = tax.units.filter((r) => (!active || r.isActive === (active === '1')) && [r.name, r.code].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())));
+                exportToCsv({
+                  title: '\u0627\u0644\u0648\u062D\u062F\u0627\u062A',
+                  metadata: [{ label: '\u0627\u0644\u0641\u0631\u0639', value: access.branchName }],
+                  columns: ['\u0627\u0644\u0631\u0645\u0632', '\u0627\u0644\u0648\u062D\u062F\u0629', '\u0627\u0644\u0631\u0645\u0632 \u0627\u0644\u0645\u062E\u062A\u0635\u0631', '\u062F\u0642\u0629 \u0627\u0644\u0643\u0645\u064A\u0629', '\u0627\u0644\u062D\u0627\u0644\u0629'],
+                  rows: units.map((r) => [r.code, r.name, r.symbol ?? '\u2014', r.precisionPolicy === 'integer' ? '\u0635\u062D\u064A\u062D\u0629' : '\u0639\u0634\u0631\u064A\u0629', r.isActive ? '\u0646\u0634\u0637' : '\u0645\u0648\u0642\u0648\u0641']),
+                }, '\u0627\u0644\u0648\u062D\u062F\u0627\u062A', access.branchName, today);
+              }
+            }}
+          >
+            تصدير Excel / CSV
+          </Button>
         </div>
         {access.manage && (
           <Button

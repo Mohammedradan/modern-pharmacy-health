@@ -300,4 +300,11 @@
     padding: 3pt 4pt;
     font-size: 8.5pt;
   }
+
+  .print-note {
+    margin-block-start: 10pt;
+    font-size: 9pt;
+    font-style: italic;
+    opacity: 0.8;
+  }
 }

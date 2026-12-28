@@ -216,6 +216,9 @@ export function Guide({
           </div>
         </dl>
       </header>
+      <footer className="guide-print-foot">
+        <small>الصيدلية الحديثة {'\u00B7'} {branchLabel} {'\u00B7'} دليل الاستخدام</small>
+      </footer>
 
       <div className="guide-banner panel">
         <div>

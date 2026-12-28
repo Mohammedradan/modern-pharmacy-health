@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Icon, Notice, SelectField, SearchField } from '../ui/controls';
 import { DataTable, Panel } from '../ui/data';
 import {
@@ -24,18 +24,21 @@ import { operational } from './reports';
 import { AssetStructureChart, CashFlowChart, FinancialKpis, SupplierObligationsChart } from './FinancialCharts';
 import { AccountEditor, ChangePeriod, Journal, JournalEditor, ReverseJournal, StatusBadge } from './Dialogs';
 import { rangeError } from './journal-draft';
+import { PrintShell, PrintHeader, PrintFooter, PrintMetaGrid, PrintTable, PrintSummary, usePrintJob, DEFAULT_PHARMACY_NAME } from '../print';
+import { exportToCsv, type CsvExportOptions } from '../export';
 import './books.css';
 function day(ago = 0) {
   return new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
 }
-function download(data: Sheet, caption: string, tab: Tab) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv(data, caption)], { type: 'text/csv;charset=utf-8' }));
-  a.download = tab + '-' + day() + '.csv';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+function download(data: Sheet, caption: string, tab: Tab, branchName: string) {
+  const metadata = data.stats.map(([label, value]) => ({ label, value }));
+  const options: CsvExportOptions = {
+    title: caption,
+    metadata,
+    columns: data.blocks[0]?.headers ?? [],
+    rows: data.blocks.flatMap((block) => block.rows.map((r) => r.cells)),
+  };
+  exportToCsv(options, labels[tab] ?? tab, branchName);
 }
 
 export function ReportBars({ rows }: { rows: Row[] }) {
@@ -165,6 +168,8 @@ function View({
     [success, notify] = useState(''),
     narrow = useNarrowScreen();
   const [result, set] = useState<{ key: string; data?: Sheet; error?: string }>();
+  const printJob = usePrintJob();
+  const [printing, setPrinting] = useState(false);
   const key = JSON.stringify([branch, tab, range, page, revision, id, journalState]);
   const isLedger = tab === 'ledger',
     withDates = dated(tab);
@@ -238,6 +243,11 @@ function View({
     open(undefined);
     notify(message);
     bump((n) => n + 1);
+  }
+  function printNow() {
+    setPrinting(true);
+    const label = labels[tab] ?? tab;
+    window.setTimeout(() => printJob.print(label + '_' + name + '_' + day()), 0);
   }
   const cell = (r: Row, i: number, block: { title: string }) => {
     const p = r.period,
@@ -380,17 +390,17 @@ function View({
             className="quiet"
             icon="download"
             disabled={!visible || dirty}
-            onClick={() => visible && download(visible, caption, tab)}
+            onClick={() => visible && download(visible, caption, tab, name)}
           >
-            CSV
+            تصدير Excel / CSV
           </Button>
           <Button
             className="quiet"
             icon="print"
             disabled={!visible || dirty}
-            onClick={() => window.print()}
+            onClick={() => printNow()}
           >
-            طباعة
+            طباعة / PDF
           </Button>
         </div>
       </form>
@@ -505,6 +515,44 @@ function View({
           )}
         </div>
       )}
+      {printing && visible && (
+      <PrintShell ref={printJob.ref} size="a4-landscape">
+        {(() => {
+          const identity = { branchName: name };
+          const title = isLedger && account
+            ? '\u0643\u0634\u0641 \u062D\u0633\u0627\u0628 \u2014 ' + account.account_name
+            : labels[tab] ?? tab;
+          const periodLabel = withDates ? '\u0645\u0646 ' + range.from + ' \u0625\u0644\u0649 ' + range.to : day();
+          const meta = [
+            { label: '\u0627\u0644\u0641\u0631\u0639', value: name },
+            { label: '\u0627\u0644\u0639\u0645\u0644\u0629', value: visible.currency ? currencyLabel(visible.currency) : '\u2014' },
+            { label: '\u0627\u0644\u0641\u062A\u0631\u0629', value: periodLabel },
+            ...(isLedger && account ? [{ label: '\u0627\u0644\u062D\u0633\u0627\u0628', value: account.account_code + ' \u2014 ' + account.account_name }] : []),
+          ];
+          const printCols = visible.blocks[0]?.headers.map((h, i) => ({
+            header: h,
+            numeric: i > 0,
+            align: (i > 0 ? 'end' : 'start') as 'start' | 'end',
+          })) ?? [];
+          const printRows = visible.blocks.flatMap((block) =>
+            block.rows.map((r) => r.cells.map((c) => String(c))),
+          );
+          const summary = visible.stats.map(([label, value]) => ({
+            label,
+            value: String(value),
+          }));
+          return (
+            <>
+              <PrintHeader identity={identity} title={title} date={periodLabel} />
+              <PrintMetaGrid items={meta} />
+              <PrintTable columns={printCols} rows={printRows} caption={title} />
+              {summary.length > 0 && <PrintSummary rows={summary} />}
+              <PrintFooter identity={identity} note={title + ' \u2014 ' + periodLabel} />
+            </>
+          );
+        })()}
+      </PrintShell>
+      )}
       {dialog?.kind === 'details' && (
         <Journal
           id={dialog.id}
@@ -542,7 +590,7 @@ function View({
           close={() => open(undefined)}
           done={() => {
             open(undefined);
-            notify('تم تحديث الفترات المحاسبية.');
+            notify('\u062A\u0645 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0641\u062A\u0631\u0627\u062A \u0627\u0644\u0645\u062D\u0627\u0633\u0628\u064A\u0629.');
             bump((n) => n + 1);
           }}
         />

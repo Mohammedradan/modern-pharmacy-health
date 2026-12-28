@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { Button, Icon, Notice, SearchField, SelectField } from '../ui/controls';
 import { DataTable, Pagination, type Column } from '../ui/data';
 import { DialogActions, DialogCancel, DialogFrame } from '../ui/dialog';
@@ -26,6 +26,8 @@ import {
 import { MovementDialog, type Action } from './MovementDialog';
 import { formatArabicCount, formatDateTime } from '../lib/formatters';
 import { pageTitleForPath } from '../lib/page-titles';
+import { PrintShell, PrintHeader, PrintFooter, PrintMetaGrid, PrintTable, PrintSignatures, usePrintJob } from '../print';
+import { exportToCsv, ExportPrintToolbar } from '../export';
 import './inventory.css';
 
 const tabs = { balances: 'الأرصدة', batches: 'الدفعات', alerts: 'التنبيهات', movements: 'الحركات' };
@@ -528,6 +530,8 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
   const [filter, setFilter] = useState('');
   const [locationId, setLocationId] = useState('');
   const [page, setPage] = useState(1);
+  const printJob = usePrintJob();
+  const [printing, setPrinting] = useState(false);
   function select(next: Tab, status = '') {
     setTab(next);
     setFilter(status);
@@ -716,6 +720,58 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
     setLocationId('');
     setPage(1);
   }
+  function qtyOf(r: Balance | Batch): string {
+    return fmt(r.available_base);
+  }
+  function expiryOf(r: Balance | Batch): string {
+    return r.expiry_date ?? '\u2014';
+  }
+  const balancesForPrint = tab === 'balances'
+    ? stockRows.map((r) => ({
+        sku: r.sku,
+        product: r.product_name,
+        batch: r.batch_number ?? '\u2014',
+        expiry: expiryOf(r),
+        bookQuantity: qtyOf(r),
+      }))
+    : tab === 'batches'
+      ? stockRows.map((r) => ({
+          sku: r.sku,
+          product: r.product_name,
+          batch: r.batch_number ?? '\u2014',
+          expiry: expiryOf(r),
+          bookQuantity: qtyOf(r),
+        }))
+      : tab === 'alerts'
+        ? alerts.map((r) => ({
+            sku: r.sku,
+            product: r.name,
+            batch: r.batchId ? (byBatch.get(r.batchId)?.batch_number ?? '\u2014') : '\u2014',
+            expiry: r.expiryDate ?? '\u2014',
+            bookQuantity: fmt(r.quantity),
+          }))
+        : [];
+
+  function exportStockCsv() {
+    if (!balancesForPrint.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const tabLabel = tab === 'balances' ? '\u0623\u0631\u0635\u062F\u0629_\u0627\u0644\u0645\u0648\u0627\u0642\u0639' : tab === 'batches' ? '\u0627\u0644\u062F\u0641\u0639\u0627\u062A' : tab === 'alerts' ? '\u0627\u0644\u062A\u0646\u0628\u064A\u0647\u0627\u062A' : '\u0627\u0644\u0645\u062E\u0632\u0648\u0646';
+    exportToCsv({
+      title: '\u0627\u0644\u0645\u062E\u0632\u0648\u0646 \u0648\u0627\u0644\u062F\u0641\u0639\u0627\u062A',
+      metadata: [
+        { label: '\u0627\u0644\u0641\u0631\u0639', value: branchName },
+        { label: '\u0627\u0644\u0642\u0633\u0645', value: tabs[tab] },
+      ],
+      columns: ['\u0627\u0644\u0631\u0645\u0632', '\u0627\u0644\u0635\u0646\u0641', '\u0627\u0644\u062F\u0639\u0641\u0629', '\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0627\u0646\u062A\u0647\u0627\u0621', '\u0627\u0644\u0643\u0645\u064A\u0629'],
+      rows: balancesForPrint.map((r) => [r.sku, r.product, r.batch, r.expiry, r.bookQuantity]),
+    }, tabLabel, branchName, today);
+  }
+
+  function printNow() {
+    setPrinting(true);
+    window.setTimeout(() => printJob.print('\u0627\u0644\u0645\u062E\u0632\u0648\u0646_' + branchName + '_' + new Date().toISOString().slice(0, 10)), 0);
+  }
+
   return (
     <div className="stock-page ui-page-grid">
       <div className="stock-top">
@@ -752,6 +808,22 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
               </Button>
             </>
           )}
+          <Button
+            className="quiet"
+            icon="download"
+            disabled={!balancesForPrint.length}
+            onClick={() => exportStockCsv()}
+          >
+            تصدير Excel / CSV
+          </Button>
+          <Button
+            className="quiet"
+            icon="print"
+            disabled={!balancesForPrint.length}
+            onClick={() => printNow()}
+          >
+            طباعة / PDF
+          </Button>
         </div>
       </div>
       {notice && <Notice kind="success">{notice}</Notice>}
@@ -975,6 +1047,36 @@ export function InventoryPage({ branchId, branchName, canAdjust }: Props) {
           close={() => setAction(undefined)}
           refresh={refresh}
         />
+      )}
+      {printing && (
+      <PrintShell ref={printJob.ref} size="a4-portrait" draft>
+        <PrintHeader
+          identity={{ branchName }}
+          title={'\u0643\u0634\u0641 \u0627\u0644\u062C\u0631\u062F \u0627\u0644\u0645\u062E\u0632\u0646\u064A'}
+          date={new Date().toISOString().slice(0, 10)}
+          draft
+        />
+        <PrintMetaGrid items={[
+          { label: '\u0627\u0644\u0641\u0631\u0639', value: branchName },
+          { label: '\u0627\u0644\u0642\u0633\u0645', value: tabs[tab] },
+          { label: '\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u062C\u0631\u062F', value: new Date().toISOString().slice(0, 10) },
+        ]} />
+        <PrintTable
+          caption={'\u0643\u0634\u0641 \u0627\u0644\u062C\u0631\u062F \u0627\u0644\u0645\u062E\u0632\u0646\u064A'}
+          columns={[
+            { header: '\u0627\u0644\u0631\u0645\u0632' },
+            { header: '\u0627\u0644\u0635\u0646\u0641' },
+            { header: '\u0627\u0644\u062F\u0639\u0641\u0629' },
+            { header: '\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0627\u0646\u062A\u0647\u0627\u0621' },
+            { header: '\u0627\u0644\u0643\u0645\u064A\u0629 \u0627\u0644\u062F\u0641\u062A\u0631\u064A\u0629', align: 'end', numeric: true },
+            { header: '\u0627\u0644\u062C\u0631\u062F \u0627\u0644\u0641\u0639\u0644\u064A', align: 'end', numeric: true },
+            { header: '\u0627\u0644\u0641\u0631\u0642', align: 'end', numeric: true },
+          ]}
+          rows={balancesForPrint.map((r) => [r.sku, r.product, r.batch, r.expiry, r.bookQuantity, '', ''])}
+        />
+        <PrintSignatures labels={['\u0645\u062F\u064A\u0631 \u0627\u0644\u0645\u062E\u0632\u0646', '\u0645\u062D\u0627\u0633\u0628 \u0627\u0644\u0645\u062E\u0632\u0648\u0646', '\u0645\u062F\u064A\u0631 \u0627\u0644\u0635\u064A\u062F\u0644\u064A\u0629']} />
+        <PrintFooter identity={{ branchName }} note={'\u0643\u0634\u0641 \u062C\u0631\u062F \u0645\u062E\u0632\u0646\u064A \u2014 ' + branchName} />
+      </PrintShell>
       )}
     </div>
   );
