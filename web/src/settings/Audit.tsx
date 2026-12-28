@@ -4,6 +4,8 @@ import { formatCurrency, formatDateTime, formatNumber } from '../lib/formatters'
 import { auditEntityLabels, auditEventLabels, auditFieldLabels } from './audit-events';
 import { problem, sections, type Page, type Service } from './model';
 import { careStatuses, entityStatuses, offerStatuses, orderStatuses, statusLabels, ticketStatuses } from '../lib/statuses';
+import { PrintShell, PrintHeader, PrintFooter, PrintMetaGrid, PrintTable, usePrintJob } from '../print';
+import { exportToCsv } from '../export';
 
 const names = {
   ...auditFieldLabels,
@@ -185,6 +187,35 @@ export function Audit({ service }: { service: Service }) {
     else delete nextFilters.actions;
     apply(nextFilters);
   }
+  const printJob = usePrintJob();
+  const [printing, setPrinting] = useState(false);
+
+  function exportAuditCsv() {
+    if (!page?.events.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const filterNote = Object.entries(filters).map(([k, v]) => k + ': ' + v).join(' | ') || '\u0643\u0644 \u0627\u0644\u0623\u062D\u062F\u0627\u062B';
+    exportToCsv({
+      title: '\u0633\u062C\u0644 \u0627\u0644\u062A\u062F\u0642\u064A\u0642',
+      metadata: [
+        { label: '\u0646\u0637\u0627\u0642 \u0627\u0644\u062A\u0635\u0641\u064A\u0629', value: filterNote },
+      ],
+      columns: ['\u0627\u0644\u062A\u0627\u0631\u064A\u062E', '\u0627\u0644\u0625\u062C\u0631\u0627\u0621', '\u0627\u0644\u0645\u0646\u0641\u0651\u0630', '\u0646\u0648\u0639 \u0627\u0644\u0633\u062C\u0644', '\u0627\u0644\u0645\u0639\u0631\u0651\u0641', '\u0627\u0644\u0641\u0631\u0639'],
+      rows: page.events.map((e) => [
+        formatDateTime(e.occurredAt, { dateStyle: 'short', timeStyle: 'short' }, 'Asia/Aden'),
+        auditEventLabels[e.action] ?? e.action,
+        e.actorName,
+        auditEntityLabels[e.entityType] ?? e.entityType,
+        e.entityId,
+        e.branchName || (e.branchId ? e.branchId : '\u0639\u0627\u0645'),
+      ]),
+    }, '\u0633\u062C\u0644_\u0627\u0644\u062A\u062F\u0642\u064A\u0642', '\u0627\u0644\u0641\u0631\u0639', today);
+  }
+
+  function printAudit() {
+    setPrinting(true);
+    window.setTimeout(() => printJob.print('\u0633\u062C\u0644_\u0627\u0644\u062A\u062F\u0642\u064A\u0642_' + new Date().toISOString().slice(0, 10)), 0);
+  }
+
   return (
     <div className="pref-card">
       <div className="pref-top">
@@ -192,6 +223,12 @@ export function Audit({ service }: { service: Service }) {
         <span>للقراءة فقط</span>
         <Button className="quiet refresh-control" icon="refresh" disabled={busy} onClick={() => apply({ ...filters })}>
           تحديث السجل
+        </Button>
+        <Button className="quiet" icon="download" disabled={busy || !page?.events.length} onClick={exportAuditCsv}>
+          تصدير Excel / CSV
+        </Button>
+        <Button className="quiet" icon="print" disabled={busy || !page?.events.length} onClick={printAudit}>
+          طباعة / PDF
         </Button>
       </div>
       <p>التواريخ والأوقات بتوقيت عدن. افتح الحدث لمراجعة الفروق المسجّلة.</p>
@@ -315,6 +352,35 @@ export function Audit({ service }: { service: Service }) {
         <Notice kind="loading">تحميل الأحداث…</Notice>
       ) : (
         page?.nextCursor && <Button onClick={() => next(page.nextCursor!)}>عرض المزيد</Button>
+      )}
+      {printing && (
+      <PrintShell ref={printJob.ref} size="a4-landscape">
+        <PrintHeader identity={{ branchName: '\u0627\u0644\u0641\u0631\u0639' }} title={'\u0633\u062C\u0644 \u0627\u0644\u062A\u062F\u0642\u064A\u0642'} />
+        <PrintMetaGrid items={[
+          { label: '\u0646\u0637\u0627\u0642 \u0627\u0644\u062A\u0635\u0641\u064A\u0629', value: Object.entries(filters).map(([k, v]) => k + ': ' + v).join(' | ') || '\u0643\u0644 \u0627\u0644\u0623\u062D\u062F\u0627\u062B' },
+          { label: '\u0639\u062F\u062F \u0627\u0644\u0623\u062D\u062F\u0627\u062B', value: String(page?.events.length ?? 0) },
+        ]} />
+        <PrintTable
+          caption={'\u0633\u062C\u0644 \u0627\u0644\u062A\u062F\u0642\u064A\u0642'}
+          columns={[
+            { header: '\u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0648\u0627\u0644\u0648\u0642\u062A' },
+            { header: '\u0627\u0644\u0625\u062C\u0631\u0627\u0621' },
+            { header: '\u0627\u0644\u0645\u0646\u0641\u0651\u0630' },
+            { header: '\u0646\u0648\u0639 \u0627\u0644\u0633\u062C\u0644' },
+            { header: '\u0627\u0644\u0645\u0639\u0631\u0651\u0641' },
+            { header: '\u0627\u0644\u0641\u0631\u0639' },
+          ]}
+          rows={(page?.events ?? []).map((e) => [
+            formatDateTime(e.occurredAt, { dateStyle: 'short', timeStyle: 'short' }, 'Asia/Aden'),
+            auditEventLabels[e.action] ?? e.action,
+            e.actorName,
+            auditEntityLabels[e.entityType] ?? e.entityType,
+            e.entityId,
+            e.branchName || (e.branchId ? e.branchId : '\u0639\u0627\u0645'),
+          ])}
+        />
+        <PrintFooter identity={{ branchName: '\u0627\u0644\u0641\u0631\u0639' }} note={'\u0633\u062C\u0644 \u0627\u0644\u062A\u062F\u0642\u064A\u0642'} />
+      </PrintShell>
       )}
     </div>
   );

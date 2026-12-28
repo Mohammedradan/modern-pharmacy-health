@@ -10,6 +10,8 @@ import { useNarrowReports } from './use-narrow-reports';
 import { readReportsDashboard, type ReportsDashboard } from './reports-dashboard';
 import { CategoryDonutChart, ReportsKpiStrip, SalesTrendChart, TopMovingChart } from './ReportsCharts';
 import { csvMatrix, reportFileName, saveCsv, toCsv } from './reports-csv';
+import { PrintShell, PrintHeader as PrintDocHeader, PrintFooter, PrintMetaGrid, PrintTable, PrintSummary, usePrintJob } from '../print';
+import { exportToCsv } from '../export';
 import {
   buildSheet,
   defaultFilters,
@@ -98,6 +100,8 @@ export function ReportsScreen({
   const [hidden, setHidden] = useState<string[]>([]);
   const [dialog, setDialog] = useState<DialogState>();
   const narrow = useNarrowReports();
+  const printJob = usePrintJob();
+  const [printing, setPrinting] = useState(false);
 
   const problem = filterProblem(draft, today);
   const dirty = !filtersEqual(draft, applied);
@@ -185,6 +189,13 @@ export function ReportsScreen({
     saveCsv(toCsv(csvMatrix(sheet, { includeStats: true })), reportFileName(tabLabels[tab], applied));
   }
 
+  function printNow() {
+    if (!current) return;
+    setPrinting(true);
+    const filename = tabLabels[current.tab].replace(/\s+/g, '-') + '_' + name + '_' + new Date().toISOString().slice(0, 10);
+    window.setTimeout(() => printJob.print(filename), 0);
+  }
+
   const previewBlock = sheet?.blocks.find((block) => block.title === (dialog?.kind === 'details' ? dialog.title : ''));
 
   return (
@@ -219,8 +230,8 @@ export function ReportsScreen({
           <Button className="quiet" icon="download" onClick={exportCsv} disabled={!sheet || busy}>
             تصدير Excel / CSV
           </Button>
-          <Button icon="print" onClick={() => window.print()} disabled={!sheet || busy}>
-            تصدير PDF
+          <Button icon="print" onClick={printNow} disabled={!sheet || busy}>
+            طباعة / PDF
           </Button>
         </div>
       </header>
@@ -373,6 +384,38 @@ export function ReportsScreen({
         </>
       ) : (
         <Notice kind="error">لا تملك صلاحية عرض تقارير الفرع. تواصل مع مدير النظام لطلب صلاحية عرض التقارير.</Notice>
+      )}
+
+      {current && printing && (
+        <PrintShell ref={printJob.ref} size="a4-landscape">
+          <PrintDocHeader
+            identity={{ pharmacyName: current.pharmacyName, branchName: name }}
+            title={'\u0627\u0644\u062A\u0642\u0627\u0631\u064A\u0631 \u0648\u0627\u0644\u062A\u062D\u0644\u064A\u0644\u0627\u062A \u00B7 ' + tabLabels[current.tab]}
+            date={filterLabels[0] ?? ''}
+          />
+          <PrintMetaGrid items={[
+            { label: '\u0627\u0644\u0641\u0631\u0639', value: name },
+            ...filterLabels.slice(1).map((label) => ({ label: '\u0641\u0644\u062A\u0631', value: label })),
+            { label: '\u0648\u0642\u062A \u0627\u0644\u0627\u0633\u062A\u062E\u0631\u0627\u062C', value: current.extractedAt },
+          ]} />
+          {current.sheet.blocks.map((block) => (
+            <div key={block.title}>
+              <h3 style={{ marginBlockStart: '8pt', fontWeight: 800 }}>{block.title}</h3>
+              <PrintTable
+                columns={block.headers.map((h, i) => ({ header: h, numeric: i > 0, align: i > 0 ? 'end' as const : 'start' as const }))}
+                rows={block.rows.map((row) => row.map((cell) => cell?.text ?? '\u2014'))}
+                caption={block.title}
+              />
+            </div>
+          ))}
+          {current.sheet.stats.length > 0 && (
+            <PrintSummary rows={current.sheet.stats.map((s) => ({ label: s.label, value: s.value.text }))} />
+          )}
+          <PrintFooter
+            identity={{ pharmacyName: current.pharmacyName, branchName: name }}
+            note={tabLabels[current.tab] + ' \u2014 ' + filterLabels[0]}
+          />
+        </PrintShell>
       )}
 
       {dialog?.kind === 'columns' && current && (

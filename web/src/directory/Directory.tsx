@@ -18,6 +18,8 @@ import {
 import { RecordDialog } from './RecordDialog';
 import './directory.css';
 import { useSearchIntent } from '../search/intent';
+import { PrintShell, PrintHeader, PrintFooter, PrintMetaGrid, PrintTable, usePrintJob } from '../print';
+import { exportToCsv } from '../export';
 
 type Props = { viewerId: string; mode: Mode; branchId: string; branchName: string; purchasing: boolean; canResetPassword: boolean };
 function useRead<T>(load: () => Promise<T>, deps: unknown[], delay = 0) {
@@ -177,6 +179,33 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
       setExporting(false);
     }
   }
+  const printJob = usePrintJob();
+  const [printing, setPrinting] = useState(false);
+
+  function exportSuppliersCsv() {
+    if (!rows.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const filtered = matches.length ? matches : rows;
+    exportToCsv({
+      title: '\u062F\u0644\u064A\u0644 \u0627\u0644\u0645\u0648\u0631\u062F\u064A\u0646',
+      metadata: [
+        { label: '\u0627\u0644\u0641\u0631\u0639', value: branchName },
+      ],
+      columns: ['\u0627\u0644\u0631\u0645\u0632', '\u0627\u0644\u0645\u0648\u0631\u062F', '\u0627\u0644\u0647\u0627\u062A\u0641', '\u0627\u0644\u0639\u0646\u0648\u0627\u0646', '\u0627\u0644\u0628\u0631\u064A\u062F', '\u0627\u0644\u0636\u0631\u064A\u0628\u064A', '\u0627\u0644\u062D\u0627\u0644\u0629'],
+      rows: filtered.map((s) => [s.code, s.name, s.phone ?? '', s.address ?? '', s.email ?? '', s.taxNumber ?? '', s.isActive ? '\u0646\u0634\u0637' : '\u0645\u0639\u0637\u0644']),
+    }, '\u062F\u0644\u064A\u0644_\u0627\u0644\u0645\u0648\u0631\u062F\u064A\u0646', branchName, today);
+  }
+
+  function printDirectory() {
+    setPrinting(true);
+    window.setTimeout(() => {
+      if (clients && visible.length) {
+        printJob.print('\u062D\u0633\u0627\u0628\u0627\u062A_\u0627\u0644\u0639\u0645\u0644\u0627\u0621_' + branchName + '_' + new Date().toISOString().slice(0, 10));
+      } else if (!clients && matches.length) {
+        printJob.print('\u062F\u0644\u064A\u0644_\u0627\u0644\u0645\u0648\u0631\u062F\u064A\u0646_' + branchName + '_' + new Date().toISOString().slice(0, 10));
+      }
+    }, 0);
+  }
   return (
     <div className="directory">
       <div className="dir-head">
@@ -189,11 +218,18 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
         </div>
         <div className="dir-actions">
           <Button icon="refresh" className="quiet" aria-label="تحديث الدليل" onClick={() => refresh()} />
-          {clients && (
+          {clients ? (
             <Button icon="download" className="quiet" disabled={busy || exporting} onClick={downloadAll}>
-              {exporting ? 'جارٍ التصدير…' : 'تصدير CSV'}
+              {exporting ? 'جارٍ التصدير…' : 'تصدير Excel / CSV'}
+            </Button>
+          ) : (
+            <Button icon="download" className="quiet" disabled={busy || !rows.length} onClick={exportSuppliersCsv}>
+              تصدير Excel / CSV
             </Button>
           )}
+          <Button icon="print" className="quiet" disabled={busy} onClick={printDirectory}>
+            طباعة / PDF
+          </Button>
           {canCreate && (
             <Button icon="plus" onClick={() => open('new')}>
               {clients ? 'إضافة عميل' : 'إضافة مورد'}
@@ -466,6 +502,44 @@ export function Directory({ viewerId, mode, branchId, branchName, purchasing, ca
           }}
           refresh={refresh}
         />
+      )}
+      {printing && (
+      <PrintShell ref={printJob.ref} size="a4-landscape">
+        <PrintHeader
+          identity={{ branchName }}
+          title={title}
+          date={new Date().toISOString().slice(0, 10)}
+        />
+        <PrintMetaGrid items={[
+          { label: '\u0627\u0644\u0641\u0631\u0639', value: branchName },
+          { label: '\u0639\u062F\u062F \u0627\u0644\u0633\u062C\u0644\u0627\u062A', value: String(clients ? visible.length : matches.length) },
+        ]} />
+        {clients ? (
+          <PrintTable
+            caption={title}
+            columns={[
+              { header: '\u0627\u0644\u0639\u0645\u064A\u0644' },
+              { header: '\u0627\u0644\u062D\u0627\u0644\u0629' },
+              { header: '\u0627\u0644\u0637\u0644\u0628\u0627\u062A', align: 'end', numeric: true },
+              { header: '\u0627\u0644\u062A\u0633\u062C\u064A\u0644' },
+            ]}
+            rows={visible.map((c) => [c.displayName, labels[c.status], String(c.orderCount), date(c.createdAt)])}
+          />
+        ) : (
+          <PrintTable
+            caption={title}
+            columns={[
+              { header: '\u0627\u0644\u0631\u0645\u0632' },
+              { header: '\u0627\u0644\u0645\u0648\u0631\u062F' },
+              { header: '\u0627\u0644\u0647\u0627\u062A\u0641' },
+              { header: '\u0627\u0644\u0639\u0646\u0648\u0627\u0646' },
+              { header: '\u0627\u0644\u062D\u0627\u0644\u0629' },
+            ]}
+            rows={matches.map((s) => [s.code, s.name, s.phone ?? '\u2014', s.address ?? '\u2014', s.isActive ? '\u0646\u0634\u0637' : '\u0645\u0639\u0637\u0644'])}
+          />
+        )}
+        <PrintFooter identity={{ branchName }} note={title} />
+      </PrintShell>
       )}
     </div>
   );

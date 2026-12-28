@@ -1593,3 +1593,12 @@ footer {
   border-color: var(--brand-line);
   background: var(--brand-soft);
 }
+
+/* Export/Print toolbar ------------------------------------------------------- */
+
+.export-print-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-sm);
+  flex-wrap: wrap;
+}
